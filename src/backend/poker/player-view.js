@@ -223,6 +223,7 @@ import { HIDDEN, getRank } from "./deck.js";
  * @property {number} breakDurationTicks - Break duration
  * @property {number} durationMinutes - Requested approximate duration
  * @property {import('../../shared/tournament.js').TournamentSpeed} speed
+ * @property {number} [lastRebuyLevel] - Last level that accepts rebuys, for MTTs with rebuys
  */
 
 /**
@@ -874,6 +875,9 @@ function createTournamentView(game) {
     breakDurationTicks: tournament.breakDurationTicks,
     durationMinutes: tournament.durationMinutes,
     speed: tournament.speed,
+    ...(tournament.kind === "mtt" && tournament.lastRebuyLevel !== undefined
+      ? { lastRebuyLevel: tournament.lastRebuyLevel }
+      : {}),
   };
 }
 

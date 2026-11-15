@@ -205,6 +205,68 @@ describe("phg-tournament-levels-panel", () => {
     expect(rows[3].classList.contains("next")).to.be.true;
   });
 
+  it("marks every row as upcoming before the tournament starts", async () => {
+    const panel = await fixture(html`
+      <phg-tournament-levels-panel
+        .tournament=${{ ...defaultSchedule, level: 1 }}
+        upcoming
+      ></phg-tournament-levels-panel>
+    `);
+
+    const rows = [...panel.querySelectorAll("tbody tr")];
+    expect(rows.every((row) => row.classList.contains("next"))).to.be.true;
+  });
+
+  function rebuyAxisLevels(panel) {
+    const axis = panel.querySelector(".rebuy-axis");
+    const rows = [...panel.querySelectorAll("tbody tr")];
+    const spannedRows = rows.slice(0, Number(axis.getAttribute("rowspan")));
+    return spannedRows.map((row) =>
+      row.querySelector("td:not(.axis-cell)").textContent.trim(),
+    );
+  }
+
+  it("brackets the levels that accept rebuys, ending before the break that closes them", async () => {
+    const panel = await fixture(html`
+      <phg-tournament-levels-panel
+        .tournament=${{ ...defaultSchedule, level: 1 }}
+        .lastRebuyLevel=${BREAK_AFTER_LEVELS[0]}
+      ></phg-tournament-levels-panel>
+    `);
+
+    expect(rebuyAxisLevels(panel)).to.deep.equal(
+      Array.from({ length: BREAK_AFTER_LEVELS[0] }, (_, index) =>
+        String(index + 1),
+      ),
+    );
+    expect(panel.querySelector(".rebuy-axis").textContent.trim()).to.equal(
+      "Rebuys",
+    );
+  });
+
+  it("brackets the whole schedule when rebuys outlast the scheduled levels", async () => {
+    const panel = await fixture(html`
+      <phg-tournament-levels-panel
+        .tournament=${{ ...defaultSchedule, level: 1 }}
+        .lastRebuyLevel=${defaultSchedule.blindLevels.length + 1}
+      ></phg-tournament-levels-panel>
+    `);
+
+    expect(
+      Number(panel.querySelector(".rebuy-axis").getAttribute("rowspan")),
+    ).to.equal(panel.querySelectorAll("tbody tr").length);
+  });
+
+  it("leaves out the rebuy column when the tournament takes no rebuys", async () => {
+    const panel = await fixture(html`
+      <phg-tournament-levels-panel
+        .tournament=${{ ...defaultSchedule, level: 1 }}
+      ></phg-tournament-levels-panel>
+    `);
+
+    expect(panel.querySelector(".axis-cell")).to.not.exist;
+  });
+
   it("marks the break as current while the tournament is on break", async () => {
     const panel = await fixture(html`
       <phg-tournament-levels-panel

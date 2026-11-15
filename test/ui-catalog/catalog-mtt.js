@@ -66,7 +66,7 @@ function captureTarget(testCase, component) {
     testCase === "mtt-lobby-running-waiting-for-table" ||
     testCase.startsWith("mtt-lobby-finished")
   ) {
-    return component.locator(".table-wrap");
+    return component.locator(".standings");
   }
   if (testCase.endsWith("on-break") || testCase.endsWith("pending-break")) {
     return component.locator(".stat").filter({ hasText: "Clock" });
@@ -132,8 +132,21 @@ export async function prepareMttTestCase(testCase, page, component) {
 }
 
 export async function captureMttDetails(testCase, page, component) {
+  if (testCase === "mtt-lobby-registration-owner-can-start") {
+    await component
+      .locator("phg-tournament-levels-panel")
+      .evaluate((element) => {
+        element.scrollIntoView({ block: "start", behavior: "instant" });
+      });
+    await expect(
+      component.getByRole("cell", { name: "$25/$50", exact: true }),
+    ).toBeInViewport({ ratio: 1 });
+    await expect(page).toHaveScreenshot(`${testCase}-levels.png`, {
+      fullPage: true,
+    });
+  }
   if (testCase === "mtt-lobby-running-multiple-tables") {
-    await reveal(component.locator(".table-wrap"));
+    await reveal(component.locator(".standings"));
     await expect(
       component.getByRole("cell", { name: "Eliminated", exact: true }),
     ).toHaveCount(2);
@@ -146,7 +159,7 @@ export async function captureMttDetails(testCase, page, component) {
     page.viewportSize().width < 600
   ) {
     // Preserve the left-hand player/status view and also cover the overflowed results.
-    await component.locator(".table-wrap").evaluate((element) => {
+    await component.locator(".standings").evaluate((element) => {
       element.scrollLeft = element.scrollWidth;
     });
     await expect(component.locator("td.positive")).toBeInViewport({ ratio: 1 });

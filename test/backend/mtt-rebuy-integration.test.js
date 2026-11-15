@@ -70,6 +70,31 @@ describe("mtt rebuy integration", () => {
   beforeEach(() => ctx.setup());
   afterEach(() => ctx.teardown());
 
+  it("tells players at the table the last level that accepts rebuys", () => {
+    const { tournament } = createStartedTournament(ctx, { maxRebuys: 1 });
+    const game = ctx.games.get(tournament.tables[0].tableId);
+    assert.ok(game);
+    const viewer = game.seats.find((seat) => !seat.empty);
+    assert.ok(viewer && !viewer.empty);
+
+    const view = playerView(game, viewer.player.id);
+
+    assert.equal(view.tournament?.lastRebuyLevel, tournament.entryPeriodLevels);
+  });
+
+  it("omits the rebuy period from the table view when rebuys are disabled", () => {
+    const { tournament } = createStartedTournament(ctx, { maxRebuys: 0 });
+    const game = ctx.games.get(tournament.tables[0].tableId);
+    assert.ok(game);
+    const viewer = game.seats.find((seat) => !seat.empty);
+    assert.ok(viewer && !viewer.empty);
+
+    const view = playerView(game, viewer.player.id);
+
+    assert.ok(view.tournament);
+    assert.equal("lastRebuyLevel" in view.tournament, false);
+  });
+
   it("keeps immediate elimination when the rebuy limit is explicitly zero", () => {
     const { tournament } = createStartedTournament(ctx, { maxRebuys: 0 });
     const game = ctx.games.get(tournament.tables[0].tableId);

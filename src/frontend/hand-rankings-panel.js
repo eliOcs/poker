@@ -92,7 +92,7 @@ class HandRankingsPanel extends LitElement {
   render() {
     return html`
       <div class="hand-rankings">
-        <div class="strength-axis">
+        <div class="axis strength-axis">
           ${ICONS.up}
           <span class="axis-label">Best</span>
           <span class="axis-line"></span>

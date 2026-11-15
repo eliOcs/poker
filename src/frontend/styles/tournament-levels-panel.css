@@ -9,6 +9,14 @@
     --modal-table-mobile-min-width: 300px;
   }
 
+  /* Rows tall enough for the rebuy bracket keep every row the same height. */
+  @media (width < 800px) {
+    th,
+    td {
+      padding-block: var(--space-md);
+    }
+  }
+
   tr.past td {
     color: var(--color-fg-muted);
   }
@@ -19,5 +27,62 @@
 
   tr.next td {
     color: var(--color-fg-medium);
+  }
+
+  /* Level and Time split the spare width while Blinds keeps its content
+  width, so the gaps on either side of Blinds stay even at any table width. */
+  th:not(.axis-cell) {
+    width: 50%;
+  }
+
+  th:nth-last-child(2) {
+    width: 1px;
+  }
+
+  th:last-child,
+  td:last-child {
+    text-align: right;
+  }
+
+  .axis-cell {
+    padding: 0;
+    border-bottom: none;
+  }
+
+  /* A specified cell height lets the axis fill the rows it spans, while the
+  label still grows those rows when they are shorter than it. */
+  .rebuy-axis {
+    height: 1px;
+    padding: var(--space-xs) 0;
+  }
+
+  .rebuy-axis .axis {
+    width: var(--space-md);
+    height: 100%;
+    margin-right: var(--space-lg);
+    font-size: var(--font-xs);
+  }
+
+  .rebuy-axis .axis-line {
+    width: 2px;
+    min-height: var(--space-sm);
+    background: currentcolor;
+  }
+
+  .rebuy-axis .axis::before,
+  .rebuy-axis .axis::after {
+    content: "";
+    flex: none;
+    width: var(--space-md);
+    height: 2px;
+    background: currentcolor;
+  }
+
+  .rebuy-axis .axis::before {
+    margin-bottom: calc(-1 * var(--space-sm));
+  }
+
+  .rebuy-axis .axis::after {
+    margin-top: calc(-1 * var(--space-sm));
   }
 }

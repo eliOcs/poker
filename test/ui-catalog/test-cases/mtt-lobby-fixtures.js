@@ -1,4 +1,5 @@
 import { renderShellPageView } from "/src/frontend/app-render.js";
+import { createDefaultTournamentSchedule } from "/src/shared/tournament.js";
 
 export const BASE_CREATED_AT = "2026-01-15T10:00:00.000Z";
 
@@ -58,6 +59,7 @@ export function makeTable(tableId, tableName, overrides = {}) {
 
 export function makeBaseTournament(overrides = {}) {
   const tournament = {
+    ...createDefaultTournamentSchedule(),
     id: "t1abc123",
     name: "Multi-Table Tournament",
     status: "registration",

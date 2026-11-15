@@ -101,6 +101,7 @@ const TEST_CASES = [
   "mtt-lobby-loading",
   "mtt-lobby-error",
   "mtt-lobby-registration-can-register",
+  "mtt-lobby-registration-duration-tooltip",
   "mtt-lobby-registration-registered",
   "mtt-lobby-registration-owner-can-start",
   "mtt-lobby-registration-action-pending",
@@ -252,6 +253,7 @@ async function prepareTestCase(testCase, page, component) {
 
   const tooltipLabel = {
     "game-rankings-modal-tooltip": "Net winnings details",
+    "mtt-lobby-registration-duration-tooltip": "Estimated duration",
     "mtt-lobby-running-late-register-tooltip": "Late registration details",
     "sitngo-creation-speed-tooltip": "Tournament speed details",
     "tournaments-speed-tooltip": "Tournament speed details",
@@ -291,7 +293,10 @@ async function prepareTestCase(testCase, page, component) {
     await tooltip.scrollIntoViewIfNeeded();
     await expect(tooltip).toBeInViewport();
   }
-  if (testCase === "mtt-lobby-running-late-register-tooltip") {
+  if (
+    testCase === "mtt-lobby-running-late-register-tooltip" ||
+    testCase === "mtt-lobby-registration-duration-tooltip"
+  ) {
     await expect(tooltip).toBeInViewport({ ratio: 1 });
     await expect(component.locator(".main")).toHaveJSProperty("scrollLeft", 0);
   }

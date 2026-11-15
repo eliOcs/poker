@@ -58,7 +58,7 @@ export function formatPayoutTier(tournament) {
     .join(", ");
 }
 
-export function formatMttSpeed(speed) {
+function formatMttSpeed(speed) {
   return getTournamentSpeedPreset(speed ?? DEFAULT_TOURNAMENT_SPEED).label;
 }
 
@@ -70,7 +70,7 @@ function formatMinutes(minutes) {
   return `${hours}h ${remainingMinutes}m`;
 }
 
-export function formatEstimatedDuration(tournament) {
+function formatEstimatedDuration(tournament) {
   const playMinutes = tournament.durationMinutes;
   const breakMinutes = estimateScheduleBreakDurationMinutes(
     playMinutes,
@@ -81,7 +81,63 @@ export function formatEstimatedDuration(tournament) {
   )} breaks`;
 }
 
-export function formatLevel(tournament) {
+/** @param {import('../backend/mtt.js').ManagedTournamentView} tournament */
+export function renderSummary(tournament) {
+  return html`
+    <section class="summary">
+      <article class="stat">
+        <div class="label">Buy-In</div>
+        <div class="value">${formatCurrency(tournament.buyIn)}</div>
+      </article>
+      <article class="stat">
+        <div class="label label-with-tooltip">
+          <span>Rebuys</span>
+          ${renderTooltip({
+            id: "rebuy-period-tooltip",
+            triggerLabel: "Rebuy period details",
+            content: html`Rebuys are allowed through level
+            ${tournament.entryPeriodLevels}.`,
+          })}
+        </div>
+        <div class="value">${tournament.maxRebuys}</div>
+      </article>
+      <article class="stat">
+        <div class="label">Table Size</div>
+        <div class="value">${tournament.tableSize}-Max</div>
+      </article>
+      <article class="stat">
+        <div class="label label-with-tooltip">
+          <span>Speed</span>
+          ${renderTooltip({
+            id: "estimated-duration-tooltip",
+            triggerLabel: "Estimated duration",
+            content: html`Estimated duration:
+            ${formatEstimatedDuration(tournament)}.`,
+          })}
+        </div>
+        <div class="value">${formatMttSpeed(tournament.speed)}</div>
+      </article>
+      ${
+        tournament.status === "running"
+          ? html`<article class="stat">
+              <div class="label">Clock</div>
+              <div class="value">${formatLevel(tournament)}</div>
+            </article>`
+          : ""
+      }
+      <article class="stat">
+        <div class="label">Players</div>
+        <div class="value">${tournament.entrants.length} entrants</div>
+      </article>
+      <article class="stat">
+        <div class="label">Payouts</div>
+        <div class="value">${formatPayoutTier(tournament)}</div>
+      </article>
+    </section>
+  `;
+}
+
+function formatLevel(tournament) {
   if (!tournament) return "Level 1";
   if (tournament.onBreak) {
     return `Break ${formatTimer(tournament.timeToNextLevel)}`;
@@ -113,8 +169,8 @@ function getPlayerProfilePath(playerId) {
 
 function renderPlayerProfileLink(entrant) {
   const path = getPlayerProfilePath(entrant.playerId);
-  return html`<a class="player-link" href=${path}
-    ><strong>${formatEntrantName(entrant)}</strong></a
+  return html`<a class="text-link text-link--subtle" href=${path}
+    >${formatEntrantName(entrant)}</a
   >`;
 }
 
@@ -400,22 +456,18 @@ export function renderEntrantsTable(tournament) {
   }
 
   return html`
-    <div class="table-wrap">
+    <div class="table-wrap entrants">
       <table>
         <thead>
           <tr>
             <th>Player</th>
-            <th>Status</th>
-            <th>Stack</th>
-            <th>Table</th>
-            <th>Finish</th>
           </tr>
         </thead>
         <tbody>
           ${tournament.entrants.map(
             (entrant) => html`
               <tr>
-                ${renderEntrantCells(tournament, entrant)}
+                <td>${renderPlayerProfileLink(entrant)}</td>
               </tr>
             `,
           )}
@@ -434,7 +486,7 @@ export function renderStandingsTable(tournament) {
   }
 
   return html`
-    <div class="table-wrap">
+    <div class="table-wrap standings">
       <table>
         <thead>
           <tr>

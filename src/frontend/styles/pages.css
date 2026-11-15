@@ -232,15 +232,6 @@ phg-home .radio-group input[type="radio"]:checked {
   color: var(--color-fg-muted);
 }
 
-.static-article a {
-  color: var(--color-primary);
-  text-underline-offset: 0.35em;
-}
-
-.static-article a:hover {
-  color: var(--color-fg-white);
-}
-
 @media (width >= 600px) {
   :is(phg-home, phg-tournaments) .logo {
     width: 60%;

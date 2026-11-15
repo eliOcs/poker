@@ -283,6 +283,16 @@ export function getBlindsForLevel(level) {
 }
 
 /**
+ * The last blind level during which an MTT accepts rebuys, or undefined when
+ * the tournament takes none.
+ * @param {{ maxRebuys: number, entryPeriodLevels: number }} tournament
+ * @returns {number|undefined}
+ */
+export function getLastRebuyLevel({ maxRebuys, entryPeriodLevels }) {
+  return maxRebuys > 0 && entryPeriodLevels > 0 ? entryPeriodLevels : undefined;
+}
+
+/**
  * Get the maximum level number
  * @returns {number}
  */

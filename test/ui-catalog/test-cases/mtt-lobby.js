@@ -42,6 +42,14 @@ export const MTT_LOBBY_TEST_CASES = {
       }),
     }),
 
+  "mtt-lobby-registration-duration-tooltip": () =>
+    mttLobbyView({
+      tournament: makeBaseTournament({
+        entrants: ENTRANTS_3,
+        standings: ENTRANTS_3,
+      }),
+    }),
+
   "mtt-lobby-registration-registered": () =>
     mttLobbyView({
       tournament: makeBaseTournament({

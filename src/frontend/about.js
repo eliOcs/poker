@@ -46,6 +46,7 @@ class About extends LitElement {
           <p>
             The project is
             <a
+              class="text-link"
               href="https://github.com/eliOcs/poker"
               target="_blank"
               rel="noreferrer"
@@ -53,7 +54,11 @@ class About extends LitElement {
             >
             for transparency and trust. Bug reports and ideas are welcome. If
             you want to know more about the person building it, visit
-            <a href="https://eliocapella.com/" target="_blank" rel="noreferrer"
+            <a
+              class="text-link"
+              href="https://eliocapella.com/"
+              target="_blank"
+              rel="noreferrer"
               >my website</a
             >.
           </p>

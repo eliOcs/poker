@@ -4,6 +4,7 @@ import {
   mockOhhHand,
   mockOhhHandView,
 } from "./setup.js";
+import { createDefaultTournamentSchedule } from "../../src/shared/tournament.js";
 
 export function createMockUser(overrides = {}) {
   const { settings: overrideSettings = {}, ...restOverrides } = overrides;
@@ -60,6 +61,7 @@ export function createMockFetch(options = {}) {
 
 export function createMockTournamentView(overrides = {}) {
   const base = {
+    ...createDefaultTournamentSchedule(),
     id: "mtt123",
     name: "Friday Deepstack",
     status: "registration",

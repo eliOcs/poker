@@ -31,9 +31,64 @@ describe("phg-mtt-lobby", () => {
     );
     expect(rebuyStat.querySelector(".value").textContent.trim()).to.equal("1");
     expect(element.textContent).to.include("Normal");
-    expect(element.textContent.replace(/\s+/g, " ")).to.include(
-      "4h 20m play + 15m breaks",
+    expect(
+      element
+        .querySelector("#estimated-duration-tooltip")
+        .textContent.replace(/\s+/g, " ")
+        .trim(),
+    ).to.equal("Estimated duration: 4h 20m play + 15m breaks.");
+    const statLabels = [...element.querySelectorAll(".stat .label")].map(
+      (label) => label.textContent.trim(),
     );
+    expect(statLabels).to.include("Clock");
+    expect(statLabels).not.to.include("Estimated Duration");
+  });
+
+  it("before the start, lists entrants by name and shows the blind schedule without a clock", async () => {
+    const view = createTournamentView();
+    view.status = "registration";
+    view.level = 1;
+    view.tables = [];
+
+    const element = await fixture(html`
+      <phg-mtt-lobby tournament-id="mtt123" .tournament=${view}></phg-mtt-lobby>
+    `);
+
+    const statLabels = [...element.querySelectorAll(".stat .label")].map(
+      (label) => label.textContent.trim(),
+    );
+    expect(statLabels).not.to.include("Clock");
+    const entrantHeaders = [...element.querySelectorAll(".entrants th")].map(
+      (th) => th.textContent.trim(),
+    );
+    expect(entrantHeaders).to.deep.equal(["Player"]);
+    expect(
+      element.querySelector(".entrants tbody td").textContent.trim(),
+    ).to.equal("Owner");
+
+    const levels = element.querySelector("phg-tournament-levels-panel");
+    await levels.updateComplete;
+    const levelRows = [...levels.querySelectorAll("tbody tr")];
+    expect(levelRows.length).to.equal(
+      view.blindLevels.length + view.breakAfterLevels.length,
+    );
+    expect(levelRows.every((row) => row.classList.contains("next"))).to.equal(
+      true,
+    );
+  });
+
+  it("highlights the current level in the lobby schedule while running", async () => {
+    const element = await fixture(html`
+      <phg-mtt-lobby
+        tournament-id="mtt123"
+        .tournament=${createTournamentView()}
+      ></phg-mtt-lobby>
+    `);
+
+    const levels = element.querySelector("phg-tournament-levels-panel");
+    await levels.updateComplete;
+    const currentRow = levels.querySelector("tbody tr.current");
+    expect(currentRow.querySelector("td").textContent.trim()).to.equal("2");
   });
 
   it("shows late registration with accessible dynamic tooltips", async () => {
@@ -263,7 +318,7 @@ describe("phg-mtt-lobby", () => {
       ></phg-mtt-lobby>
     `);
 
-    const playerLink = element.querySelector(".player-link");
+    const playerLink = element.querySelector("td a");
     expect(playerLink.getAttribute("href")).to.equal("/players/owner");
   });
 

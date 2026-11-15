@@ -55,6 +55,7 @@ export function renderTournamentLevelsModal(game) {
     () => game.closeTournamentLevels(),
     html`<phg-tournament-levels-panel
       .tournament=${game.game?.tournament}
+      .lastRebuyLevel=${game.game?.tournament?.lastRebuyLevel}
     ></phg-tournament-levels-panel>`,
   );
 }

@@ -86,7 +86,7 @@ export { processGameFlow } from "./game-flow.js";
 
 /**
  * @typedef {TournamentStateBase & { kind: "sitngo" }} SitAndGoTournamentState
- * @typedef {TournamentStateBase & { kind: "mtt" }} MttTournamentState
+ * @typedef {TournamentStateBase & { kind: "mtt", lastRebuyLevel: number|undefined }} MttTournamentState
  * @typedef {SitAndGoTournamentState|MttTournamentState} TournamentState
  */
 
@@ -336,6 +336,7 @@ export function createMttTable({
     winner: undefined,
     buyIn,
     speed,
+    lastRebuyLevel: undefined,
     ...tournamentSchedule,
   };
 

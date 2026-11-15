@@ -1,23 +1,20 @@
 import { configureResponsiveDrawer } from "./responsive-drawer.js";
 import { dispatchNavigate } from "./dispatch-navigate.js";
 import { html, LitElement } from "lit";
-import { formatCurrency } from "./currency.js";
 import { getMttPath, getTablePath } from "../shared/routes.js";
 import { renderMttNavigationDrawer } from "./mtt-navigation-drawer.js";
+import { getLastRebuyLevel } from "../shared/tournament.js";
 import {
   formatStatus,
-  formatLevel,
-  formatPayoutTier,
   formatEntrantName,
   renderActions,
   renderTables,
   renderEntrantsTable,
-  formatEstimatedDuration,
-  formatMttSpeed,
   renderStandingsTable,
+  renderSummary,
 } from "./mtt-lobby-render.js";
-import { renderTooltip } from "./tooltip.js";
 import "./edit-label.js";
+import "./tournament-levels-panel.js";
 
 class MttLobby extends LitElement {
   createRenderRoot() {
@@ -300,57 +297,7 @@ class MttLobby extends LitElement {
                       </div>
                     </header>
 
-                    <section class="summary">
-                      <article class="stat">
-                        <div class="label">Buy-In</div>
-                        <div class="value">
-                          ${formatCurrency(tournament.buyIn)}
-                        </div>
-                      </article>
-                      <article class="stat">
-                        <div class="label label-with-tooltip">
-                          <span>Rebuys</span>
-                          ${renderTooltip({
-                            id: "rebuy-period-tooltip",
-                            triggerLabel: "Rebuy period details",
-                            content: html`Rebuys are allowed through level
-                            ${tournament.entryPeriodLevels}.`,
-                          })}
-                        </div>
-                        <div class="value">${tournament.maxRebuys}</div>
-                      </article>
-                      <article class="stat">
-                        <div class="label">Table Size</div>
-                        <div class="value">${tournament.tableSize}-Max</div>
-                      </article>
-                      <article class="stat">
-                        <div class="label">Speed</div>
-                        <div class="value">
-                          ${formatMttSpeed(tournament.speed)}
-                        </div>
-                      </article>
-                      <article class="stat">
-                        <div class="label">Estimated Duration</div>
-                        <div class="value">
-                          ${formatEstimatedDuration(tournament)}
-                        </div>
-                      </article>
-                      <article class="stat">
-                        <div class="label">Clock</div>
-                        <div class="value">${formatLevel(tournament)}</div>
-                      </article>
-                      <article class="stat">
-                        <div class="label">Players</div>
-                        <div class="value">
-                          ${tournament.entrants.length} entrants
-                        </div>
-                      </article>
-                      <article class="stat">
-                        <div class="label">Payouts</div>
-                        <div class="value">${formatPayoutTier(tournament)}</div>
-                      </article>
-                    </section>
-
+                    ${renderSummary(tournament)}
                     ${renderActions({
                       tournament,
                       tournamentId: this.tournamentId,
@@ -398,6 +345,17 @@ class MttLobby extends LitElement {
                           ? renderEntrantsTable(tournament)
                           : renderStandingsTable(tournament)
                       }
+                    </div>
+                  </section>
+
+                  <section class="section">
+                    <div class="panel">
+                      <h2>Levels</h2>
+                      <phg-tournament-levels-panel
+                        .tournament=${tournament}
+                        ?upcoming=${tournament.status === "registration"}
+                        .lastRebuyLevel=${getLastRebuyLevel(tournament)}
+                      ></phg-tournament-levels-panel>
                     </div>
                   </section>
                 `

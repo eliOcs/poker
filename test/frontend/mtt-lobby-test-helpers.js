@@ -1,5 +1,8 @@
+import { createDefaultTournamentSchedule } from "../../src/shared/tournament.js";
+
 export function createTournamentView() {
   return {
+    ...createDefaultTournamentSchedule(),
     id: "mtt123",
     name: "Friday Deepstack",
     status: "running",

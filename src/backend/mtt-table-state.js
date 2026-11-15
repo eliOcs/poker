@@ -41,6 +41,7 @@ export function applyTournamentStateToTable(tournament, game) {
   game.tournament.initialStack = tournament.initialStack;
   game.tournament.speed = tournament.speed;
   game.tournament.competitionId = tournament.id;
+  game.tournament.lastRebuyLevel = Tournament.getLastRebuyLevel(tournament);
   Object.assign(game.tournament, Tournament.copyTournamentSchedule(tournament));
 }
 
