@@ -5,7 +5,11 @@ import {
   DEFAULT_ENTRY_PERIOD_LEVELS,
   isEntryPeriodOpen,
 } from "../../src/backend/mtt-entry-policy.js";
-import { createMttContext, createUser } from "./mtt-test-context.js";
+import {
+  createMttContext,
+  createUser,
+  tournamentView,
+} from "./mtt-test-context.js";
 
 describe("mtt entry policy", () => {
   const ctx = createMttContext();
@@ -38,10 +42,11 @@ describe("mtt entry policy", () => {
       tableSize: 6,
     });
     const tournament = ctx.manager.getTournament(tournamentId);
+    const lobby = tournamentView(ctx.manager, tournamentId);
     assert.ok(tournament);
 
-    assert.equal(tournament.entryPeriodLevels, DEFAULT_ENTRY_PERIOD_LEVELS);
-    assert.equal(tournament.entryPeriodOpen, false);
+    assert.equal(lobby.entryPeriodLevels, DEFAULT_ENTRY_PERIOD_LEVELS);
+    assert.equal(lobby.entryPeriodOpen, false);
     assert.equal(isEntryPeriodOpen(tournament), false);
     assert.equal(
       ctx.manager.getTournamentView(tournamentId, owner.id).entryPeriodLevels,
@@ -97,7 +102,10 @@ describe("mtt entry policy", () => {
   it("keeps a zero-level entry period closed when play starts", () => {
     const { tournament } = createStartedTournament(0);
 
-    assert.equal(tournament.entryPeriodOpen, false);
+    assert.equal(
+      tournamentView(ctx.manager, tournament.id).entryPeriodOpen,
+      false,
+    );
     assert.equal(isEntryPeriodOpen(tournament), false);
   });
 
@@ -112,9 +120,10 @@ describe("mtt entry policy", () => {
 
       ctx.manager.tickTournament(tournamentId);
 
-      assert.equal(tournament.entryPeriodOpen, false);
-      assert.equal(tournament.onBreak, handPhase === "waiting");
-      assert.equal(tournament.pendingBreak, handPhase === "turn");
+      const lobby = tournamentView(ctx.manager, tournament.id);
+      assert.equal(lobby.entryPeriodOpen, false);
+      assert.equal(lobby.onBreak, handPhase === "waiting");
+      assert.equal(lobby.pendingBreak, handPhase === "turn");
     }
   });
 
@@ -124,18 +133,21 @@ describe("mtt entry policy", () => {
     tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
 
     ctx.manager.tickTournament(tournamentId);
-    assert.equal(tournament.onBreak, true);
-    assert.equal(tournament.entryPeriodOpen, true);
+    const levelFourBreak = tournamentView(ctx.manager, tournament.id);
+    assert.equal(levelFourBreak.onBreak, true);
+    assert.equal(levelFourBreak.entryPeriodOpen, true);
 
     tournament.breakTicks = Tournament.BREAK_DURATION_TICKS - 1;
     ctx.manager.tickTournament(tournamentId);
-    assert.equal(tournament.level, 5);
-    assert.equal(tournament.entryPeriodOpen, true);
+    const levelFive = tournamentView(ctx.manager, tournament.id);
+    assert.equal(levelFive.level, 5);
+    assert.equal(levelFive.entryPeriodOpen, true);
 
     tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
     ctx.manager.tickTournament(tournamentId);
-    assert.equal(tournament.level, 6);
-    assert.equal(tournament.entryPeriodOpen, false);
+    const levelSix = tournamentView(ctx.manager, tournament.id);
+    assert.equal(levelSix.level, 6);
+    assert.equal(levelSix.entryPeriodOpen, false);
   });
 
   it("observes completion of the maximum level and never reopens", () => {
@@ -146,12 +158,16 @@ describe("mtt entry policy", () => {
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.level, maximumLevel);
-    assert.equal(tournament.entryPeriodOpen, false);
+    const lobby = tournamentView(ctx.manager, tournament.id);
+    assert.equal(lobby.level, maximumLevel);
+    assert.equal(lobby.entryPeriodOpen, false);
 
     tournament.level = 1;
     tournament.levelTicks = 0;
     ctx.manager.tickTournament(tournamentId);
-    assert.equal(tournament.entryPeriodOpen, false);
+    assert.equal(
+      tournamentView(ctx.manager, tournament.id).entryPeriodOpen,
+      false,
+    );
   });
 });

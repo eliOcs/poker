@@ -1,9 +1,16 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
+import * as Tournament from "../../src/shared/tournament.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import playerView from "../../src/backend/poker/player-view.js";
 import { createMessageHandler } from "../../src/backend/ws-message-handler.js";
-import { createMttContext, createUser } from "./mtt-test-context.js";
+import {
+  createMttContext,
+  createUser,
+  tournamentView,
+  entrantView,
+  acceptedRebuys,
+} from "./mtt-test-context.js";
 import {
   offersRebuy,
   seatView,
@@ -85,7 +92,10 @@ describe("mtt rebuy integration", () => {
 
     const view = playerView(game, viewer.player);
 
-    assert.equal(view.tournament?.lastRebuyLevel, tournament.entryPeriodLevels);
+    assert.equal(
+      view.tournament?.lastRebuyLevel,
+      tournamentView(ctx.manager, tournament.id).entryPeriodLevels,
+    );
   });
 
   it("omits the rebuy period from the table view when rebuys are disabled", () => {
@@ -114,7 +124,7 @@ describe("mtt rebuy integration", () => {
 
     assert.equal(seatView(game, 1).empty, true);
     assert.equal(
-      tournament.entrants.get(bustedSeat.player.id)?.status,
+      entrantView(ctx.manager, tournament.id, bustedSeat.player.id).status,
       "eliminated",
     );
     assert.throws(
@@ -171,8 +181,11 @@ describe("mtt rebuy integration", () => {
 
     dispatchManagedAction(ctx, game, rebuySeat.player, "rebuy");
 
-    assert.equal(tournament.entrants.get(rebuySeat.player.id)?.rebuysUsed, 1);
-    assert.equal(seatView(game, rebuySeatIndex).stack, tournament.initialStack);
+    assert.equal(acceptedRebuys(ctx.manager, tournament.id), 1);
+    assert.equal(
+      seatView(game, rebuySeatIndex).stack,
+      Tournament.INITIAL_STACK,
+    );
     assert.equal(seatView(game, rebuySeatIndex).player.id, rebuySeat.player.id);
     assert.equal(offersRebuy(game, leaveSeatIndex), true);
     assert.throws(
@@ -189,7 +202,7 @@ describe("mtt rebuy integration", () => {
 
     assert.equal(seatView(game, leaveSeatIndex).empty, true);
     assert.equal(
-      tournament.entrants.get(leaveSeat.player.id)?.status,
+      entrantView(ctx.manager, tournament.id, leaveSeat.player.id).status,
       "eliminated",
     );
     assert.equal(ticksUntilNextHandIsDue(game), 5);
@@ -214,13 +227,13 @@ describe("mtt rebuy integration", () => {
     ctx.playerMoves = [];
     ctx.manager.handleHandFinalized(sourceGame);
 
-    assert.equal(tournament.status, "running");
+    assert.equal(tournamentView(ctx.manager, tournament.id).status, "running");
     assert.equal(ctx.playerMoves.length, 0);
     assert.equal(offersRebuy(sourceGame, 1), true);
 
     dispatchManagedAction(ctx, sourceGame, bustedSeat.player, "rebuy");
 
-    assert.equal(tournament.status, "running");
+    assert.equal(tournamentView(ctx.manager, tournament.id).status, "running");
     assert.equal(offersRebuy(sourceGame, 1), false);
     assert.equal(seatView(sourceGame, 1).player.id, bustedSeat.player.id);
   });
@@ -239,10 +252,10 @@ describe("mtt rebuy integration", () => {
     bustedSeat.sittingOut = true;
 
     ctx.manager.handleHandFinalized(game);
-    assert.equal(tournament.status, "running");
+    assert.equal(tournamentView(ctx.manager, tournament.id).status, "running");
 
     dispatchManagedAction(ctx, game, bustedSeat.player, "leave");
 
-    assert.equal(tournament.status, "finished");
+    assert.equal(tournamentView(ctx.manager, tournament.id).status, "finished");
   });
 });

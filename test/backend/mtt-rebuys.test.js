@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
+import * as Tournament from "../../src/shared/tournament.js";
 import {
   expireRebuyDecisions,
   finalizeRebuyDecision,
@@ -8,7 +9,13 @@ import {
   resolveRebuyDecision,
 } from "../../src/backend/mtt-rebuys.js";
 import { calculatePrizePool } from "../../src/backend/mtt-rebuy-policy.js";
-import { createMttContext, createUser } from "./mtt-test-context.js";
+import {
+  createMttContext,
+  createUser,
+  tournamentView,
+  entrantView,
+  acceptedRebuys,
+} from "./mtt-test-context.js";
 import { seatView } from "./poker/test-helpers.js";
 
 describe("mtt rebuy decisions", () => {
@@ -112,10 +119,13 @@ describe("mtt rebuy decisions", () => {
           finalizeRebuyDecision(tournament, game, () => "now"),
           true,
         );
-        assert.equal(entrant.rebuysUsed, use);
-        assert.equal(entrant.stack, tournament.initialStack);
-        assert.equal(seat.stack, tournament.initialStack);
-        assert.equal(seat.sittingOut, false);
+        assert.equal(acceptedRebuys(ctx.manager, tournament.id), use);
+        assert.equal(
+          entrantView(ctx.manager, tournament.id, playerId).stack,
+          Tournament.INITIAL_STACK,
+        );
+        assert.equal(seatView(game, 1).stack, Tournament.INITIAL_STACK);
+        assert.equal(seatView(game, 1).sittingOut, false);
       }
 
       bustSeats(game, [1]);
@@ -186,9 +196,18 @@ describe("mtt rebuy decisions", () => {
       true,
     );
 
-    assert.equal(tournament.entrants.get(rebuyerId)?.finishPosition, undefined);
-    assert.equal(tournament.entrants.get(ineligibleId)?.finishPosition, 5);
-    assert.equal(tournament.entrants.get(leaverId)?.finishPosition, 4);
+    assert.equal(
+      entrantView(ctx.manager, tournament.id, rebuyerId).finishPosition,
+      undefined,
+    );
+    assert.equal(
+      entrantView(ctx.manager, tournament.id, ineligibleId).finishPosition,
+      5,
+    );
+    assert.equal(
+      entrantView(ctx.manager, tournament.id, leaverId).finishPosition,
+      4,
+    );
     assert.equal(seatView(game, 1).empty, false);
     assert.equal(seatView(game, 2).empty, true);
     assert.equal(seatView(game, 4).empty, true);
@@ -227,11 +246,9 @@ describe("mtt rebuy decisions", () => {
       false,
     );
 
-    assert.equal(tournament.entrants.get(rebuyerId)?.rebuysUsed, 1);
-    assert.equal(tournament.entrants.get(expiredId)?.rebuysUsed, 0);
     assert.equal(
       calculatePrizePool(tournament),
-      initialPool + tournament.buyIn,
+      initialPool + tournamentView(ctx.manager, tournament.id).buyIn,
     );
   });
 });

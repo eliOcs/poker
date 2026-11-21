@@ -5,7 +5,13 @@ import {
   getTotalAcceptedRebuys,
   isRebuyEligibleByCount,
 } from "../../src/backend/mtt-rebuy-policy.js";
-import { createMttContext, createUser } from "./mtt-test-context.js";
+import {
+  createMttContext,
+  createUser,
+  tournamentView,
+  entrantView,
+  acceptedRebuys,
+} from "./mtt-test-context.js";
 
 describe("mtt rebuy policy", () => {
   const ctx = createMttContext();
@@ -22,11 +28,7 @@ describe("mtt rebuy policy", () => {
 
     const tournament = ctx.manager.getTournament(tournamentId);
     assert.ok(tournament);
-    assert.equal(tournament.maxRebuys, 1);
-    assert.deepEqual(
-      [...tournament.entrants.values()].map((entrant) => entrant.rebuysUsed),
-      [0, 0],
-    );
+    assert.equal(tournamentView(ctx.manager, tournamentId).maxRebuys, 1);
     assert.equal(getTotalAcceptedRebuys(tournament), 0);
     assert.equal(calculatePrizePool(tournament), 1_000);
   });
@@ -141,7 +143,7 @@ describe("mtt rebuy policy", () => {
     owner.rebuysUsed = 1;
 
     ctx.manager.startTournament(tournamentId, "owner");
-    assert.equal(owner.rebuysUsed, 1);
+    assert.equal(acceptedRebuys(ctx.manager, tournamentId), 1);
     const sourceTableId = owner.tableId;
     assert.ok(sourceTableId);
     const sourceTable = ctx.games.get(sourceTableId);
@@ -156,7 +158,10 @@ describe("mtt rebuy policy", () => {
     ctx.manager.handleHandFinalized(sourceTable);
     ctx.manager.handleTableAction(bustedSeat.player, sourceTable, "leave");
 
-    assert.equal(owner.rebuysUsed, 1);
-    assert.notEqual(owner.tableId, sourceTableId);
+    assert.equal(acceptedRebuys(ctx.manager, tournamentId), 1);
+    assert.notEqual(
+      entrantView(ctx.manager, tournamentId, "owner").tableId,
+      sourceTableId,
+    );
   });
 });

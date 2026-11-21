@@ -9,6 +9,8 @@ import {
   createUser,
   countActivePlayers,
   createMttContext,
+  tournamentView,
+  openTables,
 } from "./mtt-test-context.js";
 import {
   spectatorView,
@@ -59,17 +61,26 @@ describe("mtt-manager", () => {
     const tournament = ctx.manager.getTournament(tournamentId);
     assert.ok(tournament);
     const onePlayerLevels = tournament.blindLevels;
-    assert.equal(tournament.durationMinutes, 140);
+    assert.equal(
+      tournamentView(ctx.manager, tournamentId).durationMinutes,
+      140,
+    );
 
     ctx.tournamentBroadcasts = [];
     ctx.manager.registerPlayer(tournamentId, createUser("p2"));
     assert.notStrictEqual(tournament.blindLevels, onePlayerLevels);
-    assert.equal(tournament.durationMinutes, 180);
+    assert.equal(
+      tournamentView(ctx.manager, tournamentId).durationMinutes,
+      180,
+    );
     assert.deepEqual(ctx.tournamentBroadcasts, [tournamentId]);
 
     ctx.tournamentBroadcasts = [];
     ctx.manager.unregisterPlayer(tournamentId, "p2", "p2");
-    assert.equal(tournament.durationMinutes, 140);
+    assert.equal(
+      tournamentView(ctx.manager, tournamentId).durationMinutes,
+      140,
+    );
     assert.deepEqual(ctx.tournamentBroadcasts, [tournamentId]);
   });
 
@@ -85,11 +96,12 @@ describe("mtt-manager", () => {
     const tournament = ctx.manager.getTournament(tournamentId);
     assert.ok(tournament);
     const game = ctx.games.get(tournament.tables[0].tableId);
+    const lobby = tournamentView(ctx.manager, tournamentId);
     assert.ok(game?.tournament?.kind === "mtt");
 
-    assert.equal(tournament.speed, "turbo");
-    assert.equal(tournament.levelDurationTicks, 600);
-    assert.equal(tournament.durationMinutes, 90);
+    assert.equal(lobby.speed, "turbo");
+    assert.equal(lobby.levelDurationTicks, 600);
+    assert.equal(lobby.durationMinutes, 90);
     assert.equal(view.speed, "turbo");
     assert.equal(spectatorView(game).tournament.speed, "turbo");
   });
@@ -254,10 +266,10 @@ describe("mtt-manager", () => {
 
     ctx.manager.startTournament(tournamentId, "owner");
 
-    const tournament = ctx.manager.getTournament(tournamentId);
-    assert.ok(tournament);
     assert.deepEqual(
-      tournament.tables.map((table) => ctx.games.get(table.tableId)?.countdown),
+      openTables(ctx, tournamentId).map(
+        (table) => spectatorView(ctx.games.get(table.tableId)).countdown,
+      ),
       [60, 60],
     );
   });
@@ -283,47 +295,45 @@ describe("mtt-manager", () => {
     assert.ok(tournament);
     const firstTable = ctx.games.get(tournament.tables[0].tableId);
     const secondTable = ctx.games.get(tournament.tables[1].tableId);
+    const lobby = tournamentView(ctx.manager, tournamentId);
     assert.ok(firstTable);
     assert.ok(secondTable);
     assert.equal(countActivePlayers(firstTable), 4);
     assert.equal(countActivePlayers(secondTable), 3);
-    assert.equal(tournament.speed, "normal");
-    assert.equal(tournament.blindLevels.length, 16);
-    assert.deepStrictEqual(tournament.blindLevels[0], {
+    assert.equal(lobby.speed, "normal");
+    assert.equal(lobby.blindLevels.length, 16);
+    assert.deepStrictEqual(lobby.blindLevels[0], {
       level: 1,
       small: 2500,
       big: 5000,
       ante: 0,
     });
-    assert.equal(
-      tournament.levelDurationTicks,
-      Tournament.LEVEL_DURATION_TICKS,
-    );
-    assert.deepStrictEqual(tournament.breakAfterLevels, [4, 8, 12]);
-    assert.equal(tournament.durationMinutes, 260);
+    assert.equal(lobby.levelDurationTicks, Tournament.LEVEL_DURATION_TICKS);
+    assert.deepStrictEqual(lobby.breakAfterLevels, [4, 8, 12]);
+    assert.equal(lobby.durationMinutes, 260);
     assert.equal(view.speed, "normal");
     assert.deepStrictEqual(
       spectatorView(firstTable).tournament?.blindLevels,
-      tournament.blindLevels,
+      lobby.blindLevels,
     );
     assert.notStrictEqual(
       firstTable.tournament?.blindLevels,
       tournament.blindLevels,
     );
-    assert.deepStrictEqual(view.blindLevels, tournament.blindLevels);
+    assert.deepStrictEqual(view.blindLevels, lobby.blindLevels);
     assert.notStrictEqual(view.blindLevels, tournament.blindLevels);
 
     tournament.levelTicks = tournament.levelDurationTicks - 1;
     ctx.manager.tickTournament(tournamentId);
 
     const levelTwoBlinds = tournament.blindLevels[1];
-    assert.equal(tournament.level, 2);
+    assert.equal(tournamentView(ctx.manager, tournamentId).level, 2);
     assert.deepStrictEqual(spectatorView(firstTable).blinds, {
       ante: levelTwoBlinds.ante,
       small: levelTwoBlinds.small,
       big: levelTwoBlinds.big,
     });
-    assert.deepStrictEqual(secondTable.blinds, {
+    assert.deepStrictEqual(spectatorView(secondTable).blinds, {
       ante: levelTwoBlinds.ante,
       small: levelTwoBlinds.small,
       big: levelTwoBlinds.big,
@@ -349,13 +359,15 @@ describe("mtt-manager", () => {
     table.hand.phase = "turn";
 
     ctx.manager.tickTournament(tournamentId);
-    assert.equal(tournament.pendingBreak, true);
-    assert.equal(tournament.onBreak, false);
+    const duringHand = tournamentView(ctx.manager, tournamentId);
+    assert.equal(duringHand.pendingBreak, true);
+    assert.equal(duringHand.onBreak, false);
 
     table.hand.phase = "waiting";
     ctx.manager.handleHandFinalized(table);
-    assert.equal(tournament.pendingBreak, false);
-    assert.equal(tournament.onBreak, true);
+    const afterHand = tournamentView(ctx.manager, tournamentId);
+    assert.equal(afterHand.pendingBreak, false);
+    assert.equal(afterHand.onBreak, true);
   });
 
   it("starts pending breaks on tick for a single-table tournament", () => {
@@ -378,18 +390,19 @@ describe("mtt-manager", () => {
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.pendingBreak, true);
-    assert.equal(tournament.onBreak, false);
-    assert.equal(tournament.levelTicks, 0);
+    const duringHand = tournamentView(ctx.manager, tournamentId);
+    assert.equal(duringHand.pendingBreak, true);
+    assert.equal(duringHand.onBreak, false);
+    assert.equal(duringHand.timeToNextLevel, duringHand.levelDurationTicks);
 
     table.hand.phase = "waiting";
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.pendingBreak, false);
-    assert.equal(tournament.onBreak, true);
-    assert.equal(tournament.levelTicks, 0);
-    assert.equal(tournament.breakTicks, 0);
+    const afterHand = tournamentView(ctx.manager, tournamentId);
+    assert.equal(afterHand.pendingBreak, false);
+    assert.equal(afterHand.onBreak, true);
+    assert.equal(afterHand.timeToNextLevel, afterHand.breakDurationTicks);
   });
 
   it("keeps hand history open for shows until the next hand starts", () => {
@@ -515,18 +528,19 @@ describe("mtt-manager", () => {
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.pendingBreak, true);
-    assert.equal(tournament.onBreak, false);
-    assert.equal(tournament.levelTicks, 0);
+    const duringHand = tournamentView(ctx.manager, tournamentId);
+    assert.equal(duringHand.pendingBreak, true);
+    assert.equal(duringHand.onBreak, false);
+    assert.equal(duringHand.timeToNextLevel, duringHand.levelDurationTicks);
 
     firstTable.hand.phase = "waiting";
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.pendingBreak, false);
-    assert.equal(tournament.onBreak, true);
-    assert.equal(tournament.levelTicks, 0);
-    assert.equal(tournament.breakTicks, 0);
+    const afterHand = tournamentView(ctx.manager, tournamentId);
+    assert.equal(afterHand.pendingBreak, false);
+    assert.equal(afterHand.onBreak, true);
+    assert.equal(afterHand.timeToNextLevel, afterHand.breakDurationTicks);
   });
 
   it("restarts waiting-table countdowns when a break ends", () => {
@@ -551,8 +565,9 @@ describe("mtt-manager", () => {
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.onBreak, false);
-    assert.equal(tournament.level, Tournament.BREAK_AFTER_LEVELS[0] + 1);
+    const lobby = tournamentView(ctx.manager, tournamentId);
+    assert.equal(lobby.onBreak, false);
+    assert.equal(lobby.level, Tournament.BREAK_AFTER_LEVELS[0] + 1);
     assert.equal(ticksUntilNextHandIsDue(table), 5);
   });
 });

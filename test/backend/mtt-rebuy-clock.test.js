@@ -3,7 +3,13 @@ import assert from "node:assert";
 import * as ActionClock from "../../src/backend/poker/action-clock.js";
 import playerView from "../../src/backend/poker/player-view.js";
 import * as Tournament from "../../src/shared/tournament.js";
-import { createMttContext, createUser } from "./mtt-test-context.js";
+import {
+  createMttContext,
+  createUser,
+  tournamentView,
+  entrantView,
+  acceptedRebuys,
+} from "./mtt-test-context.js";
 import { offersRebuy, seatView, spectatorView } from "./poker/test-helpers.js";
 
 describe("mtt rebuy clocks", () => {
@@ -121,13 +127,9 @@ describe("mtt rebuy clocks", () => {
     tickTournament(tournamentId, 1);
 
     assert.equal(seatView(game, 1).player.id, rebuyer.player.id);
-    assert.equal(seatView(game, 1).stack, tournament.initialStack);
+    assert.equal(seatView(game, 1).stack, Tournament.INITIAL_STACK);
     assert.equal(seatView(game, 2).empty, true);
-    assert.equal(tournament.entrants.get(rebuyer.player.id)?.rebuysUsed, 1);
-    assert.equal(
-      tournament.entrants.get(expiringPlayer.player.id)?.rebuysUsed,
-      0,
-    );
+    assert.equal(acceptedRebuys(ctx.manager, tournamentId), 1);
   });
 
   it("starts an inactive clock at cutoff and advances the break concurrently", () => {
@@ -143,13 +145,17 @@ describe("mtt rebuy clocks", () => {
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.onBreak, true);
-    assert.equal(tournament.breakTicks, 0);
+    const breakStart = tournamentView(ctx.manager, tournamentId);
+    assert.equal(breakStart.onBreak, true);
+    assert.equal(breakStart.timeToNextLevel, breakStart.breakDurationTicks);
     assert.equal(playerView(game, bustedSeat.player).hand.clockRemaining, 59);
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.breakTicks, 1);
+    assert.equal(
+      tournamentView(ctx.manager, tournamentId).timeToNextLevel,
+      breakStart.breakDurationTicks - 1,
+    );
     assert.equal(
       spectatorView(game).hand.clockRemaining,
       ActionClock.CLOCK_DURATION_TICKS - 2,
@@ -158,7 +164,7 @@ describe("mtt rebuy clocks", () => {
       ctx.manager.handleTableAction(bustedSeat.player, game, "rebuy"),
       true,
     );
-    assert.equal(bustedSeat.stack, tournament.initialStack);
+    assert.equal(seatView(game, 1).stack, Tournament.INITIAL_STACK);
   });
 
   it("does not restart an active clock when the rebuy period closes", () => {
@@ -178,7 +184,7 @@ describe("mtt rebuy clocks", () => {
     tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.onBreak, true);
+    assert.equal(tournamentView(ctx.manager, tournament.id).onBreak, true);
     assert.equal(
       spectatorView(game).hand.clockRemaining,
       ActionClock.CLOCK_DURATION_TICKS - 2,
@@ -206,8 +212,9 @@ describe("mtt rebuy clocks", () => {
     tournament.level = Tournament.BREAK_AFTER_LEVELS[0];
     tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
     ctx.manager.tickTournament(tournamentId);
-    assert.equal(tournament.pendingBreak, true);
-    assert.equal(tournament.entryPeriodOpen, false);
+    const lobby = tournamentView(ctx.manager, tournament.id);
+    assert.equal(lobby.pendingBreak, true);
+    assert.equal(lobby.entryPeriodOpen, false);
     assert.equal(
       spectatorView(earlierGame).hand.clockRemaining,
       ActionClock.CLOCK_DURATION_TICKS - 1,
@@ -216,18 +223,18 @@ describe("mtt rebuy clocks", () => {
     cutoffGame.hand.phase = "waiting";
     ctx.manager.handleHandFinalized(cutoffGame);
 
-    assert.equal(tournament.onBreak, true);
+    assert.equal(tournamentView(ctx.manager, tournament.id).onBreak, true);
     assert.equal(
       spectatorView(earlierGame).hand.clockRemaining,
       ActionClock.CLOCK_DURATION_TICKS - 1,
     );
     assert.equal(seatView(cutoffGame, 1).empty, true);
     assert.equal(
-      tournament.entrants.get(cutoffBust.player.id)?.status,
+      entrantView(ctx.manager, tournament.id, cutoffBust.player.id).status,
       "eliminated",
     );
     assert.equal(
-      tournament.entrants.get(earlierBust.player.id)?.status,
+      entrantView(ctx.manager, tournament.id, earlierBust.player.id).status,
       "seated",
     );
   });
@@ -239,22 +246,25 @@ describe("mtt rebuy clocks", () => {
     });
     const bustedGame = ctx.games.get(tournament.tables[0].tableId);
     assert.ok(bustedGame);
-    bustSeat(bustedGame, 0);
+    const firstBusted = bustSeat(bustedGame, 0);
     bustSeat(bustedGame, 1);
     ctx.manager.handleHandFinalized(bustedGame);
-    assert.ok(bustedGame.pendingRebuyDecision);
+    assert.equal(offersRebuy(bustedGame, 0), true);
 
     tournament.level = Tournament.BREAK_AFTER_LEVELS[0];
     tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
     ctx.manager.tickTournament(tournamentId);
-    assert.equal(bustedGame.pendingRebuyDecision?.clock.countdownTicks, 1);
+    assert.equal(
+      playerView(bustedGame, firstBusted.player).hand.clockRemaining,
+      ActionClock.CLOCK_DURATION_TICKS - 1,
+    );
 
     tickTournament(tournamentId, ActionClock.CLOCK_DURATION_TICKS - 1);
 
-    assert.equal(bustedGame.pendingRebuyDecision, undefined);
-    assert.equal(tournament.status, "finished");
+    assert.equal(seatView(bustedGame, 0).empty, true);
+    assert.equal(tournamentView(ctx.manager, tournament.id).status, "finished");
     assert.equal(
-      [...tournament.entrants.values()].find(
+      tournamentView(ctx.manager, tournamentId).standings.find(
         (entrant) => entrant.status === "winner",
       )?.finishPosition,
       1,

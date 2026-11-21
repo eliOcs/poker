@@ -1,5 +1,6 @@
 import * as Store from "../../src/backend/store.js";
 import { createMttManager } from "../../src/backend/mtt.js";
+import { spectatorView } from "./poker/test-helpers.js";
 
 export const FINAL_TABLE_NAME = "Final Table";
 
@@ -22,31 +23,89 @@ export function createUser(id, name = id) {
  * @returns {number}
  */
 export function countActivePlayers(game) {
-  return game.seats.filter((seat) => !seat.empty && seat.stack > 0).length;
+  return spectatorView(game).seats.filter(
+    (seat) => !seat.empty && seat.stack > 0,
+  ).length;
+}
+
+const SPECTATOR_ID = "spectator";
+
+/**
+ * @param {ReturnType<typeof createMttManager>} manager
+ * @param {string} tournamentId
+ */
+export function tournamentView(manager, tournamentId) {
+  return manager.getTournamentView(tournamentId, SPECTATOR_ID);
 }
 
 /**
- * @param {{ tables: Array<{ tableId: string, tableName: string, closedAt?: string }> }} tournament
- * @param {Map<string, import("../../src/backend/poker/game.js").Game>} games
+ * @param {ReturnType<typeof createMttManager>} manager
+ * @param {string} tournamentId
+ * @param {string} playerId
+ */
+export function entrantView(manager, tournamentId, playerId) {
+  const entrant = tournamentView(manager, tournamentId).standings.find(
+    (standing) => standing.playerId === playerId,
+  );
+  if (!entrant) throw new Error(`No entrant ${playerId}`);
+  return entrant;
+}
+
+/**
+ * @param {ReturnType<typeof createMttManager>} manager
+ * @param {string} tournamentId
  * @returns {number}
  */
-export function countTournamentActivePlayers(tournament, games) {
-  return tournament.tables.reduce((count, table) => {
-    const game = games.get(table.tableId);
-    return count + (game ? countActivePlayers(game) : 0);
-  }, 0);
+export function acceptedRebuys(manager, tournamentId) {
+  const { prizePool, buyIn, entrants } = tournamentView(manager, tournamentId);
+  return prizePool / buyIn - entrants.length;
+}
+
+/** @typedef {{ manager: ReturnType<typeof createMttManager>, games: Map<string, import("../../src/backend/poker/game.js").Game> }} MttContext */
+
+/**
+ * @param {MttContext} ctx
+ * @param {string} tournamentId
+ */
+export function openTables(ctx, tournamentId) {
+  return tournamentView(ctx.manager, tournamentId).tables.filter(
+    (table) => !table.closed,
+  );
 }
 
 /**
- * @param {{ tables: Array<{ tableId: string, tableName: string, closedAt?: string }> }} tournament
- * @param {Map<string, import("../../src/backend/poker/game.js").Game>} games
+ * @param {MttContext} ctx
+ * @param {string} tournamentId
+ * @returns {boolean[]}
+ */
+export function tablesClosed(ctx, tournamentId) {
+  return tournamentView(ctx.manager, tournamentId).tables.map(
+    (table) => table.closed,
+  );
+}
+
+/**
+ * @param {MttContext} ctx
+ * @param {string} tournamentId
+ * @returns {number}
+ */
+export function countTournamentActivePlayers(ctx, tournamentId) {
+  return tournamentView(ctx.manager, tournamentId).tables.reduce(
+    (count, table) => count + table.playerCount,
+    0,
+  );
+}
+
+/**
+ * @param {MttContext} ctx
+ * @param {string} tournamentId
  * @returns {import("../../src/backend/poker/game.js").Game|undefined}
  */
-export function getOpenFinalTable(tournament, games) {
-  const finalTable = tournament.tables.find(
-    (table) => table.tableName === FINAL_TABLE_NAME && table.closedAt == null,
+export function getOpenFinalTable(ctx, tournamentId) {
+  const finalTable = openTables(ctx, tournamentId).find(
+    (table) => table.tableName === FINAL_TABLE_NAME,
   );
-  return finalTable ? games.get(finalTable.tableId) : undefined;
+  return finalTable ? ctx.games.get(finalTable.tableId) : undefined;
 }
 
 /**

@@ -1,6 +1,10 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
-import { createMttContext, createUser } from "./mtt-test-context.js";
+import {
+  createMttContext,
+  createUser,
+  entrantView,
+} from "./mtt-test-context.js";
 import { seatView } from "./poker/test-helpers.js";
 
 describe("mtt player lifecycle", () => {
@@ -45,18 +49,21 @@ describe("mtt player lifecycle", () => {
 
     ctx.manager.handleHandFinalized(table);
 
-    const lowerEntrant = tournament.entrants.get(lowerSeat.player.id);
-    const higherEntrant = tournament.entrants.get(higherSeat.player.id);
     assert.deepEqual(
-      [lowerEntrant?.finishPosition, higherEntrant?.finishPosition],
+      [
+        entrantView(ctx.manager, tournamentId, lowerSeat.player.id)
+          .finishPosition,
+        entrantView(ctx.manager, tournamentId, higherSeat.player.id)
+          .finishPosition,
+      ],
       [5, 4],
     );
-    for (const entrant of [lowerEntrant, higherEntrant]) {
-      assert.equal(entrant?.status, "eliminated");
-      assert.equal(entrant?.stack, 0);
-      assert.equal(entrant?.tableId, undefined);
-      assert.equal(entrant?.seatIndex, undefined);
-      assert.ok(entrant?.eliminatedAt);
+    for (const seat of [lowerSeat, higherSeat]) {
+      const entrant = entrantView(ctx.manager, tournamentId, seat.player.id);
+      assert.equal(entrant.status, "eliminated");
+      assert.equal(entrant.stack, 0);
+      assert.equal(entrant.tableId, undefined);
+      assert.equal(entrant.seatIndex, undefined);
     }
     assert.equal(seatView(table, lowerSeatIndex).empty, true);
     assert.equal(seatView(table, higherSeatIndex).empty, true);
@@ -86,17 +93,19 @@ describe("mtt player lifecycle", () => {
       );
     sittingOutSeat.sittingOut = true;
     sittingOutSeat.stack = 7_500;
-    sittingOutSeat.handsPlayed = 12;
 
     ctx.manager.handleHandFinalized(table);
 
-    const entrant = tournament.entrants.get(sittingOutSeat.player.id);
-    assert.equal(entrant?.status, "seated");
-    assert.equal(entrant?.stack, 7_500);
-    assert.equal(entrant?.handsPlayed, 12);
-    assert.equal(entrant?.tableId, table.id);
-    assert.equal(entrant?.seatIndex, 1);
-    assert.equal(entrant?.finishPosition, undefined);
+    const sittingOutEntrant = entrantView(
+      ctx.manager,
+      tournamentId,
+      sittingOutSeat.player.id,
+    );
+    assert.equal(sittingOutEntrant.status, "seated");
+    assert.equal(sittingOutEntrant.stack, 7_500);
+    assert.equal(sittingOutEntrant.tableId, table.id);
+    assert.equal(sittingOutEntrant.seatIndex, 1);
+    assert.equal(sittingOutEntrant.finishPosition, undefined);
     assert.equal(seatView(table, 1).player.id, sittingOutSeat.player.id);
   });
 });

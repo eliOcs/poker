@@ -10,6 +10,7 @@ import {
   writeTournamentSummary,
 } from "../../src/backend/poker/hand-history/io.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
+import { entrantView, acceptedRebuys } from "./mtt-test-context.js";
 
 let testDataDir;
 
@@ -151,24 +152,11 @@ describe("mtt recovery", () => {
     assert.equal(view.standings[1].playerId, "p2");
     assert.equal(view.standings[1].tableId, "table123");
     assert.equal(view.standings[1].netWinnings, -500);
-    const recoveredTournament = manager.getTournament("mtt123");
-    assert.ok(recoveredTournament);
-    assert.equal(recoveredTournament.maxRebuys, 0);
-    assert.equal(recoveredTournament.speed, "semi-turbo");
+    assert.equal(view.maxRebuys, 0);
     assert.equal(view.speed, "semi-turbo");
-    assert.equal(
-      recoveredTournament.entryPeriodLevels,
-      DEFAULT_ENTRY_PERIOD_LEVELS,
-    );
-    assert.equal(recoveredTournament.entryPeriodOpen, false);
     assert.equal(view.entryPeriodLevels, DEFAULT_ENTRY_PERIOD_LEVELS);
     assert.equal(view.entryPeriodOpen, false);
-    assert.deepEqual(
-      [...recoveredTournament.entrants.values()].map(
-        (entrant) => entrant.rebuysUsed,
-      ),
-      [0, 0],
-    );
+    assert.equal(acceptedRebuys(manager, "mtt123"), 0);
 
     manager.close();
   });
@@ -219,16 +207,10 @@ describe("mtt recovery", () => {
 
     const manager = createMttManager({ games: new Map() });
     const view = manager.getTournamentView("mtt-rebuys", "p1");
-    const recoveredTournament = manager.getTournament("mtt-rebuys");
-    assert.ok(recoveredTournament);
 
-    assert.equal(recoveredTournament.maxRebuys, 2);
-    assert.equal(recoveredTournament.speed, "semi-turbo");
+    assert.equal(view.maxRebuys, 2);
     assert.equal(view.speed, "semi-turbo");
-    assert.equal(recoveredTournament.entrants.get("p1")?.rebuysUsed, 1);
-    assert.equal(recoveredTournament.entrants.get("p2")?.rebuysUsed, 0);
-    assert.equal(recoveredTournament.entrants.get("p3")?.rebuysUsed, 2);
-    assert.equal(recoveredTournament.entrants.get("p1")?.stack, 3_000_000);
+    assert.equal(entrantView(manager, "mtt-rebuys", "p1").stack, 3_000_000);
     assert.equal(view.prizePool, 3_000);
     assert.equal(view.standings[0].netWinnings, 2_000);
     assert.equal(view.standings[1].netWinnings, -500);

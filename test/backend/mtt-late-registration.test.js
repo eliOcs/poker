@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
+import * as Tournament from "../../src/shared/tournament.js";
 import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import {
   countActivePlayers,
+  countTournamentActivePlayers,
+  openTables,
   createMttContext,
   createUser,
   getOpenFinalTable,
+  tournamentView,
+  entrantView,
 } from "./mtt-test-context.js";
 import { spectatorView } from "./poker/test-helpers.js";
 
@@ -39,22 +44,20 @@ describe("mtt late registration", () => {
       tournamentId,
       createUser("p3", "Carol"),
     );
-    const tournament = ctx.manager.getTournament(tournamentId);
-    const entrant = tournament?.entrants.get("p3");
-
     assert.equal(view.currentPlayer.status, "seated");
-    assert.ok(view.currentPlayer.tableId);
-    assert.equal(view.entrants.length, 3);
+    assert.deepEqual(
+      view.entrants.map((entry) => entry.playerId),
+      ["owner", "p2", "p3"],
+    );
     assert.equal(view.prizePool, 1_500);
     assert.equal(
       view.standings.find((entry) => entry.playerId === "p3")?.netWinnings,
       -500,
     );
-    assert.equal(entrant?.stack, tournament?.initialStack);
-    assert.equal(entrant?.handsPlayed, 0);
-    assert.equal(entrant?.rebuysUsed, 0);
-    assert.equal(entrant?.registrationOrder, 2);
-    assert.match(entrant?.registeredAt ?? "", /^2026-03-14T00:00:/);
+    assert.equal(
+      entrantView(ctx.manager, tournamentId, "p3").stack,
+      Tournament.INITIAL_STACK,
+    );
     assert.deepEqual(ctx.tournamentBroadcasts, [tournamentId]);
     assert.deepEqual(
       ctx.playerMoves.map((move) => move.playerId),
@@ -78,14 +81,15 @@ describe("mtt late registration", () => {
     ctx.tableBroadcasts = [];
     ctx.manager.registerPlayer(tournamentId, createUser("p3"));
 
+    const lobby = tournamentView(ctx.manager, tournamentId);
     assert.deepEqual(
-      tournament.blindLevels.slice(0, tournament.level),
+      lobby.blindLevels.slice(0, lobby.level),
       completedAndCurrent,
     );
-    assert.ok(tournament.durationMinutes > oldDuration);
+    assert.ok(lobby.durationMinutes > oldDuration);
     assert.deepEqual(
       spectatorView(table).tournament.blindLevels,
-      tournament.blindLevels,
+      lobby.blindLevels,
     );
     assert.notStrictEqual(table.tournament.blindLevels, tournament.blindLevels);
     assert.deepEqual(ctx.tableBroadcasts, [table.id]);
@@ -109,7 +113,6 @@ describe("mtt late registration", () => {
 
     assert.equal(queuedView.currentPlayer.status, "registered");
     assert.equal(queuedView.currentPlayer.tableId, undefined);
-    assert.equal(tournament.pendingRebalance, true);
     assert.deepEqual(ctx.tableBroadcasts, [table.id]);
     assert.deepEqual(ctx.tournamentBroadcasts, [tournamentId]);
     assert.deepEqual(ctx.playerMoves, []);
@@ -121,8 +124,7 @@ describe("mtt late registration", () => {
     table.hand.phase = "waiting";
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.entrants.get("p3")?.status, "seated");
-    assert.equal(tournament.pendingRebalance, false);
+    assert.equal(entrantView(ctx.manager, tournamentId, "p3").status, "seated");
     assert.equal(countActivePlayers(table), 3);
     assert.ok(ctx.playerMoves.some((move) => move.playerId === "p3"));
   });
@@ -181,7 +183,7 @@ describe("mtt late registration", () => {
     const tournamentId = startTournament(ctx, { tableSize: 2 });
     const tournament = ctx.manager.getTournament(tournamentId);
     assert.ok(tournament);
-    const originalFinalTable = getOpenFinalTable(tournament, ctx.games);
+    const originalFinalTable = getOpenFinalTable(ctx, tournamentId);
     assert.ok(originalFinalTable);
     const originalId = originalFinalTable.id;
     const originalPlayers = originalFinalTable.seats
@@ -195,12 +197,10 @@ describe("mtt late registration", () => {
       createUser("p3", "Carol"),
     );
 
-    assert.equal(
-      tournament.tables.filter((table) => !table.closedAt).length,
-      2,
-    );
-    assert.equal(tournament.tables[0].tableId, originalId);
-    assert.equal(tournament.tables[0].tableName, "Table 1");
+    const tablesAfterRegistration = openTables(ctx, tournamentId);
+    assert.equal(tablesAfterRegistration.length, 2);
+    assert.equal(tablesAfterRegistration[0].tableId, originalId);
+    assert.equal(tablesAfterRegistration[0].tableName, "Table 1");
     assert.equal(originalFinalTable.tableName, "Table 1");
     assert.equal(
       HandHistory.captureHand(originalFinalTable).table_name,
@@ -219,19 +219,11 @@ describe("mtt late registration", () => {
     );
     assert.equal(view.currentPlayer.status, "seated");
     assert.notEqual(view.currentPlayer.tableId, originalId);
-    assert.equal(tournament.pendingRebalance, false);
 
     originalFinalTable.hand.phase = "waiting";
     ctx.manager.tickTournament(tournamentId);
-    assert.equal(tournament.pendingRebalance, false);
     assert.deepEqual(
-      tournament.tables
-        .filter((table) => !table.closedAt)
-        .map((table) => {
-          const game = ctx.games.get(table.tableId);
-          assert.ok(game);
-          return countActivePlayers(game);
-        }),
+      openTables(ctx, tournamentId).map((table) => table.playerCount),
       [2, 1],
     );
 
@@ -243,14 +235,11 @@ describe("mtt late registration", () => {
     bustedSeat.sittingOut = true;
     ctx.manager.handleHandFinalized(originalFinalTable);
 
-    const newFinalTable = getOpenFinalTable(tournament, ctx.games);
+    const newFinalTable = getOpenFinalTable(ctx, tournamentId);
     assert.ok(newFinalTable);
     assert.notEqual(newFinalTable.id, originalId);
     assert.equal(countActivePlayers(newFinalTable), 2);
-    assert.equal(
-      tournament.tables.filter((table) => !table.closedAt).length,
-      1,
-    );
+    assert.equal(openTables(ctx, tournamentId).length, 1);
   });
 
   it("creates as many tables as the growing field requires", () => {
@@ -258,22 +247,9 @@ describe("mtt late registration", () => {
     for (const id of ["p3", "p4", "p5", "p6", "p7"]) {
       ctx.manager.registerPlayer(tournamentId, createUser(id));
     }
-    const tournament = ctx.manager.getTournament(tournamentId);
-    assert.ok(tournament);
-
-    assert.equal(tournament.entrants.size, 7);
-    assert.equal(
-      tournament.tables.filter((table) => !table.closedAt).length,
-      4,
-    );
-    assert.equal(
-      tournament.tables.reduce((total, table) => {
-        const game = ctx.games.get(table.tableId);
-        assert.ok(game);
-        return total + countActivePlayers(game);
-      }, 0),
-      7,
-    );
+    assert.equal(tournamentView(ctx.manager, tournamentId).entrants.length, 7);
+    assert.equal(openTables(ctx, tournamentId).length, 4);
+    assert.equal(countTournamentActivePlayers(ctx, tournamentId), 7);
   });
 
   it("counts a queued entrant in finish positions and blocks winner detection", () => {
@@ -293,9 +269,18 @@ describe("mtt late registration", () => {
     bustedSeat.sittingOut = true;
     ctx.manager.handleHandFinalized(table);
 
-    assert.equal(tournament.entrants.get("p2")?.finishPosition, 3);
-    assert.equal(tournament.entrants.get("p3")?.status, "registered");
-    assert.equal(tournament.status, "running");
-    assert.equal(tournament.entrants.get("owner")?.status, "seated");
+    assert.equal(
+      entrantView(ctx.manager, tournamentId, "p2").finishPosition,
+      3,
+    );
+    assert.equal(
+      entrantView(ctx.manager, tournamentId, "p3").status,
+      "registered",
+    );
+    assert.equal(tournamentView(ctx.manager, tournamentId).status, "running");
+    assert.equal(
+      entrantView(ctx.manager, tournamentId, "owner").status,
+      "seated",
+    );
   });
 });

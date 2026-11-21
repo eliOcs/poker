@@ -12,7 +12,13 @@ import {
 import { HttpError } from "../../src/backend/http-error.js";
 import { handleRequest } from "../../src/backend/http-routes.js";
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "../../src/backend/mtt-entry-policy.js";
-import { createMttContext, createUser } from "./mtt-test-context.js";
+import { spectatorView } from "./poker/test-helpers.js";
+import {
+  createMttContext,
+  createUser,
+  tournamentView,
+  entrantView,
+} from "./mtt-test-context.js";
 
 describe("game-routes", () => {
   it("returns the live cash path for a seated player", () => {
@@ -117,9 +123,10 @@ describe("game-routes", () => {
         assert.equal(response.status, 200);
         const { id } = await response.json();
         const tournament = ctx.manager.getTournament(id);
+        const lobby = tournamentView(ctx.manager, id);
         assert.ok(tournament);
-        assert.equal(tournament.entryPeriodLevels, DEFAULT_ENTRY_PERIOD_LEVELS);
-        assert.equal(tournament.speed, "normal");
+        assert.equal(lobby.entryPeriodLevels, DEFAULT_ENTRY_PERIOD_LEVELS);
+        assert.equal(lobby.speed, "normal");
 
         const invalidResponse = await fetch(
           `http://127.0.0.1:${address.port}/mtt`,
@@ -152,8 +159,9 @@ describe("game-routes", () => {
         assert.equal(sitAndGoResponse.status, 200);
         const { id: sitAndGoId } = await sitAndGoResponse.json();
         const sitAndGo = ctx.games.get(sitAndGoId);
-        assert.equal(sitAndGo?.tournament?.speed, "turbo");
-        assert.equal(sitAndGo?.tournament?.durationMinutes, 80);
+        assert.ok(sitAndGo);
+        assert.equal(spectatorView(sitAndGo).tournament.speed, "turbo");
+        assert.equal(spectatorView(sitAndGo).tournament.durationMinutes, 80);
       } finally {
         server.close();
         await once(server, "close");
@@ -226,7 +234,10 @@ describe("game-routes", () => {
         assert.ok(acceptedTournament);
         const acceptedEntrant = acceptedTournament.entrants.get(latePlayer.id);
         assert.ok(acceptedEntrant);
-        assert.equal(acceptedEntrant.status, "registered");
+        assert.equal(
+          entrantView(ctx.manager, tournamentId, latePlayer.id).status,
+          "registered",
+        );
 
         tournament.entryPeriodOpen = false;
         const rejectedResponse = await fetch(url, {
@@ -238,9 +249,12 @@ describe("game-routes", () => {
           error: "registration is closed",
           status: 400,
         });
-        const rejectedTournament = ctx.manager.getTournament(tournamentId);
-        assert.ok(rejectedTournament);
-        assert.equal(rejectedTournament.entrants.has(closedPlayer.id), false);
+        assert.equal(
+          tournamentView(ctx.manager, tournamentId).entrants.some(
+            (entrant) => entrant.playerId === closedPlayer.id,
+          ),
+          false,
+        );
       } finally {
         server.close();
         await once(server, "close");

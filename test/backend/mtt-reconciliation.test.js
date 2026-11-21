@@ -4,6 +4,7 @@ import {
   createMttContext,
   createUser,
   getOpenFinalTable,
+  tournamentView,
 } from "./mtt-test-context.js";
 import { spectatorView } from "./poker/test-helpers.js";
 
@@ -102,12 +103,12 @@ describe("mtt-manager reconciliation", () => {
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.equal(tournament.status, "running");
+    assert.equal(tournamentView(ctx.manager, tournamentId).status, "running");
     assert.equal(spectatorView(table).tournament?.winner, undefined);
   });
 
   it("forwards final-table moves once after hand finalization", () => {
-    const { tournamentId, tournament, sourceTable, destinationTable } =
+    const { tournamentId, sourceTable, destinationTable } =
       startThreePlayerTournament(ctx);
     const bustedSeat =
       /** @type {import("../../src/backend/poker/seat.js").OccupiedSeat} */ (
@@ -119,7 +120,7 @@ describe("mtt-manager reconciliation", () => {
     resetBroadcasts(ctx);
     ctx.manager.handleHandFinalized(sourceTable);
 
-    const finalTable = getOpenFinalTable(tournament, ctx.games);
+    const finalTable = getOpenFinalTable(ctx, tournamentId);
     assert.ok(finalTable);
     assert.deepEqual(ctx.tableBroadcasts, [
       sourceTable.id,
@@ -136,7 +137,7 @@ describe("mtt-manager reconciliation", () => {
   });
 
   it("forwards deferred final-table moves while refreshing only the open table", () => {
-    const { tournamentId, tournament, sourceTable, destinationTable } =
+    const { tournamentId, sourceTable, destinationTable } =
       startThreePlayerTournament(ctx);
     const bustedSeat =
       /** @type {import("../../src/backend/poker/seat.js").OccupiedSeat} */ (
@@ -152,7 +153,7 @@ describe("mtt-manager reconciliation", () => {
     resetBroadcasts(ctx);
     ctx.manager.tickTournament(tournamentId);
 
-    const finalTable = getOpenFinalTable(tournament, ctx.games);
+    const finalTable = getOpenFinalTable(ctx, tournamentId);
     assert.ok(finalTable);
     assert.deepEqual(ctx.tableBroadcasts, [finalTable.id]);
     assert.deepEqual(ctx.tournamentBroadcasts, [tournamentId]);
