@@ -66,16 +66,22 @@ describe("hand-history", function () {
   });
 
   describe("startHand", function () {
-    it("uses hand number from game object", function () {
+    it("records each hand under the game's hand number", function () {
       const { game } = createGameWithPlayers();
 
       game.handNumber++;
       HandHistory.startHand(game);
-      assert.strictEqual(game.handNumber, 1);
+      assert.strictEqual(
+        HandHistory.captureHand(game).game_number,
+        `${game.id}-1`,
+      );
 
       game.handNumber++;
       HandHistory.startHand(game);
-      assert.strictEqual(game.handNumber, 2);
+      assert.strictEqual(
+        HandHistory.captureHand(game).game_number,
+        `${game.id}-2`,
+      );
     });
 
     it("captures players at hand start", function () {

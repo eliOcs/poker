@@ -8,6 +8,11 @@ import * as Game from "../../../src/backend/poker/game.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
 import * as Betting from "../../../src/backend/poker/betting.js";
+import * as Showdown from "../../../src/backend/poker/showdown.js";
+import playerView from "../../../src/backend/poker/player-view.js";
+import { HIDDEN } from "../../../src/backend/poker/deck.js";
+import { tick } from "../../../src/backend/poker/game-tick.js";
+import { TIMER_INTERVAL } from "../../../src/backend/poker/game-constants.js";
 
 /** Standard blinds used in most tests */
 export const STANDARD_BLINDS = { ante: 0, small: 25, big: 50 };
@@ -123,4 +128,120 @@ export function setupFlop(game) {
   setupPreflop(game);
   // Skip to flop
   Betting.startBettingRound(game, "flop");
+}
+
+const SPECTATOR = { id: "spectator" };
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ */
+export function spectatorView(game) {
+  return playerView(game, SPECTATOR);
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {number} seatIndex
+ */
+export function seatView(game, seatIndex) {
+  const seat = spectatorView(game).seats[seatIndex];
+  if (!seat) throw new Error(`No seat ${seatIndex}`);
+  return playerView(game, seat.empty ? SPECTATOR : seat.player).seats[
+    seatIndex
+  ];
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {number} seatIndex
+ */
+export function rankingOf(game, seatIndex) {
+  const ranking = spectatorView(game).rankings.find(
+    (row) => row.seatIndex === seatIndex,
+  );
+  if (!ranking) throw new Error(`No ranking for seat ${seatIndex}`);
+  return ranking;
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {number} seatIndex
+ */
+export function raiseOffered(game, seatIndex) {
+  return seatView(game, seatIndex).actions.find(
+    (action) => action.action === "raise",
+  );
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {number} seatIndex
+ */
+export function offersShowOrMuck(game, seatIndex) {
+  return seatView(game, seatIndex).actions.some(
+    (action) => action.action === "muck",
+  );
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {number} seatIndex
+ */
+export function faceUpCards(game, seatIndex) {
+  const seat = spectatorView(game).seats[seatIndex];
+  if (!seat || seat.empty) throw new Error(`Seat ${seatIndex} is empty`);
+  return seat.cards.filter((card) => card !== HIDDEN);
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @returns {number}
+ */
+export function ticksUntilNextHandIsDue(game) {
+  for (let ticks = 1; ticks <= 600; ticks++) {
+    if (tick(game).startHand) return ticks;
+  }
+  throw new Error("The next hand never came due");
+}
+
+/**
+ * @param {import('node:test').TestContext} t
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {number} seconds
+ * @param {() => void} [onGameState]
+ */
+export function runClock(t, game, seconds, onGameState = () => {}) {
+  t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+  /** @type {import('../../../src/backend/poker/game.js').BroadcastMessage[]} */
+  const messages = [];
+  Game.ensureGameTick(game, (message) => {
+    messages.push(message);
+    if (message.type === "gameState") onGameState();
+    return { recipients: 0, maxPayloadBytes: 0 };
+  });
+  t.mock.timers.tick(TIMER_INTERVAL * seconds);
+  Game.stopGameTick(game);
+  return messages;
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {number} seatIndex
+ */
+export function offersRebuy(game, seatIndex) {
+  return seatView(game, seatIndex).actions.some(
+    (action) => action.action === "rebuy",
+  );
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ */
+export function showdownWithAcesForSeatZero(game) {
+  game.seats[0].cards = ["As", "Ah"];
+  game.seats[2].cards = ["2c", "3d"];
+  game.seats[4].cards = ["4c", "5d"];
+  game.board.cards = ["Ac", "Kd", "9h", "7s", "Jh"];
+  game.hand.phase = "river";
+  drainGenerator(Showdown.showdown(game));
 }

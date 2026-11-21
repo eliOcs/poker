@@ -4,7 +4,7 @@ import * as Game from "../../../src/backend/poker/game.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
 import * as Ranking from "../../../src/backend/poker/ranking.js";
-import { setupPreflop } from "./test-helpers.js";
+import { setupPreflop, seatView, rankingOf } from "./test-helpers.js";
 
 describe("ranking", () => {
   let game;
@@ -18,12 +18,12 @@ describe("ranking", () => {
       game.seats[0] = Seat.occupied({ id: "p1", name: "Alice" });
 
       Actions.buyIn(game, { seat: 0, amount: 20 }); // 20 * 50 = 1000
-      assert.equal(game.seats[0].stack, 1000);
-      assert.equal(game.seats[0].totalBuyIn, 1000);
+      assert.equal(seatView(game, 0).stack, 1000);
+      assert.equal(rankingOf(game, 0).totalBuyIn, 1000);
 
       Actions.buyIn(game, { seat: 0, amount: 10 }); // 10 * 50 = 500
-      assert.equal(game.seats[0].stack, 1500);
-      assert.equal(game.seats[0].totalBuyIn, 1500);
+      assert.equal(seatView(game, 0).stack, 1500);
+      assert.equal(rankingOf(game, 0).totalBuyIn, 1500);
     });
 
     it("should preserve totalBuyIn across hands", () => {
@@ -32,12 +32,12 @@ describe("ranking", () => {
 
       Seat.resetForNewHand(game.seats[0]);
 
-      assert.equal(game.seats[0].totalBuyIn, 1000);
+      assert.equal(rankingOf(game, 0).totalBuyIn, 1000);
     });
 
     it("should initialize totalBuyIn to 0 for new seat", () => {
       game.seats[0] = Seat.occupied({ id: "p1", name: "Alice" });
-      assert.equal(game.seats[0].totalBuyIn, 0);
+      assert.equal(rankingOf(game, 0).totalBuyIn, 0);
     });
   });
 
@@ -49,8 +49,8 @@ describe("ranking", () => {
 
       Actions.endHand(game);
 
-      assert.equal(game.seats[0].handsPlayed, 1);
-      assert.equal(game.seats[2].handsPlayed, 1);
+      assert.equal(rankingOf(game, 0).handsPlayed, 1);
+      assert.equal(rankingOf(game, 2).handsPlayed, 1);
     });
 
     it("should not increment for sitting out players", () => {
@@ -61,8 +61,8 @@ describe("ranking", () => {
 
       Actions.endHand(game);
 
-      assert.equal(game.seats[0].handsPlayed, 1);
-      assert.equal(game.seats[4].handsPlayed, 0);
+      assert.equal(rankingOf(game, 0).handsPlayed, 1);
+      assert.equal(rankingOf(game, 4).handsPlayed, 0);
     });
 
     it("counts the hand for a player who folded and sat out during it", () => {
@@ -76,7 +76,7 @@ describe("ranking", () => {
       Actions.sitOut(game, { seat: folder });
       Actions.endHand(game);
 
-      assert.equal(game.seats[folder].handsPlayed, 1);
+      assert.equal(rankingOf(game, folder).handsPlayed, 1);
     });
 
     it("should preserve handsPlayed across hands", () => {
@@ -85,12 +85,12 @@ describe("ranking", () => {
 
       Seat.resetForNewHand(game.seats[0]);
 
-      assert.equal(game.seats[0].handsPlayed, 5);
+      assert.equal(rankingOf(game, 0).handsPlayed, 5);
     });
 
     it("should initialize handsPlayed to 0 for new seat", () => {
       game.seats[0] = Seat.occupied({ id: "p1", name: "Alice" });
-      assert.equal(game.seats[0].handsPlayed, 0);
+      assert.equal(rankingOf(game, 0).handsPlayed, 0);
     });
   });
 

@@ -12,6 +12,7 @@ import {
   sitIn,
 } from "../../../src/backend/poker/actions.js";
 import { isValidCard } from "../../../src/backend/poker/deck.js";
+import { seatView, spectatorView } from "./test-helpers.js";
 
 /** Helper to create a test player */
 function createPlayer() {
@@ -38,21 +39,21 @@ describe("deal", function () {
 
     it("should deal first card to each player", function () {
       dp.next();
-      assert.equal(g.seats[1].cards.length, 1);
+      assert.equal(seatView(g, 1).cards.length, 1);
       assertCard(g.seats[1].cards[0]);
 
       dp.next();
-      assert.equal(g.seats[0].cards.length, 1);
+      assert.equal(seatView(g, 0).cards.length, 1);
       assertCard(g.seats[0].cards[0]);
     });
 
     it("should deal second card to each player", function () {
       dp.next();
-      assert.equal(g.seats[1].cards.length, 2);
+      assert.equal(seatView(g, 1).cards.length, 2);
       assertCard(g.seats[1].cards[1]);
 
       dp.next();
-      assert.equal(g.seats[0].cards.length, 2);
+      assert.equal(seatView(g, 0).cards.length, 2);
       assertCard(g.seats[0].cards[1]);
     });
   });
@@ -71,7 +72,7 @@ describe("deal", function () {
       while (!gen.next().done);
 
       assert.equal(
-        game.seats[2].cards?.length ?? 0,
+        seatView(game, 2).cards?.length ?? 0,
         0,
         "player with $0 stack should not be dealt cards",
       );
@@ -90,7 +91,7 @@ describe("deal", function () {
       while (!gen.next().done);
 
       assert.equal(
-        game.seats[2].cards?.length,
+        seatView(game, 2).cards?.length,
         2,
         "player who bought in should be dealt cards",
       );
@@ -110,7 +111,7 @@ describe("deal", function () {
       while (!gen.next().done);
 
       assert.equal(
-        game.seats[0].cards?.length ?? 0,
+        seatView(game, 0).cards?.length ?? 0,
         0,
         "sitting out player should not be dealt cards",
       );
@@ -129,7 +130,7 @@ describe("deal", function () {
       while (!gen.next().done);
 
       assert.equal(
-        game.seats[0].cards?.length,
+        seatView(game, 0).cards?.length,
         2,
         "player who sat back in should be dealt cards",
       );
@@ -142,15 +143,15 @@ describe("deal", function () {
       const dp = dealFlop(g);
 
       dp.next();
-      assert.equal(g.board.cards.length, 1);
+      assert.equal(spectatorView(g).board.cards.length, 1);
       assertCard(g.board.cards[0]);
 
       dp.next();
-      assert.equal(g.board.cards.length, 2);
+      assert.equal(spectatorView(g).board.cards.length, 2);
       assertCard(g.board.cards[1]);
 
       dp.next();
-      assert.equal(g.board.cards.length, 3);
+      assert.equal(spectatorView(g).board.cards.length, 3);
       assertCard(g.board.cards[2]);
     });
   });

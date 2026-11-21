@@ -3,6 +3,7 @@ import assert from "node:assert";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import { createMessageHandler } from "../../src/backend/ws-message-handler.js";
+import { seatView } from "./poker/test-helpers.js";
 
 function createWs() {
   return {
@@ -56,9 +57,9 @@ describe("ws-message-handler", () => {
 
       ctx.handler(JSON.stringify({ action: "sit", seat: requestedSeat }));
 
-      assert.equal(ctx.game.seats[1].empty, false);
-      assert.equal(ctx.game.seats[1].player.id, ctx.player.id);
-      assert.equal(ctx.game.seats[0].player.id, "other-player");
+      assert.equal(seatView(ctx.game, 1).empty, false);
+      assert.equal(seatView(ctx.game, 1).player.id, ctx.player.id);
+      assert.equal(seatView(ctx.game, 0).player.id, "other-player");
       assert.deepEqual(ctx.ws.sent, []);
     });
   }
@@ -112,8 +113,8 @@ describe("ws-message-handler", () => {
 
     ctx.handler(JSON.stringify({ action: "sit", seat: 2 }));
 
-    assert.equal(ctx.game.seats[0].empty, false);
-    assert.equal(ctx.game.seats[2].empty, true);
+    assert.equal(seatView(ctx.game, 0).empty, false);
+    assert.equal(seatView(ctx.game, 2).empty, true);
     assert.deepEqual(ctx.broadcasts, [
       { type: "gameState", gameId: ctx.game.id },
     ]);
@@ -127,7 +128,7 @@ describe("ws-message-handler", () => {
       JSON.stringify({ action: "sit", seat: 2, actionId: "action-1" }),
     );
 
-    assert.equal(ctx.game.seats[0].empty, false);
+    assert.equal(seatView(ctx.game, 0).empty, false);
     assert.deepEqual(ctx.ws.sent, [
       { type: "actionResult", actionId: "action-1", accepted: true },
     ]);
@@ -153,7 +154,7 @@ describe("ws-message-handler", () => {
 
     ctx.handler(JSON.stringify({ action: "sit", seat: 2, actionId: "" }));
 
-    assert.equal(ctx.game.seats[2].empty, true);
+    assert.equal(seatView(ctx.game, 2).empty, true);
     assert.deepEqual(ctx.ws.sent, [
       { error: { message: "actionId must not be empty" } },
     ]);

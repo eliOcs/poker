@@ -2,7 +2,7 @@ import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Showdown from "../../../src/backend/poker/showdown.js";
-import { createTestGame, drainGenerator } from "./test-helpers.js";
+import { createTestGame, drainGenerator, seatView } from "./test-helpers.js";
 
 describe("showdown winning-card highlights", () => {
   let game;
@@ -51,18 +51,18 @@ describe("showdown winning-card highlights", () => {
 
     drainGenerator(Showdown.showdown(game));
 
-    assert.equal(game.seats[1].stack, 234);
-    assert.equal(game.seats[1].handResult, 163);
-    assert.deepEqual(game.seats[1].winningCards, [
+    assert.equal(seatView(game, 1).stack, 234);
+    assert.equal(seatView(game, 1).handResult, 163);
+    assert.deepEqual(seatView(game, 1).winningCards, [
       "Qh",
       "Qc",
       "Ah",
       "Kd",
       "Jh",
     ]);
-    assert.equal(game.seats[3].stack, 1532);
-    assert.equal(game.seats[3].handResult, -71);
-    assert.equal(game.seats[3].winningCards, undefined);
+    assert.equal(seatView(game, 3).stack, 1532);
+    assert.equal(seatView(game, 3).handResult, -71);
+    assert.equal(seatView(game, 3).winningCards, undefined);
   });
 
   for (const folded of [false, true]) {
@@ -95,11 +95,11 @@ describe("showdown winning-card highlights", () => {
 
       drainGenerator(Showdown.showdown(game));
 
-      assert.equal(game.seats[1].stack, 200);
-      assert.equal(game.seats[1].handResult, -300);
-      assert.ok(game.seats[1].winningCards.includes("Ks"));
-      assert.ok(game.seats[1].winningCards.includes("Kh"));
-      assert.equal(game.seats[2].winningCards, undefined);
+      assert.equal(seatView(game, 1).stack, 200);
+      assert.equal(seatView(game, 1).handResult, -300);
+      assert.ok(seatView(game, 1).winningCards.includes("Ks"));
+      assert.ok(seatView(game, 1).winningCards.includes("Kh"));
+      assert.equal(seatView(game, 2).winningCards, undefined);
     });
   }
 });

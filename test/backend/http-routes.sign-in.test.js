@@ -9,6 +9,7 @@ import * as Store from "../../src/backend/store.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
+import { seatView } from "./poker/test-helpers.js";
 
 let testDataDir;
 
@@ -278,11 +279,11 @@ describe("http-routes sign in", () => {
     assert.strictEqual(registeredTables.length, 1);
     assert.strictEqual(registeredTables[0].tableId, "test-game");
     assert.deepStrictEqual(Store.listPlayerTables(guestUserId), []);
-    assert.equal(game.seats[0].empty, false);
+    assert.equal(seatView(game, 0).empty, false);
     if (!game.seats[0].empty) {
-      assert.equal(game.seats[0].player.id, "registered-user");
-      assert.equal(game.seats[0].player.name, "Registered");
-      assert.equal(game.seats[0].disconnected, false);
+      assert.equal(seatView(game, 0).player.id, "registered-user");
+      assert.equal(seatView(game, 0).player.name, "Registered");
+      assert.equal(seatView(game, 0).disconnected, false);
     }
     assert.equal(clientConnections.get(ws)?.user.id, "registered-user");
     assert.equal(broadcastedGameId, "test-game");

@@ -15,6 +15,10 @@ import {
   isBotTableLearner,
 } from "../../src/backend/bot-table.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
+import {
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./poker/test-helpers.js";
 
 const LEARNER = { id: "learner1", name: "Alex" };
 
@@ -83,7 +87,11 @@ describe("bot table history", () => {
 
     playStealHand(game);
 
-    assert.ok(game.seats.every((seat) => !seat.empty && seat.stack === 10000));
+    assert.ok(
+      spectatorView(game).seats.every(
+        (seat) => !seat.empty && seat.stack === 10000,
+      ),
+    );
     const [first, second, third] = netResults(game);
     assert.deepStrictEqual(first, { playerId: LEARNER.id, netWinnings: 150 });
     assert.deepStrictEqual(
@@ -110,7 +118,7 @@ describe("bot table history", () => {
     games.push(recovered);
     assert.strictEqual(recovered.kind, "bots");
     assert.strictEqual(recovered.handNumber, 1);
-    assert.strictEqual(recovered.countdown, 5);
+    assert.strictEqual(ticksUntilNextHandIsDue(recovered), 5);
     assert.deepStrictEqual(
       recovered.seats.map((seat) => !seat.empty && seat.player),
       game.seats.map((seat) => !seat.empty && seat.player),

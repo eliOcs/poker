@@ -3,7 +3,12 @@ import assert from "node:assert";
 import playerView from "../../../src/backend/poker/player-view.js";
 import * as Game from "../../../src/backend/poker/game.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
-import { createHeadsUpGame } from "./test-helpers.js";
+import {
+  createHeadsUpGame,
+  seatView,
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./test-helpers.js";
 
 describe("disconnection handling", () => {
   let game;
@@ -14,20 +19,14 @@ describe("disconnection handling", () => {
 
   describe("seat disconnected property", () => {
     it("should initialize disconnected as false", () => {
-      assert.equal(game.seats[0].disconnected, false);
-      assert.equal(game.seats[2].disconnected, false);
+      assert.equal(seatView(game, 0).disconnected, false);
+      assert.equal(seatView(game, 2).disconnected, false);
     });
 
     it("should be able to mark seat as disconnected", () => {
       game.seats[0].disconnected = true;
-      assert.equal(game.seats[0].disconnected, true);
-      assert.equal(game.seats[2].disconnected, false);
-    });
-  });
-
-  describe("game tick timer properties", () => {
-    it("should initialize tickTimer as undefined", () => {
-      assert.equal(game.tickTimer, null);
+      assert.equal(seatView(game, 0).disconnected, true);
+      assert.equal(seatView(game, 2).disconnected, false);
     });
   });
 
@@ -69,8 +68,8 @@ describe("disconnection handling", () => {
 
       Game.sitOutDisconnectedPlayers(game);
 
-      assert.equal(game.seats[0].sittingOut, true);
-      assert.equal(game.seats[2].sittingOut, false);
+      assert.equal(seatView(game, 0).sittingOut, true);
+      assert.equal(seatView(game, 2).sittingOut, false);
     });
 
     it("should not change already sitting out players", () => {
@@ -79,7 +78,7 @@ describe("disconnection handling", () => {
 
       Game.sitOutDisconnectedPlayers(game);
 
-      assert.equal(game.seats[0].sittingOut, true);
+      assert.equal(seatView(game, 0).sittingOut, true);
     });
 
     it("should not affect connected players", () => {
@@ -88,8 +87,8 @@ describe("disconnection handling", () => {
 
       Game.sitOutDisconnectedPlayers(game);
 
-      assert.equal(game.seats[0].sittingOut, false);
-      assert.equal(game.seats[2].sittingOut, false);
+      assert.equal(seatView(game, 0).sittingOut, false);
+      assert.equal(seatView(game, 2).sittingOut, false);
     });
 
     it("should sit out disconnected MTT players", () => {
@@ -104,8 +103,8 @@ describe("disconnection handling", () => {
 
       Game.sitOutDisconnectedPlayers(mttGame);
 
-      assert.equal(mttGame.seats[0].sittingOut, true);
-      assert.equal(mttGame.seats[1].sittingOut, false);
+      assert.equal(seatView(mttGame, 0).sittingOut, true);
+      assert.equal(seatView(mttGame, 1).sittingOut, false);
     });
 
     it("should not finish a tournament while a sitting out player still has chips", () => {
@@ -115,8 +114,8 @@ describe("disconnection handling", () => {
 
       Game.autoStartNextHand(tournamentGame);
 
-      assert.equal(tournamentGame.tournament.winner, null);
-      assert.equal(tournamentGame.countdown, 5);
+      assert.equal(spectatorView(tournamentGame).tournament.winner, null);
+      assert.equal(ticksUntilNextHandIsDue(tournamentGame), 5);
     });
   });
 });

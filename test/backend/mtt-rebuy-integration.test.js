@@ -4,6 +4,12 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import playerView from "../../src/backend/poker/player-view.js";
 import { createMessageHandler } from "../../src/backend/ws-message-handler.js";
 import { createMttContext, createUser } from "./mtt-test-context.js";
+import {
+  offersRebuy,
+  seatView,
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./poker/test-helpers.js";
 
 /**
  * @param {ReturnType<typeof createMttContext>} ctx
@@ -106,8 +112,7 @@ describe("mtt rebuy integration", () => {
 
     ctx.manager.handleHandFinalized(game);
 
-    assert.equal(game.pendingRebuyDecision, undefined);
-    assert.equal(game.seats[1].empty, true);
+    assert.equal(seatView(game, 1).empty, true);
     assert.equal(
       tournament.entrants.get(bustedSeat.player.id)?.status,
       "eliminated",
@@ -138,12 +143,6 @@ describe("mtt rebuy integration", () => {
 
     ctx.manager.handleHandFinalized(game);
 
-    assert.equal(game.countdown, undefined);
-    assert.deepEqual(game.pendingRebuyDecision?.entries, [
-      { playerId: rebuySeat.player.id, seatIndex: rebuySeatIndex },
-      { playerId: leaveSeat.player.id, seatIndex: leaveSeatIndex },
-    ]);
-
     const rebuyView = playerView(game, rebuySeat.player);
     const leaveView = playerView(game, leaveSeat.player);
     const waitingView = playerView(game, waitingSeat.player);
@@ -173,9 +172,9 @@ describe("mtt rebuy integration", () => {
     dispatchManagedAction(ctx, game, rebuySeat.player, "rebuy");
 
     assert.equal(tournament.entrants.get(rebuySeat.player.id)?.rebuysUsed, 1);
-    assert.equal(rebuySeat.stack, tournament.initialStack);
-    assert.equal(game.seats[rebuySeatIndex], rebuySeat);
-    assert.ok(game.pendingRebuyDecision);
+    assert.equal(seatView(game, rebuySeatIndex).stack, tournament.initialStack);
+    assert.equal(seatView(game, rebuySeatIndex).player.id, rebuySeat.player.id);
+    assert.equal(offersRebuy(game, leaveSeatIndex), true);
     assert.throws(
       () => ctx.manager.handleTableAction(rebuySeat.player, game, "rebuy"),
       /rebuy decision is already resolved/,
@@ -188,16 +187,15 @@ describe("mtt rebuy integration", () => {
 
     dispatchManagedAction(ctx, game, leaveSeat.player, "leave");
 
-    assert.equal(game.pendingRebuyDecision, undefined);
-    assert.equal(game.seats[leaveSeatIndex].empty, true);
+    assert.equal(seatView(game, leaveSeatIndex).empty, true);
     assert.equal(
       tournament.entrants.get(leaveSeat.player.id)?.status,
       "eliminated",
     );
-    assert.equal(game.countdown, 5);
+    assert.equal(ticksUntilNextHandIsDue(game), 5);
 
     PokerGame.startHand(game);
-    assert.equal(game.button, rebuySeatIndex);
+    assert.equal(spectatorView(game).button, rebuySeatIndex);
   });
 
   it("blocks winner detection and table movement until the final decision", () => {
@@ -218,13 +216,13 @@ describe("mtt rebuy integration", () => {
 
     assert.equal(tournament.status, "running");
     assert.equal(ctx.playerMoves.length, 0);
-    assert.ok(sourceGame.pendingRebuyDecision);
+    assert.equal(offersRebuy(sourceGame, 1), true);
 
     dispatchManagedAction(ctx, sourceGame, bustedSeat.player, "rebuy");
 
     assert.equal(tournament.status, "running");
-    assert.equal(sourceGame.pendingRebuyDecision, undefined);
-    assert.equal(sourceGame.seats[1], bustedSeat);
+    assert.equal(offersRebuy(sourceGame, 1), false);
+    assert.equal(seatView(sourceGame, 1).player.id, bustedSeat.player.id);
   });
 
   it("does not declare a winner while the other player can still rebuy", () => {

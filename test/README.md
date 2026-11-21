@@ -17,10 +17,15 @@ Pick the cheapest layer that can observe the behavior.
 | End-to-end   | `e2e/`                                | Playwright against a real server, `npm run test:e2e` | Full user flows across browser, server and storage                  |
 | UI catalog   | [`ui-catalog/`](ui-catalog/README.md) | Playwright screenshots                               | One baseline per distinct visual state                              |
 
-- **Backend** tests build game states directly and assert on the result. To
-  inspect intermediate steps, step through the dealing and showdown generators
-  with `.next()`. Compare whole objects with deep equality rather than picking
-  out fields.
+- **Backend** tests set up game states directly, but check what the code
+  produces: return values, the player view (`spectatorView` and `seatView` in
+  `backend/poker/test-helpers.js`), recorded hands and responses. The game
+  object's fields are internal, so tests that read them break when its shape
+  changes and miss what players see. Timing is checked by ticking the clock
+  (`ticksUntilNextHandIsDue`, or `runClock` on mocked timers) rather than by
+  reading counters. To inspect intermediate steps, step through the dealing
+  and showdown generators with `.next()`. Compare whole objects with deep
+  equality rather than picking out fields.
 - **Frontend** tests load the real `app.css` (see `web-test-runner.config.js`),
   so layout-dependent behavior matches production.
 - **The bot engine** is a system edge. Tests use `test/fake-bot-engine.js`,

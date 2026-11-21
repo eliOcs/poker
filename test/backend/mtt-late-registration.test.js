@@ -7,6 +7,7 @@ import {
   createUser,
   getOpenFinalTable,
 } from "./mtt-test-context.js";
+import { spectatorView } from "./poker/test-helpers.js";
 
 function startTournament(ctx, options = {}) {
   const tournamentId = ctx.manager.createTournament({
@@ -82,7 +83,10 @@ describe("mtt late registration", () => {
       completedAndCurrent,
     );
     assert.ok(tournament.durationMinutes > oldDuration);
-    assert.deepEqual(table.tournament.blindLevels, tournament.blindLevels);
+    assert.deepEqual(
+      spectatorView(table).tournament.blindLevels,
+      tournament.blindLevels,
+    );
     assert.notStrictEqual(table.tournament.blindLevels, tournament.blindLevels);
     assert.deepEqual(ctx.tableBroadcasts, [table.id]);
   });
@@ -208,8 +212,8 @@ describe("mtt late registration", () => {
       "Table 1",
     );
     assert.deepEqual(
-      originalFinalTable.seats
-        .filter((seat) => !seat.empty)
+      spectatorView(originalFinalTable)
+        .seats.filter((seat) => !seat.empty)
         .map((seat) => seat.player.id),
       originalPlayers,
     );

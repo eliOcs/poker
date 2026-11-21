@@ -11,7 +11,15 @@ import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import * as Store from "../../src/backend/store.js";
 import playerView from "../../src/backend/poker/player-view.js";
 import { tick } from "../../src/backend/poker/game-tick.js";
-import { createTestGame, setupPreflop } from "./poker/test-helpers.js";
+import {
+  createTestGame,
+  offersShowOrMuck,
+  rankingOf,
+  setupPreflop,
+  seatView,
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./poker/test-helpers.js";
 
 describe("websocket-handler", () => {
   beforeEach(() => {
@@ -166,7 +174,7 @@ describe("websocket-handler", () => {
       PokerActions.allIn(game, { seat: 0 });
 
       assert.strictEqual(
-        game.hand.currentBet,
+        spectatorView(game).hand.currentBet,
         4000,
         "currentBet after action should be 4000",
       );
@@ -206,7 +214,7 @@ describe("websocket-handler", () => {
 
     function endHand(game) {
       processPokerAction(game, bob, "fold", { seat: 1 });
-      assert.strictEqual(game.hand.phase, "waiting");
+      assert.strictEqual(spectatorView(game).hand.phase, "waiting");
     }
 
     function showdownRecords(game) {
@@ -345,14 +353,17 @@ describe("websocket-handler", () => {
       assert.throws(() =>
         processPokerAction(game, bob, "showBothCards", { seat: 0 }),
       );
-      assert.deepStrictEqual(game.seats[0].pendingShow, [false, false]);
+      assert.deepStrictEqual(seatView(game, 0).cardChoice, {
+        show: [false, false],
+        open: true,
+      });
 
       game.hand.actingSeat = 2;
       assert.throws(
         () => processPokerAction(game, bob, "fold", { seat: 2 }),
         /not your turn/,
       );
-      assert.strictEqual(game.seats[2].folded, false);
+      assert.strictEqual(seatView(game, 2).folded, false);
       HandHistory.clearRecorder(game.id);
     });
 
@@ -364,7 +375,7 @@ describe("websocket-handler", () => {
           /unknown action/,
         );
       }
-      assert.strictEqual(game.hand.phase, "flop");
+      assert.strictEqual(spectatorView(game).hand.phase, "flop");
       assert.throws(
         () =>
           processPokerAction(game, { id: "spectator" }, "fold", { seat: 1 }),
@@ -396,7 +407,7 @@ describe("websocket-handler", () => {
         (action) => action.action === "Mucks Cards",
       );
       assert.ok(muckAction);
-      assert.strictEqual(game.seats[0].muckDecision, undefined);
+      assert.strictEqual(offersShowOrMuck(game, 0), false);
 
       HandHistory.clearRecorder(game.id);
     });
@@ -429,17 +440,17 @@ describe("websocket-handler", () => {
       processPokerAction(game, carol, "sit", {});
       processPokerAction(game, carol, "buyIn", { amount: 50 });
 
-      assert.strictEqual(game.seats[2].stack, 2500);
-      assert.deepStrictEqual(game.seats[2].cards, []);
+      assert.strictEqual(seatView(game, 2).stack, 2500);
+      assert.deepStrictEqual(seatView(game, 2).cards, []);
 
       const actingPlayer = game.seats[game.hand.actingSeat].player;
       processPokerAction(game, actingPlayer, "fold", {});
-      assert.strictEqual(game.hand.phase, "waiting");
-      assert.strictEqual(game.seats[2].stack, 2500);
+      assert.strictEqual(spectatorView(game).hand.phase, "waiting");
+      assert.strictEqual(seatView(game, 2).stack, 2500);
       HandHistory.clearRecorder(game.id);
 
       setupPreflop(game);
-      assert.strictEqual(game.seats[2].cards.length, 2);
+      assert.strictEqual(seatView(game, 2).cards.length, 2);
     });
 
     it("counts the hand as played only for the players dealt into it", () => {
@@ -451,7 +462,7 @@ describe("websocket-handler", () => {
       processPokerAction(game, actingPlayer, "fold", {});
 
       assert.deepStrictEqual(
-        game.seats.map((seat) => seat.handsPlayed),
+        [0, 1, 2].map((seatIndex) => rankingOf(game, seatIndex).handsPlayed),
         [1, 1, 0],
       );
       HandHistory.clearRecorder(game.id);
@@ -514,8 +525,7 @@ describe("websocket-handler", () => {
         historyEvent = { gameId: game.id, handNumber: handData.handNumber };
       }
 
-      assert.strictEqual(game.countdown, undefined);
-      assert.strictEqual(game.pendingHandHistory, undefined);
+      assert.throws(() => ticksUntilNextHandIsDue(game), /never came due/);
       assert.strictEqual(HandHistory.getCacheSize(), 1);
       assert.deepStrictEqual(historyEvent, { gameId: game.id, handNumber: 1 });
 

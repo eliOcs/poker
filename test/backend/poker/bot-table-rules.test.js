@@ -4,6 +4,7 @@ import * as Actions from "../../../src/backend/poker/actions.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import playerView from "../../../src/backend/poker/player-view.js";
 import { createBotTable } from "../../../src/backend/bot-table.js";
+import { spectatorView } from "./test-helpers.js";
 
 const LEARNER = { id: "learner1", name: "Alex" };
 
@@ -27,7 +28,9 @@ describe("bot table rules", () => {
     Actions.endHand(game);
 
     assert.deepStrictEqual(
-      game.seats.map((seat) => !seat.empty && [seat.stack, seat.sittingOut]),
+      spectatorView(game).seats.map(
+        (seat) => !seat.empty && [seat.stack, seat.sittingOut],
+      ),
       [
         [10000, false],
         [10000, false],

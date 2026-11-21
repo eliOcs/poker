@@ -11,7 +11,13 @@ import {
   call,
   fold,
 } from "../../../src/backend/poker/actions.js";
-import { drainGenerator, setupPreflop } from "./test-helpers.js";
+import {
+  drainGenerator,
+  runClock,
+  setupPreflop,
+  seatView,
+  spectatorView,
+} from "./test-helpers.js";
 
 /** Helper to create a test player */
 function createPlayer() {
@@ -33,15 +39,15 @@ describe("blinds", function () {
   // Heads-up: button (seat 0) posts small blind
   it("should force small blind for button in heads-up", function () {
     b.next();
-    assert.equal(g.seats[0].bet, 25);
-    assert.equal(g.seats[0].stack, 50000 - 25); // Stack reduced
+    assert.equal(seatView(g, 0).bet, 25);
+    assert.equal(seatView(g, 0).stack, 50000 - 25);
   });
 
   // Heads-up: player after button posts big blind
   it("should force big blind for player after button in heads-up", function () {
     b.next();
-    assert.equal(g.seats[1].bet, 50);
-    assert.equal(g.seats[1].stack, 50000 - 50); // Stack reduced
+    assert.equal(seatView(g, 1).bet, 50);
+    assert.equal(seatView(g, 1).stack, 50000 - 50);
   });
 });
 
@@ -69,8 +75,8 @@ describe("blinds that take a whole stack", function () {
 
     setupPreflop(game);
 
-    assert.equal(game.seats[1].stack, 0);
-    assert.equal(game.seats[1].allIn, true);
+    assert.equal(seatView(game, 1).stack, 0);
+    assert.equal(seatView(game, 1).allIn, true);
   });
 
   it("puts the player all-in when the small blind takes their whole stack", function () {
@@ -78,8 +84,8 @@ describe("blinds that take a whole stack", function () {
 
     setupPreflop(game);
 
-    assert.equal(game.seats[0].stack, 0);
-    assert.equal(game.seats[0].allIn, true);
+    assert.equal(seatView(game, 0).stack, 0);
+    assert.equal(seatView(game, 0).allIn, true);
   });
 
   it("does not ask an all-in big blind to act after the small blind calls", function () {
@@ -89,7 +95,7 @@ describe("blinds that take a whole stack", function () {
     call(game, { seat: 0 });
 
     assert.equal(
-      game.hand.actingSeat,
+      spectatorView(game).hand.actingSeat,
       -1,
       "the big blind has no chips left, so the board should run out",
     );
@@ -101,19 +107,23 @@ describe("blinds that take a whole stack", function () {
     setupPreflop(game);
 
     assert.equal(
-      game.hand.actingSeat,
+      spectatorView(game).hand.actingSeat,
       -1,
       "the small blind has no chips left and the big blind has nobody to bet against",
     );
   });
 
-  it("moves on to the runout when the blinds leave nobody a decision", function () {
+  it("runs the board out when the blinds leave nobody a decision", function (t) {
     seatHeadsUp({ buttonStack: 20, bigBlindStack: 1000 });
-
     Game.startHand(game);
 
+    const boardSizes = [];
+    runClock(t, game, 30, () =>
+      boardSizes.push(spectatorView(game).board.cards.length),
+    );
+
     assert.ok(
-      game.collectingBets,
+      boardSizes.includes(5),
       "the hand should collect the blinds and run out, not wait for a player",
     );
   });
@@ -142,13 +152,13 @@ describe("tournament blinds", function () {
 
     // Sitting out player should still be charged small blind
     assert.equal(
-      game.seats[1].bet,
-      game.blinds.small,
+      seatView(game, 1).bet,
+      spectatorView(game).blinds.small,
       "Sitting out player should post small blind",
     );
     assert.equal(
-      game.seats[1].stack,
-      stackBefore - game.blinds.small,
+      seatView(game, 1).stack,
+      stackBefore - spectatorView(game).blinds.small,
       "Stack should be reduced by small blind",
     );
   });
@@ -159,7 +169,7 @@ describe("tournament blinds", function () {
     drainGenerator(blinds(game));
 
     assert.equal(
-      game.seats[1].folded,
+      seatView(game, 1).folded,
       false,
       "Sitting out player should be auto-folded only when action reaches them",
     );
@@ -173,23 +183,23 @@ describe("tournament blinds", function () {
     drainGenerator(blinds(game));
 
     assert.equal(
-      game.seats[2].bet,
-      game.blinds.big,
+      seatView(game, 2).bet,
+      spectatorView(game).blinds.big,
       "Sitting out player should post big blind",
     );
     assert.equal(
-      game.seats[2].stack,
-      stackBefore - game.blinds.big,
+      seatView(game, 2).stack,
+      stackBefore - spectatorView(game).blinds.big,
       "Stack should be reduced by big blind",
     );
-    assert.equal(game.seats[2].folded, false);
+    assert.equal(seatView(game, 2).folded, false);
   });
 
   it("should not skip sitting out player for blind position", function () {
     // All players active - button at 0, SB at 1, BB at 2
     drainGenerator(blinds(game));
-    assert.equal(game.seats[1].bet, game.blinds.small);
-    assert.equal(game.seats[2].bet, game.blinds.big);
+    assert.equal(seatView(game, 1).bet, spectatorView(game).blinds.small);
+    assert.equal(seatView(game, 2).bet, spectatorView(game).blinds.big);
 
     // Reset bets
     game.seats[1].bet = 0;
@@ -202,11 +212,11 @@ describe("tournament blinds", function () {
 
     // Seat 1 should still post SB even though sitting out
     assert.equal(
-      game.seats[1].bet,
-      game.blinds.small,
+      seatView(game, 1).bet,
+      spectatorView(game).blinds.small,
       "Sitting out seat should still be in blind position",
     );
-    assert.equal(game.seats[2].bet, game.blinds.big);
+    assert.equal(seatView(game, 2).bet, spectatorView(game).blinds.big);
   });
 
   it("should skip sitting out players with zero chips", function () {
@@ -217,9 +227,17 @@ describe("tournament blinds", function () {
     drainGenerator(blinds(game));
 
     // Seat 1 (0 chips) should be skipped, seat 2 becomes SB
-    assert.equal(game.seats[1].bet, 0, "Zero stack player should not post");
-    assert.equal(game.seats[2].bet, game.blinds.small, "Next player posts SB");
-    assert.equal(game.seats[4].bet, game.blinds.big, "Next player posts BB");
+    assert.equal(seatView(game, 1).bet, 0, "Zero stack player should not post");
+    assert.equal(
+      seatView(game, 2).bet,
+      spectatorView(game).blinds.small,
+      "Next player posts SB",
+    );
+    assert.equal(
+      seatView(game, 4).bet,
+      spectatorView(game).blinds.big,
+      "Next player posts BB",
+    );
   });
 
   it("should use heads-up rules when only 2 blind-eligible players remain", function () {
@@ -234,22 +252,22 @@ describe("tournament blinds", function () {
 
     // Heads-up: button (seat 0) posts SB, seat 4 posts BB
     assert.equal(
-      game.seats[0].bet,
-      game.blinds.small,
+      seatView(game, 0).bet,
+      spectatorView(game).blinds.small,
       "Button posts SB in heads-up",
     );
     assert.equal(
-      game.seats[4].bet,
-      game.blinds.big,
+      seatView(game, 4).bet,
+      spectatorView(game).blinds.big,
       "Other player posts BB in heads-up",
     );
     assert.equal(
-      game.seats[1].bet,
+      seatView(game, 1).bet,
       0,
       "Sitting out player skipped in heads-up",
     );
     assert.equal(
-      game.seats[2].bet,
+      seatView(game, 2).bet,
       0,
       "Sitting out player skipped in heads-up",
     );
@@ -267,9 +285,12 @@ describe("tournament blinds", function () {
 
     drainGenerator(blinds(game));
 
-    assert.equal(game.seats[0].bet, game.blinds.small);
-    assert.equal(game.seats[4].bet, game.blinds.big);
-    assert.equal(game.seats[4].stack, stackBefore - game.blinds.big);
+    assert.equal(seatView(game, 0).bet, spectatorView(game).blinds.small);
+    assert.equal(seatView(game, 4).bet, spectatorView(game).blinds.big);
+    assert.equal(
+      seatView(game, 4).stack,
+      stackBefore - spectatorView(game).blinds.big,
+    );
   });
 
   it("should still charge blinds to sitting out players with chips when only 2 players are active", function () {
@@ -284,18 +305,18 @@ describe("tournament blinds", function () {
     drainGenerator(blinds(game));
 
     assert.equal(
-      game.seats[1].bet,
-      game.blinds.small,
+      seatView(game, 1).bet,
+      spectatorView(game).blinds.small,
       "Sitting out player with chips should still post SB in tournaments",
     );
     assert.equal(
-      game.seats[1].stack,
-      stackBefore - game.blinds.small,
+      seatView(game, 1).stack,
+      stackBefore - spectatorView(game).blinds.small,
       "Sitting out player stack should be reduced by SB",
     );
     assert.equal(
-      game.seats[2].bet,
-      game.blinds.big,
+      seatView(game, 2).bet,
+      spectatorView(game).blinds.big,
       "Next blind-eligible player should post BB",
     );
   });
@@ -307,13 +328,17 @@ describe("tournament blinds", function () {
     Game.startHand(game);
     const recorder = HandHistory.getRecorder(game.id);
 
-    assert.equal(game.seats[1].cards.length, 2, "Blind poster should be dealt");
+    assert.equal(
+      seatView(game, 1).cards.length,
+      2,
+      "Blind poster should be dealt",
+    );
     assert.ok(
-      recorder.players.some((p) => p.id === game.seats[1].player.id),
+      recorder.players.some((p) => p.id === seatView(game, 1).player.id),
       "Blind poster should be included in hand history players list",
     );
     assert.equal(
-      game.seats[1].folded,
+      seatView(game, 1).folded,
       false,
       "Should not fold before action reaches seat",
     );
@@ -324,6 +349,10 @@ describe("tournament blinds", function () {
     fold(game, { seat: 0 });
     Game.processGameFlow(game);
 
-    assert.equal(game.seats[1].folded, true, "Should auto-fold on action turn");
+    assert.equal(
+      seatView(game, 1).folded,
+      true,
+      "Should auto-fold on action turn",
+    );
   });
 });

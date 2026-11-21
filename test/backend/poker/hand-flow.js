@@ -3,6 +3,13 @@ import assert from "node:assert";
 import * as Game from "../../../src/backend/poker/game.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
+import * as Betting from "../../../src/backend/poker/betting.js";
+import {
+  drainGenerator,
+  seatView,
+  showdownWithAcesForSeatZero,
+  spectatorView,
+} from "./test-helpers.js";
 
 describe("hand flow", () => {
   let game;
@@ -17,13 +24,21 @@ describe("hand flow", () => {
   });
 
   describe("startHand", () => {
-    it("should reset deck", () => {
-      // Deal some cards first
+    it("deals a whole hand of distinct cards after a short deck", () => {
       game.deck = game.deck.slice(0, 10);
 
       Actions.startHand(game);
+      drainGenerator(Actions.dealPreflop(game));
+      drainGenerator(Actions.dealFlop(game));
+      drainGenerator(Actions.dealTurn(game));
+      drainGenerator(Actions.dealRiver(game));
 
-      assert.equal(game.deck.length, 52);
+      const dealt = [
+        ...spectatorView(game).board.cards,
+        ...[0, 2, 4].flatMap((seatIndex) => seatView(game, seatIndex).cards),
+      ];
+      assert.equal(new Set(dealt).size, 11);
+      assert.ok(dealt.every((card) => /^[2-9TJQKA][shdc]$/.test(card)));
     });
 
     it("should reset board", () => {
@@ -34,13 +49,13 @@ describe("hand flow", () => {
 
       Actions.startHand(game);
 
-      assert.deepEqual(game.board.cards, []);
+      assert.deepEqual(spectatorView(game).board.cards, []);
     });
 
     it("should set phase to preflop", () => {
       Actions.startHand(game);
 
-      assert.equal(game.hand.phase, "preflop");
+      assert.equal(spectatorView(game).hand.phase, "preflop");
     });
 
     it("should reset pot", () => {
@@ -48,7 +63,7 @@ describe("hand flow", () => {
 
       Actions.startHand(game);
 
-      assert.equal(game.hand.collectedPot, 0);
+      assert.equal(spectatorView(game).hand.collectedPot, 0);
     });
 
     it("should reset seat states", () => {
@@ -60,11 +75,22 @@ describe("hand flow", () => {
 
       Actions.startHand(game);
 
-      assert.equal(game.seats[0].folded, false);
-      assert.equal(game.seats[0].bet, 0);
-      assert.deepEqual(game.seats[0].cards, []);
-      assert.equal(game.seats[0].totalInvested, 0);
-      assert.equal(game.seats[0].allIn, false);
+      assert.equal(seatView(game, 0).folded, false);
+      assert.equal(seatView(game, 0).bet, 0);
+      assert.deepEqual(seatView(game, 0).cards, []);
+      assert.equal(seatView(game, 0).allIn, false);
+    });
+
+    it("pays out only the chips put in during the current hand", () => {
+      game.seats[0].totalInvested = 200;
+
+      Actions.startHand(game);
+      for (const seatIndex of [0, 2, 4]) game.seats[seatIndex].bet = 50;
+      Betting.collectBets(game);
+
+      const stackBefore = seatView(game, 0).stack;
+      showdownWithAcesForSeatZero(game);
+      assert.equal(seatView(game, 0).stack, stackBefore + 150);
     });
 
     it("should throw if less than 2 players with chips", () => {
@@ -81,7 +107,7 @@ describe("hand flow", () => {
 
       Actions.endHand(game);
 
-      assert.equal(game.hand.phase, "waiting");
+      assert.equal(spectatorView(game).hand.phase, "waiting");
     });
 
     it("should reset pot", () => {
@@ -89,7 +115,7 @@ describe("hand flow", () => {
 
       Actions.endHand(game);
 
-      assert.equal(game.hand.collectedPot, 0);
+      assert.equal(spectatorView(game).hand.collectedPot, 0);
     });
 
     it("should keep the button on the previous dealer", () => {
@@ -97,7 +123,7 @@ describe("hand flow", () => {
 
       Actions.endHand(game);
 
-      assert.equal(game.button, 0);
+      assert.equal(spectatorView(game).button, 0);
     });
   });
 
@@ -107,7 +133,7 @@ describe("hand flow", () => {
 
       Actions.moveButton(game);
 
-      assert.equal(game.button, 2);
+      assert.equal(spectatorView(game).button, 2);
     });
 
     it("should wrap around", () => {
@@ -115,7 +141,7 @@ describe("hand flow", () => {
 
       Actions.moveButton(game);
 
-      assert.equal(game.button, 0);
+      assert.equal(spectatorView(game).button, 0);
     });
 
     it("should skip empty seats", () => {
@@ -125,7 +151,7 @@ describe("hand flow", () => {
 
       Actions.moveButton(game);
 
-      assert.equal(game.button, 2);
+      assert.equal(spectatorView(game).button, 2);
     });
   });
 
@@ -136,13 +162,11 @@ describe("hand flow", () => {
         { rank: "king", suit: "hearts" },
         { rank: "queen", suit: "diamonds" },
       ];
-      const initialDeckSize = game.deck.length;
 
       const gen = Actions.dealTurn(game);
       gen.next();
 
-      assert.equal(game.board.cards.length, 4);
-      assert.equal(game.deck.length, initialDeckSize - 1);
+      assert.equal(spectatorView(game).board.cards.length, 4);
     });
   });
 
@@ -154,13 +178,11 @@ describe("hand flow", () => {
         { rank: "queen", suit: "diamonds" },
         { rank: "jack", suit: "clubs" },
       ];
-      const initialDeckSize = game.deck.length;
 
       const gen = Actions.dealRiver(game);
       gen.next();
 
-      assert.equal(game.board.cards.length, 5);
-      assert.equal(game.deck.length, initialDeckSize - 1);
+      assert.equal(spectatorView(game).board.cards.length, 5);
     });
   });
 
@@ -173,8 +195,8 @@ describe("hand flow", () => {
       blindsGen.next();
       blindsGen.next();
 
-      assert.equal(game.seats[2].bet, 25); // Small blind
-      assert.equal(game.seats[4].bet, 50); // Big blind
+      assert.equal(seatView(game, 2).bet, 25);
+      assert.equal(seatView(game, 4).bet, 50);
 
       // Deal preflop
       const dealGen = Actions.dealPreflop(game);
@@ -182,9 +204,9 @@ describe("hand flow", () => {
       while (!dealGen.next().done);
 
       // Each player should have 2 cards
-      assert.equal(game.seats[0].cards.length, 2);
-      assert.equal(game.seats[2].cards.length, 2);
-      assert.equal(game.seats[4].cards.length, 2);
+      assert.equal(seatView(game, 0).cards.length, 2);
+      assert.equal(seatView(game, 2).cards.length, 2);
+      assert.equal(seatView(game, 4).cards.length, 2);
     });
 
     it("should complete flop deal", () => {
@@ -193,7 +215,7 @@ describe("hand flow", () => {
       const dealGen = Actions.dealFlop(game);
       while (!dealGen.next().done);
 
-      assert.equal(game.board.cards.length, 3);
+      assert.equal(spectatorView(game).board.cards.length, 3);
     });
   });
 });

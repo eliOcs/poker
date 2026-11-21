@@ -1,17 +1,17 @@
 import { describe, it } from "node:test";
 import assert from "assert";
 import * as Game from "../../../src/backend/poker/game.js";
-import * as Seat from "../../../src/backend/poker/seat.js";
 import * as User from "../../../src/backend/user.js";
 import * as Player from "../../../src/backend/poker/player.js";
 import { sit } from "../../../src/backend/poker/actions.js";
+import { seatView } from "./test-helpers.js";
 
 describe("sit", function () {
   it("player occupies seat inmediately when no hand is ongoing", function () {
     const g = Game.create();
     const p = Player.fromUser(User.create());
     sit(g, { seat: 0, player: p });
-    assert.deepEqual(g.seats[0].player, p);
+    assert.deepEqual(seatView(g, 0).player, p);
   });
 
   it("error if seat is already occupied", async function () {
@@ -30,8 +30,8 @@ describe("sit", function () {
     const p = Player.fromUser(User.create());
     sit(g, { seat: 0, player: p });
     sit(g, { seat: 1, player: p });
-    assert.deepEqual(g.seats[0], Seat.empty());
-    assert.deepEqual(g.seats[1].player, p);
+    assert.equal(seatView(g, 0).empty, true);
+    assert.deepEqual(seatView(g, 1).player, p);
   });
 
   it("uses the first available seat when no seat is provided", function () {
@@ -42,7 +42,7 @@ describe("sit", function () {
     sit(g, { seat: 0, player: p1 });
     sit(g, { player: p2 });
 
-    assert.deepEqual(g.seats[1].player, p2);
+    assert.deepEqual(seatView(g, 1).player, p2);
   });
 
   it("throws when sitting without a seat and the table is full", function () {
@@ -64,7 +64,7 @@ describe("sit", function () {
     const g = Game.createTournament();
     const p = Player.fromUser(User.create());
     sit(g, { seat: 0, player: p });
-    assert.deepEqual(g.seats[0].player, p);
+    assert.deepEqual(seatView(g, 0).player, p);
   });
 
   it("rejects sitting in tournament after level 1", function () {

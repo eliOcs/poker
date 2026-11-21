@@ -4,6 +4,7 @@ import * as Game from "../../../src/backend/poker/game.js";
 import * as TournamentTick from "../../../src/backend/poker/tournament-tick.js";
 import * as Tournament from "../../../src/shared/tournament.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
+import { spectatorView } from "./test-helpers.js";
 
 describe("tournament-tick", () => {
   let game;
@@ -29,77 +30,80 @@ describe("tournament-tick", () => {
   });
 
   describe("tick", () => {
-    it("should increment levelTicks during waiting phase", () => {
+    it("counts the level clock down during waiting phase", () => {
       game.hand.phase = "waiting";
-      const initialTicks = game.tournament.levelTicks;
+      const initialTimeLeft = spectatorView(game).tournament.timeToNextLevel;
 
       TournamentTick.tick(game);
 
-      assert.equal(game.tournament.levelTicks, initialTicks + 1);
+      assert.equal(
+        spectatorView(game).tournament.timeToNextLevel,
+        initialTimeLeft - 1,
+      );
     });
 
-    it("should increment levelTicks during active hand (preflop)", () => {
+    it("counts the level clock down during active hand (preflop)", () => {
       game.hand.phase = "preflop";
-      const initialTicks = game.tournament.levelTicks;
+      const initialTimeLeft = spectatorView(game).tournament.timeToNextLevel;
 
       TournamentTick.tick(game);
 
       assert.equal(
-        game.tournament.levelTicks,
-        initialTicks + 1,
-        "level timer should advance during preflop",
+        spectatorView(game).tournament.timeToNextLevel,
+        initialTimeLeft - 1,
+        "level clock should run during preflop",
       );
     });
 
-    it("should increment levelTicks during active hand (flop)", () => {
+    it("counts the level clock down during active hand (flop)", () => {
       game.hand.phase = "flop";
-      const initialTicks = game.tournament.levelTicks;
+      const initialTimeLeft = spectatorView(game).tournament.timeToNextLevel;
 
       TournamentTick.tick(game);
 
       assert.equal(
-        game.tournament.levelTicks,
-        initialTicks + 1,
-        "level timer should advance during flop",
+        spectatorView(game).tournament.timeToNextLevel,
+        initialTimeLeft - 1,
+        "level clock should run during flop",
       );
     });
 
-    it("should increment levelTicks during active hand (turn)", () => {
+    it("counts the level clock down during active hand (turn)", () => {
       game.hand.phase = "turn";
-      const initialTicks = game.tournament.levelTicks;
+      const initialTimeLeft = spectatorView(game).tournament.timeToNextLevel;
 
       TournamentTick.tick(game);
 
       assert.equal(
-        game.tournament.levelTicks,
-        initialTicks + 1,
-        "level timer should advance during turn",
+        spectatorView(game).tournament.timeToNextLevel,
+        initialTimeLeft - 1,
+        "level clock should run during turn",
       );
     });
 
-    it("should increment levelTicks during active hand (river)", () => {
+    it("counts the level clock down during active hand (river)", () => {
       game.hand.phase = "river";
-      const initialTicks = game.tournament.levelTicks;
+      const initialTimeLeft = spectatorView(game).tournament.timeToNextLevel;
 
       TournamentTick.tick(game);
 
       assert.equal(
-        game.tournament.levelTicks,
-        initialTicks + 1,
-        "level timer should advance during river",
+        spectatorView(game).tournament.timeToNextLevel,
+        initialTimeLeft - 1,
+        "level clock should run during river",
       );
     });
 
-    it("should increment levelTicks during showdown", () => {
+    it("counts the level clock down during showdown", () => {
       game.hand.phase = "showdown";
-      const initialTicks = game.tournament.levelTicks;
+      const initialTimeLeft = spectatorView(game).tournament.timeToNextLevel;
 
       TournamentTick.tick(game);
 
       assert.equal(
-        game.tournament.levelTicks,
-        initialTicks + 1,
-        "level timer should advance during showdown",
+        spectatorView(game).tournament.timeToNextLevel,
+        initialTimeLeft - 1,
+        "level clock should run during showdown",
       );
     });
 
@@ -111,12 +115,18 @@ describe("tournament-tick", () => {
 
       assert.equal(result.levelChanged, true);
       assert.equal(result.completedLevel, 1);
-      assert.equal(game.tournament.level, 2);
-      assert.equal(game.tournament.levelTicks, 0);
+      assert.equal(spectatorView(game).tournament.level, 2);
+      assert.equal(
+        spectatorView(game).tournament.timeToNextLevel,
+        spectatorView(game).tournament.levelDurationTicks,
+      );
     });
 
     it("should trigger a break after every four levels", () => {
-      assert.deepEqual(game.tournament.breakAfterLevels.slice(0, 2), [4, 8]);
+      assert.deepEqual(
+        spectatorView(game).tournament.breakAfterLevels.slice(0, 2),
+        [4, 8],
+      );
 
       for (const level of game.tournament.breakAfterLevels.slice(0, 2)) {
         game.tournament.level = level;
@@ -128,8 +138,8 @@ describe("tournament-tick", () => {
 
         assert.equal(result.breakStarted, true);
         assert.equal(result.completedLevel, level);
-        assert.equal(game.tournament.onBreak, true);
-        assert.equal(game.tournament.pendingBreak, false);
+        assert.equal(spectatorView(game).tournament.onBreak, true);
+        assert.equal(spectatorView(game).tournament.pendingBreak, false);
       }
     });
 
@@ -141,10 +151,17 @@ describe("tournament-tick", () => {
       const result = TournamentTick.tick(game);
 
       assert.equal(result.breakStarted, false, "break should not start yet");
-      assert.equal(result.completedLevel, game.tournament.breakAfterLevels[0]);
-      assert.equal(game.tournament.onBreak, false, "should not be on break");
       assert.equal(
-        game.tournament.pendingBreak,
+        result.completedLevel,
+        spectatorView(game).tournament.breakAfterLevels[0],
+      );
+      assert.equal(
+        spectatorView(game).tournament.onBreak,
+        false,
+        "should not be on break",
+      );
+      assert.equal(
+        spectatorView(game).tournament.pendingBreak,
         true,
         "break should be pending",
       );
@@ -160,8 +177,8 @@ describe("tournament-tick", () => {
       assert.equal(result.breakEnded, true);
       assert.equal(result.completedLevel, undefined);
       assert.equal(
-        game.tournament.level,
-        game.tournament.breakAfterLevels[0] + 1,
+        spectatorView(game).tournament.level,
+        spectatorView(game).tournament.breakAfterLevels[0] + 1,
       );
     });
 
@@ -173,8 +190,11 @@ describe("tournament-tick", () => {
       const result = TournamentTick.tick(game);
 
       assert.equal(result.completedLevel, maxLevel);
-      assert.equal(game.tournament.level, maxLevel);
-      assert.equal(game.tournament.levelTicks, 0);
+      assert.equal(spectatorView(game).tournament.level, maxLevel);
+      assert.equal(
+        spectatorView(game).tournament.timeToNextLevel,
+        spectatorView(game).tournament.levelDurationTicks,
+      );
     });
 
     it("rejects a current level missing from a custom schedule", () => {
@@ -188,16 +208,16 @@ describe("tournament-tick", () => {
       );
     });
 
-    it("should not increment levelTicks before tournament starts", () => {
+    it("holds the level clock before the tournament starts", () => {
       game.tournament.startTime = null;
-      const initialTicks = game.tournament.levelTicks;
+      const initialTimeLeft = spectatorView(game).tournament.timeToNextLevel;
 
       TournamentTick.tick(game);
 
       assert.equal(
-        game.tournament.levelTicks,
-        initialTicks,
-        "level timer should not advance before first hand starts",
+        spectatorView(game).tournament.timeToNextLevel,
+        initialTimeLeft,
+        "level clock should not run before first hand starts",
       );
     });
   });
@@ -266,9 +286,12 @@ describe("tournament-tick", () => {
       const result = TournamentTick.startPendingBreak(game);
 
       assert.equal(result.breakStarted, true);
-      assert.equal(game.tournament.onBreak, true);
-      assert.equal(game.tournament.pendingBreak, false);
-      assert.equal(game.tournament.breakTicks, 0);
+      assert.equal(spectatorView(game).tournament.onBreak, true);
+      assert.equal(spectatorView(game).tournament.pendingBreak, false);
+      assert.equal(
+        spectatorView(game).tournament.timeToNextLevel,
+        spectatorView(game).tournament.breakDurationTicks,
+      );
     });
 
     it("should not start break when pendingBreak is false", () => {
@@ -277,7 +300,7 @@ describe("tournament-tick", () => {
       const result = TournamentTick.startPendingBreak(game);
 
       assert.equal(result.breakStarted, false);
-      assert.equal(game.tournament.onBreak, false);
+      assert.equal(spectatorView(game).tournament.onBreak, false);
     });
 
     it("should return empty result for non-tournament games", () => {
@@ -302,7 +325,7 @@ describe("tournament-tick", () => {
       const result = TournamentTick.tick(game);
 
       assert.equal(result.tournamentEnded, false);
-      assert.equal(game.tournament.winner, null);
+      assert.equal(spectatorView(game).tournament.winner, null);
     });
 
     it("should not set winner (that is done by autoStartNextHand)", () => {
@@ -312,7 +335,7 @@ describe("tournament-tick", () => {
       const result = TournamentTick.tick(game);
 
       assert.equal(
-        game.tournament.winner,
+        spectatorView(game).tournament.winner,
         null,
         "tick should not detect winner - autoStartNextHand does that",
       );

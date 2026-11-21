@@ -4,6 +4,7 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import { createBotRoutes } from "../../src/backend/bot-routes.js";
 import { findActiveGamePath } from "../../src/backend/game-routes.js";
 import { HttpError } from "../../src/backend/http-error.js";
+import { seatView } from "./poker/test-helpers.js";
 
 const USER = { id: "learner1", name: "Alex", settings: {} };
 const OTHER = { id: "learner2", name: "Sam", settings: {} };
@@ -58,7 +59,10 @@ describe("bot routes", () => {
     assert.strictEqual(response.body.type, "bots");
     const game = games.get(response.body.id);
     assert.strictEqual(game.kind, "bots");
-    assert.deepStrictEqual(game.seats[0].player, { id: USER.id, name: "Alex" });
+    assert.deepStrictEqual(seatView(game, 0).player, {
+      id: USER.id,
+      name: "Alex",
+    });
     PokerGame.stopGameTick(game);
   });
 

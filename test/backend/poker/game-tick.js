@@ -8,7 +8,7 @@ import {
   tick,
   shouldTickBeRunning,
 } from "../../../src/backend/poker/game-tick.js";
-import { createHeadsUpGame } from "./test-helpers.js";
+import { createHeadsUpGame, seatView, spectatorView } from "./test-helpers.js";
 
 const { RUNOUT_DELAY_TICKS } = Game;
 
@@ -26,7 +26,7 @@ describe("game-tick", () => {
         game.countdown = 3;
         const result = tick(game);
 
-        assert.strictEqual(game.countdown, 2);
+        assert.strictEqual(spectatorView(game).countdown, 2);
         assert.strictEqual(result.shouldBroadcast, true);
         assert.strictEqual(result.startHand, false);
       });
@@ -35,7 +35,7 @@ describe("game-tick", () => {
         game.countdown = 1;
         const result = tick(game);
 
-        assert.strictEqual(game.countdown, undefined);
+        assert.strictEqual(spectatorView(game).countdown, undefined);
         assert.strictEqual(result.startHand, true);
         assert.strictEqual(result.shouldBroadcast, true);
       });
@@ -44,26 +44,36 @@ describe("game-tick", () => {
         Game.startHand(game);
         Actions.fold(game, { seat: game.hand.actingSeat });
         Game.processGameFlow(game);
-        assert.strictEqual(game.countdown, 5);
-        const stacks = game.seats.map((seat) => !seat.empty && seat.stack);
+        const stacks = spectatorView(game).seats.map(
+          (seat) => !seat.empty && seat.stack,
+        );
 
-        while (game.countdown > 2) tick(game);
-        assert.ok(game.winnerMessage, "the result shows while counting down");
-        assert.ok(game.seats.some((seat) => !seat.empty && seat.folded));
+        for (let second = 1; second <= 3; second++) {
+          assert.notStrictEqual(tick(game).clearTable, true);
+          assert.ok(
+            spectatorView(game).winnerMessage,
+            "the result shows while counting down",
+          );
+          assert.ok(
+            spectatorView(game).seats.some(
+              (seat) => !seat.empty && seat.folded,
+            ),
+          );
+        }
 
         assert.strictEqual(tick(game).clearTable, true);
         Game.clearTable(game);
-        assert.strictEqual(game.countdown, 1);
-        assert.deepStrictEqual(game.board.cards, []);
-        assert.strictEqual(game.winnerMessage, undefined);
-        for (const seat of game.seats) {
-          if (seat.empty) continue;
-          assert.deepStrictEqual(seat.cards, []);
-          assert.strictEqual(seat.folded, false);
-          assert.strictEqual(seat.handResult, undefined);
-        }
+        assert.deepStrictEqual(spectatorView(game).board.cards, []);
+        assert.strictEqual(spectatorView(game).winnerMessage, undefined);
+        spectatorView(game).seats.forEach((seat, seatIndex) => {
+          if (seat.empty) return;
+          const view = seatView(game, seatIndex);
+          assert.deepStrictEqual(view.cards, []);
+          assert.strictEqual(view.folded, false);
+          assert.strictEqual(view.handResult, undefined);
+        });
         assert.deepStrictEqual(
-          game.seats.map((seat) => !seat.empty && seat.stack),
+          spectatorView(game).seats.map((seat) => !seat.empty && seat.stack),
           stacks,
         );
 
@@ -75,7 +85,7 @@ describe("game-tick", () => {
         game.countdown = 2;
         const result = tick(game);
 
-        assert.strictEqual(game.countdown, 1);
+        assert.strictEqual(spectatorView(game).countdown, 1);
         assert.strictEqual(result.startHand, false);
       });
     });
@@ -86,13 +96,13 @@ describe("game-tick", () => {
       });
 
       it("should increment wait ticks while a player is acting", () => {
-        assert.strictEqual(game.actionClock.waitTicks, 0);
+        assert.strictEqual(spectatorView(game).hand.actingTicks, 0);
 
         tick(game);
-        assert.strictEqual(game.actionClock.waitTicks, 1);
+        assert.strictEqual(spectatorView(game).hand.actingTicks, 1);
 
         tick(game);
-        assert.strictEqual(game.actionClock.waitTicks, 2);
+        assert.strictEqual(spectatorView(game).hand.actingTicks, 2);
       });
 
       it("should not increment wait ticks when no one is acting", () => {
@@ -100,7 +110,7 @@ describe("game-tick", () => {
         game.actionClock.waitTicks = 0;
 
         tick(game);
-        assert.strictEqual(game.actionClock.waitTicks, 0);
+        assert.strictEqual(spectatorView(game).hand.actingTicks, 0);
       });
     });
 
@@ -135,14 +145,21 @@ describe("game-tick", () => {
         assert.strictEqual(result.autoActionSeat, undefined);
       });
 
-      it("should increment countdown ticks when clock is active", () => {
+      it("should count a called clock down each tick", () => {
         game.actionClock.countdownTicks = 1;
+        const remaining = ActionClock.CLOCK_DURATION_TICKS - 1;
 
         tick(game);
-        assert.strictEqual(game.actionClock.countdownTicks, 2);
+        assert.strictEqual(
+          spectatorView(game).hand.clockRemaining,
+          remaining - 1,
+        );
 
         tick(game);
-        assert.strictEqual(game.actionClock.countdownTicks, 3);
+        assert.strictEqual(
+          spectatorView(game).hand.clockRemaining,
+          remaining - 2,
+        );
       });
 
       it("should request exactly one automatic action when clock expires", () => {
@@ -216,16 +233,12 @@ describe("game-tick", () => {
         for (let tickNumber = 1; tickNumber < 5; tickNumber += 1) {
           const result = tick(game);
           assert.strictEqual(result.autoMuckSeats, undefined);
-          assert.strictEqual(
-            game.seats[0].muckDecision.remainingTicks,
-            5 - tickNumber,
-          );
         }
 
         const result = tick(game);
 
         assert.deepStrictEqual(result.autoMuckSeats, [0]);
-        assert.strictEqual(game.seats[0].muckDecision, undefined);
+        assert.strictEqual(tick(game).autoMuckSeats, undefined);
         assert.strictEqual(result.shouldBroadcast, true);
       });
 
@@ -265,21 +278,18 @@ describe("game-tick", () => {
         countdownTicks: 0,
       });
     });
-
-    it("should initialize runout as undefined", () => {
-      const newGame = Game.create();
-      assert.strictEqual(newGame.runout, undefined);
-    });
   });
 
   describe("runout tick", () => {
-    it("should decrement delayTicks each tick", () => {
+    it("deals the next street after the runout delay", () => {
       game.runout = { active: true, delayTicks: RUNOUT_DELAY_TICKS };
       game.hand.actingSeat = -1;
 
-      tick(game);
+      for (let tickNumber = 1; tickNumber < RUNOUT_DELAY_TICKS; tickNumber++) {
+        assert.strictEqual(tick(game).dealNextStreet, false);
+      }
 
-      assert.strictEqual(game.runout.delayTicks, RUNOUT_DELAY_TICKS - 1);
+      assert.strictEqual(tick(game).dealNextStreet, true);
     });
 
     it("should trigger dealNextStreet when delay reaches 0", () => {
@@ -299,7 +309,7 @@ describe("game-tick", () => {
       const result = tick(game);
 
       assert.strictEqual(result.dealNextStreet, false);
-      assert.strictEqual(game.runout.delayTicks, 1);
+      assert.strictEqual(tick(game).dealNextStreet, true);
     });
 
     it("should not process runout when not active", () => {

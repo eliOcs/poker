@@ -5,7 +5,11 @@ import * as User from "../../../src/backend/user.js";
 import * as Player from "../../../src/backend/poker/player.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
 import playerView from "../../../src/backend/poker/player-view.js";
-import { setupPreflop, sitAndBuyInPlayers } from "./test-helpers.js";
+import {
+  faceUpCards,
+  setupPreflop,
+  sitAndBuyInPlayers,
+} from "./test-helpers.js";
 
 function createPlayer() {
   return Player.fromUser(User.create());
@@ -209,8 +213,10 @@ describe("Player View", function () {
             Actions.endHand(g);
             Actions.resolvePendingShows(g);
           }
-          assert.deepEqual(g.seats[0].shownCards, shownCards);
-          assert.equal(g.seats[0].cardsRevealed, choice === "showBothCards");
+          assert.deepEqual(
+            faceUpCards(g, 0),
+            ["As", "Kh"].filter((_, index) => shownCards[index]),
+          );
         });
       }
     }

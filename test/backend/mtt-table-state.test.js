@@ -4,6 +4,10 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import * as Tournament from "../../src/shared/tournament.js";
 import {
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./poker/test-helpers.js";
+import {
   applyTournamentStateToTable,
   getOpenTables,
   getPopulatedOpenTables,
@@ -88,10 +92,8 @@ describe("mtt table state", () => {
 
     resetClosedTable(game);
 
-    assert.deepStrictEqual(game.actionClock, {
-      waitTicks: 0,
-      countdownTicks: 0,
-    });
+    assert.equal(spectatorView(game).hand.actingTicks, 0);
+    assert.equal(spectatorView(game).hand.clockRemaining, undefined);
   });
 
   it("distinguishes open tables from populated open tables", () => {
@@ -156,8 +158,7 @@ describe("mtt table state", () => {
 
     syncWaitingTableState(tournament, game, () => {});
 
-    assert.equal(game.countdown, undefined);
-    assert.equal(game.startingNextHand, undefined);
+    assert.throws(() => ticksUntilNextHandIsDue(game), /never came due/);
   });
 
   it("holds a ready table while a tournament break is pending", () => {
@@ -189,7 +190,6 @@ describe("mtt table state", () => {
 
     syncWaitingTableState(tournament, game, () => {});
 
-    assert.equal(game.countdown, undefined);
-    assert.equal(game.startingNextHand, undefined);
+    assert.throws(() => ticksUntilNextHandIsDue(game), /never came due/);
   });
 });

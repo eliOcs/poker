@@ -6,7 +6,7 @@ import {
   invalidateCallPreActions,
 } from "../../../src/backend/poker/pre-action.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
-import { createGameWithPlayers } from "./test-helpers.js";
+import { createGameWithPlayers, seatView } from "./test-helpers.js";
 
 describe("pre-action", () => {
   describe("clearPreAction", () => {
@@ -116,18 +116,18 @@ describe("pre-action", () => {
 
       invalidateCallPreActions(game);
 
-      assert.strictEqual(game.seats[0].preAction, undefined);
-      assert.deepStrictEqual(game.seats[2].preAction, {
+      assert.strictEqual(seatView(game, 0).preAction, undefined);
+      assert.deepStrictEqual(seatView(game, 2).preAction, {
         type: "checkFold",
       });
-      assert.strictEqual(game.seats[4].preAction, undefined);
+      assert.strictEqual(seatView(game, 4).preAction, undefined);
     });
 
     it("does not affect empty seats", () => {
       const game = createGameWithPlayers();
       // seats 1, 3, 5 are empty
       invalidateCallPreActions(game);
-      assert.ok(game.seats[1].empty);
+      assert.ok(seatView(game, 1).empty);
     });
   });
 

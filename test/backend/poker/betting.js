@@ -3,7 +3,13 @@ import assert from "node:assert";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Betting from "../../../src/backend/poker/betting.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
-import { createGameWithPlayers, setupFlop } from "./test-helpers.js";
+import {
+  createGameWithPlayers,
+  setupFlop,
+  seatView,
+  showdownWithAcesForSeatZero,
+  spectatorView,
+} from "./test-helpers.js";
 
 describe("betting", () => {
   let game;
@@ -122,20 +128,20 @@ describe("betting", () => {
   describe("startBettingRound", () => {
     it("should set phase", () => {
       Betting.startBettingRound(game, "flop");
-      assert.equal(game.hand.phase, "flop");
+      assert.equal(spectatorView(game).hand.phase, "flop");
     });
 
     it("should reset bets for postflop rounds", () => {
       game.seats[0].bet = 50;
       game.seats[2].bet = 100;
       Betting.startBettingRound(game, "flop");
-      assert.equal(game.seats[0].bet, 0);
-      assert.equal(game.seats[2].bet, 0);
+      assert.equal(seatView(game, 0).bet, 0);
+      assert.equal(seatView(game, 2).bet, 0);
     });
 
     it("should set first player to act", () => {
       Betting.startBettingRound(game, "flop");
-      assert.equal(game.hand.actingSeat, 2);
+      assert.equal(spectatorView(game).hand.actingSeat, 2);
     });
 
     it("should set currentBet to big blind for preflop", () => {
@@ -147,18 +153,22 @@ describe("betting", () => {
       Betting.startBettingRound(game, "preflop");
 
       assert.equal(
-        game.hand.currentBet,
+        spectatorView(game).hand.currentBet,
         50,
         "currentBet should be the big blind",
       );
     });
 
-    it("should set lastRaiseSize to big blind for preflop", () => {
+    it("lets the first preflop raise go to twice the big blind", () => {
       game.blinds = { small: 25, big: 50, ante: 0 };
 
       Betting.startBettingRound(game, "preflop");
 
-      assert.equal(game.hand.lastRaiseSize, 50);
+      const actingSeat = spectatorView(game).hand.actingSeat;
+      const raise = seatView(game, actingSeat).actions.find(
+        (action) => action.action === "raise",
+      );
+      assert.equal(raise?.min, 100);
     });
 
     it("should set currentBet to 0 for postflop rounds", () => {
@@ -166,7 +176,7 @@ describe("betting", () => {
 
       Betting.startBettingRound(game, "flop");
 
-      assert.equal(game.hand.currentBet, 0);
+      assert.equal(spectatorView(game).hand.currentBet, 0);
     });
   });
 
@@ -179,16 +189,21 @@ describe("betting", () => {
 
       Betting.collectBets(game);
 
-      assert.equal(game.hand.collectedPot, 250);
+      assert.equal(spectatorView(game).hand.collectedPot, 250);
     });
 
-    it("should update totalInvested", () => {
-      game.seats[0].bet = 50;
-      game.seats[0].totalInvested = 25;
+    it("pays out the bets of every round at showdown", () => {
+      for (const seatIndex of [0, 2, 4]) {
+        game.seats[seatIndex].totalInvested = 25;
+        game.seats[seatIndex].bet = 50;
+      }
+      game.hand.collectedPot = 75;
 
       Betting.collectBets(game);
 
-      assert.equal(game.seats[0].totalInvested, 75);
+      const stackBefore = seatView(game, 0).stack;
+      showdownWithAcesForSeatZero(game);
+      assert.equal(seatView(game, 0).stack, stackBefore + 225);
     });
 
     it("should reset bets to 0", () => {
@@ -197,8 +212,8 @@ describe("betting", () => {
 
       Betting.collectBets(game);
 
-      assert.equal(game.seats[0].bet, 0);
-      assert.equal(game.seats[2].bet, 0);
+      assert.equal(seatView(game, 0).bet, 0);
+      assert.equal(seatView(game, 2).bet, 0);
     });
 
     it("should reset current bet", () => {
@@ -206,7 +221,7 @@ describe("betting", () => {
 
       Betting.collectBets(game);
 
-      assert.equal(game.hand.currentBet, 0);
+      assert.equal(spectatorView(game).hand.currentBet, 0);
     });
   });
 
@@ -224,7 +239,7 @@ describe("betting", () => {
       Betting.startBettingRound(game, "flop");
 
       // No one can act, so actingSeat should be -1
-      assert.equal(game.hand.actingSeat, -1);
+      assert.equal(spectatorView(game).hand.actingSeat, -1);
     });
 
     it("should set actingSeat to -1 after call makes everyone all-in", () => {
@@ -244,10 +259,10 @@ describe("betting", () => {
       Actions.call(game, { seat: 2 });
 
       // Both players are now all-in
-      assert.equal(game.seats[2].allIn, true);
-      assert.equal(game.seats[2].stack, 0);
+      assert.equal(seatView(game, 2).allIn, true);
+      assert.equal(seatView(game, 2).stack, 0);
       // No one can act anymore
-      assert.equal(game.hand.actingSeat, -1);
+      assert.equal(spectatorView(game).hand.actingSeat, -1);
     });
 
     it("should count 0 players who can act when both all-in", () => {
@@ -278,7 +293,7 @@ describe("betting", () => {
       // Bug: actingSeat is set to 2 (player with chips), forcing them to check
       // Expected: actingSeat should be -1 (auto-complete) since opponent can't respond
       assert.equal(
-        game.hand.actingSeat,
+        spectatorView(game).hand.actingSeat,
         -1,
         "Betting round should auto-complete when opponent is all-in",
       );
@@ -286,8 +301,8 @@ describe("betting", () => {
   });
 
   describe("advanceAction - betting round completion", () => {
-    describe("lastRaiser folds - round should still end", () => {
-      it("should end round when lastRaiser folds and all others call", () => {
+    describe("first player to act folds", () => {
+      it("ends the round when everyone after them checks", () => {
         // Set up 6-player game
         game.seats[1] = Seat.occupied({ id: "player4" }, 1000);
         game.seats[3] = Seat.occupied({ id: "player5" }, 1000);
@@ -299,10 +314,12 @@ describe("betting", () => {
         Betting.startBettingRound(game, "flop");
 
         // Verify initial state
-        assert.equal(game.hand.actingSeat, 1, "first actor should be seat 1");
-        assert.equal(game.hand.lastRaiser, 1, "lastRaiser should be seat 1");
+        assert.equal(
+          spectatorView(game).hand.actingSeat,
+          1,
+          "first actor should be seat 1",
+        );
 
-        // Seat 1 (lastRaiser) folds
         Actions.fold(game, { seat: 1 });
 
         // Remaining players (2, 3, 4, 5, 0) all check
@@ -313,25 +330,22 @@ describe("betting", () => {
         Actions.check(game, { seat: 5 });
         Actions.check(game, { seat: 0 });
 
-        // BUG: The round never ends because next never equals lastRaiser (seat 1 is folded)
         assert.equal(
-          game.hand.actingSeat,
+          spectatorView(game).hand.actingSeat,
           -1,
           "betting round should end after all players have acted",
         );
       });
 
-      it("should end round when lastRaiser folds and others check in 3-player game", () => {
+      it("ends the round when the others check in a 3-player game", () => {
         // Use the standard 3-player setup (seats 0, 2, 4)
         game.button = 0;
 
         // Start flop betting - first actor is seat 2 (first after button)
         Betting.startBettingRound(game, "flop");
 
-        assert.equal(game.hand.actingSeat, 2);
-        assert.equal(game.hand.lastRaiser, 2);
+        assert.equal(spectatorView(game).hand.actingSeat, 2);
 
-        // Seat 2 (lastRaiser) folds
         Actions.fold(game, { seat: 2 });
 
         // Remaining players check
@@ -340,25 +354,23 @@ describe("betting", () => {
 
         // Round should end - all remaining players have acted
         assert.equal(
-          game.hand.actingSeat,
+          spectatorView(game).hand.actingSeat,
           -1,
           "betting round should end after remaining players check",
         );
       });
     });
 
-    describe("lastRaiser goes all-in - round should still end", () => {
-      it("should end round when lastRaiser goes all-in and others call", () => {
+    describe("first player to act goes all-in", () => {
+      it("ends the round when the others call", () => {
         // Use the standard 3-player setup (seats 0, 2, 4)
         game.button = 0;
 
         // Start flop betting - first actor is seat 2 (first after button)
         Betting.startBettingRound(game, "flop");
 
-        assert.equal(game.hand.actingSeat, 2);
-        assert.equal(game.hand.lastRaiser, 2);
+        assert.equal(spectatorView(game).hand.actingSeat, 2);
 
-        // Seat 2 (lastRaiser) goes all-in
         Actions.allIn(game, { seat: 2 });
 
         // Remaining players call
@@ -367,7 +379,7 @@ describe("betting", () => {
 
         // Round should end - all remaining players have called
         assert.equal(
-          game.hand.actingSeat,
+          spectatorView(game).hand.actingSeat,
           -1,
           "betting round should end after all players call the all-in",
         );
@@ -379,7 +391,6 @@ describe("betting", () => {
 
         Betting.startBettingRound(game, "flop");
 
-        // Seat 2 (lastRaiser) goes all-in
         Actions.allIn(game, { seat: 2 });
 
         // Others fold
@@ -388,7 +399,7 @@ describe("betting", () => {
 
         // Round should end - only one player left
         assert.equal(
-          game.hand.actingSeat,
+          spectatorView(game).hand.actingSeat,
           -1,
           "betting round should end when others fold",
         );
@@ -405,27 +416,26 @@ describe("betting", () => {
         Betting.startBettingRound(game, "flop");
       });
 
-      it("should set lastRaiser to first actor on postflop", () => {
+      it("starts postflop action with the first player after the button", () => {
         // First actor is seat 2 (first active after button)
-        assert.equal(game.hand.lastRaiser, 2);
-        assert.equal(game.hand.actingSeat, 2);
+        assert.equal(spectatorView(game).hand.actingSeat, 2);
       });
 
       it("should advance action when first player checks", () => {
         // Seat 2 checks
         Actions.check(game, { seat: 2 });
         // Action should move to seat 0
-        assert.equal(game.hand.actingSeat, 0);
+        assert.equal(spectatorView(game).hand.actingSeat, 0);
       });
 
       it("should end round when all players check", () => {
         // Seat 2 checks
         Actions.check(game, { seat: 2 });
-        assert.equal(game.hand.actingSeat, 0);
+        assert.equal(spectatorView(game).hand.actingSeat, 0);
 
         // Seat 0 checks - action should return to seat 2 (lastRaiser), ending round
         Actions.check(game, { seat: 0 });
-        assert.equal(game.hand.actingSeat, -1);
+        assert.equal(spectatorView(game).hand.actingSeat, -1);
       });
     });
 
@@ -446,26 +456,20 @@ describe("betting", () => {
         Betting.startBettingRound(game, "preflop");
       });
 
-      it("should set lastRaiser to first actor (SB in heads-up) for preflop", () => {
-        // In heads-up, first to act preflop is SB (button)
-        // lastRaiser is set to first actor so BB gets their option
-        assert.equal(game.hand.lastRaiser, 0);
-      });
-
       it("should set first to act to SB (seat 0) in heads-up preflop", () => {
         // In heads-up, SB (button) acts first preflop
-        assert.equal(game.hand.actingSeat, 0);
+        assert.equal(spectatorView(game).hand.actingSeat, 0);
       });
 
       it("should end round when BB checks after SB calls", () => {
         // SB (seat 0) calls
         Actions.call(game, { seat: 0 });
         // Action should move to BB (seat 2)
-        assert.equal(game.hand.actingSeat, 2);
+        assert.equal(spectatorView(game).hand.actingSeat, 2);
 
         // BB (seat 2) checks - round should end (action returns to SB who is lastRaiser)
         Actions.check(game, { seat: 2 });
-        assert.equal(game.hand.actingSeat, -1);
+        assert.equal(spectatorView(game).hand.actingSeat, -1);
       });
     });
 
@@ -480,12 +484,11 @@ describe("betting", () => {
       it("should end round when caller action returns to bettor", () => {
         // Seat 2 bets 100
         Actions.bet(game, { seat: 2, amount: 100 });
-        assert.equal(game.hand.lastRaiser, 2);
-        assert.equal(game.hand.actingSeat, 0);
+        assert.equal(spectatorView(game).hand.actingSeat, 0);
 
         // Seat 0 calls - action returns to seat 2 (lastRaiser), ending round
         Actions.call(game, { seat: 0 });
-        assert.equal(game.hand.actingSeat, -1);
+        assert.equal(spectatorView(game).hand.actingSeat, -1);
       });
     });
 
@@ -497,27 +500,24 @@ describe("betting", () => {
         Betting.startBettingRound(game, "flop");
       });
 
-      it("should update lastRaiser when bet is made after check", () => {
+      it("gives the checker a decision when the next player bets", () => {
         // Seat 2 checks
         Actions.check(game, { seat: 2 });
-        assert.equal(game.hand.actingSeat, 0);
+        assert.equal(spectatorView(game).hand.actingSeat, 0);
 
-        // Seat 0 bets - lastRaiser should update
         Actions.bet(game, { seat: 0, amount: 100 });
-        assert.equal(game.hand.lastRaiser, 0);
-        assert.equal(game.hand.actingSeat, 2);
+        assert.equal(spectatorView(game).hand.actingSeat, 2);
       });
 
       it("should end round when checker calls the bet", () => {
         // Seat 2 checks
         Actions.check(game, { seat: 2 });
 
-        // Seat 0 bets
         Actions.bet(game, { seat: 0, amount: 100 });
 
         // Seat 2 calls - action returns to seat 0 (lastRaiser), ending round
         Actions.call(game, { seat: 2 });
-        assert.equal(game.hand.actingSeat, -1);
+        assert.equal(spectatorView(game).hand.actingSeat, -1);
       });
     });
 
@@ -529,22 +529,21 @@ describe("betting", () => {
       });
 
       it("should set first actor to seat 2 (first after button)", () => {
-        assert.equal(game.hand.actingSeat, 2);
-        assert.equal(game.hand.lastRaiser, 2);
+        assert.equal(spectatorView(game).hand.actingSeat, 2);
       });
 
       it("should end round when all 3 players check", () => {
         // Seat 2 checks
         Actions.check(game, { seat: 2 });
-        assert.equal(game.hand.actingSeat, 4);
+        assert.equal(spectatorView(game).hand.actingSeat, 4);
 
         // Seat 4 checks
         Actions.check(game, { seat: 4 });
-        assert.equal(game.hand.actingSeat, 0);
+        assert.equal(spectatorView(game).hand.actingSeat, 0);
 
         // Seat 0 checks - action returns to seat 2 (lastRaiser), ending round
         Actions.check(game, { seat: 0 });
-        assert.equal(game.hand.actingSeat, -1);
+        assert.equal(spectatorView(game).hand.actingSeat, -1);
       });
     });
   });
@@ -557,7 +556,7 @@ describe("betting", () => {
       // New player sits at seat 1 mid-hand
       Actions.sit(game, { seat: 1, player: { id: "latecomer" } });
 
-      assert.equal(game.seats[1].sittingOut, true);
+      assert.equal(seatView(game, 1).sittingOut, true);
     });
 
     it("should skip a player who sat down mid-hand", () => {
@@ -575,7 +574,7 @@ describe("betting", () => {
       Betting.advanceAction(game);
 
       // Should skip seat 3 (sitting out) and go to seat 4
-      assert.equal(game.hand.actingSeat, 4);
+      assert.equal(spectatorView(game).hand.actingSeat, 4);
     });
   });
 });

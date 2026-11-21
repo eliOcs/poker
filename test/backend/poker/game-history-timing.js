@@ -4,7 +4,11 @@ import { setTimeout as delay } from "node:timers/promises";
 import * as Game from "../../../src/backend/poker/game.js";
 import * as HandHistory from "../../../src/backend/poker/hand-history/index.js";
 import * as Store from "../../../src/backend/store.js";
-import { createHeadsUpGame } from "./test-helpers.js";
+import {
+  createHeadsUpGame,
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./test-helpers.js";
 
 async function waitForHandHistoryFlush() {
   for (let i = 0; i < 200; i += 1) {
@@ -55,9 +59,9 @@ describe("game history timing", () => {
 
     Game.processGameFlow(game);
 
-    assert.ok(game.pendingHandHistory, "pot results should be pending");
+    assert.ok(spectatorView(game).winnerMessage, "the result should show");
     assert.strictEqual(HandHistory.getCacheSize(), 0);
-    assert.strictEqual(game.countdown, 5);
+    assert.strictEqual(ticksUntilNextHandIsDue(game), 5);
   });
 
   it("finalizes pending hand history when the next hand starts", async () => {
@@ -94,8 +98,7 @@ describe("game history timing", () => {
     }
     await waitForHandHistoryFlush();
 
-    assert.strictEqual(game.pendingHandHistory, undefined);
-    assert.strictEqual(game.handNumber, 2);
+    assert.strictEqual(spectatorView(game).handNumber, 2);
     assert.strictEqual(HandHistory.getCacheSize(), 1);
     assert.strictEqual(Store.listPlayerTables("player1").length, 1);
     assert.strictEqual(Store.listPlayerTables("player1")[0].tableId, game.id);

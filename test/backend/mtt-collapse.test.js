@@ -13,6 +13,12 @@ import {
   createMttContext,
 } from "./mtt-test-context.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
+import * as PokerGame from "../../src/backend/poker/game.js";
+import {
+  seatView,
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./poker/test-helpers.js";
 
 async function waitForTournamentSummary(tournamentId) {
   for (let i = 0; i < 20; i += 1) {
@@ -24,17 +30,23 @@ async function waitForTournamentSummary(tournamentId) {
 }
 
 /**
- * Simulates the synchronous MTT callback after the game captures history at
- * the next-hand boundary.
  * @param {ReturnType<typeof createMttContext>} ctx
  * @param {import("../../src/backend/poker/game.js").Game} game
  */
 function reachNextHandBoundary(ctx, game) {
-  assert.notEqual(game.pendingHandHistory, undefined);
-  delete game.pendingHandHistory;
-  game.startingNextHand = true;
-  ctx.manager.handleHandFinalized(game);
-  delete game.startingNextHand;
+  let finishedHands = 0;
+  PokerGame.startHandAfterCountdown(game, (message) => {
+    if (message.type === "handEnded") {
+      finishedHands++;
+      ctx.manager.handleHandFinalized(game);
+    }
+    return { recipients: 0, maxPayloadBytes: 0 };
+  });
+  assert.equal(
+    finishedHands,
+    1,
+    "the finished hand should reach the tournament",
+  );
 }
 
 /**
@@ -92,11 +104,11 @@ describe("mtt-manager table collapse", () => {
         (move) => move.playerId === "owner" && move.tableId === finalTable.id,
       ),
     );
-    assert.equal(sourceTable.hand.phase, "waiting");
-    assert.equal(sourceTable.hand.actingSeat, -1);
-    assert.equal(sourceTable.countdown, undefined);
+    assert.equal(spectatorView(sourceTable).hand.phase, "waiting");
+    assert.equal(spectatorView(sourceTable).hand.actingSeat, -1);
+    assert.throws(() => ticksUntilNextHandIsDue(sourceTable), /never came due/);
     assert.equal(countActivePlayers(sourceTable), 0);
-    assert.ok(sourceTable.seats.every((seat) => seat.empty));
+    assert.ok(spectatorView(sourceTable).seats.every((seat) => seat.empty));
     assert.equal(countActivePlayers(destinationTable), 0);
     assert.equal(countActivePlayers(finalTable), 2);
 
@@ -126,14 +138,15 @@ describe("mtt-manager table collapse", () => {
     assert.equal(winner?.status, "winner");
     assert.equal(winner?.finishPosition, 1);
     assert.equal(runnerUp?.finishPosition, 2);
-    assert.equal(finalTable.tournament?.winner, winner?.seatIndex);
+    assert.equal(
+      spectatorView(finalTable).tournament?.winner,
+      winner?.seatIndex,
+    );
     assert.ok(tournament.tables[0].closedAt);
     assert.ok(tournament.tables[1].closedAt);
     assert.ok(tournament.tables[2].closedAt);
-    assert.deepStrictEqual(finalTable.actionClock, {
-      waitTicks: 0,
-      countdownTicks: 0,
-    });
+    assert.equal(spectatorView(finalTable).hand.actingTicks, 0);
+    assert.equal(spectatorView(finalTable).hand.clockRemaining, undefined);
   });
 
   it("writes a tournament summary when an MTT finishes", async () => {
@@ -300,7 +313,7 @@ describe("mtt-manager table collapse", () => {
 
     ctx.manager.handleHandFinalized(table);
 
-    assert.equal(table.seats[bustedSeatIndex].empty, true);
+    assert.equal(seatView(table, bustedSeatIndex).empty, true);
 
     const bustedView = ctx.manager.getTournamentView(
       tournamentId,
@@ -341,7 +354,6 @@ describe("mtt-manager table collapse", () => {
     ctx.manager.handleHandFinalized(tableA);
 
     assert.equal(tournament.pendingRebalance, true);
-    assert.ok(tableB.pendingHandHistory);
     assert.equal(tournament.tables[0].closedAt, undefined);
     assert.equal(tournament.tables[1].closedAt, undefined);
 
@@ -394,7 +406,7 @@ describe("mtt-manager table collapse", () => {
     ctx.manager.handleHandFinalized(tableA);
 
     assert.equal(tournament.pendingRebalance, true);
-    assert.equal(tableA.countdown, undefined);
+    assert.throws(() => ticksUntilNextHandIsDue(tableA), /never came due/);
     assert.equal(tournament.tables[0].closedAt, undefined);
     assert.equal(tournament.tables[1].closedAt, undefined);
 
@@ -449,7 +461,7 @@ describe("mtt-manager table collapse", () => {
     ctx.manager.handleHandFinalized(tableA);
 
     assert.equal(tournament.pendingRebalance, true);
-    assert.equal(tableB.countdown, undefined);
+    assert.throws(() => ticksUntilNextHandIsDue(tableB), /never came due/);
 
     tableA.hand.phase = "waiting";
     ctx.manager.tickTournament(tournamentId);
@@ -503,13 +515,9 @@ describe("mtt-manager table collapse", () => {
     tableB.countdown = 2;
 
     ctx.manager.tickTournament(tournamentId);
-
-    assert.ok(tableA.pendingHandHistory);
     assert.equal(tournament.pendingRebalance, true);
 
     reachNextHandBoundary(ctx, tableA);
-
-    assert.equal(tableA.pendingHandHistory, undefined);
     assert.equal(tournament.pendingRebalance, false);
     const finalTable = getOpenFinalTable(tournament, ctx.games);
     assert.ok(finalTable);
@@ -560,8 +568,6 @@ describe("mtt-manager table collapse", () => {
     tableB.countdown = 2;
 
     ctx.manager.tickTournament(tournamentId);
-
-    assert.ok(tableA.pendingHandHistory);
 
     reachNextHandBoundary(ctx, tableA);
 

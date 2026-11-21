@@ -5,6 +5,7 @@ import {
   createUser,
   getOpenFinalTable,
 } from "./mtt-test-context.js";
+import { spectatorView } from "./poker/test-helpers.js";
 
 /**
  * @param {ReturnType<typeof createMttContext>} ctx
@@ -102,7 +103,7 @@ describe("mtt-manager reconciliation", () => {
     ctx.manager.tickTournament(tournamentId);
 
     assert.equal(tournament.status, "running");
-    assert.equal(table.tournament?.winner, undefined);
+    assert.equal(spectatorView(table).tournament?.winner, undefined);
   });
 
   it("forwards final-table moves once after hand finalization", () => {

@@ -7,7 +7,7 @@ import {
   markPlayerConnected,
   markTournamentPlayerConnected,
 } from "../../src/backend/ws-connection.js";
-import { createTestGame } from "./poker/test-helpers.js";
+import { createTestGame, seatView } from "./poker/test-helpers.js";
 
 describe("ws-connection", () => {
   it("refreshes player identity when a recovered seat reconnects", () => {
@@ -24,9 +24,9 @@ describe("ws-connection", () => {
       (gameId) => broadcasts.push(gameId),
     );
 
-    assert.equal(game.seats[0].player.name, "New name");
-    assert.equal(game.seats[0].player.avatarRevision, "revision-1");
-    assert.equal(game.seats[0].disconnected, false);
+    assert.equal(seatView(game, 0).player.name, "New name");
+    assert.equal(seatView(game, 0).player.avatarRevision, "revision-1");
+    assert.equal(seatView(game, 0).disconnected, false);
     assert.deepEqual(broadcasts, [game.id]);
   });
 
@@ -51,8 +51,8 @@ describe("ws-connection", () => {
       (gameId) => broadcastedGameIds.push(gameId),
     );
 
-    assert.equal(game.seats[0].empty, false);
-    assert.equal(game.seats[0].disconnected, true);
+    assert.equal(seatView(game, 0).empty, false);
+    assert.equal(seatView(game, 0).disconnected, true);
     assert.deepEqual(broadcastedGameIds, [game.id]);
   });
 
@@ -90,8 +90,8 @@ describe("ws-connection", () => {
       },
     );
 
-    assert.equal(game.seats[0].empty, false);
-    assert.equal(game.seats[0].disconnected, false);
+    assert.equal(seatView(game, 0).empty, false);
+    assert.equal(seatView(game, 0).disconnected, false);
     assert.equal(broadcastCount, 0);
   });
 
@@ -135,8 +135,8 @@ describe("ws-connection", () => {
       },
     );
 
-    assert.equal(game.seats[0].empty, false);
-    assert.equal(game.seats[0].disconnected, false);
+    assert.equal(seatView(game, 0).empty, false);
+    assert.equal(seatView(game, 0).disconnected, false);
     assert.equal(broadcastCount, 0);
   });
 
@@ -158,7 +158,7 @@ describe("ws-connection", () => {
       (gameId) => broadcastedGameIds.push(gameId),
     );
 
-    assert.equal(game.seats[0].disconnected, false);
+    assert.equal(seatView(game, 0).disconnected, false);
     assert.deepEqual(broadcastedGameIds, [game.id]);
   });
 });

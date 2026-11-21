@@ -9,6 +9,7 @@ import {
   shouldTickBeRunning,
 } from "../../../src/backend/poker/game-tick.js";
 import playerView from "../../../src/backend/poker/player-view.js";
+import { seatView } from "./test-helpers.js";
 
 describe("card decision visibility", () => {
   let game;
@@ -59,8 +60,8 @@ describe("card decision visibility", () => {
       }
 
       assertCardsVisibleToOthers([]);
-      assert.equal(game.seats[0].stack, 1200);
-      assert.equal(game.seats[0].folded, false);
+      assert.equal(seatView(game, 0).stack, 1200);
+      assert.equal(seatView(game, 0).folded, false);
       for (const action of [
         "muck",
         "showCard1",

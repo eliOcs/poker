@@ -4,6 +4,11 @@ import * as Actions from "../../../src/backend/poker/actions.js";
 import * as Game from "../../../src/backend/poker/game.js";
 import * as HandHistory from "../../../src/backend/poker/hand-history/index.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
+import {
+  seatView,
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./test-helpers.js";
 
 /** @typedef {import('../../../src/backend/poker/game.js').Game} PokerGame */
 
@@ -50,19 +55,23 @@ describe("dealer button timing", () => {
 
       Game.startHand(game);
 
-      assert.equal(game.handNumber, 1);
-      assert.equal(game.button, 0);
+      assert.equal(spectatorView(game).handNumber, 1);
+      assert.equal(spectatorView(game).button, 0);
 
       Actions.endHand(game);
       Game.autoStartNextHand(game);
 
-      assert.equal(game.button, 0, "the previous dealer remains visible");
-      assert.equal(game.countdown, 5);
+      assert.equal(
+        spectatorView(game).button,
+        0,
+        "the previous dealer remains visible",
+      );
+      assert.equal(ticksUntilNextHandIsDue(game), 5);
 
       Game.startHand(game);
 
-      assert.equal(game.handNumber, 2);
-      assert.equal(game.button, 2);
+      assert.equal(spectatorView(game).handNumber, 2);
+      assert.equal(spectatorView(game).button, 2);
     });
   }
 
@@ -73,8 +82,8 @@ describe("dealer button timing", () => {
 
     Game.startHand(game);
 
-    assert.equal(game.handNumber, 1);
-    assert.equal(game.button, 0);
+    assert.equal(spectatorView(game).handNumber, 1);
+    assert.equal(spectatorView(game).button, 0);
   });
 
   it("includes a player who joins between hands", () => {
@@ -85,7 +94,7 @@ describe("dealer button timing", () => {
 
     Game.startHand(game);
 
-    assert.equal(game.button, 2);
+    assert.equal(spectatorView(game).button, 2);
     assert.equal(HandHistory.getRecorder(game.id).dealerSeat, 3);
   });
 
@@ -98,7 +107,7 @@ describe("dealer button timing", () => {
 
     Game.startHand(game);
 
-    assert.equal(game.button, 4);
+    assert.equal(spectatorView(game).button, 4);
   });
 
   it("excludes a player who sits out between hands", () => {
@@ -109,7 +118,7 @@ describe("dealer button timing", () => {
 
     Game.startHand(game);
 
-    assert.equal(game.button, 4);
+    assert.equal(spectatorView(game).button, 4);
   });
 
   it("includes a player who sits in between hands", () => {
@@ -121,7 +130,7 @@ describe("dealer button timing", () => {
 
     Game.startHand(game);
 
-    assert.equal(game.button, 2);
+    assert.equal(spectatorView(game).button, 2);
   });
 
   it("keeps heads-up button and blind positions correct", () => {
@@ -129,18 +138,18 @@ describe("dealer button timing", () => {
 
     Game.startHand(game);
 
-    assert.equal(game.button, 0);
-    assert.equal(game.seats[0].bet, game.blinds.small);
-    assert.equal(game.seats[2].bet, game.blinds.big);
+    assert.equal(spectatorView(game).button, 0);
+    assert.equal(seatView(game, 0).bet, spectatorView(game).blinds.small);
+    assert.equal(seatView(game, 2).bet, spectatorView(game).blinds.big);
 
     Actions.endHand(game);
 
-    assert.equal(game.button, 0);
+    assert.equal(spectatorView(game).button, 0);
 
     Game.startHand(game);
 
-    assert.equal(game.button, 2);
-    assert.equal(game.seats[2].bet, game.blinds.small);
-    assert.equal(game.seats[0].bet, game.blinds.big);
+    assert.equal(spectatorView(game).button, 2);
+    assert.equal(seatView(game, 2).bet, spectatorView(game).blinds.small);
+    assert.equal(seatView(game, 0).bet, spectatorView(game).blinds.big);
   });
 });

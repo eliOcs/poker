@@ -2,7 +2,12 @@ import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Showdown from "../../../src/backend/poker/showdown.js";
-import { createTestGame, drainGenerator } from "./test-helpers.js";
+import {
+  createTestGame,
+  drainGenerator,
+  faceUpCards,
+  seatView,
+} from "./test-helpers.js";
 
 describe("showdown", () => {
   let game;
@@ -176,7 +181,7 @@ describe("showdown", () => {
       assert.equal(results.length, 1);
       assert.equal(results[0].potAmount, 200);
       assert.deepEqual(results[0].winners, [0]);
-      assert.equal(game.seats[0].stack, 200);
+      assert.equal(seatView(game, 0).stack, 200);
     });
 
     it("should handle side pots", () => {
@@ -234,8 +239,8 @@ describe("showdown", () => {
       assert.ok(results[0].winners.includes(0));
       assert.ok(results[0].winners.includes(2));
       // Each player gets half (100 each)
-      assert.equal(game.seats[0].stack, 100);
-      assert.equal(game.seats[2].stack, 100);
+      assert.equal(seatView(game, 0).stack, 100);
+      assert.equal(seatView(game, 2).stack, 100);
     });
 
     it("should split pot when both have same three-of-a-kind with same kicker", () => {
@@ -263,8 +268,8 @@ describe("showdown", () => {
       assert.ok(results[0].winners.includes(0));
       assert.ok(results[0].winners.includes(2));
       // Each player gets half
-      assert.equal(game.seats[0].stack, 100);
-      assert.equal(game.seats[2].stack, 100);
+      assert.equal(seatView(game, 0).stack, 100);
+      assert.equal(seatView(game, 2).stack, 100);
     });
 
     it("should give odd chip to first winner when pot cannot split evenly", () => {
@@ -295,8 +300,8 @@ describe("showdown", () => {
       assert.equal(results[0].potAmount, 153);
       assert.equal(results[0].winners.length, 2);
       // First winner (seat 0) gets 77, second (seat 2) gets 76
-      assert.equal(game.seats[0].stack, 77);
-      assert.equal(game.seats[2].stack, 76);
+      assert.equal(seatView(game, 0).stack, 77);
+      assert.equal(seatView(game, 2).stack, 76);
     });
   });
 
@@ -317,7 +322,7 @@ describe("showdown", () => {
 
       assert.equal(result.winner, 2);
       assert.equal(result.amount, 200); // 100 in pot + 50 + 50 from bets
-      assert.equal(game.seats[2].stack, 300); // 100 original + 200 won
+      assert.equal(seatView(game, 2).stack, 100 + 200);
     });
 
     it("should set handResult for winner and losers", () => {
@@ -339,9 +344,9 @@ describe("showdown", () => {
       Showdown.awardToLastPlayer(game);
 
       // Winner wins pot (100) minus their investment (50) = +50 profit
-      assert.equal(game.seats[2].handResult, 50);
+      assert.equal(seatView(game, 2).handResult, 50);
       // Loser loses their investment (-50)
-      assert.equal(game.seats[0].handResult, -50);
+      assert.equal(seatView(game, 0).handResult, -50);
     });
 
     it("should clear lastAction for all players", () => {
@@ -360,8 +365,8 @@ describe("showdown", () => {
 
       Showdown.awardToLastPlayer(game);
 
-      assert.equal(game.seats[0].lastAction, null);
-      assert.equal(game.seats[2].lastAction, null);
+      assert.equal(seatView(game, 0).lastAction, null);
+      assert.equal(seatView(game, 2).lastAction, null);
     });
 
     it("should not set handResult for players who did not participate", () => {
@@ -386,13 +391,13 @@ describe("showdown", () => {
       Showdown.awardToLastPlayer(game);
 
       // Winner and loser should have handResult
-      assert.equal(game.seats[2].handResult, 50);
-      assert.equal(game.seats[0].handResult, -50);
+      assert.equal(seatView(game, 2).handResult, 50);
+      assert.equal(seatView(game, 0).handResult, -50);
       // Sitting out player should NOT have handResult
-      assert.equal(game.seats[3].handResult, null);
+      assert.equal(seatView(game, 3).handResult, null);
     });
 
-    it("should not set cardsRevealed when winning by fold", () => {
+    it("keeps both hands hidden from the table when the hand is won by a fold", () => {
       game.seats[0] = {
         ...Seat.occupied({ id: "p1" }, 0),
         cards: ["Ah", "Kh"],
@@ -408,9 +413,8 @@ describe("showdown", () => {
 
       Showdown.awardToLastPlayer(game);
 
-      // Neither player's cards should be revealed (winner won by fold)
-      assert.equal(game.seats[0].cardsRevealed, false);
-      assert.equal(game.seats[2].cardsRevealed, false);
+      assert.deepEqual(faceUpCards(game, 0), []);
+      assert.deepEqual(faceUpCards(game, 2), []);
     });
   });
 
@@ -437,9 +441,9 @@ describe("showdown", () => {
       drainGenerator(Showdown.showdown(game));
 
       // Winner (seat 0) gains opponent's bet
-      assert.equal(game.seats[0].handResult, 100);
+      assert.equal(seatView(game, 0).handResult, 100);
       // Loser (seat 2) loses their investment
-      assert.equal(game.seats[2].handResult, -100);
+      assert.equal(seatView(game, 2).handResult, -100);
     });
 
     it("should clear lastAction for all players", () => {
@@ -462,11 +466,11 @@ describe("showdown", () => {
 
       drainGenerator(Showdown.showdown(game));
 
-      assert.equal(game.seats[0].lastAction, null);
-      assert.equal(game.seats[2].lastAction, null);
+      assert.equal(seatView(game, 0).lastAction, null);
+      assert.equal(seatView(game, 2).lastAction, null);
     });
 
-    it("should set cardsRevealed for active players at showdown", () => {
+    it("shows the table the hands that reach showdown but not folded ones", () => {
       game.seats[0] = {
         ...Seat.occupied({ id: "p1" }, 0),
         cards: ["As", "Ah"],
@@ -490,11 +494,9 @@ describe("showdown", () => {
 
       drainGenerator(Showdown.showdown(game));
 
-      // Active players should have cardsRevealed set
-      assert.equal(game.seats[0].cardsRevealed, true);
-      assert.equal(game.seats[2].cardsRevealed, true);
-      // Folded player should NOT have cardsRevealed set
-      assert.equal(game.seats[1].cardsRevealed, false);
+      assert.deepEqual(faceUpCards(game, 0), ["As", "Ah"]);
+      assert.deepEqual(faceUpCards(game, 2), ["2c", "3d"]);
+      assert.deepEqual(faceUpCards(game, 1), []);
     });
 
     it("should set winningCards for winner", () => {
@@ -516,8 +518,8 @@ describe("showdown", () => {
       drainGenerator(Showdown.showdown(game));
 
       // Winner (seat 0) should have winningCards set
-      assert.ok(game.seats[0].winningCards);
-      assert.equal(game.seats[0].winningCards.length, 5);
+      assert.ok(seatView(game, 0).winningCards);
+      assert.equal(seatView(game, 0).winningCards.length, 5);
       // Verify all 4 aces are in the winning cards
       const aces = game.seats[0].winningCards.filter((c) => c.startsWith("A"));
       assert.equal(aces.length, 4);
@@ -542,7 +544,7 @@ describe("showdown", () => {
       drainGenerator(Showdown.showdown(game));
 
       // Loser (seat 2) should NOT have winningCards set
-      assert.equal(game.seats[2].winningCards, null);
+      assert.equal(seatView(game, 2).winningCards, null);
     });
 
     it("should set handResult to 0 for split pot players who break even", () => {
@@ -565,8 +567,8 @@ describe("showdown", () => {
       drainGenerator(Showdown.showdown(game));
 
       // Both players split evenly: handResult should be 0 (not null)
-      assert.strictEqual(game.seats[0].handResult, 0);
-      assert.strictEqual(game.seats[2].handResult, 0);
+      assert.strictEqual(seatView(game, 0).handResult, 0);
+      assert.strictEqual(seatView(game, 2).handResult, 0);
     });
 
     it("should not set handResult for players who did not participate", () => {
@@ -594,10 +596,10 @@ describe("showdown", () => {
       drainGenerator(Showdown.showdown(game));
 
       // Players who participated should have handResult
-      assert.equal(game.seats[0].handResult, 100);
-      assert.equal(game.seats[2].handResult, -100);
+      assert.equal(seatView(game, 0).handResult, 100);
+      assert.equal(seatView(game, 2).handResult, -100);
       // Sitting out player should NOT have handResult
-      assert.equal(game.seats[3].handResult, null);
+      assert.equal(seatView(game, 3).handResult, null);
     });
   });
 });

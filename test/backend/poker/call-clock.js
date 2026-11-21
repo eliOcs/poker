@@ -7,7 +7,7 @@ import * as Betting from "../../../src/backend/poker/betting.js";
 import * as User from "../../../src/backend/user.js";
 import * as Player from "../../../src/backend/poker/player.js";
 import playerView from "../../../src/backend/poker/player-view.js";
-import { drainGenerator } from "./test-helpers.js";
+import { drainGenerator, spectatorView } from "./test-helpers.js";
 
 /** Helper to create a test player */
 function createPlayer() {
@@ -36,7 +36,7 @@ describe("call the clock", () => {
 
   describe("action wait tracking", () => {
     it("should initialize wait ticks when game is created", () => {
-      assert.strictEqual(game.actionClock.waitTicks, 0);
+      assert.strictEqual(spectatorView(game).hand.actingTicks, 0);
     });
 
     it("should have actingTicks at 0 after betting round starts", () => {
@@ -49,7 +49,7 @@ describe("call the clock", () => {
       Betting.startBettingRound(game, "preflop");
 
       // Wait ticks are managed by the tick system, not betting.
-      assert.strictEqual(game.actionClock.waitTicks, 0);
+      assert.strictEqual(spectatorView(game).hand.actingTicks, 0);
     });
   });
 

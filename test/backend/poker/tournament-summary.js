@@ -10,6 +10,7 @@ import {
   getDataDir,
   toDollars,
 } from "../../../src/backend/poker/hand-history/io.js";
+import { seatView, spectatorView } from "./test-helpers.js";
 
 describe("tournament-summary", () => {
   let game;
@@ -251,7 +252,7 @@ describe("tournament-summary", () => {
       Actions.endHand(game);
 
       assert.equal(
-        game.seats[1].sittingOut,
+        seatView(game, 1).sittingOut,
         true,
         "losing player should be sitting out after the final hand",
       );
@@ -302,12 +303,16 @@ describe("tournament-summary", () => {
       game.hand.phase = "waiting";
 
       // Before autoStartNextHand, no winner
-      assert.equal(game.tournament.winner, null);
+      assert.equal(spectatorView(game).tournament.winner, null);
 
       Game.autoStartNextHand(game);
 
       // After autoStartNextHand, winner should be set
-      assert.equal(game.tournament.winner, 0, "should detect seat 0 as winner");
+      assert.equal(
+        spectatorView(game).tournament.winner,
+        0,
+        "should detect seat 0 as winner",
+      );
     });
 
     it("autoStartNextHand should sit out the winner when the sitngo finishes", () => {
@@ -321,7 +326,7 @@ describe("tournament-summary", () => {
 
       Game.autoStartNextHand(game);
 
-      assert.equal(game.seats[0].sittingOut, true);
+      assert.equal(seatView(game, 0).sittingOut, true);
     });
 
     it("autoStartNextHand should stop the game when the sitngo finishes", () => {
@@ -335,7 +340,7 @@ describe("tournament-summary", () => {
 
       Game.autoStartNextHand(game);
 
-      assert.equal(game.running, false);
+      assert.equal(spectatorView(game).running, false);
     });
   });
 });

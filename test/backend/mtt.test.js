@@ -10,6 +10,10 @@ import {
   countActivePlayers,
   createMttContext,
 } from "./mtt-test-context.js";
+import {
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./poker/test-helpers.js";
 
 describe("mtt-manager", () => {
   const ctx = createMttContext();
@@ -87,7 +91,7 @@ describe("mtt-manager", () => {
     assert.equal(tournament.levelDurationTicks, 600);
     assert.equal(tournament.durationMinutes, 90);
     assert.equal(view.speed, "turbo");
-    assert.equal(game.tournament.speed, "turbo");
+    assert.equal(spectatorView(game).tournament.speed, "turbo");
   });
 
   it("rejects unsupported speeds at the manager boundary", () => {
@@ -299,7 +303,7 @@ describe("mtt-manager", () => {
     assert.equal(tournament.durationMinutes, 260);
     assert.equal(view.speed, "normal");
     assert.deepStrictEqual(
-      firstTable.tournament?.blindLevels,
+      spectatorView(firstTable).tournament?.blindLevels,
       tournament.blindLevels,
     );
     assert.notStrictEqual(
@@ -314,7 +318,7 @@ describe("mtt-manager", () => {
 
     const levelTwoBlinds = tournament.blindLevels[1];
     assert.equal(tournament.level, 2);
-    assert.deepStrictEqual(firstTable.blinds, {
+    assert.deepStrictEqual(spectatorView(firstTable).blinds, {
       ante: levelTwoBlinds.ante,
       small: levelTwoBlinds.small,
       big: levelTwoBlinds.big,
@@ -446,9 +450,6 @@ describe("mtt-manager", () => {
 
     ctx.manager.tickTournament(tournamentId);
 
-    assert.strictEqual(table.pendingHandHistory, pendingHandHistory);
-    assert.equal(table.countdown, 4);
-
     processPokerAction(table, elioSeat.player, "showBothCards", {
       seat: elioSeatIndex,
     });
@@ -552,6 +553,6 @@ describe("mtt-manager", () => {
 
     assert.equal(tournament.onBreak, false);
     assert.equal(tournament.level, Tournament.BREAK_AFTER_LEVELS[0] + 1);
-    assert.equal(table.countdown, 5);
+    assert.equal(ticksUntilNextHandIsDue(table), 5);
   });
 });

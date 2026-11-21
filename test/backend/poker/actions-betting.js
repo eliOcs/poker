@@ -2,7 +2,13 @@ import { describe, it, beforeEach } from "node:test";
 import assert from "node:assert";
 import * as Actions from "../../../src/backend/poker/actions.js";
 import * as Betting from "../../../src/backend/poker/betting.js";
-import { createGameWithPlayers } from "./test-helpers.js";
+import {
+  createGameWithPlayers,
+  offersShowOrMuck,
+  raiseOffered,
+  seatView,
+  spectatorView,
+} from "./test-helpers.js";
 
 describe("betting actions", () => {
   let game;
@@ -22,7 +28,7 @@ describe("betting actions", () => {
       Actions.check(game, { seat: 2 });
 
       // Should advance to next player
-      assert.equal(game.hand.actingSeat, 4);
+      assert.equal(spectatorView(game).hand.actingSeat, 4);
     });
 
     it("should throw when not player turn", () => {
@@ -47,10 +53,9 @@ describe("betting actions", () => {
 
       Actions.bet(game, { seat: 2, amount: 100 });
 
-      assert.equal(game.seats[2].bet, 100);
-      assert.equal(game.seats[2].stack, 900);
-      assert.equal(game.hand.currentBet, 100);
-      assert.equal(game.hand.lastRaiser, 2);
+      assert.equal(seatView(game, 2).bet, 100);
+      assert.equal(seatView(game, 2).stack, 900);
+      assert.equal(spectatorView(game).hand.currentBet, 100);
     });
 
     it("should throw when not player turn", () => {
@@ -109,7 +114,7 @@ describe("betting actions", () => {
 
       Actions.bet(game, { seat: 2, amount: 1010 });
 
-      assert.equal(game.seats[2].allIn, true);
+      assert.equal(seatView(game, 2).allIn, true);
     });
 
     it("should set allIn when betting entire stack", () => {
@@ -118,8 +123,8 @@ describe("betting actions", () => {
 
       Actions.bet(game, { seat: 2, amount: 1000 });
 
-      assert.equal(game.seats[2].allIn, true);
-      assert.equal(game.seats[2].stack, 0);
+      assert.equal(seatView(game, 2).allIn, true);
+      assert.equal(seatView(game, 2).stack, 0);
     });
   });
 
@@ -131,8 +136,8 @@ describe("betting actions", () => {
 
       Actions.call(game, { seat: 2 });
 
-      assert.equal(game.seats[2].bet, 100);
-      assert.equal(game.seats[2].stack, 900);
+      assert.equal(seatView(game, 2).bet, 100);
+      assert.equal(seatView(game, 2).stack, 900);
     });
 
     it("should throw when nothing to call", () => {
@@ -150,9 +155,9 @@ describe("betting actions", () => {
 
       Actions.call(game, { seat: 2 });
 
-      assert.equal(game.seats[2].bet, 500);
-      assert.equal(game.seats[2].stack, 0);
-      assert.equal(game.seats[2].allIn, true);
+      assert.equal(seatView(game, 2).bet, 500);
+      assert.equal(seatView(game, 2).stack, 0);
+      assert.equal(seatView(game, 2).allIn, true);
     });
   });
 
@@ -165,11 +170,10 @@ describe("betting actions", () => {
 
       Actions.raise(game, { seat: 2, amount: 150 }); // Min raise is 100
 
-      assert.equal(game.seats[2].bet, 150);
-      assert.equal(game.seats[2].stack, 850);
-      assert.equal(game.hand.currentBet, 150);
-      assert.equal(game.hand.lastRaiser, 2);
-      assert.equal(game.hand.lastRaiseSize, 100); // Raised by 100
+      assert.equal(seatView(game, 2).bet, 150);
+      assert.equal(seatView(game, 2).stack, 850);
+      assert.equal(spectatorView(game).hand.currentBet, 150);
+      assert.equal(raiseOffered(game, 4)?.min, 150 + 100);
     });
 
     it("should throw when raise is too small", () => {
@@ -208,7 +212,7 @@ describe("betting actions", () => {
       );
       Actions.raise(game, { seat: 2, amount: 187 });
 
-      assert.equal(game.hand.currentBet, 187);
+      assert.equal(spectatorView(game).hand.currentBet, 187);
     });
 
     it("should throw when raise exceeds stack", () => {
@@ -228,20 +232,13 @@ describe("betting actions", () => {
     it("should mark player as folded and keep cards", () => {
       game.hand.actingSeat = 2;
       game.seats[2].totalInvested = 100;
-      game.seats[2].cards = [
-        { rank: "ace", suit: "spades" },
-        { rank: "king", suit: "hearts" },
-      ];
+      game.seats[2].cards = ["As", "Kh"];
 
       Actions.fold(game, { seat: 2 });
 
-      assert.equal(game.seats[2].folded, true);
-      assert.deepEqual(game.seats[2].muckDecision, { remainingTicks: 5 });
-      // Cards are kept so player can review their hand
-      assert.deepEqual(game.seats[2].cards, [
-        { rank: "ace", suit: "spades" },
-        { rank: "king", suit: "hearts" },
-      ]);
+      assert.equal(seatView(game, 2).folded, true);
+      assert.equal(offersShowOrMuck(game, 2), true);
+      assert.deepEqual(seatView(game, 2).cards, ["As", "Kh"]);
     });
 
     it("should not offer a show-or-muck decision after a free preflop fold", () => {
@@ -251,8 +248,8 @@ describe("betting actions", () => {
 
       Actions.fold(game, { seat: 2 });
 
-      assert.equal(game.seats[2].folded, true);
-      assert.equal(game.seats[2].muckDecision, undefined);
+      assert.equal(seatView(game, 2).folded, true);
+      assert.equal(offersShowOrMuck(game, 2), false);
     });
 
     it("should throw when not player turn", () => {
@@ -270,17 +267,15 @@ describe("betting actions", () => {
       Actions.fold(game, { seat: 2 });
 
       assert.deepEqual(Actions.showCard1(game, { seat: 2 }), []);
-      assert.equal(game.seats[2].muckDecision, undefined);
-      assert.deepEqual(game.seats[2].shownCards, [false, false]);
+      assert.equal(offersShowOrMuck(game, 2), false);
+      assert.deepEqual(spectatorView(game).seats[2].cards, []);
 
       Actions.endHand(game);
       const [reveal] = Actions.resolvePendingShows(game);
 
       assert.deepEqual(reveal?.cards, ["As"]);
-      assert.equal(game.seats[2].shownCards[0], true);
-      assert.equal(game.seats[2].shownCards[1], false);
-      assert.equal(game.seats[2].cardsRevealed, false);
-      assert.equal(game.seats[2].muckDecision, undefined);
+      assert.deepEqual(spectatorView(game).seats[2].cards, ["As", "??"]);
+      assert.equal(offersShowOrMuck(game, 2), false);
     });
 
     it("should allow mucking during the post-fold decision window", () => {
@@ -289,11 +284,11 @@ describe("betting actions", () => {
       game.seats[2].cards = ["As", "Kh"];
       Actions.fold(game, { seat: 2 });
 
-      assert.deepEqual(game.seats[2].muckDecision, { remainingTicks: 5 });
+      assert.equal(offersShowOrMuck(game, 2), true);
 
       Actions.muck(game, { seat: 2 });
 
-      assert.equal(game.seats[2].muckDecision, undefined);
+      assert.equal(offersShowOrMuck(game, 2), false);
       assert.throws(
         () => Actions.showCard1(game, { seat: 2 }),
         /after folding or hand ends/,
@@ -315,9 +310,7 @@ describe("betting actions", () => {
       const shown = Actions.showBothCards(game, { seat: 2 });
 
       assert.deepEqual(shown, ["As", "Kh"]);
-      assert.equal(game.seats[2].shownCards[0], true);
-      assert.equal(game.seats[2].shownCards[1], true);
-      assert.equal(game.seats[2].cardsRevealed, true);
+      assert.deepEqual(spectatorView(game).seats[2].cards, ["As", "Kh"]);
     });
 
     it("should reject showing cards without investing in the pot", () => {
@@ -352,9 +345,9 @@ describe("betting actions", () => {
 
       Actions.allIn(game, { seat: 2 });
 
-      assert.equal(game.seats[2].bet, 1000);
-      assert.equal(game.seats[2].stack, 0);
-      assert.equal(game.seats[2].allIn, true);
+      assert.equal(seatView(game, 2).bet, 1000);
+      assert.equal(seatView(game, 2).stack, 0);
+      assert.equal(seatView(game, 2).allIn, true);
     });
 
     it("should update current bet if higher", () => {
@@ -364,21 +357,21 @@ describe("betting actions", () => {
 
       Actions.allIn(game, { seat: 2 });
 
-      assert.equal(game.hand.currentBet, 1000);
+      assert.equal(spectatorView(game).hand.currentBet, 1000);
     });
 
-    it("should not make all-in player lastRaiser if it's not a full raise", () => {
+    it("keeps the minimum raise when an all-in falls short of a call", () => {
       game.hand.actingSeat = 2;
       game.hand.currentBet = 800;
       game.hand.lastRaiseSize = 400;
       game.seats[2].bet = 0;
-      game.seats[2].stack = 500; // Can't make a full raise
+      game.seats[2].stack = 500;
+      game.seats[4].stack = 5000;
 
       Actions.allIn(game, { seat: 2 });
 
-      // 500 < 400 (min raise), so seat 2 should NOT be lastRaiser
-      // (advanceAction will update lastRaiser to next player since seat 2 is all-in)
-      assert.notEqual(game.hand.lastRaiser, 2);
+      assert.equal(spectatorView(game).hand.currentBet, 800);
+      assert.equal(raiseOffered(game, 4)?.min, 1200);
     });
   });
 
@@ -388,10 +381,10 @@ describe("betting actions", () => {
       game.hand.currentBet = 0;
 
       Actions.check(game, { seat: 2 });
-      assert.equal(game.hand.actingSeat, 4);
+      assert.equal(spectatorView(game).hand.actingSeat, 4);
 
       Actions.check(game, { seat: 4 });
-      assert.equal(game.hand.actingSeat, 0);
+      assert.equal(spectatorView(game).hand.actingSeat, 0);
     });
 
     it("should skip folded players", () => {
@@ -400,7 +393,7 @@ describe("betting actions", () => {
       game.hand.currentBet = 0;
 
       Actions.check(game, { seat: 2 });
-      assert.equal(game.hand.actingSeat, 0);
+      assert.equal(spectatorView(game).hand.actingSeat, 0);
     });
 
     it("should skip all-in players", () => {
@@ -409,7 +402,7 @@ describe("betting actions", () => {
       game.hand.currentBet = 0;
 
       Actions.check(game, { seat: 2 });
-      assert.equal(game.hand.actingSeat, 0);
+      assert.equal(spectatorView(game).hand.actingSeat, 0);
     });
 
     it("should give the last raiser the chance to call a short all-in", () => {
@@ -419,11 +412,11 @@ describe("betting actions", () => {
       Actions.allIn(game, { seat: 4 });
       Actions.call(game, { seat: 0 });
 
-      assert.equal(game.hand.actingSeat, 2);
+      assert.equal(spectatorView(game).hand.actingSeat, 2);
       Actions.call(game, { seat: 2 });
-      assert.equal(game.hand.actingSeat, -1);
+      assert.equal(spectatorView(game).hand.actingSeat, -1);
       assert.deepEqual(
-        [0, 2, 4].map((seat) => game.seats[seat].bet),
+        [0, 2, 4].map((seat) => seatView(game, seat).bet),
         [600, 600, 600],
       );
     });
@@ -432,11 +425,11 @@ describe("betting actions", () => {
       Actions.check(game, { seat: 2 });
       Actions.bet(game, { seat: 4, amount: 100 });
       Actions.call(game, { seat: 0 });
-      assert.equal(game.hand.actingSeat, 2);
+      assert.equal(spectatorView(game).hand.actingSeat, 2);
 
       Actions.call(game, { seat: 2 });
 
-      assert.equal(game.hand.actingSeat, -1);
+      assert.equal(spectatorView(game).hand.actingSeat, -1);
     });
   });
 });

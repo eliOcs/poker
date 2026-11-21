@@ -6,7 +6,12 @@ import * as Player from "../../../src/backend/poker/player.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
 import { collectBets } from "../../../src/backend/poker/betting.js";
 import playerView from "../../../src/backend/poker/player-view.js";
-import { createHeadsUpGame, setupPreflop } from "./test-helpers.js";
+import {
+  createHeadsUpGame,
+  setupPreflop,
+  spectatorView,
+  ticksUntilNextHandIsDue,
+} from "./test-helpers.js";
 
 /** Helper to create a test player */
 function createPlayer() {
@@ -68,7 +73,7 @@ describe("Player View", function () {
       Actions.raise(g, { seat: opener, amount: 150 });
       const reraiser = g.hand.actingSeat;
       Actions.raise(g, { seat: reraiser, amount: 450 });
-      assert.equal(g.hand.actingSeat, opener);
+      assert.equal(spectatorView(g).hand.actingSeat, opener);
 
       for (const viewer of [p1, p2]) {
         const seats = playerView(g, viewer).seats;
@@ -94,11 +99,11 @@ describe("Player View", function () {
       Game.startHand(game);
       Actions.fold(game, { seat: game.hand.actingSeat });
       Game.processGameFlow(game);
-      assert.equal(game.countdown, 5);
 
       assert.equal(playerView(game, player).countdown, undefined);
       Game.clearTable(game);
       assert.equal(playerView(game, player).countdown, undefined);
+      assert.equal(ticksUntilNextHandIsDue(game), 5);
     });
   });
 

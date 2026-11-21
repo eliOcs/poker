@@ -53,8 +53,8 @@ states the types rule out.
 
 Do not report runtime checks of rules the types cannot express, such as card
 uniqueness or frequency totals. Do not report the frontend using what this
-server sent without validating it: the browser trusts its own server, so
-boundaries are where data enters the server.
+server sent without validating it, or test tooling reading values its own
+configuration set: boundaries are where data enters the server.
 
 ## no-silent-invalid-state
 
@@ -96,9 +96,15 @@ internals or call sequences instead of observable results, or would break
 under a refactor that keeps behavior intact. Report test names that describe
 the implementation instead of the behavior they prove.
 
-Do not report frontend tests that query the rendered DOM, including elements,
-attributes and classes: the rendered DOM is a component's public output, and
-the UI catalog covers how it looks.
+Report backend tests that read the game object's fields to check a result
+when the player view, a return value, a recorded hand or a response shows it
+([test/README.md](../../test/README.md)).
+
+Do not report tests that set up game, tournament or store state directly, nor
+exact or whole-object equality on output. Do not report frontend tests that
+query the rendered DOM, including elements, attributes and classes: the
+rendered DOM is a component's public output, and the UI catalog covers how it
+looks. Do not report UI catalog cases that set up state directly.
 
 ## comments-last-resort
 

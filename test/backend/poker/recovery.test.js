@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import { recoverGameFromHistory } from "../../../src/backend/poker/recovery.js";
 import * as Game from "../../../src/backend/poker/game.js";
 import { createTempDataDir, restoreDataDir } from "../temp-data-dir.js";
+import { seatView, spectatorView } from "./test-helpers.js";
 
 let testDataDir;
 
@@ -129,14 +130,14 @@ describe("game recovery", () => {
 
     assert.ok(game);
     assert.equal(game.id, gameId);
-    assert.equal(game.handNumber, 2);
-    assert.equal(game.tournament, null);
-    assert.equal(game.blinds.small, 100);
-    assert.equal(game.blinds.big, 200);
-    assert.equal(game.button, 1);
+    assert.equal(spectatorView(game).handNumber, 2);
+    assert.equal(spectatorView(game).tournament, undefined);
+    assert.equal(spectatorView(game).blinds.small, 100);
+    assert.equal(spectatorView(game).blinds.big, 200);
+    assert.equal(spectatorView(game).button, 1);
 
-    assert.equal(game.seats[0].empty, false);
-    assert.equal(game.seats[1].empty, false);
+    assert.equal(seatView(game, 0).empty, false);
+    assert.equal(seatView(game, 1).empty, false);
 
     const seat1 =
       /** @type {import('../../../src/backend/poker/seat.js').OccupiedSeat} */ (
@@ -158,8 +159,8 @@ describe("game recovery", () => {
 
     Game.startHand(game);
 
-    assert.equal(game.handNumber, 3);
-    assert.equal(game.button, 0);
+    assert.equal(spectatorView(game).handNumber, 3);
+    assert.equal(spectatorView(game).button, 0);
   });
 
   it("ignores malformed trailing OHH data", async () => {
@@ -188,10 +189,10 @@ describe("game recovery", () => {
     const game = await recoverGameFromHistory(gameId);
 
     assert.ok(game);
-    assert.equal(game.handNumber, 1);
-    assert.equal(game.blinds.big, 100);
-    assert.equal(game.seats[0].empty, false);
-    assert.equal(game.seats[1].empty, false);
+    assert.equal(spectatorView(game).handNumber, 1);
+    assert.equal(spectatorView(game).blinds.big, 100);
+    assert.equal(seatView(game, 0).empty, false);
+    assert.equal(seatView(game, 1).empty, false);
     const seat1 =
       /** @type {import('../../../src/backend/poker/seat.js').OccupiedSeat} */ (
         game.seats[0]
@@ -295,14 +296,13 @@ describe("game recovery", () => {
 
     const game = await recoverGameFromHistory(gameId);
     assert.ok(game);
-    assert.ok(game.tournament);
-    assert.equal(game.tournament.buyIn, 1000);
+    assert.equal(spectatorView(game).tournament.buyIn, 1000);
     assert.equal(game.tournament.initialStack, 500000);
     assert.equal(game.tournament.startTime, "2026-02-07T08:00:00.000Z");
-    assert.equal(game.tournament.durationMinutes, 180);
-    assert.equal(game.tournament.level, 2);
-    assert.equal(game.tournament.winner, 0);
-    assert.equal(game.button, 0);
+    assert.equal(spectatorView(game).tournament.durationMinutes, 180);
+    assert.equal(spectatorView(game).tournament.level, 2);
+    assert.equal(spectatorView(game).tournament.winner, 0);
+    assert.equal(spectatorView(game).button, 0);
 
     const seat1 =
       /** @type {import('../../../src/backend/poker/seat.js').OccupiedSeat} */ (
@@ -352,12 +352,12 @@ describe("game recovery", () => {
     const game = await recoverGameFromHistory(gameId);
 
     assert.ok(game);
-    assert.equal(game.button, 0);
+    assert.equal(spectatorView(game).button, 0);
 
     Game.startHand(game);
 
-    assert.equal(game.handNumber, 2);
-    assert.equal(game.button, 1);
+    assert.equal(spectatorView(game).handNumber, 2);
+    assert.equal(spectatorView(game).button, 1);
   });
 
   it("rejects an unsupported structured Sit & Go speed", async () => {

@@ -14,6 +14,7 @@ import {
   sampleStrategy,
   toBotAction,
 } from "../../src/backend/bot-table.js";
+import { seatView, spectatorView } from "./poker/test-helpers.js";
 
 const LEARNER = { id: "learner1", name: "Alex" };
 
@@ -82,9 +83,13 @@ describe("bot table", () => {
     game = createBotTable(LEARNER);
 
     assert.strictEqual(game.kind, "bots");
-    assert.deepStrictEqual(game.blinds, { ante: 0, small: 50, big: 100 });
-    assert.strictEqual(game.countdown, 5);
-    const seats = game.seats.map((seat) => {
+    assert.deepStrictEqual(spectatorView(game).blinds, {
+      ante: 0,
+      small: 50,
+      big: 100,
+    });
+    assert.strictEqual(spectatorView(game).countdown, 5);
+    const seats = spectatorView(game).seats.map((seat) => {
       assert.ok(!seat.empty);
       return { stack: seat.stack, sittingOut: seat.sittingOut };
     });
@@ -92,7 +97,9 @@ describe("bot table", () => {
       seats,
       Array(6).fill({ stack: 10000, sittingOut: false }),
     );
-    const players = game.seats.map((seat) => !seat.empty && seat.player);
+    const players = spectatorView(game).seats.map(
+      (seat) => !seat.empty && seat.player,
+    );
     assert.deepStrictEqual(players[0], LEARNER);
     const bots = players.slice(1);
     assert.ok(bots.every((player) => player && player.bot === true));
@@ -124,13 +131,13 @@ describe("bot table", () => {
     finishCollectBets(game);
 
     const seat = game.hand.actingSeat;
-    assert.strictEqual(game.board.cards.length, 3);
+    assert.strictEqual(spectatorView(game).board.cards.length, 3);
     assert.deepStrictEqual(buildEngineRequest(game, seat), {
       button: 0,
       stacks: Array(6).fill(10000),
       seat,
-      hole: /** @type {any} */ (game.seats[seat]).cards,
-      board: game.board.cards,
+      hole: seatView(game, seat).cards,
+      board: spectatorView(game).board.cards,
       actions: Array(6).fill({ type: "call" }),
     });
   });
@@ -187,7 +194,7 @@ describe("bot table", () => {
     act(game, "call");
     act(game, "call");
     act(game, "call");
-    assert.strictEqual(game.hand.actingSeat, 2);
+    assert.strictEqual(spectatorView(game).hand.actingSeat, 2);
     assert.deepStrictEqual(toBotAction(game, 2, { type: "fold" }), {
       action: "check",
     });
@@ -226,7 +233,9 @@ describe("bot table", () => {
       [0, 1, 2],
     );
     assert.deepStrictEqual(
-      game.seats.slice(3).map((seat) => !seat.empty && seat.bet),
+      spectatorView(game)
+        .seats.slice(3)
+        .map((seat) => !seat.empty && seat.bet),
       [100, 100, 100],
     );
   });
@@ -278,7 +287,9 @@ describe("bot table", () => {
     await waitFor(() => game?.hand.actingSeat === 0);
 
     assert.deepStrictEqual(
-      game.seats.slice(3).map((seat) => !seat.empty && seat.folded),
+      spectatorView(game)
+        .seats.slice(3)
+        .map((seat) => !seat.empty && seat.folded),
       [true, true, true],
     );
   });
@@ -302,7 +313,7 @@ describe("bot table", () => {
     await delay(5);
 
     assert.strictEqual(requests.length, 1);
-    assert.strictEqual(game.hand.actingSeat, 3);
+    assert.strictEqual(spectatorView(game).hand.actingSeat, 3);
   });
 
   it("deals again once a disconnected learner sits back in", () => {
@@ -314,10 +325,10 @@ describe("bot table", () => {
     }, game);
 
     drive(game.id);
-    assert.strictEqual(game.countdown, undefined);
+    assert.strictEqual(spectatorView(game).countdown, undefined);
 
     Actions.sitIn(game, { seat: 0 });
     drive(game.id);
-    assert.strictEqual(game.countdown, 5);
+    assert.strictEqual(spectatorView(game).countdown, 5);
   });
 });

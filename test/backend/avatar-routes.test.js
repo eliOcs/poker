@@ -13,6 +13,7 @@ import { handleRequest } from "../../src/backend/http-routes.js";
 import { HttpError, handleRequestError } from "../../src/backend/http-error.js";
 import { createLog } from "../../src/backend/logger.js";
 import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
+import { seatView } from "./poker/test-helpers.js";
 
 describe("avatar routes", () => {
   afterEach(() => Store._reset());
@@ -72,7 +73,7 @@ describe("avatar routes", () => {
       const revision = getAvatarRevision(updatedUser.settings.avatar);
       assert.equal(updatedUser.settings.avatar.schemaVersion, 1);
       assert.equal(updatedUser.settings.avatar.face.color, "#c98255");
-      assert.equal(game.seats[0].player.avatarRevision, revision);
+      assert.equal(seatView(game, 0).player.avatarRevision, revision);
       assert.deepEqual(broadcasts, [game.id]);
 
       const avatarResponse = await fetch(
@@ -114,7 +115,7 @@ describe("avatar routes", () => {
       assert.equal(removeResponse.status, 200);
       const userWithoutAvatar = await removeResponse.json();
       assert.equal(userWithoutAvatar.settings.avatar, undefined);
-      assert.equal(game.seats[0].player.avatarRevision, undefined);
+      assert.equal(seatView(game, 0).player.avatarRevision, undefined);
       assert.deepEqual(broadcasts, [game.id, game.id]);
 
       const removedAvatarResponse = await fetch(

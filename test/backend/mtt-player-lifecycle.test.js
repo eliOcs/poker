@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
 import { createMttContext, createUser } from "./mtt-test-context.js";
+import { seatView } from "./poker/test-helpers.js";
 
 describe("mtt player lifecycle", () => {
   const ctx = createMttContext();
@@ -57,8 +58,8 @@ describe("mtt player lifecycle", () => {
       assert.equal(entrant?.seatIndex, undefined);
       assert.ok(entrant?.eliminatedAt);
     }
-    assert.equal(table.seats[lowerSeatIndex].empty, true);
-    assert.equal(table.seats[higherSeatIndex].empty, true);
+    assert.equal(seatView(table, lowerSeatIndex).empty, true);
+    assert.equal(seatView(table, higherSeatIndex).empty, true);
   });
 
   it("keeps a chip-positive sitting-out player active and synchronized", () => {
@@ -96,6 +97,6 @@ describe("mtt player lifecycle", () => {
     assert.equal(entrant?.tableId, table.id);
     assert.equal(entrant?.seatIndex, 1);
     assert.equal(entrant?.finishPosition, undefined);
-    assert.equal(table.seats[1], sittingOutSeat);
+    assert.equal(seatView(table, 1).player.id, sittingOutSeat.player.id);
   });
 });
