@@ -16,3 +16,6 @@ debug/
 *.pem
 *.key
 .kamal/secrets
+
+# Git worktrees kept inside the repository
+.worktrees/
