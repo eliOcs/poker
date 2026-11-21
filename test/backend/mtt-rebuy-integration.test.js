@@ -77,7 +77,7 @@ describe("mtt rebuy integration", () => {
     const viewer = game.seats.find((seat) => !seat.empty);
     assert.ok(viewer && !viewer.empty);
 
-    const view = playerView(game, viewer.player.id);
+    const view = playerView(game, viewer.player);
 
     assert.equal(view.tournament?.lastRebuyLevel, tournament.entryPeriodLevels);
   });
@@ -89,7 +89,7 @@ describe("mtt rebuy integration", () => {
     const viewer = game.seats.find((seat) => !seat.empty);
     assert.ok(viewer && !viewer.empty);
 
-    const view = playerView(game, viewer.player.id);
+    const view = playerView(game, viewer.player);
 
     assert.ok(view.tournament);
     assert.equal("lastRebuyLevel" in view.tournament, false);

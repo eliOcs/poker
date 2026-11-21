@@ -4,6 +4,7 @@
  * @property {Record<string, string>} [headers]
  */
 
+// eslint-disable-next-line no-restricted-syntax -- thrown errors need Error's stack trace
 export class HttpError extends Error {
   /**
    * @param {number} status

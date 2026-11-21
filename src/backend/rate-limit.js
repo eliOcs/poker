@@ -190,6 +190,7 @@ export function getClientIp(req) {
   return remoteIp;
 }
 
+// eslint-disable-next-line no-restricted-syntax -- thrown errors need Error's stack trace
 export class RateLimitError extends Error {
   /**
    * @param {number} retryAfterSeconds

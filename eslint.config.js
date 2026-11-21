@@ -10,6 +10,17 @@ import { fileURLToPath } from "node:url";
 
 const gitignorePath = fileURLToPath(new URL(".gitignore", import.meta.url));
 
+const noNull = {
+  selector: "Literal[value=null]",
+  message:
+    "Prefer undefined for absent values. Use null only when an external API, DOM API, database, or file format requires it.",
+};
+
+const noClasses = {
+  selector: ":matches(ClassDeclaration, ClassExpression)",
+  message: "Model state as plain objects and behavior as functions over them.",
+};
+
 export default [
   includeIgnoreFile(gitignorePath),
   js.configs.recommended,
@@ -62,14 +73,13 @@ export default [
           allowRegExp: false,
         },
       ],
-      "no-restricted-syntax": [
-        "error",
-        {
-          selector: "Literal[value=null]",
-          message:
-            "Prefer undefined for absent values. Use null only when an external API, DOM API, database, or file format requires it.",
-        },
-      ],
+      "no-restricted-syntax": ["error", noNull],
+    },
+  },
+  {
+    files: ["src/backend/**/*.js", "src/shared/**/*.js"],
+    rules: {
+      "no-restricted-syntax": ["error", noNull, noClasses],
     },
   },
   {
