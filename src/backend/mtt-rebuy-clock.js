@@ -64,16 +64,10 @@ export function applyRebuyPeriodTransition(
  *
  * @param {ManagedTournament} tournament
  * @param {Map<string, Game>} games
- * @param {() => string} now
  * @param {Set<string>} changedTableIds
  * @returns {boolean} whether any batch was finalized
  */
-export function tickRebuyDecisionClocks(
-  tournament,
-  games,
-  now,
-  changedTableIds,
-) {
+export function tickRebuyDecisionClocks(tournament, games, changedTableIds) {
   let finalizedAny = false;
 
   for (const game of getOpenTournamentTables(tournament, games)) {
@@ -81,7 +75,7 @@ export function tickRebuyDecisionClocks(
     if (!tickRebuyDecisionClock(decision)) continue;
 
     expireRebuyDecisions(decision);
-    finalizedAny = finalizeRebuyDecision(tournament, game, now) || finalizedAny;
+    finalizedAny = finalizeRebuyDecision(tournament, game) || finalizedAny;
     changedTableIds.add(game.id);
   }
 

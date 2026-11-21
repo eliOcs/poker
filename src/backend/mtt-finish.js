@@ -48,7 +48,6 @@ export function finishTournament(
     delete entrant.tableId;
     delete entrant.seatIndex;
     entrant.finishPosition = finishPosition;
-    entrant.eliminatedAt = now();
   });
 
   const winnerSeatContext = getEntrantSeatContext(games, resolvedWinner);

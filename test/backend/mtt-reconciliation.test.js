@@ -3,7 +3,10 @@ import assert from "node:assert";
 import {
   createMttContext,
   createUser,
+  entrantView,
   getOpenFinalTable,
+  openTables,
+  tablesClosed,
   tournamentView,
 } from "./mtt-test-context.js";
 import { spectatorView } from "./poker/test-helpers.js";
@@ -159,5 +162,67 @@ describe("mtt-manager reconciliation", () => {
     assert.deepEqual(ctx.tournamentBroadcasts, [tournamentId]);
     assert.equal(ctx.playerMoves.length, 2);
     assert.ok(ctx.playerMoves.every((move) => move.tableId === finalTable.id));
+  });
+
+  it("breaks the smallest table into the others while several tables remain", () => {
+    const tournamentId = ctx.manager.createTournament({
+      owner: createUser("owner", "Owner"),
+      buyIn: 500,
+      tableSize: 6,
+      maxRebuys: 0,
+    });
+    for (let i = 2; i <= 13; i++) {
+      ctx.manager.registerPlayer(tournamentId, createUser(`p${i}`));
+    }
+    ctx.manager.startTournament(tournamentId, "owner");
+    assert.deepEqual(
+      openTables(ctx, tournamentId).map((table) => table.playerCount),
+      [5, 4, 4],
+    );
+
+    const startingTables = openTables(ctx, tournamentId);
+    const game = ctx.games.get(startingTables[0].tableId);
+    assert.ok(game);
+    const bustedSeat = game.seats.find(
+      (seat) => !seat.empty && seat.player.id !== "owner",
+    );
+    assert.ok(bustedSeat && !bustedSeat.empty);
+    bustedSeat.stack = 0;
+    bustedSeat.sittingOut = true;
+    const remainingPlayersByTable = new Map(
+      startingTables.map(({ tableId }) => [
+        tableId,
+        spectatorView(ctx.games.get(tableId))
+          .seats.filter((seat) => !seat.empty && seat.stack > 0)
+          .map((seat) => seat.player.id),
+      ]),
+    );
+
+    ctx.manager.handleHandFinalized(game);
+
+    assert.equal(
+      tablesClosed(ctx, tournamentId).filter((closed) => closed).length,
+      1,
+    );
+    assert.deepEqual(
+      openTables(ctx, tournamentId).map((table) => table.playerCount),
+      [6, 6],
+    );
+    assert.equal(getOpenFinalTable(ctx, tournamentId), undefined);
+    const brokenTable = tournamentView(ctx.manager, tournamentId).tables.find(
+      (table) => table.closed,
+    );
+    assert.ok(brokenTable);
+    const openTableIds = openTables(ctx, tournamentId).map(
+      (table) => table.tableId,
+    );
+    const movedPlayers = remainingPlayersByTable.get(brokenTable.tableId);
+    assert.equal(movedPlayers?.length, 4);
+    for (const playerId of movedPlayers) {
+      const entrant = entrantView(ctx.manager, tournamentId, playerId);
+      assert.equal(entrant.status, "seated");
+      assert.ok(entrant.tableId);
+      assert.ok(openTableIds.includes(entrant.tableId));
+    }
   });
 });

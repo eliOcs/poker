@@ -265,8 +265,6 @@ function recoverEntrants(summary, tables, tournamentId, rebuysByPlayer) {
         handsPlayed: latestTable?.handNumber ?? 0,
         rebuysUsed: rebuysByPlayer.get(finish.player_name) ?? 0,
         registrationOrder: index,
-        registeredAt: summary.start_date_utc,
-        ...(isWinner ? {} : { eliminatedAt: summary.end_date_utc }),
       };
     });
 }

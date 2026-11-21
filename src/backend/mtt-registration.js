@@ -4,9 +4,8 @@ import { getUserAvatarRevision } from "./avatar.js";
 /**
  * @param {import('./mtt.js').ManagedTournament} tournament
  * @param {import('./user.js').User} user
- * @param {() => string} now
  */
-export function addTournamentEntrant(tournament, user, now) {
+export function addTournamentEntrant(tournament, user) {
   if (!user.email) throw new Error("sign up required to register");
   if (tournament.entrants.has(user.id)) {
     throw new Error("player already registered");
@@ -25,7 +24,6 @@ export function addTournamentEntrant(tournament, user, now) {
     handsPlayed: 0,
     rebuysUsed: 0,
     registrationOrder: tournament.nextRegistrationOrder,
-    registeredAt: now(),
   });
   tournament.nextRegistrationOrder += 1;
 }

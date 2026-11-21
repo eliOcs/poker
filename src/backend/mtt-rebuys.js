@@ -176,10 +176,9 @@ export function tickRebuyDecisionClock(decision) {
  *
  * @param {ManagedTournament} tournament
  * @param {Game} game
- * @param {() => string} now
  * @returns {boolean} whether the batch was finalized
  */
-export function finalizeRebuyDecision(tournament, game, now) {
+export function finalizeRebuyDecision(tournament, game) {
   const decision = game.pendingRebuyDecision;
   if (!decision || hasUnresolvedRebuyDecisions(decision)) return false;
 
@@ -199,7 +198,6 @@ export function finalizeRebuyDecision(tournament, game, now) {
     game,
     eliminatedEntrants,
     countRemainingEntrants(tournament),
-    now,
   );
   delete game.pendingRebuyDecision;
   return true;
@@ -211,12 +209,11 @@ export function finalizeRebuyDecision(tournament, game, now) {
  *
  * @param {ManagedTournament} tournament
  * @param {Game} game
- * @param {() => string} now
  */
-export function processTableAfterHand(tournament, game, now) {
+export function processTableAfterHand(tournament, game) {
   const decision = openRebuyDecision(tournament, game);
   if (!hasUnresolvedRebuyDecisions(decision)) {
-    finalizeRebuyDecision(tournament, game, now);
+    finalizeRebuyDecision(tournament, game);
     return;
   }
   delete game.countdown;

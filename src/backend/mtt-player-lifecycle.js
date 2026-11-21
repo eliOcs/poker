@@ -57,14 +57,8 @@ export function collectBustedEntrants(tournament, game) {
  * @param {Game} game
  * @param {BustedEntrant[]} bustedEntrants
  * @param {number} activeBefore
- * @param {() => string} now
  */
-export function eliminateBustedEntrants(
-  game,
-  bustedEntrants,
-  activeBefore,
-  now,
-) {
+export function eliminateBustedEntrants(game, bustedEntrants, activeBefore) {
   [...bustedEntrants]
     .sort((a, b) => a.seatIndex - b.seatIndex)
     .forEach(({ seat, entrant, seatIndex }, index) => {
@@ -78,7 +72,6 @@ export function eliminateBustedEntrants(
       delete entrant.tableId;
       delete entrant.seatIndex;
       entrant.finishPosition = finishPosition;
-      entrant.eliminatedAt = now();
       game.seats[seatIndex] = Seat.empty();
     });
 }

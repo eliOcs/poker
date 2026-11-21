@@ -65,8 +65,6 @@ import { getUserAvatarRevision } from "./avatar.js";
  * @property {number} handsPlayed
  * @property {number} rebuysUsed
  * @property {number} registrationOrder
- * @property {string} registeredAt
- * @property {string} [eliminatedAt]
  *
  * @typedef {object} ManagedTable
  * @property {string} tableId
@@ -510,7 +508,6 @@ export function createMttManager({
     const finalizedRebuyDecision = tickRebuyDecisionClocks(
       tournament,
       games,
-      now,
       changedTableIds,
     );
 
@@ -539,7 +536,7 @@ export function createMttManager({
    */
   function registerPlayer(tournamentId, user) {
     const tournament = requireTournament(tournamentId);
-    addTournamentEntrant(tournament, user, now);
+    addTournamentEntrant(tournament, user);
     recalculateMttSchedule(tournament);
 
     if (tournament.status === "running") {
@@ -727,7 +724,7 @@ export function createMttManager({
       }
 
       const changedTableIds = new Set([game.id]);
-      finalizeRebuyDecision(tournament, game, now);
+      finalizeRebuyDecision(tournament, game);
       reconcileTournament(tournament, changedTableIds);
       return true;
     },
@@ -755,7 +752,7 @@ export function createMttManager({
         entryPeriodWasOpen,
         changedTableIds,
       );
-      processTableAfterHand(tournament, game, now);
+      processTableAfterHand(tournament, game);
       reconcileTournament(tournament, changedTableIds);
     },
 

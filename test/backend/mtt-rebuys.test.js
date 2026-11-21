@@ -115,10 +115,7 @@ describe("mtt rebuy decisions", () => {
           resolveRebuyDecision(tournament, game, playerId, "rebuy"),
           true,
         );
-        assert.equal(
-          finalizeRebuyDecision(tournament, game, () => "now"),
-          true,
-        );
+        assert.equal(finalizeRebuyDecision(tournament, game), true);
         assert.equal(acceptedRebuys(ctx.manager, tournament.id), use);
         assert.equal(
           entrantView(ctx.manager, tournament.id, playerId).stack,
@@ -151,10 +148,7 @@ describe("mtt rebuy decisions", () => {
       resolveRebuyDecision(tournament, game, firstPlayerId, "leave"),
       true,
     );
-    assert.equal(
-      finalizeRebuyDecision(tournament, game, () => "now"),
-      false,
-    );
+    assert.equal(finalizeRebuyDecision(tournament, game), false);
     assert.equal(seatView(game, 1).empty, false);
     assert.equal(seatView(game, 3).empty, false);
 
@@ -162,10 +156,7 @@ describe("mtt rebuy decisions", () => {
       resolveRebuyDecision(tournament, game, secondPlayerId, "rebuy"),
       true,
     );
-    assert.equal(
-      finalizeRebuyDecision(tournament, game, () => "now"),
-      true,
-    );
+    assert.equal(finalizeRebuyDecision(tournament, game), true);
     assert.equal(seatView(game, 1).empty, true);
     assert.equal(seatView(game, 3).empty, false);
   });
@@ -191,10 +182,7 @@ describe("mtt rebuy decisions", () => {
       resolveRebuyDecision(tournament, game, leaverId, "leave"),
       true,
     );
-    assert.equal(
-      finalizeRebuyDecision(tournament, game, () => "now"),
-      true,
-    );
+    assert.equal(finalizeRebuyDecision(tournament, game), true);
 
     assert.equal(
       entrantView(ctx.manager, tournament.id, rebuyerId).finishPosition,
@@ -237,10 +225,7 @@ describe("mtt rebuy decisions", () => {
       resolveRebuyDecision(tournament, game, expiredId, "rebuy"),
       false,
     );
-    assert.equal(
-      finalizeRebuyDecision(tournament, game, () => "now"),
-      true,
-    );
+    assert.equal(finalizeRebuyDecision(tournament, game), true);
     assert.equal(
       resolveRebuyDecision(tournament, game, rebuyerId, "rebuy"),
       false,
