@@ -61,12 +61,24 @@ the printed URL.
 - **Test behavior, not implementation.** Mock only at system edges. A refactor
   that breaks tests without changing behavior shows the tests were wrong. See
   [test/README.md](test/README.md).
-- **Names and tests explain behavior, not comments.** Name variables and
-  functions so the code says what it does. The reason a behavior exists and
-  the cases it must handle belong in tests whose names state them: a test
-  proves the behavior and fails when it drifts, a comment does neither. Keep
-  comments for what neither can express, such as a constraint imposed from
-  outside the code.
+- **Code explains itself; comments are the last resort.** A comment does not
+  execute, so nothing notices when it drifts from the code. To convey intent,
+  take the first of these that works:
+  1. **Names.** Name variables and functions so the code says what it does.
+     When a block seems to need a comment, extract it into a function named
+     after what it does.
+  2. **Tests.** The reason a behavior exists and the cases it must handle
+     belong in tests whose names state them. A test proves the behavior and
+     fails when it drifts.
+  3. **A comment**, for a local constraint that neither names nor tests can
+     express, typically one imposed from outside the code: a spec
+     requirement, a browser quirk, a third-party limit.
+  4. **Documentation**, for a concern that spans several files, in the README
+     closest to the code it concerns (see [Conventions](#conventions)).
+
+  JSDoc type annotations are not comments in this sense: TypeScript checks
+  them.
+
 - **Pragmatic over perfect.** The simplest thing that works. Complexity costs
   more than hardware.
 
