@@ -400,12 +400,10 @@ test.describe("Tournament E2E", () => {
       tableSize: 6,
       speed: "turbo",
     });
-    await expect(
-      player1.mttLobby.getByText("Rebuys", { exact: true }),
-    ).toBeVisible();
-    await expect(
-      player1.mttLobby.getByText("1", { exact: true }),
-    ).toBeVisible();
+    const rebuysStat = player1.mttLobby
+      .locator(".summary .stat")
+      .filter({ hasText: "Rebuys" });
+    await expect(rebuysStat.locator(".value")).toHaveText("1");
     await renameTournamentInLobby(player1.page, "Stress Test Championship");
     await expect(
       player1.page.getByText("Stress Test Championship"),
