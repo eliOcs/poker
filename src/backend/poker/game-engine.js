@@ -87,7 +87,7 @@ export function startHandAfterCountdown(game, onBroadcast) {
 
   if (coordinatesMttStart && game.startingNextHand !== true) return;
   delete game.startingNextHand;
-  startHand(game);
+  emitHandEnded(game, onBroadcast, startHand(game));
 }
 
 /**
@@ -222,16 +222,10 @@ function recordDealtCards(game) {
 
 /**
  * @param {Game} game
- * @returns {FinalizedHand | undefined}
+ * @returns {FinalizedHand | undefined} the hand, when the blinds alone end it
  */
 export function startHand(game) {
-  const handData = game.pendingHandHistory
-    ? finalizePendingHandHistory(game)
-    : undefined;
-
-  if (!Actions.canDealHand(game)) {
-    return handData;
-  }
+  if (!Actions.canDealHand(game)) return;
 
   if (game.handNumber > 0) {
     Actions.moveButton(game);
@@ -273,9 +267,7 @@ export function startHand(game) {
   game.hand.currentBet = game.blinds.big;
   ActionClock.reset(game.actionClock);
   executePreActions(game);
-  // All-in blinds can leave nobody a decision: collect the bets and run out.
-  if (game.hand.actingSeat === -1) processGameFlow(game);
-  return handData;
+  return game.hand.actingSeat === -1 ? processGameFlow(game) : undefined;
 }
 
 /**

@@ -4,6 +4,7 @@ import { setTimeout as delay } from "node:timers/promises";
 import * as Game from "../../../src/backend/poker/game.js";
 import * as HandHistory from "../../../src/backend/poker/hand-history/index.js";
 import * as Store from "../../../src/backend/store.js";
+import * as Seat from "../../../src/backend/poker/seat.js";
 import {
   createHeadsUpGame,
   spectatorView,
@@ -23,6 +24,19 @@ async function waitForHandHistoryFlush() {
   }
 
   throw new Error("hand history did not flush in time");
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ */
+function handsEndedWhenNextHandStarts(game) {
+  /** @type {import('../../../src/backend/poker/game-hand-lifecycle.js').FinalizedHand[]} */
+  const endedHands = [];
+  Game.startHandAfterCountdown(game, (message) => {
+    if (message.type === "handEnded") endedHands.push(message);
+    return { recipients: 0, maxPayloadBytes: 0 };
+  });
+  return endedHands;
 }
 
 describe("game history timing", () => {
@@ -79,7 +93,7 @@ describe("game history timing", () => {
       },
     ];
 
-    const handData = Game.startHand(game);
+    const [handData] = handsEndedWhenNextHandStarts(game);
     if (handData) {
       HandHistory.finalizeHand(
         game,
@@ -126,9 +140,9 @@ describe("game history timing", () => {
       },
     ];
 
-    const handData = Game.startHand(game);
+    const [handData] = handsEndedWhenNextHandStarts(game);
 
-    assert.ok(handData, "startHand should return finalized hand data");
+    assert.ok(handData, "the previous hand should be reported ended");
     assert.ok(handData.historyHand, "finalized data must include historyHand");
     assert.ok(
       handData.historyHand.players.length > 0,
@@ -137,6 +151,29 @@ describe("game history timing", () => {
     assert.ok(
       handData.historyHand.rounds.length > 0,
       "historyHand.rounds must not be empty",
+    );
+  });
+
+  it("reports the last Sit & Go hand for its history when the blinds alone end it", () => {
+    const sitAndGo = Game.createTournament({ seats: 2 });
+    sitAndGo.seats[0] = Seat.occupied({ id: "player1" }, 5);
+    sitAndGo.seats[0].sittingOut = true;
+    sitAndGo.seats[1] = Seat.occupied({ id: "player2" }, 10000);
+    sitAndGo.handNumber = 1;
+    sitAndGo.button = 1;
+
+    const endedHands = handsEndedWhenNextHandStarts(sitAndGo);
+    HandHistory.clearRecorder(sitAndGo.id);
+
+    assert.strictEqual(spectatorView(sitAndGo).tournament.winner, 1);
+    assert.deepStrictEqual(
+      endedHands.map(({ historyHand }) => ({
+        gameNumber: historyHand?.game_number,
+        winners: historyHand?.pots.flatMap((pot) =>
+          pot.player_wins.map((win) => win.player_id),
+        ),
+      })),
+      [{ gameNumber: `${sitAndGo.id}-2`, winners: ["player2"] }],
     );
   });
 });
