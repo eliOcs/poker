@@ -16,3 +16,14 @@ debug/
 *.pem
 *.key
 .kamal/secrets
+
+# Deep CFR trainer (Python / ML artifacts)
+bot-trainer/.venv/
+bot-trainer/__pycache__/
+bot-trainer/**/__pycache__/
+bot-trainer/.pytest_cache/
+bot-trainer/runs/
+bot-trainer/*.pt
+bot-trainer/*.onnx
+bot-trainer/**/*.so
+*.pyc

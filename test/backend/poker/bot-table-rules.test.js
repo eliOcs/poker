@@ -17,7 +17,7 @@ describe("bot table rules", () => {
     assert.strictEqual(Actions.canDealHand(game), false);
   });
 
-  it("resets every stack to 100 BB when a hand ends", () => {
+  it("preserves variable stacks between hands and auto-rebuys only busted seats", () => {
     const game = createBotTable(LEARNER);
     const stacks = [0, 2500, 10000, 17500, 9999, 100];
     game.seats.forEach((seat, index) => {
@@ -26,16 +26,24 @@ describe("bot table rules", () => {
 
     Actions.endHand(game);
 
+    const view = playerView(game, LEARNER);
     assert.deepStrictEqual(
-      game.seats.map((seat) => !seat.empty && [seat.stack, seat.sittingOut]),
+      view.seats.map((seat) => !seat.empty && [seat.stack, seat.sittingOut]),
       [
         [10000, false],
+        [2500, false],
         [10000, false],
-        [10000, false],
-        [10000, false],
-        [10000, false],
-        [10000, false],
+        [17500, false],
+        [9999, false],
+        [100, false],
       ],
+    );
+    const netBySeat = new Map(
+      view.rankings.map((entry) => [entry.seatIndex, entry.netWinnings]),
+    );
+    assert.deepStrictEqual(
+      [0, 1, 2, 3, 4, 5].map((index) => netBySeat.get(index)),
+      [-10000, -7500, 0, 7500, -1, -9900],
     );
   });
 

@@ -124,6 +124,7 @@ export { processGameFlow } from "./game-flow.js";
 /**
  * @typedef {GameBase & { kind: "cash" }} CashGame
  * @typedef {GameBase & { kind: "sitngo" }} SitAndGoGame
+ * @typedef {SitAndGoGame & { tournament: SitAndGoTournamentState & { active: true } }} ActiveSitAndGoGame
  * @typedef {GameBase & { kind: "mtt", tournamentId: import('../id.js').Id }} MttGame
  * @typedef {GameBase & { kind: "bots" }} BotsGame - A learner's private table against engine bots
  * @typedef {CashGame|SitAndGoGame|MttGame|BotsGame} Game
@@ -157,6 +158,26 @@ export function createHand() {
 
 /**
  * Creates a new game
+ * @overload
+ * @param {SitAndGoGameOptions} options
+ * @returns {SitAndGoGame}
+ */
+/**
+ * @overload
+ * @param {MttGameOptions} options
+ * @returns {MttGame}
+ */
+/**
+ * @overload
+ * @param {BotsGameOptions} options
+ * @returns {BotsGame}
+ */
+/**
+ * @overload
+ * @param {CashGameOptions} [options]
+ * @returns {CashGame}
+ */
+/**
  * @param {GameOptions} [options] - Game options
  * @returns {Game}
  */
@@ -164,7 +185,6 @@ export function create(options = {}) {
   const {
     seats: numberOfSeats = 9,
     blinds = { ante: 5, small: 25, big: 50 },
-    kind = "cash",
     tableName = undefined,
   } = options;
   const id = Id.generate();
@@ -174,15 +194,11 @@ export function create(options = {}) {
   for (let i = 0; i < numberOfSeats; i += 1) {
     seats.push(Seat.empty());
   }
-  return /** @type {Game} */ ({
+  const base = {
     id,
     running: true,
     button: 0,
     blinds,
-    kind,
-    ...(kind === "mtt"
-      ? { tournamentId: /** @type {MttGameOptions} */ (options).tournamentId }
-      : {}),
     tableName,
     seats,
     deck: Deck.create(),
@@ -190,7 +206,13 @@ export function create(options = {}) {
     hand: createHand(),
     handNumber: 0,
     actionClock: ActionClock.create(),
-  });
+  };
+  if (options.kind === "mtt") {
+    return { ...base, kind: "mtt", tournamentId: options.tournamentId };
+  }
+  if (options.kind === "sitngo") return { ...base, kind: "sitngo" };
+  if (options.kind === "bots") return { ...base, kind: "bots" };
+  return { ...base, kind: "cash" };
 }
 
 /**
@@ -204,7 +226,7 @@ export function create(options = {}) {
 /**
  * Creates a new tournament game
  * @param {TournamentOptions} [options] - Tournament options
- * @returns {Game}
+ * @returns {ActiveSitAndGoGame}
  */
 export function createTournament({
   seats: numberOfSeats = Tournament.DEFAULT_SEATS,
@@ -237,7 +259,8 @@ export function createTournament({
     tableName: "Sit & Go Table",
   });
 
-  game.tournament = {
+  /** @type {SitAndGoTournamentState & { active: true }} */
+  const tournament = {
     active: true,
     kind: "sitngo",
     competitionId: game.id,
@@ -255,7 +278,7 @@ export function createTournament({
     ...schedule,
   };
 
-  return game;
+  return { ...game, tournament };
 }
 
 function createLegacySitAndGoSchedule(numberOfSeats, durationMinutes) {

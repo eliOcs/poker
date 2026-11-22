@@ -141,6 +141,9 @@ backend), unit tests, the e2e smoke test, the UI catalog in Docker, and
 `npm run review`. Docker must be running. The review step sends uncommitted
 changes to the Codex CLI and checks them against
 [semantic review rules](scripts/review/rules.md) that linters cannot express.
+It caches a failed review's session ID to resume on retries and reuses a cached
+pass when the uncommitted worktree is unchanged (`REVIEW_FRESH=1` forces a new
+review).
 CI runs the same checks except duplication, dependency rules and the review,
 and it runs the UI catalog natively on Ubuntu instead of in Docker.
 

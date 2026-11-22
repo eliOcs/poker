@@ -300,8 +300,8 @@ export function createGameRoutes(users, games, broadcast, services) {
             seats,
             buyIn,
             speed,
-            durationMinutes: game.tournament?.durationMinutes,
-            initialStack: game.tournament?.initialStack,
+            durationMinutes: game.tournament.durationMinutes,
+            initialStack: game.tournament.initialStack,
           },
         });
         respondWithJson(res, { id: game.id, type: "sitngo" });

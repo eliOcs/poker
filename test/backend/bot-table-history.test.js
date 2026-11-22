@@ -77,13 +77,16 @@ describe("bot table history", () => {
     restoreDataDir();
   });
 
-  it("ranks the session's result although every stack is reset", () => {
+  it("tracks session rankings as variable stacks carry over between hands", () => {
     const game = createBotTable(LEARNER);
     games.push(game);
 
     playStealHand(game);
 
-    assert.ok(game.seats.every((seat) => !seat.empty && seat.stack === 10000));
+    assert.deepStrictEqual(
+      game.seats.map((seat) => !seat.empty && seat.stack),
+      [10150, 9950, 9900, 10000, 10000, 10000],
+    );
     const [first, second, third] = netResults(game);
     assert.deepStrictEqual(first, { playerId: LEARNER.id, netWinnings: 150 });
     assert.deepStrictEqual(
@@ -97,7 +100,7 @@ describe("bot table history", () => {
     );
   });
 
-  it("rebuilds a bot table with its learner, bots and results", async () => {
+  it("rebuilds a bot table with its learner, bots, variable stacks and results", async () => {
     const game = createBotTable(LEARNER);
     games.push(game);
     playStealHand(game);
@@ -120,8 +123,9 @@ describe("bot table history", () => {
       recovered.seats.map((seat) => !seat.empty && seat.disconnected),
       [true, false, false, false, false, false],
     );
-    assert.ok(
-      recovered.seats.every((seat) => !seat.empty && seat.stack === 10000),
+    assert.deepStrictEqual(
+      recovered.seats.map((seat) => !seat.empty && seat.stack),
+      [10150, 9950, 9900, 10000, 10000, 10000],
     );
     assert.deepStrictEqual(netResults(recovered), netResults(game));
     assert.ok(computeRankings(recovered).every((r) => r.handsPlayed === 1));

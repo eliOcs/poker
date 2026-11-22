@@ -3,24 +3,22 @@ import { readFile } from "node:fs/promises";
 import * as Game from "./game.js";
 import * as Seat from "./seat.js";
 import * as Actions from "./actions.js";
-import { BOT_TABLE_STACK_BIG_BLINDS } from "./game-constants.js";
-import {
-  buildContributionsByPlayer,
-  calculateNetResult,
-} from "./hand-history/contributions.js";
-import {
-  getDataDir,
-  readTournamentSummary,
-  toCents,
-} from "./hand-history/io.js";
+import { parseRecordedHand } from "./hand-history/parse.js";
+import { addSafeCents } from "./hand-history/contributions.js";
+import { getDataDir, readTournamentSummary } from "./hand-history/io.js";
 import * as Tournament from "../../shared/tournament.js";
 import * as logger from "../logger.js";
 import { findBot, isBotTableHand } from "../bot-roster.js";
 
 /**
+ * @typedef {import('../id.js').Id} Id
+ * @typedef {import('./types.js').Cents} Cents
  * @typedef {import('./game.js').Game} PokerGame
+ * @typedef {import('./game.js').CashGame} CashGame
+ * @typedef {import('./game.js').ActiveSitAndGoGame} ActiveSitAndGoGame
  * @typedef {import('./seat.js').Seat} PokerSeat
- * @typedef {import('./hand-history/index.js').OHHHand} OHHHand
+ * @typedef {import('./hand-history/parse.js').ParsedRecordedHand} ParsedRecordedHand
+ * @typedef {import('./hand-history/parse.js').ParsedSitAndGoInfo} ParsedSitAndGoInfo
  */
 
 /**
@@ -39,86 +37,77 @@ import { findBot, isBotTableHand } from "../bot-roster.js";
 
 /**
  * @typedef {object} RecoveredSeatState
- * @property {string} playerId
+ * @property {Id} playerId
  * @property {string} [name]
- * @property {number} stack
- * @property {number} totalBuyIn
+ * @property {Cents} stack
+ * @property {Cents} totalBuyIn
  * @property {number} handsPlayed
  */
 
 /**
  * @typedef {object} RecoveryTracker
  * @property {Map<number, RecoveredSeatState>} seatsByIndex
- * @property {Map<string, number>} seatByPlayerId
- * @property {Map<string, number>} initialStackByPlayer
- * @property {Map<string, number>} handsPlayedByPlayer
+ * @property {Map<Id, number>} seatByPlayerId
+ * @property {Map<Id, Cents>} initialStackByPlayer
+ * @property {Map<Id, number>} handsPlayedByPlayer
  */
 
 /**
- * @param {string} gameNumber
- * @returns {number}
- */
-function parseHandNumber(gameNumber) {
-  const match = gameNumber.match(/-(\d+)$/);
-  return match ? parseInt(/** @type {string} */ (match[1]), 10) : 0;
-}
-
-/**
- * @param {number} [value]
- * @returns {number}
- */
-function cents(value) {
-  return toCents(typeof value === "number" ? value : 0);
-}
-
-/**
- * @param {Map<string, number>} map
- * @param {string} key
- * @param {number} delta
+ * @param {Map<Id, Cents>} map
+ * @param {Id} key
+ * @param {Cents} delta
  */
 function addToMapValue(map, key, delta) {
   map.set(key, (map.get(key) ?? 0) + delta);
 }
 
 /**
- * @param {Array<{id: string, starting_stack: number}>} players
- * @returns {Map<string, number>}
+ * @param {ParsedRecordedHand["players"]} players
+ * @returns {Map<Id, Cents>}
  */
 function createStartingStacks(players = []) {
-  /** @type {Map<string, number>} */
+  /** @type {Map<Id, Cents>} */
   const stacks = new Map();
   for (const player of players) {
-    stacks.set(player.id, cents(player.starting_stack));
+    stacks.set(player.id, player.starting_stack);
   }
   return stacks;
 }
 
 /**
- * @param {Array<{ player_wins?: Array<{ player_id: string, win_amount: number }> }>} pots
- * @returns {Map<string, number>}
+ * @param {ParsedRecordedHand["pots"]} pots
+ * @returns {Map<Id, Cents>}
  */
 function collectWinnings(pots = []) {
-  /** @type {Map<string, number>} */
+  /** @type {Map<Id, Cents>} */
   const winnings = new Map();
   for (const pot of pots) {
-    for (const win of pot.player_wins ?? []) {
-      if (typeof win.win_amount !== "number") {
-        continue;
-      }
-      addToMapValue(winnings, win.player_id, cents(win.win_amount));
+    for (const win of pot.player_wins) {
+      addToMapValue(winnings, win.player_id, win.win_amount);
     }
   }
   return winnings;
 }
 
 /**
- * @param {Map<string, number>} startingStacks
- * @param {Map<string, number>} contributions
- * @param {Map<string, number>} winnings
- * @returns {Map<string, number>}
+ * @param {ParsedRecordedHand} hand
+ * @param {Id} playerId
+ * @returns {Cents}
+ */
+function calculateHandNetCents(hand, playerId) {
+  const contributed = hand.contributions.get(playerId) ?? 0;
+  const won = collectWinnings(hand.pots).get(playerId) ?? 0;
+  return won - contributed;
+}
+
+/**
+ * @param {Map<Id, Cents>} startingStacks
+ * @param {Map<Id, Cents>} contributions
+ * @param {Map<Id, Cents>} winnings
+ * @returns {Map<Id, Cents>}
  */
 function buildEndingStacks(startingStacks, contributions, winnings) {
-  /** @type {Map<string, number>} */
+  /** @type {Map<Id, Cents>} */
   const endingStacks = new Map();
   for (const [playerId, startingStack] of startingStacks) {
     const endingStack =
@@ -133,14 +122,13 @@ function buildEndingStacks(startingStacks, contributions, winnings) {
 /**
  * Calculates each player's ending stack for one hand.
  *
- * @param {OHHHand} hand
- * @returns {Map<string, number>} playerId -> ending stack in cents
+ * @param {ParsedRecordedHand} hand
+ * @returns {Map<Id, Cents>} playerId -> ending stack in cents
  */
 function calculateEndingStacksForHand(hand) {
   const startingStacks = createStartingStacks(hand.players);
-  const contributions = buildContributionsByPlayer(hand.rounds, cents);
   const winnings = collectWinnings(hand.pots);
-  return buildEndingStacks(startingStacks, contributions, winnings);
+  return buildEndingStacks(startingStacks, hand.contributions, winnings);
 }
 
 /**
@@ -157,8 +145,8 @@ function createRecoveryTracker() {
 
 /**
  * @param {RecoveryTracker} tracker
- * @param {string} playerId
- * @param {number} startingStack
+ * @param {Id} playerId
+ * @param {Cents} startingStack
  */
 function ensureInitialStack(tracker, playerId, startingStack) {
   if (!tracker.initialStackByPlayer.has(playerId)) {
@@ -168,7 +156,7 @@ function ensureInitialStack(tracker, playerId, startingStack) {
 
 /**
  * @param {RecoveryTracker} tracker
- * @param {string} playerId
+ * @param {Id} playerId
  */
 function incrementHandsPlayed(tracker, playerId) {
   tracker.handsPlayedByPlayer.set(
@@ -179,7 +167,7 @@ function incrementHandsPlayed(tracker, playerId) {
 
 /**
  * @param {RecoveryTracker} tracker
- * @param {string} playerId
+ * @param {Id} playerId
  * @param {number} seatIndex
  */
 function clearPreviousSeatIfMoved(tracker, playerId, seatIndex) {
@@ -191,7 +179,7 @@ function clearPreviousSeatIfMoved(tracker, playerId, seatIndex) {
 
 /**
  * @param {RecoveryTracker} tracker
- * @param {string} playerId
+ * @param {Id} playerId
  * @param {number} seatIndex
  */
 function clearSeatIfReplaced(tracker, playerId, seatIndex) {
@@ -203,12 +191,12 @@ function clearSeatIfReplaced(tracker, playerId, seatIndex) {
 
 /**
  * @param {RecoveryTracker} tracker
- * @param {{ id: string, seat: number, name: string|null, starting_stack: number }} player
- * @param {Map<string, number>} endingStacks
+ * @param {ParsedRecordedHand["players"][number]} player
+ * @param {Map<Id, Cents>} endingStacks
  */
 function upsertRecoveredSeat(tracker, player, endingStacks) {
   const seatIndex = Math.max(0, (player.seat || 1) - 1);
-  const startingStack = cents(player.starting_stack);
+  const startingStack = player.starting_stack;
   const playerId = player.id;
 
   clearPreviousSeatIfMoved(tracker, playerId, seatIndex);
@@ -231,7 +219,7 @@ function upsertRecoveredSeat(tracker, player, endingStacks) {
 }
 
 /**
- * @param {OHHHand[]} hands
+ * @param {ParsedRecordedHand[]} hands
  * @returns {Map<number, RecoveredSeatState>}
  */
 function buildRecoveredSeatStates(hands) {
@@ -260,58 +248,19 @@ function getRecordedButton(seatCount, dealerSeat) {
 }
 
 /**
- * @param {{ ante_amount?: number, small_blind_amount?: number, big_blind_amount?: number }} hand
- * @returns {{ ante: number, small: number, big: number }}
+ * @param {ParsedRecordedHand} hand
+ * @returns {{ ante: Cents, small: Cents, big: Cents }}
  */
 function getBlindsFromHand(hand) {
   return {
-    ante: cents(hand.ante_amount),
-    small: cents(hand.small_blind_amount),
-    big: cents(hand.big_blind_amount),
+    ante: hand.ante_amount,
+    small: hand.small_blind_amount,
+    big: hand.big_blind_amount,
   };
 }
 
 /**
- * @param {OHHHand} lastHand
- * @param {OTSSummary|void} summary
- * @returns {number}
- */
-function getTournamentBuyIn(lastHand, summary) {
-  const buyInDollars =
-    lastHand.tournament_info?.buyin_amount ??
-    summary?.buyin_amount ??
-    Tournament.DEFAULT_BUYIN.amount / 100;
-  return cents(buyInDollars);
-}
-
-/**
- * @param {OHHHand} lastHand
- * @param {OTSSummary|void} summary
- * @returns {number}
- */
-function getTournamentInitialStack(lastHand, summary) {
-  const initialStackDollars =
-    lastHand.tournament_info?.initial_stack ??
-    summary?.initial_stack ??
-    Tournament.INITIAL_STACK / 100;
-  return cents(initialStackDollars);
-}
-
-/**
- * @param {OHHHand} lastHand
- * @param {OTSSummary|void} summary
- * @returns {string}
- */
-function getTournamentStartTime(lastHand, summary) {
-  return (
-    lastHand.tournament_info?.start_date_utc ??
-    summary?.start_date_utc ??
-    lastHand.start_date_utc
-  );
-}
-
-/**
- * @param {{ ante: number, small: number, big: number }} blinds
+ * @param {{ ante: Cents, small: Cents, big: Cents }} blinds
  * @returns {number}
  */
 function getTournamentLevelFromBlinds(blinds, blindLevels) {
@@ -330,28 +279,11 @@ function getTournamentLevelFromBlinds(blinds, blindLevels) {
 }
 
 /**
- * @param {OHHHand} lastHand
- * @returns {Tournament.TournamentSpeed}
- */
-function getTournamentSpeed(lastHand) {
-  const speedType = lastHand.tournament_info?.speed.type;
-  if (!Tournament.isValidTournamentSpeed(speedType)) {
-    const preset = Tournament.TOURNAMENT_SPEED_PRESETS.find(
-      ({ label }) => label === speedType,
-    );
-    if (preset) return preset.value;
-    throw new Error(`unsupported Sit & Go speed: ${String(speedType)}`);
-  }
-  return speedType;
-}
-
-/**
- * @param {OHHHand} lastHand
- * @param {Tournament.TournamentSpeed} speed
+ * @param {ParsedSitAndGoInfo} tournamentInfo
  * @returns {number|undefined}
  */
-function getLegacyTournamentDuration(lastHand, speed) {
-  const roundTime = lastHand.tournament_info?.speed.round_time;
+function getLegacyTournamentDuration(tournamentInfo) {
+  const { type: speed, round_time: roundTime } = tournamentInfo.speed;
   const currentRoundTime =
     Tournament.getTournamentSpeedPreset(speed).levelDurationMinutes;
   if (roundTime === currentRoundTime) return;
@@ -420,54 +352,66 @@ function applyRecoveredSeats(
 }
 
 /**
+ * @typedef {{ game: CashGame, isTournament: false, finalize: () => void }
+ *   | { game: ActiveSitAndGoGame, isTournament: true, finalize: () => void }} RecoveredGameShell
+ */
+
+/**
  * @param {string} gameId
- * @param {OHHHand} lastHand
+ * @param {ParsedRecordedHand} lastHand
  * @param {OTSSummary|void} summary
- * @returns {{ game: PokerGame, isTournament: boolean, blinds: { ante: number, small: number, big: number } }}
+ * @returns {RecoveredGameShell}
  */
 function createGameShell(gameId, lastHand, summary) {
   const tableSize = lastHand.table_size;
   const blinds = getBlindsFromHand(lastHand);
+  const tournamentInfo = lastHand.tournament_info;
   const isTournament = Boolean(
-    lastHand.tournament ?? lastHand.tournament_info ?? summary,
+    lastHand.tournament ?? tournamentInfo ?? summary,
   );
 
-  let game;
   if (isTournament) {
-    const speed = getTournamentSpeed(lastHand);
-    game = Game.createTournament({
+    if (tournamentInfo?.type !== "SnG") {
+      throw new Error("expected Sit & Go tournament metadata");
+    }
+    const game = Game.createTournament({
       seats: tableSize,
-      buyIn: getTournamentBuyIn(lastHand, summary),
-      speed,
-      durationMinutes: getLegacyTournamentDuration(lastHand, speed),
+      buyIn: tournamentInfo.buyin_amount,
+      speed: tournamentInfo.speed.type,
+      durationMinutes: getLegacyTournamentDuration(tournamentInfo),
     });
-  } else {
-    game = Game.create({ seats: tableSize, blinds });
+    game.id = gameId;
+    game.handNumber = lastHand.handNumber;
+    game.blinds = blinds;
+    return {
+      game,
+      isTournament: true,
+      finalize: () => {
+        applyTournamentState(game, tournamentInfo, summary, blinds);
+      },
+    };
   }
 
+  const game = Game.create({ seats: tableSize, blinds });
   game.id = gameId;
-  game.handNumber = parseHandNumber(lastHand.game_number);
+  game.handNumber = lastHand.handNumber;
   game.blinds = blinds;
-
-  return { game, isTournament, blinds };
+  return {
+    game,
+    isTournament: false,
+    finalize: () => {},
+  };
 }
 
 /**
- * @param {PokerGame} game
- * @param {OHHHand} lastHand
+ * @param {ActiveSitAndGoGame} game
+ * @param {ParsedSitAndGoInfo} tournamentInfo
  * @param {OTSSummary|void} summary
- * @param {{ ante: number, small: number, big: number }} blinds
+ * @param {{ ante: Cents, small: Cents, big: Cents }} blinds
  */
-function applyTournamentState(game, lastHand, summary, blinds) {
-  if (game.tournament?.kind !== "sitngo") return;
-
-  const startTime = getTournamentStartTime(lastHand, summary);
-  if (startTime) {
-    game.tournament.startTime = startTime;
-  } else {
-    delete game.tournament.startTime;
-  }
-  game.tournament.initialStack = getTournamentInitialStack(lastHand, summary);
+function applyTournamentState(game, tournamentInfo, summary, blinds) {
+  game.tournament.startTime = tournamentInfo.start_date_utc;
+  game.tournament.initialStack = tournamentInfo.initial_stack;
   game.tournament.level = getTournamentLevelFromBlinds(
     blinds,
     game.tournament.blindLevels,
@@ -486,7 +430,7 @@ function applyTournamentState(game, lastHand, summary, blinds) {
 
 /**
  * @param {string} gameId
- * @returns {Promise<OHHHand[]>}
+ * @returns {Promise<ParsedRecordedHand[]>}
  */
 async function readHandsFromFile(gameId) {
   const filePath = `${getDataDir()}/${gameId}.ohh`;
@@ -494,41 +438,37 @@ async function readHandsFromFile(gameId) {
 
   const content = await readFile(filePath, "utf8");
   const blocks = content.split(/\n\s*\n/).map((line) => line.trim());
-  /** @type {OHHHand[]} */
+  /** @type {ParsedRecordedHand[]} */
   const hands = [];
 
   for (let i = 0; i < blocks.length; i += 1) {
     const block = blocks[i];
     if (!block) continue;
 
+    let parsed;
     try {
-      const parsed = JSON.parse(block);
-      if (parsed?.ohh?.game_number) {
-        hands.push(parsed.ohh);
-      }
+      parsed = JSON.parse(block);
     } catch (err) {
       logger.warn("invalid hand history entry ignored during recovery", {
         game: { tableId: gameId },
         recovery: { entryIndex: i },
         error: { message: err.message },
       });
+      continue;
+    }
+    if (parsed?.ohh?.game_number) {
+      hands.push(parseRecordedHand(parsed.ohh, gameId));
     }
   }
 
-  hands.sort(
-    (a, b) => parseHandNumber(a.game_number) - parseHandNumber(b.game_number),
-  );
+  hands.sort((a, b) => a.handNumber - b.handNumber);
   return hands;
 }
 
 /**
- * Rebuilds a bot table with the learner and the bots of its last hand. Every
- * stack starts at the table depth, as after any hand there, and the buy-in
- * carries the session's net result for the rankings. The first hand's
- * countdown is set, as at a new table.
  * @param {string} gameId
- * @param {OHHHand[]} hands
- * @param {OHHHand} lastHand
+ * @param {ParsedRecordedHand[]} hands
+ * @param {ParsedRecordedHand} lastHand
  * @returns {PokerGame}
  */
 function rebuildBotTable(gameId, hands, lastHand) {
@@ -540,30 +480,40 @@ function rebuildBotTable(gameId, hands, lastHand) {
     tableName: lastHand.table_name,
   });
   game.id = gameId;
-  game.handNumber = parseHandNumber(lastHand.game_number);
-  const stack = BOT_TABLE_STACK_BIG_BLINDS * blinds.big;
+  game.handNumber = lastHand.handNumber;
 
-  for (const { id, seat, name } of lastHand.players) {
+  for (const { id, seat, name, starting_stack } of lastHand.players) {
     const bot = findBot(id);
     const played = hands.filter((hand) =>
       hand.players.some((player) => player.id === id),
     );
     const net = played.reduce(
-      (total, hand) => total + calculateNetResult(hand, id),
+      (total, hand) =>
+        addSafeCents(
+          total,
+          calculateHandNetCents(hand, id),
+          `session net for ${id}`,
+        ),
       0,
+    );
+    const endingStack = starting_stack + calculateHandNetCents(lastHand, id);
+    const totalBuyIn = addSafeCents(
+      endingStack,
+      -net,
+      `total buy-in for ${id}`,
     );
     game.seats[seat - 1] = {
       ...Seat.occupied(
         bot ? { ...bot.player } : { id, name: name ?? undefined },
-        stack,
+        endingStack,
       ),
-      totalBuyIn: stack - net,
+      totalBuyIn,
       handsPlayed: played.length,
-      // Bots never connect; the learner is away until they open the table.
       disconnected: !bot,
     };
   }
 
+  Actions.rebuyBustedBotTableSeats(game);
   game.button = getRecordedButton(game.seats.length, lastHand.dealer_seat);
   Actions.start(game);
   return game;
@@ -573,31 +523,33 @@ function rebuildBotTable(gameId, hands, lastHand) {
  * Rebuilds a game from parsed hand history.
  *
  * @param {string} gameId
- * @param {OHHHand[]} hands
+ * @param {ParsedRecordedHand[]} hands
  * @param {OTSSummary} [summary]
  * @returns {PokerGame|undefined}
  */
 export function rebuildGameFromHistory(gameId, hands, summary) {
   if (hands.length === 0) return;
 
-  const lastHand = /** @type {OHHHand} */ (hands[hands.length - 1]);
+  const lastHand = /** @type {ParsedRecordedHand} */ (hands[hands.length - 1]);
   if (isBotTableHand(lastHand)) return rebuildBotTable(gameId, hands, lastHand);
   const recoveredSeats = buildRecoveredSeatStates(hands);
   const playersInLastHand = new Set(
     lastHand.players.map((player) => player.id),
   );
-  const { game, isTournament, blinds } = createGameShell(
-    gameId,
-    lastHand,
-    summary,
+  const shell = createGameShell(gameId, lastHand, summary);
+  applyRecoveredSeats(
+    shell.game,
+    recoveredSeats,
+    playersInLastHand,
+    shell.isTournament,
   );
+  shell.game.button = getRecordedButton(
+    shell.game.seats.length,
+    lastHand.dealer_seat,
+  );
+  shell.finalize();
 
-  applyRecoveredSeats(game, recoveredSeats, playersInLastHand, isTournament);
-
-  game.button = getRecordedButton(game.seats.length, lastHand.dealer_seat);
-  applyTournamentState(game, lastHand, summary, blinds);
-
-  return game;
+  return shell.game;
 }
 
 /**

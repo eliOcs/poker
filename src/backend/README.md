@@ -146,53 +146,46 @@ and showdown are the same code as everywhere else. What differs:
   recovery recognizes it by the roster's bot ids, which are therefore
   permanent. The hand history cannot say how a bot chose, so each
   `bot_action` log line carries the engine request, the strategy it returned
-  and the sampled draw. A request replayed through `noregrets serve` shows
-  the same strategy again.
+  and the sampled draw. Replaying a logged request through the same engine
+  binary and blueprint reproduces that strategy.
 - **Private.** Only the seated learner may connect, nobody else can sit, and
   the learner cannot give up the seat. Leaving (`DELETE /api/learn/bots`) or
   opening a new table ends the live table, after recording the hand that just
   ended; its URL resumes it from its history.
-- **Always 100 BB, always six, no clock.** Every stack is reset to 100 BB
-  after each hand, because a blueprint is solved for one depth: short stacks
-  measurably weakened the bots, and deep ones looked broken (a bot "shoved"
-  100 BB and kept the rest behind). The reset counts as a top-up or a
-  cash-out in the seat's buy-in, so the rankings still show the session's
-  net result. The fork can serve extra blueprints for
-  other depths (`serve --also`) if a short-stack mode is ever wanted. A hand is dealt only while all six seats play. With no
-  action clock there is nothing to sit out from, so the learner cannot sit
-  out; a disconnect still sits them out, which pauses the table until they
-  sit back in.
+- **Variable cash-game stacks, always six, no clock.** Every seat starts at
+  100 BB and stacks carry over between hands like a real cash game. Only a
+  busted seat automatically rebuys to 100 BB, recorded in its buy-in so
+  rankings still show the session's net result. A hand is dealt only while all
+  six seats play. With no action clock there is nothing to sit out from, so the
+  learner cannot sit out; a disconnect still sits them out, which pauses the
+  table until they sit back in.
 - **Bots act on broadcasts.** Every state broadcast runs the bot driver. When
   a bot is to act, it asks the engine once for that decision, samples the
   returned mix with the game's RNG (so `RNG_SEED` keeps e2e runs
   reproducible) and applies the action through the same
   path as a WebSocket action. If the engine fails, the bot checks or folds.
 
-The engine (`bot-engine.js`) is the `serve` command of our
-[noregrets fork](https://github.com/eliOcs/noregrets), an MCCFR blueprint in
-the style of Pluribus, run as one child process that answers JSON lines. A
-child process needs no native build, and an engine crash cannot take the
-server down; a separate service only pays off if the engine ever needs its
-own machine. Each request describes the whole hand so far, built from the
-hand-history recorder, so the engine keeps no table state and a crash loses
-nothing; it restarts with growing delays. Until it reports ready, opening a
-table answers 503. Bot identities and their avatars come from a fixed roster
-(`bot-roster.js`).
+The engine (`bot-engine.js`) runs as one child process answering JSON lines
+(`BOT_ENGINE_PATH serve --blueprint BOT_BLUEPRINT_PATH`). A child process needs
+no native build inside Node, and an engine crash cannot take the server down; a
+separate service only pays off if the engine ever needs its own machine. Each
+request describes the whole hand so far, built from the hand-history recorder,
+so the engine keeps no table state and a crash loses nothing; it restarts with
+growing delays. Until it reports ready, opening a table answers 503. Bot
+identities and their avatars come from a fixed roster (`bot-roster.js`).
 
-The bots are good enough for recreational players, not unbeatable, and the UI
-never calls them "GTO":
+Two engines implement this protocol:
 
-- **Blueprint only.** Real-time search was measured as more exploitable than
-  the blueprint alone, against a probe that models the search.
-- **Off-menu bet sizes** are mapped by the fork to the log-nearest size on the
-  engine's bet menu. Arbitrary sizes cost the human, not the bots; betting
-  just under a menu size wins about 0.05 BB per hand.
-- **Preflop differs from the lessons.** The blueprint comes from another
-  solver than the lesson charts, and it sometimes limps strong hands from
-  early position.
+- **Deep CFR neural engine** ([`bot-trainer/`](../../bot-trainer/README.md)):
+  a GPU-trained neural policy that takes variable stacks and exact continuous
+  bet amounts directly without shadow-tree mapping.
+- **[noregrets fork](https://github.com/eliOcs/noregrets):** a tabular MCCFR
+  blueprint solved at 100 BB that maps off-menu bet sizes to the log-nearest
+  abstract size on a shadow hand.
 
-Bot quality is improved inside the fork, behind the same protocol; its
-`BASELINES.md` records the measurements.
+The UI never calls the bots "GTO": preflop play differs from the lesson charts
+because the bots train via self-play without rake rather than from the book's
+raked charts.
 
 ## Avatars
 

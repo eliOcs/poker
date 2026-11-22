@@ -1,8 +1,10 @@
 import { toCents } from "./io.js";
 
 /**
+ * @typedef {import("../../id.js").Id} Id
  * @typedef {import("../types.js").Cents} Cents
  * @typedef {import("./index.js").OHHHand} OHHHand
+ * @typedef {"Post SB" | "Post BB" | "Post Ante" | "Bet" | "Raise" | "Call"} ContributionActionTag
  */
 
 export const incrementalContributionActions = new Set([
@@ -11,6 +13,17 @@ export const incrementalContributionActions = new Set([
   "Post Ante",
 ]);
 export const cumulativeContributionActions = new Set(["Bet", "Raise", "Call"]);
+
+/**
+ * @param {string} action
+ * @returns {action is ContributionActionTag}
+ */
+export function isContributionActionTag(action) {
+  return (
+    incrementalContributionActions.has(action) ||
+    cumulativeContributionActions.has(action)
+  );
+}
 
 /**
  * Builds contributions from incremental forced bets and cumulative betting
@@ -32,6 +45,55 @@ export function buildContributionsByPlayer(rounds, normalizeAmount = toCents) {
 }
 
 /**
+ * @param {Cents} total
+ * @param {Cents} delta
+ * @param {string} label
+ * @returns {Cents}
+ */
+export function addSafeCents(total, delta, label) {
+  const sum = total + delta;
+  if (!Number.isSafeInteger(sum)) throw new Error(`${label} overflow`);
+  return sum;
+}
+
+/**
+ * @param {Map<Id, Cents>} contributions
+ * @param {Map<Id, Cents>} roundTotals
+ * @param {{ player_id: Id, action: ContributionActionTag }} entry
+ * @param {Cents} actionAmount
+ * @param {boolean} [rejectDecrease]
+ */
+export function recordContributionAction(
+  contributions,
+  roundTotals,
+  entry,
+  actionAmount,
+  rejectDecrease = false,
+) {
+  const incremental = incrementalContributionActions.has(entry.action);
+  const previousTotal = roundTotals.get(entry.player_id) ?? 0;
+  if (!incremental && rejectDecrease && actionAmount < previousTotal) {
+    throw new Error(
+      `action ${entry.action} (${actionAmount}) decreases commitment (${previousTotal}) for ${entry.player_id}`,
+    );
+  }
+  const delta = incremental
+    ? actionAmount
+    : Math.max(0, actionAmount - previousTotal);
+  const label = `contribution for player ${entry.player_id}`;
+  roundTotals.set(
+    entry.player_id,
+    incremental
+      ? addSafeCents(previousTotal, actionAmount, label)
+      : Math.max(previousTotal, actionAmount),
+  );
+  contributions.set(
+    entry.player_id,
+    addSafeCents(contributions.get(entry.player_id) ?? 0, delta, label),
+  );
+}
+
+/**
  * @param {OHHHand["rounds"][number]} round
  * @param {Map<string, Cents>} contributions
  * @param {(amount: number) => Cents} normalizeAmount
@@ -41,8 +103,7 @@ function addRoundContributions(round, contributions, normalizeAmount) {
   const roundTotals = new Map();
 
   for (const action of round.actions) {
-    const incremental = incrementalContributionActions.has(action.action);
-    if (!incremental && !cumulativeContributionActions.has(action.action)) {
+    if (!isContributionActionTag(action.action)) {
       continue;
     }
     if (typeof action.amount !== "number") {
@@ -51,20 +112,12 @@ function addRoundContributions(round, contributions, normalizeAmount) {
       );
     }
 
-    const actionAmount = normalizeAmount(action.amount);
-    const previousTotal = roundTotals.get(action.player_id) ?? 0;
-    const delta = incremental
-      ? actionAmount
-      : Math.max(0, actionAmount - previousTotal);
-    roundTotals.set(
-      action.player_id,
-      incremental
-        ? previousTotal + actionAmount
-        : Math.max(previousTotal, actionAmount),
+    recordContributionAction(
+      contributions,
+      roundTotals,
+      { player_id: action.player_id, action: action.action },
+      normalizeAmount(action.amount),
     );
-
-    const current = contributions.get(action.player_id) ?? 0;
-    contributions.set(action.player_id, current + delta);
   }
 }
 

@@ -1,0 +1,353 @@
+"""CLI entrypoint for Deep CFR (arXiv:1811.00164) & GPU-CFR (arXiv:2609.11923)."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import math
+from pathlib import Path
+
+import torch
+
+from deepcfr.arena import (
+    PolicyConcretePlayer,
+    SubprocessEnginePlayer,
+    benchmark_external_engine,
+    play_duplicate_match,
+)
+from deepcfr.evaluator import (
+    NeuralAgent,
+    OpponentPoolName,
+    evaluate_duplicate_6max,
+    evaluate_multiway_lbr_probe,
+    parse_opponent_pool_name,
+)
+from deepcfr.gpu_cfr import GpuCfrSolver, compile_leduc, compute_exploitability
+from deepcfr.preflop_bench import evaluate_acevedo_preflop
+from deepcfr.serve import run_serve_loop
+from deepcfr.trainer_leduc import LeducDeepCFRConfig, train_deep_cfr_leduc
+from deepcfr.trainer_nlhe import NLHETrainConfig, load_policy, train_deep_cfr_nlhe
+
+
+def _cmd_leduc_verify(args: argparse.Namespace) -> None:
+    device = args.device
+    game = compile_leduc(device)
+    print(f"Compiled Leduc Hold'em on {device}: {game.num_nodes} nodes, {game.num_infosets} infosets, {game.num_ia} (I,a) pairs")
+
+    s_eager = GpuCfrSolver(game)
+    st_eager = s_eager.solve(args.cfr_iters, use_cuda_graph=False)
+    exp_eager = compute_exploitability(game, s_eager.average_strategy_ia())
+    print(
+        f"[GPU-CFR Eager]      {st_eager.iterations} iters in {st_eager.elapsed_sec:.3f}s "
+        f"({st_eager.iters_per_sec:,.0f} it/s) | exp={exp_eager.exploitability:.6f} | gv_p0={exp_eager.game_value_p0:.5f}"
+    )
+
+    if device == "cuda" and torch.cuda.is_available():
+        s_graph = GpuCfrSolver(game)
+        st_graph = s_graph.solve(args.cfr_iters, use_cuda_graph=True, steps_per_graph=50)
+        exp_graph = compute_exploitability(game, s_graph.average_strategy_ia())
+        speedup = st_graph.iters_per_sec / max(st_eager.iters_per_sec, 1e-9)
+        print(
+            f"[GPU-CFR CUDA Graph] {st_graph.iterations} iters in {st_graph.elapsed_sec:.3f}s "
+            f"({st_graph.iters_per_sec:,.0f} it/s, {speedup:.2f}x) | exp={exp_graph.exploitability:.6f} | gv_p0={exp_graph.game_value_p0:.5f}"
+        )
+
+    cfg = LeducDeepCFRConfig(
+        iterations=args.deep_iters,
+        traversals_per_iter=args.traversals,
+        adv_train_steps=args.adv_steps,
+        strat_train_steps=args.strat_steps,
+        batch_size=512,
+        lr=1e-3,
+        device=device,
+        use_cuda_graph=(device == "cuda"),
+    )
+    res = train_deep_cfr_leduc(cfg, compiled=game, eval_every=max(1, args.deep_iters // 4))
+    for pt in res.history:
+        print(
+            f"  [Deep CFR Leduc] iter={pt.iteration:3d} | "
+            f"exploitability={pt.exploitability:.4f} | adv_loss={pt.adv_loss:.3f}"
+        )
+    print(f"[Deep CFR Final] exploitability={res.final_exploitability:.4f} | gv_p0={res.final_game_value_p0:.5f}")
+
+
+def _cmd_train(args: argparse.Namespace) -> None:
+    cfg = NLHETrainConfig(
+        iterations=args.iters,
+        traversals_per_iter=args.traversals,
+        traversal_batch_size=args.traversal_batch,
+        adv_train_steps=args.adv_steps,
+        strat_train_steps=args.strat_steps,
+        batch_size=args.batch_size,
+        hidden_dim=args.hidden_dim,
+        num_blocks=args.num_blocks,
+        lr=args.lr,
+        stack_mode=args.stack_mode,
+        adv_buffer_capacity=args.buf_cap,
+        strat_buffer_capacity=args.buf_cap,
+        max_nodes_per_hand=args.max_nodes,
+        use_native=not args.no_native,
+        warm_start_adv=args.warm_start_adv,
+        seed=args.seed,
+        device=args.device,
+        use_cuda_graph=not args.no_cuda_graph,
+        checkpoint_dir=args.out_dir,
+        save_every=args.save_every,
+    )
+
+    def on_iter(log: dict) -> None:
+        print(
+            f"iter {log['iter']:4d}/{cfg.iterations} | "
+            f"trav={log['trav_sec']:.2f}s ({log['nodes_per_sec']:,.0f} nodes/s) | "
+            f"train={log['train_sec']:.2f}s | "
+            f"buf(V/Pi)={log['adv_buf']:,}/{log['strat_buf']:,} | "
+            f"adv_loss={log['adv_loss']:.3f}",
+            flush=True,
+        )
+
+    policy, summary = train_deep_cfr_nlhe(cfg, on_iter=on_iter)
+    print(
+        f"Training complete in {summary['total_sec']:.1f}s | "
+        f"traversals={summary['total_traversals']:,} | nodes={summary['total_nodes']:,} | "
+        f"strat_loss={summary['final_strat_loss']:.4f}"
+    )
+
+    if args.out_dir:
+        out_path = Path(args.out_dir) / "summary.json"
+        out_path.write_text(json.dumps(summary, indent=2))
+        print(f"Saved checkpoints & summary to {args.out_dir}")
+
+
+def _cmd_eval(args: argparse.Namespace) -> None:
+    policy, meta = load_policy(args.blueprint, device=args.device, mode=args.mode)
+    print(f"Loaded {args.blueprint} (iter={meta.iteration}, mode={args.mode}, device={args.device})")
+    hero = NeuralAgent(policy)
+
+    for opp in args.opponents:
+        res = evaluate_duplicate_6max(
+            hero,
+            opp,
+            num_deals=args.deals,
+            stack_mode=args.stack_mode,
+            seed=args.seed,
+        )
+        print(
+            f"  vs {res.opponent_name:10s} ({res.hands_played:5d} dup hands, {res.stack_mode}): "
+            f"{res.mbb_per_hand:+8.1f} +/- {res.ci95_mbb:6.1f} mbb/hand"
+        )
+
+    if args.lbr_deals > 0:
+        lbr = evaluate_multiway_lbr_probe(
+            policy,
+            num_deals=args.lbr_deals,
+            stack_mode=args.stack_mode,
+            seed=args.seed + 77,
+        )
+        print(
+            f"  {lbr.opponent_name:13s} ({lbr.hands_played:5d} dup hands, {lbr.stack_mode}): "
+            f"{lbr.mbb_per_hand:+8.1f} +/- {lbr.ci95_mbb:6.1f} mbb/hand (lower = less exploitable)"
+        )
+
+    if args.ranges_json:
+        ranges_path = Path(args.ranges_json)
+        if not ranges_path.exists():
+            raise FileNotFoundError(f"ranges JSON not found: {ranges_path}")
+        rep = evaluate_acevedo_preflop(policy.predict_batch, ranges_path)
+        print(
+            f"  Acevedo MPT 100bb preflop ({len(rep.spots)} spots): "
+            f"mean_L1={rep.overall_l1:.3f} (0=exact, 2=opp) | "
+            f"top1={rep.overall_top1*100:.1f}% | allin_freq={rep.overall_allin_freq*100:.2f}%"
+        )
+        if args.verbose:
+            for s in rep.spots:
+                print(
+                    f"    {s.chart_key:16s}: L1={s.mean_l1:.3f} | top1={s.top1_agreement*100:5.1f}% | "
+                    f"VPIP bot={s.bot_vpip*100:4.1f}% vs ref={s.ref_vpip*100:4.1f}% | jam={s.bot_allin_freq*100:4.1f}%"
+                )
+
+
+def _cmd_serve(args: argparse.Namespace) -> None:
+    run_serve_loop(args.blueprint, device=args.device)
+
+
+def _cmd_vs_engine(args: argparse.Namespace) -> None:
+    policy, meta = load_policy(args.blueprint, device=args.device, mode=args.mode)
+    neural = PolicyConcretePlayer(policy)
+    print(
+        f"Loaded Deep CFR {args.blueprint} (iter={meta.iteration}) "
+        f"vs external engine {args.engine_bin} --blueprint {args.engine_blueprint}"
+    )
+
+    with SubprocessEnginePlayer(
+        args.engine_bin, ["serve", "--blueprint", args.engine_blueprint]
+    ) as ext:
+        r1 = play_duplicate_match(
+            neural,
+            ext,
+            focal_name="deepcfr",
+            field_name="noregrets",
+            num_deals=args.deals,
+            stack_mode=args.stack_mode,
+            seed=args.seed,
+        )
+        print(
+            f"  1 Deep CFR vs 5 noregrets ({r1.hands_played} dup hands, {r1.stack_mode}): "
+            f"{r1.focal_mbb_per_hand:+8.1f} +/- {r1.ci95_mbb:6.1f} mbb/hand"
+        )
+
+        r2 = play_duplicate_match(
+            ext,
+            neural,
+            focal_name="noregrets",
+            field_name="deepcfr",
+            num_deals=args.deals,
+            stack_mode=args.stack_mode,
+            seed=args.seed + 1000,
+        )
+        print(
+            f"  1 noregrets vs 5 Deep CFR ({r2.hands_played} dup hands, {r2.stack_mode}): "
+            f"{r2.focal_mbb_per_hand:+8.1f} +/- {r2.ci95_mbb:6.1f} mbb/hand "
+            f"(negative = Deep CFR wins)"
+        )
+
+        if args.baseline_engine:
+            print("\nExternal engine (noregrets) apples-to-apples baseline:")
+            ranges_path: Path | None = None
+            if args.ranges_json:
+                ranges_path = Path(args.ranges_json)
+                if not ranges_path.exists():
+                    raise FileNotFoundError(f"ranges JSON not found: {ranges_path}")
+            evals, preflop = benchmark_external_engine(
+                ext,
+                ranges_json_path=ranges_path,
+                deals=args.deals,
+                stack_mode=args.stack_mode,
+                seed=args.seed,
+            )
+            for ev in evals:
+                print(
+                    f"  noregrets vs {ev.opponent_name:10s} ({ev.hands_played:5d} dup hands, {ev.stack_mode}): "
+                    f"{ev.mbb_per_hand:+8.1f} +/- {ev.ci95_mbb:6.1f} mbb/hand"
+                )
+            if preflop is not None:
+                print(
+                    f"  noregrets Acevedo MPT 100bb preflop ({len(preflop.spots)} spots): "
+                    f"mean_L1={preflop.overall_l1:.3f} | "
+                    f"top1={preflop.overall_top1*100:.1f}% | allin_freq={preflop.overall_allin_freq*100:.2f}%"
+                )
+
+
+_MAX_INT32 = (1 << 31) - 1
+
+
+def _positive_int(raw: str) -> int:
+    value = int(raw)
+    if value <= 0 or value > _MAX_INT32:
+        raise argparse.ArgumentTypeError(f"must be an integer in 1..{_MAX_INT32}, got {raw}")
+    return value
+
+
+def _non_negative_int(raw: str) -> int:
+    value = int(raw)
+    if value < 0:
+        raise argparse.ArgumentTypeError(f"must be a non-negative integer, got {raw}")
+    return value
+
+
+def _positive_float(raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value) or value <= 0.0:
+        raise argparse.ArgumentTypeError(f"must be a positive finite number, got {raw}")
+    return value
+
+
+def _parse_opponents_arg(raw: str) -> list[OpponentPoolName]:
+    opponents: list[OpponentPoolName] = []
+    for item in raw.split(","):
+        name = item.strip()
+        if not name:
+            continue
+        try:
+            opponents.append(parse_opponent_pool_name(name))
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from exc
+    return opponents
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(prog="deepcfr", description="GPU Deep CFR & GPU-CFR Poker AI")
+    sub = parser.add_subparsers(dest="command", required=True)
+    default_dev = "cuda" if torch.cuda.is_available() else "cpu"
+
+    p_lv = sub.add_parser("leduc-verify", help="Verify GPU-CFR (2609.11923) and Deep CFR (1811.00164) on Leduc")
+    p_lv.add_argument("--device", default=default_dev)
+    p_lv.add_argument("--cfr-iters", type=_positive_int, default=2000)
+    p_lv.add_argument("--deep-iters", type=_positive_int, default=60)
+    p_lv.add_argument("--traversals", type=_positive_int, default=1000)
+    p_lv.add_argument("--adv-steps", type=_positive_int, default=600)
+    p_lv.add_argument("--strat-steps", type=_positive_int, default=1500)
+    p_lv.set_defaults(func=_cmd_leduc_verify)
+
+    p_tr = sub.add_parser("train", help="Train 6-max variable-stack NLHE Deep CFR bot on GPU")
+    p_tr.add_argument("--iters", type=_positive_int, default=30)
+    p_tr.add_argument("--traversals", type=_positive_int, default=2048)
+    p_tr.add_argument("--traversal-batch", type=_positive_int, default=512)
+    p_tr.add_argument("--adv-steps", type=_positive_int, default=1000)
+    p_tr.add_argument("--strat-steps", type=_positive_int, default=2500)
+    p_tr.add_argument("--batch-size", type=_positive_int, default=2048)
+    p_tr.add_argument("--hidden-dim", type=_positive_int, default=384)
+    p_tr.add_argument("--num-blocks", type=_positive_int, default=4)
+    p_tr.add_argument("--lr", type=_positive_float, default=1e-3)
+    p_tr.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
+    p_tr.add_argument("--buf-cap", type=_positive_int, default=2_000_000, help="Reservoir buffer capacity")
+    p_tr.add_argument("--max-nodes", type=_positive_int, default=160, help="Max external-sampling nodes per hand")
+    p_tr.add_argument("--no-native", action="store_true", help="Disable C++/OpenMP traversal accelerator")
+    p_tr.add_argument("--warm-start-adv", action="store_true")
+    p_tr.add_argument("--no-cuda-graph", action="store_true")
+    p_tr.add_argument("--seed", type=_non_negative_int, default=42)
+    p_tr.add_argument("--device", default=default_dev)
+    p_tr.add_argument("--out-dir", default="runs/default")
+    p_tr.add_argument("--save-every", type=_positive_int, default=10)
+    p_tr.set_defaults(func=_cmd_train)
+
+    p_ev = sub.add_parser("eval", help="Evaluate trained checkpoint vs recreational bots, LBR & Acevedo MPT")
+    p_ev.add_argument("--blueprint", required=True)
+    p_ev.add_argument(
+        "--opponents",
+        type=_parse_opponents_arg,
+        default="random,station,nit,maniac,tag_rec,mixed",
+    )
+    p_ev.add_argument("--deals", type=_positive_int, default=200)
+    p_ev.add_argument("--lbr-deals", type=_non_negative_int, default=60)
+    p_ev.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
+    p_ev.add_argument("--mode", choices=["strategy", "advantage"], default="strategy")
+    p_ev.add_argument("--ranges-json", default="../src/backend/learn-ranges.json")
+    p_ev.add_argument("--seed", type=_non_negative_int, default=123)
+    p_ev.add_argument("--device", default=default_dev)
+    p_ev.add_argument("--verbose", action="store_true")
+    p_ev.set_defaults(func=_cmd_eval)
+
+    p_sv = sub.add_parser("serve", help="Run stateless JSON-lines bot server for Pluton Poker")
+    p_sv.add_argument("--blueprint", required=True)
+    p_sv.add_argument("--device", default="cpu")
+    p_sv.set_defaults(func=_cmd_serve)
+
+    p_vs = sub.add_parser("vs-engine", help="Duplicate 6-max head-to-head benchmark vs noregrets serve")
+    p_vs.add_argument("--blueprint", required=True, help="Deep CFR .pt checkpoint")
+    p_vs.add_argument("--engine-bin", required=True, help="Path to external engine binary (e.g. noregrets)")
+    p_vs.add_argument("--engine-blueprint", required=True, help="Path to external engine blueprint (e.g. it-800m-r.nrc)")
+    p_vs.add_argument("--deals", type=_positive_int, default=100, help="Duplicate deals (x6 hands per direction)")
+    p_vs.add_argument("--stack-mode", choices=["fixed", "variable"], default="fixed")
+    p_vs.add_argument("--mode", choices=["strategy", "advantage"], default="strategy")
+    p_vs.add_argument("--baseline-engine", action="store_true", help="Also run recreational & Acevedo benchmarks on external engine")
+    p_vs.add_argument("--ranges-json", default="../src/backend/learn-ranges.json")
+    p_vs.add_argument("--seed", type=_non_negative_int, default=123)
+    p_vs.add_argument("--device", default=default_dev)
+    p_vs.set_defaults(func=_cmd_vs_engine)
+
+    args = parser.parse_args(argv)
+    args.func(args)
+
+
+if __name__ == "__main__":
+    main()
