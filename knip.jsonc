@@ -1,6 +1,7 @@
 {
   "$schema": "https://unpkg.com/knip@6/schema-jsonc.json",
   "entry": [
+    "src/backend/deepcfr/serve.js",
     "src/frontend/app.js",
     // Match the Node and Web Test Runner test commands.
     "test/backend/**/*.js",

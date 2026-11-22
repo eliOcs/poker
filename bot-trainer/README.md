@@ -38,16 +38,26 @@ uv sync --extra dev
   --deals 500 --stack-mode fixed --baseline-engine
 ```
 
-### Playing Against the Bot in Pluton Poker
+### Exporting & Deploying to Production
 
-Point Pluton's `.env` at the wrapper script and any trained `.pt` checkpoint:
+Export the Strategy Network from any `.pt` checkpoint to the compact `.dcp` binary format (~6.7 MB float32) served directly by Pluton Poker's zero-dependency Node.js engine (`src/backend/deepcfr/serve.js`):
 
 ```bash
-BOT_ENGINE_PATH="./bot-trainer/bin/deepcfr-serve"
-BOT_BLUEPRINT_PATH="./bot-trainer/runs/bench_v1/latest.pt"
+# 1. Export strategy weights (~6.7 MB)
+.venv/bin/deepcfr export \
+  --checkpoint runs/native_v2/latest.pt \
+  --out runs/native_v2/deepcfr-v2.dcp
+
+# 2. Test locally with the pure Node.js server
+BOT_ENGINE_PATH=./src/backend/deepcfr/serve.js \
+BOT_BLUEPRINT_PATH=./bot-trainer/runs/native_v2/deepcfr-v2.dcp \
+npm start
+
+# 3. Upload to production EBS volume and deploy
+npm run upload:blueprint -- bot-trainer/runs/native_v2/deepcfr-v2.dcp
 ```
 
-`deepcfr-serve` implements the exact stateless JSON-lines protocol of `src/backend/bot-engine.js`, replays exact human bet sizes without shadow-tree distortion, and handles arbitrary variable stacks natively.
+During training, you can also serve `.pt` checkpoints directly without exporting via `BOT_ENGINE_PATH="./bot-trainer/bin/deepcfr-serve"`.
 
 ## Design Decisions
 
@@ -63,9 +73,10 @@ BOT_BLUEPRINT_PATH="./bot-trainer/runs/bench_v1/latest.pt"
   and feature encoding left the GPU idle; compiling the identical state machine
   and encoder into a C++17/OpenMP shared library drives large BF16 GPU waves at
   >1M nodes/sec while keeping the Python implementation as a differential test
-  reference. The Python and C++ encoders share the same feature layout contract
-  so checkpoints trained with the native traverser serve identically through
-  the Python runtime.
+  reference. The Python, C++, and production JavaScript (`src/backend/deepcfr/`)
+  encoders share the same feature layout contract, verified by cross-runtime
+  parity tests so exported `.dcp` models serve identically in Node.js without
+  Python or PyTorch.
 - **Measurement discipline.** Every training run is evaluated with duplicate
   deals against scripted recreational archetypes, a multiway LBR probe,
   Acevedo's 6-max preflop charts, and direct head-to-head matches against

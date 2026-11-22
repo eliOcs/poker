@@ -13,3 +13,4 @@ tsconfig.json
 eslint.config.js
 web-test-runner.config.js
 assets
+bot-trainer

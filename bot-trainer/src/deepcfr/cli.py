@@ -22,6 +22,7 @@ from deepcfr.evaluator import (
     evaluate_multiway_lbr_probe,
     parse_opponent_pool_name,
 )
+from deepcfr.export import export_policy_dcp
 from deepcfr.gpu_cfr import GpuCfrSolver, compile_leduc, compute_exploitability
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
 from deepcfr.serve import run_serve_loop
@@ -168,6 +169,12 @@ def _cmd_eval(args: argparse.Namespace) -> None:
 
 def _cmd_serve(args: argparse.Namespace) -> None:
     run_serve_loop(args.blueprint, device=args.device)
+
+
+def _cmd_export(args: argparse.Namespace) -> None:
+    out = export_policy_dcp(args.checkpoint, args.out)
+    size_mb = out.stat().st_size / (1024 * 1024)
+    print(f"Exported {args.checkpoint} -> {out} ({size_mb:.2f} MB)")
 
 
 def _cmd_vs_engine(args: argparse.Namespace) -> None:
@@ -331,6 +338,11 @@ def main(argv: list[str] | None = None) -> None:
     p_sv.add_argument("--blueprint", required=True)
     p_sv.add_argument("--device", default="cpu")
     p_sv.set_defaults(func=_cmd_serve)
+
+    p_ex = sub.add_parser("export", help="Export strategy network checkpoint to compact .dcp format")
+    p_ex.add_argument("--checkpoint", required=True)
+    p_ex.add_argument("--out", required=True)
+    p_ex.set_defaults(func=_cmd_export)
 
     p_vs = sub.add_parser("vs-engine", help="Duplicate 6-max head-to-head benchmark vs noregrets serve")
     p_vs.add_argument("--blueprint", required=True, help="Deep CFR .pt checkpoint")

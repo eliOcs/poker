@@ -174,14 +174,15 @@ so the engine keeps no table state and a crash loses nothing; it restarts with
 growing delays. Until it reports ready, opening a table answers 503. Bot
 identities and their avatars come from a fixed roster (`bot-roster.js`).
 
-Two engines implement this protocol:
+Two runtimes serve Deep CFR checkpoints over this protocol (and `noregrets`
+remains compatible as a benchmark baseline):
 
-- **Deep CFR neural engine** ([`bot-trainer/`](../../bot-trainer/README.md)):
-  a GPU-trained neural policy that takes variable stacks and exact continuous
-  bet amounts directly without shadow-tree mapping.
-- **[noregrets fork](https://github.com/eliOcs/noregrets):** a tabular MCCFR
-  blueprint solved at 100 BB that maps off-menu bet sizes to the log-nearest
-  abstract size on a shadow hand.
+- **Production Node.js server (`src/backend/deepcfr/serve.js`):** loads a
+  compact `.dcp` strategy export (`deepcfr export`) directly in Node with
+  `Float32Array` weights (~7 MB RAM, ~1 ms/decision, zero Python or native
+  dependencies).
+- **Training PyTorch server ([`bot-trainer/`](../../bot-trainer/README.md)):**
+  serves `.pt` checkpoints directly during training and evaluation.
 
 The UI never calls the bots "GTO": preflop play differs from the lesson charts
 because the bots train via self-play without rake rather than from the book's
