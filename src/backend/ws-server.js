@@ -2,9 +2,10 @@ import { WebSocketServer } from "ws";
 import * as Player from "./poker/player.js";
 import * as logger from "./logger.js";
 import { getConnectionLogContext } from "./ws-json.js";
-import { parseCookies } from "./http-routes.js";
+import { findOrLoadUser, parseCookies } from "./http-route-utils.js";
 import { RateLimitError } from "./rate-limit.js";
 import { matchLiveRoute } from "../shared/routes.js";
+import { WS_CLOSE_GAME_NOT_FOUND } from "../shared/ws-close-codes.js";
 import {
   markPlayerConnected,
   markTournamentPlayerConnected,
@@ -27,6 +28,7 @@ import { startWebSocketHeartbeat } from "./ws-heartbeat.js";
  * @typedef {object} WebSocketServerParams
  * @property {import('http').Server} server
  * @property {Record<string, UserType>} users
+ * @property {(id: string) => UserType|void} [loadUser]
  * @property {Map<string, Game>} games
  * @property {Map<import('ws').WebSocket, { user: UserType, gameId?: string, tournamentId?: string }>} clientConnections
  * @property {import('./rate-limit.js').RateLimiter} actionRateLimiter
@@ -95,6 +97,7 @@ function resolveTournamentId(liveRoute) {
 /**
  * @param {Record<string, UserType>} users
  * @param {import('http').IncomingMessage} request
+ * @param {(id: string) => UserType|void} [loadUser]
  * @returns {{
  *   user: UserType|undefined,
  *   gameId: string|undefined,
@@ -102,11 +105,11 @@ function resolveTournamentId(liveRoute) {
  *   liveKind: "cash"|"sitngo"|"bots"|"mtt"|"mtt_table"|undefined,
  * }}
  */
-function getUpgradeSession(users, request) {
+function getUpgradeSession(users, request, loadUser) {
   const cookies = parseCookies(request.headers.cookie ?? "");
   const liveRoute = request.url ? matchLiveRoute(request.url) : undefined;
   return {
-    user: users[cookies.phg ?? ""],
+    user: findOrLoadUser(users, cookies.phg ?? "", loadUser),
     liveKind: liveRoute?.kind,
     gameId: resolveGameId(liveRoute),
     tournamentId: resolveTournamentId(liveRoute),
@@ -115,22 +118,18 @@ function getUpgradeSession(users, request) {
 
 /**
  * @param {object} params
- * @param {UserType|undefined} params.user
- * @param {string|undefined} params.liveKind
+ * @param {"cash"|"sitngo"|"bots"|"mtt"|"mtt_table"} params.liveKind
  * @param {string|undefined} params.gameId
  * @param {Game|undefined} params.game
  * @param {unknown|undefined} params.initialTournamentMessage
- * @param {string|undefined} params.tournamentId
  * @returns {boolean}
  */
-function isUpgradeSessionValid({
-  user,
+function isUpgradeResourceAvailable({
   liveKind,
   gameId,
   game,
   initialTournamentMessage,
 }) {
-  if (!user || !liveKind) return false;
   if (gameId && !game) return false;
   if (liveKind === "mtt" && !initialTournamentMessage) return false;
   return true;
@@ -145,6 +144,7 @@ function isUpgradeSessionValid({
 async function handleUpgrade(request, socket, head, params) {
   const {
     users,
+    loadUser,
     actionRateLimiter,
     getRequestRateLimitKey,
     resolveGameForUpgrade,
@@ -166,38 +166,49 @@ async function handleUpgrade(request, socket, head, params) {
   const { user, gameId, tournamentId, liveKind } = getUpgradeSession(
     users,
     request,
+    loadUser,
   );
+  if (!user || !liveKind) {
+    logger.warn("ws upgrade rejected", {
+      request: { url: request.url },
+      session: { hasPlayer: !!user },
+      game: { tableId: gameId, found: false },
+      tournament: { id: tournamentId, found: false },
+    });
+    socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n");
+    return;
+  }
+
   const resolvedGame = gameId
     ? await resolveGameForUpgrade(user, gameId)
     : undefined;
   const game = /** @type {import("./poker/game.js").Game|undefined} */ (
     resolvedGame
   );
-  const initialTournamentMessage =
-    user && tournamentId
-      ? buildTournamentStateMessage(tournamentId, user)
-      : undefined;
+  const initialTournamentMessage = tournamentId
+    ? buildTournamentStateMessage(tournamentId, user)
+    : undefined;
 
   if (
-    !isUpgradeSessionValid({
-      user,
+    !isUpgradeResourceAvailable({
       liveKind,
       gameId,
       game,
       initialTournamentMessage,
-      tournamentId,
     })
   ) {
     logger.warn("ws upgrade rejected", {
       request: { url: request.url },
-      session: { hasPlayer: !!user },
+      session: { hasPlayer: true },
       game: { tableId: gameId, found: !!game },
       tournament: {
         id: tournamentId,
         found: !!initialTournamentMessage,
       },
     });
-    socket.end("HTTP/1.1 401 Unauthorized\r\n\r\n");
+    wss.handleUpgrade(request, socket, head, (ws) => {
+      ws.close(WS_CLOSE_GAME_NOT_FOUND);
+    });
     return;
   }
 

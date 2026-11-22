@@ -265,6 +265,7 @@ server.on("request", (req, res) => {
 createWebSocketServer({
   server,
   users,
+  loadUser: Store.loadUser,
   games,
   clientConnections,
   actionRateLimiter,

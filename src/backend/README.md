@@ -18,7 +18,11 @@ Every route handler receives the request's canonical log (see
 [Logging](#logging)) and adds its context to it.
 
 **WebSocket** (`ws` package) connections attach to one game or one tournament
-when they upgrade. Clients send JSON intents with an `action` field;
+when they upgrade. If an authenticated client upgrades for a game or tournament
+that no longer exists (or another learner's private bot table), the server
+completes the upgrade and immediately closes the socket with application close
+code `4404` without attaching it, so the browser can tell a missing resource
+apart from a network drop. Clients send JSON intents with an `action` field;
 `ws-message-handler.js` validates and executes them. A player can only send
 the actions listed in `websocket-handler.js`. Messages name no seat: an action
 always applies to the sender's own, so nobody can act for another player. The

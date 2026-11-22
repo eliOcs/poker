@@ -70,3 +70,42 @@ test("plays hands against bots at a private table", async ({
     .poll(() => player1.getServerHandNumber(), { timeout: 15_000 })
     .toBeGreaterThanOrEqual(3);
 });
+
+test("stays at the same bot table after a dropped and failed reconnect", async ({
+  player1,
+}) => {
+  const page = player1.page;
+  let connections = 0;
+  let dropInitial = () => {};
+
+  await page.routeWebSocket(BOT_TABLE_URL, (browserSocket) => {
+    connections += 1;
+    if (connections === 2) {
+      void browserSocket.close({ code: 1006 });
+      return;
+    }
+    const serverSocket = browserSocket.connectToServer();
+    browserSocket.onMessage((message) => serverSocket.send(message));
+    serverSocket.onMessage((message) => browserSocket.send(message));
+    if (connections === 1) {
+      dropInitial = () => {
+        void browserSocket.close({ code: 1006 });
+      };
+    }
+  });
+
+  await page.goto("/learn");
+  await page.getByRole("link", { name: "Take a seat" }).click();
+  await expect(page).toHaveURL(BOT_TABLE_URL);
+  await expect(player1.game.locator("phg-seat .bot-badge")).toHaveCount(5);
+  const tableUrl = page.url();
+
+  dropInitial();
+
+  await expect
+    .poll(() => connections, { timeout: 10_000 })
+    .toBeGreaterThanOrEqual(3);
+  await expect(page).toHaveURL(tableUrl);
+  await expect(player1.game.locator("phg-seat .bot-badge")).toHaveCount(5);
+  await expect(page.locator("phg-play-bots")).toHaveCount(0);
+});

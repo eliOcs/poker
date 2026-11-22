@@ -1,4 +1,5 @@
 import { getTablePath, matchLiveRoute } from "../shared/routes.js";
+import { WS_CLOSE_GAME_NOT_FOUND } from "../shared/ws-close-codes.js";
 import { createFrontendErrorReport } from "./error-reporting.js";
 import { isHistoryRouteForTableId } from "./app-route-state.js";
 import { navigateApp } from "./app-navigation.js";
@@ -9,6 +10,8 @@ import { showToast } from "./app-toasts.js";
 
 const RESUME_SOCKET_HEALTH_TIMEOUT_MS = 1500;
 const ACTION_RESULT_TIMEOUT_MS = 3000;
+const INITIAL_RECONNECT_DELAY_MS = 1000;
+const MAX_RECONNECT_DELAY_MS = 10_000;
 const UNCORRELATED_ACTIONS = new Set(["chat", "emote", "ping"]);
 
 function resetPendingGameAction(app) {
@@ -63,6 +66,29 @@ function resolveSocketHealthCheck(app, pingId) {
   clearSocketHealthCheck(app, healthCheck.socket);
 }
 
+function clearReconnectTimer(app) {
+  if (app._reconnectTimeoutId !== undefined) {
+    clearTimeout(app._reconnectTimeoutId);
+    app._reconnectTimeoutId = undefined;
+  }
+}
+
+function scheduleReconnect(app, path) {
+  clearReconnectTimer(app);
+  const delay = Math.min(
+    INITIAL_RECONNECT_DELAY_MS * 2 ** app._reconnectAttempt,
+    MAX_RECONNECT_DELAY_MS,
+  );
+  app._reconnectAttempt += 1;
+  app.gameConnectionStatus = "connecting";
+  app._reconnectTimeoutId = setTimeout(() => {
+    app._reconnectTimeoutId = undefined;
+    if (!app._socket && app._activeGamePath === path) {
+      reconnectIfNeeded(app);
+    }
+  }, delay);
+}
+
 function closeCurrentSocket(app) {
   if (app._socket) {
     clearSocketHealthCheck(app, app._socket);
@@ -76,10 +102,9 @@ function restartConnection(app) {
   if (!app._activeGamePath) return;
   const path = app._activeGamePath;
 
+  clearReconnectTimer(app);
   closeCurrentSocket(app);
 
-  app._activeGameId = undefined;
-  app._activeGamePath = undefined;
   app.gameConnectionStatus = "disconnected";
   resetPendingGameAction(app);
   connectToGame(app, path);
@@ -134,6 +159,7 @@ function notifyTournamentLevelChange(app, game) {
   const previousLevel = app.game?.tournament?.level;
   const tournament = game.tournament;
   if (
+    app._awaitingGameSnapshot ||
     previousLevel === undefined ||
     !tournament ||
     tournament.level <= previousLevel ||
@@ -252,15 +278,22 @@ export function connectToGame(app, path) {
     return;
   }
 
+  clearReconnectTimer(app);
+
+  const isSameGame = app._activeGamePath === path;
   // Disconnect from previous game if different
-  if (app._activeGamePath && app._activeGamePath !== path) {
+  if (app._activeGamePath && !isSameGame) {
     disconnectFromGame(app);
   }
 
   app._activeGameId =
     liveRoute.kind === "mtt" ? liveRoute.tournamentId : liveRoute.tableId;
   app._activeGamePath = path;
-  app.game = undefined;
+  if (!isSameGame) {
+    app.game = undefined;
+    app._reconnectAttempt = 0;
+  }
+  app._awaitingGameSnapshot = true;
   app.socialAction = undefined;
   app.gameConnectionStatus = "connecting";
   resetPendingGameAction(app);
@@ -270,6 +303,7 @@ export function connectToGame(app, path) {
 
   socket.onopen = () => {
     if (app._socket !== socket) return;
+    app._reconnectAttempt = 0;
     app.gameConnectionStatus = "connected";
   };
 
@@ -290,6 +324,7 @@ export function connectToGame(app, path) {
 
     notifyTournamentLevelChange(app, data);
     alertTurnAwayFromTable(app, data);
+    app._awaitingGameSnapshot = false;
     app.game = data;
   };
 
@@ -312,19 +347,13 @@ export function connectToGame(app, path) {
     app._socket = undefined;
     app.gameConnectionStatus = "disconnected";
     resetPendingGameAction(app);
-    // Code 1006 = abnormal closure (connection rejected before game loaded)
-    if (!app.game && !app._mttView && event.code === 1006) {
+    if (event.code === WS_CLOSE_GAME_NOT_FOUND) {
       handleGameNotFound(app);
       return;
     }
     // Reconnect automatically unless we closed intentionally
     if (!intentionallyClosed && app._activeGamePath === path) {
-      app.gameConnectionStatus = "connecting";
-      setTimeout(() => {
-        if (!app._socket && app._activeGamePath === path) {
-          reconnectIfNeeded(app);
-        }
-      }, 1000);
+      scheduleReconnect(app, path);
     }
   };
 }
@@ -338,10 +367,11 @@ export function reconnectIfNeeded(app) {
     app._activeGamePath &&
     (!app._socket || app._socket.readyState === WebSocket.CLOSED)
   ) {
-    const path = app._activeGamePath;
-    app._activeGameId = undefined;
-    app._activeGamePath = undefined;
-    connectToGame(app, path);
+    clearReconnectTimer(app);
+    if (app._socket) {
+      closeCurrentSocket(app);
+    }
+    connectToGame(app, app._activeGamePath);
   }
 }
 
@@ -351,8 +381,14 @@ export function reconnectIfNeeded(app) {
  */
 export function resumeConnectionIfNeeded(app) {
   if (!app._activeGamePath) return;
+  app._reconnectAttempt = 0;
+  clearReconnectTimer(app);
   if (!app._socket || app._socket.readyState === WebSocket.CLOSED) {
     reconnectIfNeeded(app);
+    return;
+  }
+  if (app._socket.readyState === WebSocket.CONNECTING) {
+    restartConnection(app);
     return;
   }
   if (app._socket.readyState === WebSocket.OPEN) {
@@ -365,10 +401,13 @@ export function resumeConnectionIfNeeded(app) {
  * @param {any} app
  */
 export function disconnectFromGame(app) {
+  clearReconnectTimer(app);
   closeCurrentSocket(app);
   app._activeGameId = undefined;
   app._activeGamePath = undefined;
   app._socketHealthCheck = undefined;
+  app._reconnectAttempt = 0;
+  app._awaitingGameSnapshot = false;
   app.game = undefined;
   app.socialAction = undefined;
   app.gameConnectionStatus = "disconnected";

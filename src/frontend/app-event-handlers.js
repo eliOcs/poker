@@ -38,6 +38,14 @@ export function initAppEventHandlers(app) {
       app._resumeConnectionIfNeeded();
     }
   };
+  app._handlePageShow = (event) => {
+    if (/** @type {PageTransitionEvent} */ (event).persisted) {
+      app._resumeConnectionIfNeeded();
+    }
+  };
+  app._handleOnline = () => {
+    app._resumeConnectionIfNeeded();
+  };
   app._handleNavigate = (e) => {
     const detail =
       /** @type {CustomEvent<{ path: string, allowMttLobby?: boolean, replace?: boolean }>} */ (
@@ -113,6 +121,8 @@ export function connectAppEventHandlers(app) {
   }
   window.addEventListener("error", app._handleWindowError);
   window.addEventListener("unhandledrejection", app._handleUnhandledRejection);
+  window.addEventListener("pageshow", app._handlePageShow);
+  window.addEventListener("online", app._handleOnline);
   document.addEventListener("visibilitychange", app._handleVisibilityChange);
   app.addEventListener("click", app._handleAppLinkClick);
   app.addEventListener("navigate", app._handleNavigate);
@@ -146,6 +156,8 @@ export function disconnectAppEventHandlers(app) {
     "unhandledrejection",
     app._handleUnhandledRejection,
   );
+  window.removeEventListener("pageshow", app._handlePageShow);
+  window.removeEventListener("online", app._handleOnline);
   document.removeEventListener("visibilitychange", app._handleVisibilityChange);
   app.removeEventListener("click", app._handleAppLinkClick);
   app.removeEventListener("navigate", app._handleNavigate);

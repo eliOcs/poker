@@ -144,6 +144,22 @@ export function parseCookies(rawCookies) {
 }
 
 /**
+ * @param {Record<string, UserType>} users
+ * @param {string} userId
+ * @param {(id: string) => UserType|void} [loadUser]
+ * @returns {UserType|undefined}
+ */
+export function findOrLoadUser(users, userId, loadUser = Store.loadUser) {
+  if (!userId) return undefined;
+  const existingUser = users[userId];
+  if (existingUser) return existingUser;
+  const loadedUser = loadUser(userId);
+  if (!loadedUser) return undefined;
+  users[loadedUser.id] = loadedUser;
+  return loadedUser;
+}
+
+/**
  * @param {Request} req
  * @param {Response} res
  * @param {Record<string, UserType>} users
@@ -152,20 +168,11 @@ export function parseCookies(rawCookies) {
  */
 export function getOrCreateUser(req, res, users, log) {
   const cookies = parseCookies(req.headers.cookie ?? "");
-  const cookieId = cookies.phg ?? "";
-  const existingUser = users[cookieId];
+  const existingUser = findOrLoadUser(users, cookies.phg ?? "");
   if (existingUser) {
     setSessionCookie(res, existingUser.id);
     Object.assign(log.context, getSessionPlayerLogContext(existingUser));
     return existingUser;
-  }
-
-  const loadedUser = Store.loadUser(cookieId);
-  if (loadedUser) {
-    users[loadedUser.id] = loadedUser;
-    setSessionCookie(res, loadedUser.id);
-    Object.assign(log.context, getSessionPlayerLogContext(loadedUser));
-    return loadedUser;
   }
 
   throwIfUserCreateRateLimited(req, log);

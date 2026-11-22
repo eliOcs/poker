@@ -96,6 +96,9 @@ class App extends LitElement {
     this._activeGamePath = undefined;
     this._socket = undefined;
     this._socketHealthCheck = undefined;
+    this._reconnectTimeoutId = undefined;
+    this._reconnectAttempt = 0;
+    this._awaitingGameSnapshot = false;
     this._intentionalSocketCloses = new WeakSet();
     // History route params
     this._historyTableId = undefined;
@@ -303,6 +306,10 @@ class App extends LitElement {
   // --- Game WebSocket Management ---
 
   _resumeConnectionIfNeeded() {
+    if (!this.user && !this._isSignInCallbackRoute()) {
+      void this._fetchUser();
+      return;
+    }
     ws.resumeConnectionIfNeeded(this);
   }
 
