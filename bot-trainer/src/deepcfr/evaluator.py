@@ -1,0 +1,569 @@
+"""6-Max Variable-Stack Evaluation Harness: Recreational Archetypes & Multiway LBR.
+
+Evaluates a trained Deep CFR bot using ACPC-style duplicate deals (hero rotated
+through all 6 seats on every identical deal to sharply reduce variance) against:
+  - random:   uniform legal actions
+  - station:  passive calling station (classic recreational leak)
+  - nit:      tight-passive recreational player
+  - maniac:   loose-aggressive whale (over-raises & over-bluffs)
+  - tag_rec:  ABC tight-aggressive recreational player (hand strength + draws + pot odds)
+  - mixed:    realistic 6-max home-game table (1 station, 1 nit, 1 maniac, 2 tag_rec)
+Plus a multiway greedy Local Best Response (LBR) exploitability lower-bound probe.
+"""
+
+from __future__ import annotations
+
+import math
+from dataclasses import dataclass
+from typing import Callable, Literal, Protocol, Sequence
+
+import numpy as np
+
+from deepcfr.games.abstraction import (
+    ABSTRACT_ACTION_IDS,
+    ACT_ALL_IN,
+    ACT_CHECK_CALL,
+    ACT_FOLD,
+    ACT_RAISE_LARGE,
+    ACT_RAISE_MED,
+    ACT_RAISE_POT,
+    ACT_RAISE_SMALL,
+    AbstractActionId,
+    NUM_ACTIONS,
+)
+from deepcfr.games.cards import (
+    CAT_ONE_PAIR,
+    CAT_STRAIGHT,
+    CAT_THREE_OF_A_KIND,
+    CAT_TWO_PAIR,
+    CardId,
+    evaluate_7cards_batch,
+    evaluate_hand_5to7,
+)
+from deepcfr.games.nlhe6max import (
+    BIG_BLIND,
+    FoldedSeat,
+    NLHEState,
+    NUM_SEATS,
+    StackMode,
+    TerminalPhase,
+    VISIBLE_BOARD_CARDS,
+    apply_abstract_action,
+    deal_hand,
+    sample_random_hands,
+)
+
+ArchetypeStyle = Literal["random", "station", "nit", "maniac", "tag_rec"]
+OpponentPoolName = Literal["random", "station", "nit", "maniac", "tag_rec", "mixed"]
+_ARCHETYPE_BY_NAME: dict[str, ArchetypeStyle] = {
+    "random": "random",
+    "station": "station",
+    "nit": "nit",
+    "maniac": "maniac",
+    "tag_rec": "tag_rec",
+}
+_OPPONENT_POOL_BY_NAME: dict[str, OpponentPoolName] = {
+    **_ARCHETYPE_BY_NAME,
+    "mixed": "mixed",
+}
+MIXED_OPPONENT_LINEUP: tuple[ArchetypeStyle, ...] = ("station", "nit", "maniac", "tag_rec", "tag_rec")
+
+
+def opponent_slot_for_seat(acting_seat: int, hero_seat: int, num_seats: int = NUM_SEATS) -> int:
+    return (acting_seat - hero_seat - 1) % num_seats
+
+
+def parse_opponent_pool_name(name: str) -> OpponentPoolName:
+    pool = _OPPONENT_POOL_BY_NAME.get(name)
+    if pool is None:
+        raise ValueError(f"Unknown opponent archetype: {name!r}")
+    return pool
+
+
+def opponent_styles_for(name: OpponentPoolName) -> tuple[ArchetypeStyle, ...]:
+    if name == "mixed":
+        return MIXED_OPPONENT_LINEUP
+    return (name,) * (NUM_SEATS - 1)
+
+
+class Agent(Protocol):
+    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[AbstractActionId]: ...
+
+
+def sample_from_probs(probs: np.ndarray, rng: np.random.Generator) -> list[int]:
+    if probs.ndim != 2 or probs.shape[1] == 0:
+        raise ValueError(f"Expected non-empty 2D probs array, got {probs.shape}")
+    if not np.all(np.isfinite(probs)) or np.any(probs < 0.0):
+        raise ValueError("invalid probability distribution: negative or non-finite values")
+    row_sums = probs.sum(axis=1)
+    if not np.all(np.isfinite(row_sums)) or np.any(row_sums <= 0.0):
+        raise ValueError("invalid probability distribution: non-finite or non-positive row sum")
+    n = probs.shape[0]
+    u = rng.random(n) * row_sums
+    cdf = np.cumsum(probs, axis=1)
+    reached = cdf >= u[:, None]
+    last_pos = probs.shape[1] - 1 - np.argmax((probs > 0.0)[:, ::-1], axis=1)
+    actions = np.where(reached.any(axis=1), np.argmax(reached, axis=1), last_pos)
+    return actions.tolist()
+
+
+def sample_abstract_actions(probs: np.ndarray, rng: np.random.Generator) -> list[AbstractActionId]:
+    if probs.ndim != 2 or probs.shape[1] != NUM_ACTIONS:
+        raise ValueError(f"Expected probs shape (N, {NUM_ACTIONS}), got {probs.shape}")
+    return [ABSTRACT_ACTION_IDS[i] for i in sample_from_probs(probs, rng)]
+
+
+class BatchPolicy(Protocol):
+    def predict_batch(self, states: list[NLHEState]) -> np.ndarray: ...
+
+
+class NeuralAgent:
+    """Wraps a DeepCFRPolicy for batched evaluation."""
+
+    def __init__(self, policy: BatchPolicy) -> None:
+        self.policy = policy
+
+    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[AbstractActionId]:
+        probs = self.policy.predict_batch(states)
+        return sample_abstract_actions(probs, rng)
+
+
+def _preflop_strength_score(hole: tuple[CardId, CardId]) -> float:
+    """Simple Chen-like heuristic preflop score in [0, 1] for recreational bot baselines."""
+    c0, c1 = hole
+    r0, s0 = c0 // 4, c0 % 4
+    r1, s1 = c1 // 4, c1 % 4
+    hi, lo = (r0, r1) if r0 >= r1 else (r1, r0)
+    suited = s0 == s1
+    pair = hi == lo
+
+    if pair:
+        return 0.52 + 0.48 * (hi / 12.0)
+    score = (hi * 1.4 + lo * 0.7) / (12 * 2.1) * 0.72
+    if suited:
+        score += 0.10
+    gap = hi - lo
+    if gap == 1:
+        score += 0.06
+    elif gap == 2:
+        score += 0.03
+    elif gap >= 4:
+        score -= 0.08
+    if hi == 12 and lo >= 8:
+        score += 0.12
+    return max(0.0, min(1.0, score))
+
+
+def _postflop_heuristic_strength(state: NLHEState, seat: int) -> float:
+    """Fast heuristic postflop strength in [0, 1] (made hand + draws) for ABC recreational bot."""
+    vis = VISIBLE_BOARD_CARDS[state.street]
+    c0, c1 = state.hole[seat]
+    vis_board = state.board[:vis]
+    score = evaluate_hand_5to7([c0, c1, *vis_board])
+    cat = score >> 20
+    sub_rank = (score >> 16) & 0xF
+    max_b = max(c // 4 for c in vis_board)
+
+    if cat >= CAT_STRAIGHT:
+        return min(0.99, 0.88 + 0.025 * (cat - CAT_STRAIGHT))
+    if cat == CAT_THREE_OF_A_KIND:
+        return 0.84
+    if cat == CAT_TWO_PAIR:
+        return 0.76
+    if cat == CAT_ONE_PAIR:
+        h0, h1 = c0 // 4, c1 // 4
+        if h0 == h1 and h0 > max_b:
+            return 0.72
+        if h0 == max_b or h1 == max_b:
+            kicker = h1 if h0 == max_b else h0
+            return 0.60 + 0.08 * (kicker / 12.0)
+        if h0 == h1 or h0 in [c // 4 for c in vis_board] or h1 in [c // 4 for c in vis_board]:
+            return 0.44 + 0.10 * (sub_rank / 12.0)
+        return 0.28
+    strength = 0.12 + 0.12 * (max(c0 // 4, c1 // 4) / 12.0)
+    if state.street in (1, 2):
+        sc = [0, 0, 0, 0]
+        for c in (c0, c1, *vis_board):
+            sc[c % 4] += 1
+        has_flush_draw = any(sc[s] == 4 and s in (c0 % 4, c1 % 4) for s in range(4))
+        if has_flush_draw:
+            strength = max(strength, 0.48)
+    return strength
+
+
+def _pick_first_legal(mask: list[bool], preferred: tuple[AbstractActionId, ...]) -> AbstractActionId:
+    for a in preferred:
+        if mask[a]:
+            return a
+    return ACT_CHECK_CALL
+
+
+class _DecisionCtx:
+    __slots__ = ("st", "mask", "seat", "to_call", "pot_odds", "r", "rng")
+
+    def __init__(
+        self,
+        st: NLHEState,
+        mask: list[bool],
+        seat: int,
+        to_call: int,
+        pot_odds: float,
+        r: float,
+        rng: np.random.Generator,
+    ) -> None:
+        self.st = st
+        self.mask = mask
+        self.seat = seat
+        self.to_call = to_call
+        self.pot_odds = pot_odds
+        self.r = r
+        self.rng = rng
+
+
+_ActionFn = Callable[[_DecisionCtx], AbstractActionId]
+
+
+@dataclass(frozen=True, slots=True)
+class _ArchetypePolicy:
+    preflop: _ActionFn
+    postflop: _ActionFn
+
+
+def _act_random(ctx: _DecisionCtx) -> AbstractActionId:
+    legal = [a for a in ABSTRACT_ACTION_IDS if ctx.mask[a]]
+    return legal[int(ctx.rng.integers(0, len(legal)))]
+
+
+def _act_station(ctx: _DecisionCtx) -> AbstractActionId:
+    if ctx.to_call == 0:
+        if ctx.r < 0.15:
+            return _pick_first_legal(ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_CHECK_CALL))
+        return ACT_CHECK_CALL
+    if ctx.r < 0.05 and ctx.mask[ACT_FOLD]:
+        return ACT_FOLD
+    return ACT_CHECK_CALL
+
+
+def _act_nit_preflop(ctx: _DecisionCtx) -> AbstractActionId:
+    strength = _preflop_strength_score(ctx.st.hole[ctx.seat])
+    if strength >= 0.78:
+        return _pick_first_legal(ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_CHECK_CALL))
+    if strength >= 0.62 and ctx.to_call <= 3 * ctx.st.big_blind:
+        return ACT_CHECK_CALL
+    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+
+
+def _act_nit_postflop(ctx: _DecisionCtx) -> AbstractActionId:
+    strength = _postflop_heuristic_strength(ctx.st, ctx.seat)
+    if strength >= 0.72:
+        return _pick_first_legal(ctx.mask, (ACT_RAISE_MED, ACT_RAISE_LARGE, ACT_ALL_IN, ACT_CHECK_CALL))
+    if strength >= 0.56 and ctx.pot_odds <= 0.30:
+        return ACT_CHECK_CALL
+    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+
+
+def _act_maniac_preflop(ctx: _DecisionCtx) -> AbstractActionId:
+    strength = _preflop_strength_score(ctx.st.hole[ctx.seat])
+    if strength >= 0.35 or ctx.r < 0.45:
+        if ctx.r < 0.65:
+            return _pick_first_legal(ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_RAISE_MED, ACT_ALL_IN))
+        return ACT_CHECK_CALL
+    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+
+
+def _act_maniac_postflop(ctx: _DecisionCtx) -> AbstractActionId:
+    strength = _postflop_heuristic_strength(ctx.st, ctx.seat)
+    if strength >= 0.45 or ctx.r < 0.50:
+        if ctx.r < 0.65:
+            return _pick_first_legal(ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_ALL_IN, ACT_RAISE_SMALL))
+        return ACT_CHECK_CALL
+    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+
+
+def _act_tag_rec_preflop(ctx: _DecisionCtx) -> AbstractActionId:
+    st = ctx.st
+    strength = _preflop_strength_score(st.hole[ctx.seat])
+    rel_pos = (ctx.seat - st.button) % st.num_seats
+    pos_adj = 0.12 if rel_pos == 0 else (0.07 if rel_pos == 5 else (0.03 if rel_pos == 4 else 0.0))
+    eff_s = strength + pos_adj
+    if st.raises_this_street == 0:
+        if eff_s >= 0.64:
+            return _pick_first_legal(ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_CHECK_CALL))
+        if ctx.to_call == 0:
+            return ACT_CHECK_CALL
+        if eff_s >= 0.54 and ctx.to_call <= st.big_blind:
+            return ACT_CHECK_CALL
+        return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+    if st.raises_this_street == 1:
+        if strength >= 0.80:
+            return _pick_first_legal(ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_ALL_IN, ACT_CHECK_CALL))
+        if eff_s >= 0.60 and ctx.pot_odds <= 0.35:
+            return ACT_CHECK_CALL
+        return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+    if strength >= 0.88:
+        return _pick_first_legal(ctx.mask, (ACT_ALL_IN, ACT_RAISE_SMALL, ACT_CHECK_CALL))
+    if strength >= 0.78 and ctx.pot_odds <= 0.35:
+        return ACT_CHECK_CALL
+    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+
+
+def _act_tag_rec_postflop(ctx: _DecisionCtx) -> AbstractActionId:
+    strength = _postflop_heuristic_strength(ctx.st, ctx.seat)
+    if ctx.to_call == 0:
+        if strength >= 0.66 or (strength >= 0.46 and ctx.r < 0.35) or ctx.r < 0.15:
+            pref: tuple[AbstractActionId, ...] = (
+                (ACT_RAISE_LARGE, ACT_RAISE_MED, ACT_RAISE_SMALL, ACT_ALL_IN)
+                if strength >= 0.72
+                else (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_CHECK_CALL)
+            )
+            return _pick_first_legal(ctx.mask, pref)
+        return ACT_CHECK_CALL
+    if strength >= 0.78 and ctx.r < 0.65:
+        return _pick_first_legal(ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_ALL_IN, ACT_CHECK_CALL))
+    if strength >= ctx.pot_odds + 0.15:
+        return ACT_CHECK_CALL
+    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+
+
+_ARCHETYPE_POLICIES: dict[ArchetypeStyle, _ArchetypePolicy] = {
+    "random": _ArchetypePolicy(preflop=_act_random, postflop=_act_random),
+    "station": _ArchetypePolicy(preflop=_act_station, postflop=_act_station),
+    "nit": _ArchetypePolicy(preflop=_act_nit_preflop, postflop=_act_nit_postflop),
+    "maniac": _ArchetypePolicy(preflop=_act_maniac_preflop, postflop=_act_maniac_postflop),
+    "tag_rec": _ArchetypePolicy(preflop=_act_tag_rec_preflop, postflop=_act_tag_rec_postflop),
+}
+
+
+class ScriptedAgent:
+    """Configurable recreational player archetype."""
+
+    def __init__(self, style: ArchetypeStyle) -> None:
+        self.style: ArchetypeStyle = style
+        self._policy = _ARCHETYPE_POLICIES[style]
+
+    def _act_one(self, st: NLHEState, rng: np.random.Generator) -> AbstractActionId:
+        mask = st.legal_actions().mask()
+        s = st.acting_seat
+        to_call = max(0, st.current_bet - st.street_bets[s])
+        pot_odds = to_call / max(st.pot + to_call, 1)
+        ctx = _DecisionCtx(st, mask, s, to_call, pot_odds, float(rng.random()), rng)
+        return self._policy.preflop(ctx) if st.street == 0 else self._policy.postflop(ctx)
+
+    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[AbstractActionId]:
+        return [self._act_one(st, rng) for st in states]
+
+
+@dataclass
+class EvalResult:
+    opponent_name: str
+    hands_played: int
+    mbb_per_hand: float
+    ci95_mbb: float
+    stack_mode: StackMode
+
+
+def _run_duplicate_6max_eval(
+    *,
+    hero_agent: Agent,
+    opp_pool: Sequence[Agent],
+    opponent_name: str,
+    num_deals: int,
+    stack_mode: StackMode,
+    rng: np.random.Generator,
+) -> EvalResult:
+    base_deals = sample_random_hands(rng, num_deals, num_seats=NUM_SEATS, stack_mode=stack_mode)
+
+    active_games: list[tuple[int, int, NLHEState]] = []
+    for d_idx, base in enumerate(base_deals):
+        for hero_seat in range(NUM_SEATS):
+            st = deal_hand(
+                button=base.button,
+                stacks=base.initial_stacks,
+                hole=base.hole,
+                board=base.board,
+                hand_ranks=base.hand_ranks,
+            )
+            active_games.append((d_idx, hero_seat, st))
+
+    deal_net_bb = np.zeros((num_deals, NUM_SEATS), dtype=np.float64)
+
+    while active_games:
+        still_active: list[tuple[int, int, NLHEState]] = []
+        hero_batch_idx: list[int] = []
+        hero_states: list[NLHEState] = []
+        opp_buckets: dict[int, list[tuple[int, NLHEState]]] = {}
+
+        for item in active_games:
+            d_idx, hero_seat, st = item
+            if isinstance(st.phase, TerminalPhase):
+                deal_net_bb[d_idx, hero_seat] = st.phase.payoffs[hero_seat] / float(BIG_BLIND)
+                continue
+            pos_in_list = len(still_active)
+            still_active.append(item)
+            if st.acting_seat == hero_seat:
+                hero_batch_idx.append(pos_in_list)
+                hero_states.append(st)
+            else:
+                opp_slot = opponent_slot_for_seat(st.acting_seat, hero_seat)
+                opp_buckets.setdefault(opp_slot, []).append((pos_in_list, st))
+
+        if not still_active:
+            break
+
+        chosen_actions: list[AbstractActionId | None] = [None] * len(still_active)
+        if hero_states:
+            h_acts = hero_agent.act_batch(hero_states, rng)
+            for pos, act in zip(hero_batch_idx, h_acts, strict=True):
+                chosen_actions[pos] = act
+
+        for opp_slot, pairs in opp_buckets.items():
+            agent = opp_pool[opp_slot % len(opp_pool)]
+            o_acts = agent.act_batch([p[1] for p in pairs], rng)
+            for (pos, _), act in zip(pairs, o_acts, strict=True):
+                chosen_actions[pos] = act
+
+        for pos, (_d, _h, st) in enumerate(still_active):
+            act = chosen_actions[pos]
+            if act is None:
+                raise RuntimeError(f"missing action for active game slot {pos}")
+            apply_abstract_action(st, act, in_place=True)
+
+        active_games = still_active
+
+    per_deal_mean_bb = deal_net_bb.mean(axis=1)
+    mean_mbb = float(per_deal_mean_bb.mean() * 1000.0)
+    std_mbb = float(per_deal_mean_bb.std(ddof=1) * 1000.0) if num_deals > 1 else 0.0
+    ci95 = 1.96 * std_mbb / math.sqrt(max(num_deals, 1))
+    return EvalResult(
+        opponent_name=opponent_name,
+        hands_played=num_deals * NUM_SEATS,
+        mbb_per_hand=mean_mbb,
+        ci95_mbb=ci95,
+        stack_mode=stack_mode,
+    )
+
+
+def evaluate_duplicate_6max(
+    hero_agent: Agent,
+    opponent_name: OpponentPoolName,
+    *,
+    num_deals: int = 200,
+    stack_mode: StackMode = "variable",
+    seed: int = 123,
+) -> EvalResult:
+    rng = np.random.default_rng(seed)
+    opp_pool = [ScriptedAgent(style) for style in opponent_styles_for(opponent_name)]
+    return _run_duplicate_6max_eval(
+        hero_agent=hero_agent,
+        opp_pool=opp_pool,
+        opponent_name=opponent_name,
+        num_deals=num_deals,
+        stack_mode=stack_mode,
+        rng=rng,
+    )
+
+
+def evaluate_multiway_lbr_probe(
+    bot_policy: BatchPolicy,
+    *,
+    num_deals: int = 100,
+    rollouts: int = 32,
+    stack_mode: StackMode = "variable",
+    seed: int = 999,
+) -> EvalResult:
+    """Fast multiway greedy Local Best Response (LBR) exploitability lower-bound probe.
+
+    The LBR agent queries the bot's actual fold probability against candidate raises
+    and estimates showdown equity via Monte Carlo rollouts against random live hands,
+    picking the highest-EV action (fold / check-call / best raise).
+    Reports how much the LBR wins against 5 copies of the bot (lower = less exploitable).
+    """
+    rng = np.random.default_rng(seed)
+    bot_agent = NeuralAgent(bot_policy)
+
+    class GreedyLBRAgent:
+        def _mc_equity(self, st: NLHEState, seat: int, n_opps: int) -> float:
+            vis = VISIBLE_BOARD_CARDS[st.street]
+            used = {st.hole[seat][0], st.hole[seat][1], *st.board[:vis]}
+            deck = np.array([c for c in range(52) if c not in used], dtype=np.int32)
+            need_board = 5 - vis
+            need_total = need_board + 2 * n_opps
+            hands = np.empty((rollouts, n_opps + 1, 7), dtype=np.int32)
+            for k in range(rollouts):
+                draw = rng.choice(deck, size=need_total, replace=False)
+                full_b = np.concatenate([np.array(st.board[:vis], dtype=np.int32), draw[:need_board]])
+                hands[k, 0, 0] = st.hole[seat][0]
+                hands[k, 0, 1] = st.hole[seat][1]
+                hands[k, 0, 2:7] = full_b
+                for o in range(n_opps):
+                    hands[k, o + 1, 0] = draw[need_board + 2 * o]
+                    hands[k, o + 1, 1] = draw[need_board + 2 * o + 1]
+                    hands[k, o + 1, 2:7] = full_b
+            scores = evaluate_7cards_batch(hands)
+            hero_s = scores[:, 0:1]
+            opp_max = scores[:, 1:].max(axis=1, keepdims=True)
+            wins = (hero_s > opp_max).sum()
+            ties = (hero_s == opp_max).sum()
+            return float((wins + 0.5 * ties) / rollouts)
+
+        def act_batch(self, states: list[NLHEState], _rng: np.random.Generator) -> list[AbstractActionId]:
+            chosen: list[AbstractActionId] = []
+            for st in states:
+                legal = st.legal_actions()
+                mask = legal.mask()
+                s = st.acting_seat
+                n_opps = sum(1 for i in range(st.num_seats) if i != s and not isinstance(st.seats[i], FoldedSeat))
+                if n_opps < 1:
+                    raise ValueError("Active hand must have at least one live opponent")
+                eq = self._mc_equity(st, s, n_opps)
+                bb = float(st.big_blind)
+                pot_bb = st.pot / bb
+                to_call_bb = max(0, st.current_bet - st.street_bets[s]) / bb
+
+                best_act: AbstractActionId = ACT_FOLD if mask[ACT_FOLD] else ACT_CHECK_CALL
+                best_ev_bb = 0.0 if mask[ACT_FOLD] else -1e9
+
+                call_ev_bb = eq * (pot_bb + to_call_bb) - to_call_bb
+                if call_ev_bb > best_ev_bb:
+                    best_ev_bb = call_ev_bb
+                    best_act = ACT_CHECK_CALL
+
+                cand_raises = legal.raises()
+                if cand_raises:
+                    next_states = [
+                        apply_abstract_action(st, act.action_id, legal, in_place=False)
+                        for act in cand_raises
+                    ]
+                    non_term = [ns for ns in next_states if not ns.is_terminal]
+                    fold_probs_map: dict[int, float] = {}
+                    if non_term:
+                        resp_probs = bot_policy.predict_batch(non_term)
+                        if not np.all(np.isfinite(resp_probs)) or np.any((resp_probs < 0.0) | (resp_probs > 1.0)):
+                            raise ValueError("Policy returned invalid probabilities during LBR evaluation")
+                        ptr = 0
+                        for idx, ns in enumerate(next_states):
+                            if not ns.is_terminal:
+                                fold_probs_map[idx] = float(resp_probs[ptr, ACT_FOLD])
+                                ptr += 1
+                    for idx, act in enumerate(cand_raises):
+                        bet_add_bb = max(0, act.raise_to - st.street_bets[s]) / bb
+                        fp_one = fold_probs_map.get(idx, 0.0)
+                        all_fold_p = fp_one ** n_opps
+                        cont_eq = max(0.0, eq - 0.12 * fp_one)
+                        ev_bb = all_fold_p * pot_bb + (1.0 - all_fold_p) * (
+                            cont_eq * (pot_bb + 2.0 * bet_add_bb) - bet_add_bb
+                        )
+                        if ev_bb > best_ev_bb:
+                            best_ev_bb = ev_bb
+                            best_act = act.action_id
+                chosen.append(best_act)
+            return chosen
+
+    return _run_duplicate_6max_eval(
+        hero_agent=GreedyLBRAgent(),
+        opp_pool=[bot_agent],
+        opponent_name="multiway_lbr",
+        num_deals=num_deals,
+        stack_mode=stack_mode,
+        rng=rng,
+    )

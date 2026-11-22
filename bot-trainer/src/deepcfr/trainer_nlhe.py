@@ -1,0 +1,671 @@
+"""Batched GPU Deep CFR trainer for 6-max variable-stack NLHE."""
+
+from __future__ import annotations
+
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+from typing import Callable, Literal
+
+import numpy as np
+import torch
+
+from deepcfr.evaluator import sample_abstract_actions
+from deepcfr.features import NLHE_FEATURE_DIM, encode_states_batch
+from deepcfr.games.abstraction import AbstractActionId, LegalActionSet, NUM_ACTIONS
+from deepcfr.games.nlhe6max import (
+    BIG_BLIND,
+    NLHEState,
+    NUM_SEATS,
+    StackMode,
+    TerminalPhase,
+    apply_abstract_action,
+    sample_random_hands,
+)
+from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching, train_network
+from deepcfr.reservoir import ReservoirBuffer
+
+PolicyMode = Literal["strategy", "advantage"]
+StateDictKey = Literal["strategy_state_dict", "advantage_state_dict"]
+
+
+@dataclass(frozen=True, slots=True)
+class _PolicyModeSpec:
+    state_dict_key: StateDictKey
+    to_probs: Callable[[torch.Tensor, torch.Tensor], torch.Tensor]
+
+
+_POLICY_MODE_SPECS: dict[PolicyMode, _PolicyModeSpec] = {
+    "strategy": _PolicyModeSpec("strategy_state_dict", masked_softmax),
+    "advantage": _PolicyModeSpec("advantage_state_dict", regret_matching),
+}
+
+
+@dataclass
+class NLHETrainConfig:
+    iterations: int = 30
+    traversals_per_iter: int = 2048
+    traversal_batch_size: int = 512
+    adv_train_steps: int = 1000
+    strat_train_steps: int = 2500
+    batch_size: int = 2048
+    hidden_dim: int = 384
+    card_embed_dim: int = 64
+    num_blocks: int = 4
+    lr: float = 1e-3
+    weight_decay: float = 1e-4
+    adv_buffer_capacity: int = 1_500_000
+    strat_buffer_capacity: int = 1_500_000
+    stack_mode: StackMode = "variable"
+    min_stack_bb: float = 20.0
+    max_stack_bb: float = 200.0
+    max_nodes_per_hand: int = 160
+    adv_weight_power: float = 1.5
+    strat_weight_power: float = 2.0
+    use_native: bool = True
+    warm_start_adv: bool = False
+    seed: int = 42
+    device: str = "cuda" if torch.cuda.is_available() else "cpu"
+    use_cuda_graph: bool = True
+    checkpoint_dir: str | None = None
+    save_every: int = 10
+
+
+@dataclass(frozen=True, slots=True)
+class _Unexpanded:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class _OpponentExpansion:
+    child_id: int
+
+
+@dataclass(frozen=True, slots=True)
+class _TraverserExpansion:
+    features: np.ndarray
+    legal_mask: list[bool]
+    probs: np.ndarray
+    children: list[tuple[AbstractActionId, int]]
+
+
+_NodeExpansion = _Unexpanded | _OpponentExpansion | _TraverserExpansion
+_UNEXPANDED = _Unexpanded()
+
+
+@dataclass(slots=True)
+class _TreeNode:
+    hand_idx: int
+    traverser: int
+    state: NLHEState
+    expansion: _NodeExpansion = _UNEXPANDED
+    value: float = 0.0
+
+
+@torch.no_grad()
+def _infer_regret_probs(
+    adv_net: NLHEDeepCFRNet,
+    feats_np: np.ndarray,
+    masks_np: np.ndarray,
+    device: torch.device,
+) -> np.ndarray:
+    """Single batched GPU forward pass for regret-matched probabilities."""
+    adv_net.eval()
+    x = torch.from_numpy(feats_np).to(device=device, dtype=torch.float32, non_blocking=True)
+    m = torch.from_numpy(masks_np).to(device=device, dtype=torch.bool, non_blocking=True)
+    if device.type == "cuda":
+        with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            adv = adv_net(x)
+        probs = regret_matching(adv.to(torch.float32), m)
+    else:
+        adv = adv_net(x)
+        probs = regret_matching(adv, m)
+    return probs.cpu().numpy()
+
+
+def _expand_batched_frontier(
+    *,
+    nodes: list[_TreeNode],
+    frontier: list[int],
+    hand_node_counts: list[int],
+    adv_net: NLHEDeepCFRNet,
+    device: torch.device,
+    max_nodes_per_hand: int,
+    rng: np.random.Generator,
+    strat_feats_list: list[np.ndarray],
+    strat_masks_list: list[np.ndarray],
+    strat_targs_list: list[np.ndarray],
+) -> None:
+    while frontier:
+        active_ids: list[int] = []
+        active_states: list[NLHEState] = []
+        active_legals: list[LegalActionSet] = []
+        active_masks: list[list[bool]] = []
+
+        for nid in frontier:
+            node = nodes[nid]
+            st = node.state
+            if isinstance(st.phase, TerminalPhase):
+                node.value = float(st.phase.payoffs[node.traverser]) / float(BIG_BLIND)
+                continue
+            legal = st.legal_actions()
+            active_ids.append(nid)
+            active_states.append(st)
+            active_legals.append(legal)
+            active_masks.append(legal.mask())
+
+        if not active_ids:
+            break
+
+        feats_np = encode_states_batch(active_states, active_legals)
+        masks_np = np.asarray(active_masks, dtype=np.bool_)
+        probs_np = _infer_regret_probs(adv_net, feats_np, masks_np, device)
+        if not np.isfinite(probs_np).all() or bool((probs_np < 0.0).any()):
+            raise ValueError("Advantage network produced negative or non-finite action probabilities")
+        if bool((probs_np[~masks_np] > 0.0).any()):
+            raise ValueError("Advantage network assigned probability to an illegal action")
+        if not np.allclose(probs_np.sum(axis=1), 1.0, atol=1e-4):
+            raise ValueError("Advantage network action probabilities do not sum to 1")
+
+        sampled_actions = sample_abstract_actions(probs_np, rng)
+        next_frontier: list[int] = []
+
+        for k, nid in enumerate(active_ids):
+            node = nodes[nid]
+            st = node.state
+            legal = active_legals[k]
+            mask = active_masks[k]
+            p_row = probs_np[k]
+
+            h_idx = node.hand_idx
+            is_trav = st.acting_seat == node.traverser
+            if is_trav and hand_node_counts[h_idx] < max_nodes_per_hand:
+                children: list[tuple[AbstractActionId, int]] = []
+                for act in legal.actions:
+                    child_st = apply_abstract_action(st, act.action_id, legal, in_place=False)
+                    cid = len(nodes)
+                    nodes.append(
+                        _TreeNode(
+                            hand_idx=h_idx,
+                            traverser=node.traverser,
+                            state=child_st,
+                        )
+                    )
+                    children.append((act.action_id, cid))
+                    next_frontier.append(cid)
+                    hand_node_counts[h_idx] += 1
+                node.expansion = _TraverserExpansion(
+                    features=feats_np[k],
+                    legal_mask=mask,
+                    probs=p_row,
+                    children=children,
+                )
+            else:
+                if not is_trav:
+                    strat_feats_list.append(feats_np[k])
+                    strat_masks_list.append(masks_np[k])
+                    strat_targs_list.append(p_row)
+
+                chosen = sampled_actions[k]
+
+                child_st = apply_abstract_action(st, chosen, legal, in_place=False)
+                cid = len(nodes)
+                nodes.append(
+                    _TreeNode(
+                        hand_idx=h_idx,
+                        traverser=node.traverser,
+                        state=child_st,
+                    )
+                )
+                node.expansion = _OpponentExpansion(child_id=cid)
+                next_frontier.append(cid)
+
+        frontier = next_frontier
+
+
+def run_batched_external_traversals(
+    adv_net: NLHEDeepCFRNet,
+    *,
+    num_traversals: int,
+    batch_size: int,
+    rng: np.random.Generator,
+    device: torch.device,
+    stack_mode: StackMode = "variable",
+    min_stack_bb: float = 20.0,
+    max_stack_bb: float = 200.0,
+    max_nodes_per_hand: int = 96,
+) -> tuple[
+    tuple[np.ndarray, np.ndarray, np.ndarray],
+    tuple[np.ndarray, np.ndarray, np.ndarray],
+    dict[str, int],
+]:
+    """Run `num_traversals` 6-max External-Sampling MCCFR traversals using batched GPU inference.
+
+    Returns:
+        adv_data:   (feats [Na, F], masks [Na, A], regrets [Na, A])
+        strat_data: (feats [Ns, F], masks [Ns, A], probs   [Ns, A])
+        counters:   dict of traversal counts (nodes_visited, adv_samples, strat_samples)
+    """
+    if num_traversals < 0:
+        raise ValueError(f"num_traversals must be non-negative, got {num_traversals}")
+    if batch_size <= 0:
+        raise ValueError(f"batch_size must be positive, got {batch_size}")
+    if max_nodes_per_hand <= 0:
+        raise ValueError(f"max_nodes_per_hand must be positive, got {max_nodes_per_hand}")
+    adv_feats_list: list[np.ndarray] = []
+    adv_masks_list: list[np.ndarray] = []
+    adv_targs_list: list[np.ndarray] = []
+
+    strat_feats_list: list[np.ndarray] = []
+    strat_masks_list: list[np.ndarray] = []
+    strat_targs_list: list[np.ndarray] = []
+
+    total_nodes = 0
+    remaining = num_traversals
+    hand_offset = 0
+
+    while remaining > 0:
+        cur_b = min(batch_size, remaining)
+        remaining -= cur_b
+
+        roots = sample_random_hands(
+            rng,
+            cur_b,
+            num_seats=NUM_SEATS,
+            stack_mode=stack_mode,
+            min_stack_bb=min_stack_bb,
+            max_stack_bb=max_stack_bb,
+        )
+
+        nodes: list[_TreeNode] = []
+        hand_node_counts = [1] * cur_b
+        frontier: list[int] = []
+
+        for i, st in enumerate(roots):
+            trav = (hand_offset + i) % NUM_SEATS
+            nid = len(nodes)
+            nodes.append(
+                _TreeNode(
+                    hand_idx=i,
+                    traverser=trav,
+                    state=st,
+                )
+            )
+            frontier.append(nid)
+        hand_offset += cur_b
+
+        _expand_batched_frontier(
+            nodes=nodes,
+            frontier=frontier,
+            hand_node_counts=hand_node_counts,
+            adv_net=adv_net,
+            device=device,
+            max_nodes_per_hand=max_nodes_per_hand,
+            rng=rng,
+            strat_feats_list=strat_feats_list,
+            strat_masks_list=strat_masks_list,
+            strat_targs_list=strat_targs_list,
+        )
+
+        total_nodes += len(nodes)
+
+        for nid in range(len(nodes) - 1, -1, -1):
+            node = nodes[nid]
+            if isinstance(node.state.phase, TerminalPhase):
+                continue
+            exp = node.expansion
+            if isinstance(exp, _TraverserExpansion):
+                action_vals = np.zeros(NUM_ACTIONS, dtype=np.float32)
+                node_val = 0.0
+                for a, cid in exp.children:
+                    v_a = nodes[cid].value
+                    action_vals[a] = v_a
+                    node_val += float(exp.probs[a]) * v_a
+                node.value = node_val
+
+                regrets = np.zeros(NUM_ACTIONS, dtype=np.float32)
+                for a, _cid in exp.children:
+                    regrets[a] = action_vals[a] - node_val
+                adv_feats_list.append(exp.features)
+                adv_masks_list.append(np.asarray(exp.legal_mask, dtype=np.bool_))
+                adv_targs_list.append(regrets)
+            elif isinstance(exp, _OpponentExpansion):
+                node.value = nodes[exp.child_id].value
+            else:
+                raise RuntimeError(f"non-terminal traversal node {nid} was never expanded")
+
+    def _stack_or_empty(
+        f_list: list[np.ndarray], m_list: list[np.ndarray], t_list: list[np.ndarray]
+    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        if not f_list:
+            return (
+                np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
+                np.empty((0, NUM_ACTIONS), dtype=np.bool_),
+                np.empty((0, NUM_ACTIONS), dtype=np.float32),
+            )
+        return np.stack(f_list, axis=0), np.stack(m_list, axis=0), np.stack(t_list, axis=0)
+
+    adv_data = _stack_or_empty(adv_feats_list, adv_masks_list, adv_targs_list)
+    strat_data = _stack_or_empty(strat_feats_list, strat_masks_list, strat_targs_list)
+    return adv_data, strat_data, {
+        "nodes_visited": total_nodes,
+        "adv_samples": int(adv_data[0].shape[0]),
+        "strat_samples": int(strat_data[0].shape[0]),
+    }
+
+
+class DeepCFRPolicy:
+    """Inference wrapper around a trained NLHEDeepCFRNet (Strategy Net or Advantage Net)."""
+
+    def __init__(
+        self,
+        model: NLHEDeepCFRNet,
+        mode: PolicyMode = "strategy",
+        device: torch.device | str = "cpu",
+    ) -> None:
+        self.mode: PolicyMode = mode
+        self.device = torch.device(device)
+        self.model = model.to(self.device)
+        self.model.eval()
+
+    @torch.no_grad()
+    def predict_batch(self, states: list[NLHEState]) -> np.ndarray:
+        legals = [st.legal_actions() for st in states]
+        masks = [legal.mask() for legal in legals]
+        feats_np = encode_states_batch(states, legals)
+        x = torch.from_numpy(feats_np).to(device=self.device, dtype=torch.float32)
+        m_t = torch.from_numpy(np.asarray(masks, dtype=np.bool_)).to(device=self.device)
+        out = self.model(x)
+        probs = _POLICY_MODE_SPECS[self.mode].to_probs(out, m_t)
+        return probs.cpu().numpy()
+
+    def predict_one(self, state: NLHEState) -> tuple[np.ndarray, LegalActionSet]:
+        legal = state.legal_actions()
+        probs = self.predict_batch([state])[0]
+        return probs, legal
+
+
+def _require_pos_int(d: dict, key: str) -> int:
+    v = d.get(key)
+    if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
+        raise ValueError(f"checkpoint arch.{key} must be a positive integer, got {v!r}")
+    return v
+
+
+def save_checkpoint(
+    path: str | Path,
+    *,
+    strategy_net: NLHEDeepCFRNet,
+    advantage_net: NLHEDeepCFRNet,
+    config: NLHETrainConfig,
+    iteration: int,
+    metrics: dict | None = None,
+) -> None:
+    p = Path(path)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    torch.save(
+        {
+            "version": 1,
+            "iteration": iteration,
+            "config": asdict(config),
+            "arch": {
+                "feature_dim": strategy_net.feature_dim,
+                "num_actions": strategy_net.num_actions,
+                "hidden_dim": strategy_net.hidden_dim,
+                "card_embed_dim": strategy_net.card_embed_dim,
+                "num_blocks": strategy_net.num_blocks,
+            },
+            "strategy_state_dict": strategy_net.state_dict(),
+            "advantage_state_dict": advantage_net.state_dict(),
+            "metrics": metrics or {},
+        },
+        p,
+    )
+
+
+@dataclass(frozen=True, slots=True)
+class CheckpointMetadata:
+    version: Literal[1]
+    iteration: int
+    feature_dim: int
+    num_actions: int
+    hidden_dim: int
+    card_embed_dim: int
+    num_blocks: int
+
+
+def load_policy(
+    path: str | Path,
+    *,
+    device: str | torch.device = "cpu",
+    mode: PolicyMode = "strategy",
+) -> tuple[DeepCFRPolicy, CheckpointMetadata]:
+    ckpt = torch.load(Path(path), map_location=device, weights_only=True)
+    if not isinstance(ckpt, dict):
+        raise ValueError("checkpoint must be a mapping")
+    version = ckpt.get("version")
+    if isinstance(version, bool) or not isinstance(version, int) or version != 1:
+        raise ValueError(f"unsupported checkpoint version: {version!r}")
+    iteration = ckpt.get("iteration")
+    if isinstance(iteration, bool) or not isinstance(iteration, int) or iteration < 0:
+        raise ValueError(f"checkpoint iteration must be a non-negative integer, got {iteration!r}")
+    arch = ckpt.get("arch")
+    if not isinstance(arch, dict):
+        raise ValueError("checkpoint is missing arch metadata")
+    feature_dim = _require_pos_int(arch, "feature_dim")
+    num_actions = _require_pos_int(arch, "num_actions")
+    if feature_dim != NLHE_FEATURE_DIM:
+        raise ValueError(f"checkpoint feature_dim {feature_dim} != expected {NLHE_FEATURE_DIM}")
+    if num_actions != NUM_ACTIONS:
+        raise ValueError(f"checkpoint num_actions {num_actions} != expected {NUM_ACTIONS}")
+    hidden_dim = _require_pos_int(arch, "hidden_dim")
+    card_embed_dim = _require_pos_int(arch, "card_embed_dim")
+    num_blocks = _require_pos_int(arch, "num_blocks")
+
+    state_key = _POLICY_MODE_SPECS[mode].state_dict_key
+    state_dict = ckpt.get(state_key)
+    if not isinstance(state_dict, dict):
+        raise ValueError(f"checkpoint is missing {state_key}")
+
+    net = NLHEDeepCFRNet(
+        feature_dim=feature_dim,
+        num_actions=num_actions,
+        hidden_dim=hidden_dim,
+        card_embed_dim=card_embed_dim,
+        num_blocks=num_blocks,
+    )
+    net.load_state_dict(state_dict)
+    for param_name, tensor in net.state_dict().items():
+        if not torch.isfinite(tensor).all():
+            raise ValueError(f"checkpoint parameter {param_name!r} contains non-finite values")
+    meta = CheckpointMetadata(
+        version=1,
+        iteration=iteration,
+        feature_dim=feature_dim,
+        num_actions=num_actions,
+        hidden_dim=hidden_dim,
+        card_embed_dim=card_embed_dim,
+        num_blocks=num_blocks,
+    )
+    return DeepCFRPolicy(net, mode=mode, device=device), meta
+
+
+def train_deep_cfr_nlhe(
+    cfg: NLHETrainConfig,
+    *,
+    on_iter: callable | None = None,
+) -> tuple[DeepCFRPolicy, dict]:
+    """Train a 6-max variable-stack NLHE Deep CFR bot on GPU."""
+    torch.manual_seed(cfg.seed)
+    rng = np.random.default_rng(cfg.seed)
+    dev = torch.device(cfg.device)
+
+    # Store features in float16 on CUDA to maximize reservoir capacity inside 8 GB VRAM
+    feat_dtype = torch.float16 if dev.type == "cuda" else torch.float32
+    adv_buffer = ReservoirBuffer(
+        cfg.adv_buffer_capacity,
+        NLHE_FEATURE_DIM,
+        NUM_ACTIONS,
+        device=dev,
+        feature_dtype=feat_dtype,
+    )
+    strat_buffer = ReservoirBuffer(
+        cfg.strat_buffer_capacity,
+        NLHE_FEATURE_DIM,
+        NUM_ACTIONS,
+        device=dev,
+        feature_dtype=feat_dtype,
+    )
+
+    def make_net() -> NLHEDeepCFRNet:
+        return NLHEDeepCFRNet(
+            feature_dim=NLHE_FEATURE_DIM,
+            num_actions=NUM_ACTIONS,
+            hidden_dim=cfg.hidden_dim,
+            card_embed_dim=cfg.card_embed_dim,
+            num_blocks=cfg.num_blocks,
+        ).to(dev)
+
+    adv_net = make_net()
+    strat_net = make_net()
+
+    t_start = time.perf_counter()
+    total_nodes = 0
+    total_traversals = 0
+    iter_logs: list[dict] = []
+
+    for it in range(1, cfg.iterations + 1):
+        t0 = time.perf_counter()
+        if cfg.use_native:
+            from deepcfr.native import run_native_traversals
+
+            iter_seed = int(rng.integers(0, 2**63 - 1))
+            adv_data, strat_data, counts = run_native_traversals(
+                lambda f_np, m_np: _infer_regret_probs(adv_net, f_np, m_np, dev),
+                num_traversals=cfg.traversals_per_iter,
+                batch_size=cfg.traversal_batch_size,
+                stack_mode=cfg.stack_mode,
+                min_stack_bb=cfg.min_stack_bb,
+                max_stack_bb=cfg.max_stack_bb,
+                max_nodes_per_hand=cfg.max_nodes_per_hand,
+                seed=iter_seed,
+            )
+        else:
+            adv_data, strat_data, counts = run_batched_external_traversals(
+                adv_net,
+                num_traversals=cfg.traversals_per_iter,
+                batch_size=cfg.traversal_batch_size,
+                rng=rng,
+                device=dev,
+                stack_mode=cfg.stack_mode,
+                min_stack_bb=cfg.min_stack_bb,
+                max_stack_bb=cfg.max_stack_bb,
+                max_nodes_per_hand=cfg.max_nodes_per_hand,
+            )
+        t_trav = time.perf_counter() - t0
+        total_nodes += counts["nodes_visited"]
+        total_traversals += cfg.traversals_per_iter
+
+        adv_w = float(it) ** cfg.adv_weight_power
+        strat_w = float(it) ** cfg.strat_weight_power
+        if adv_data[0].shape[0] > 0:
+            adv_buffer.add_batch(
+                torch.from_numpy(adv_data[0]),
+                torch.from_numpy(adv_data[1]),
+                torch.from_numpy(adv_data[2]),
+                torch.full((adv_data[0].shape[0],), adv_w, dtype=torch.float32),
+            )
+        if strat_data[0].shape[0] > 0:
+            strat_buffer.add_batch(
+                torch.from_numpy(strat_data[0]),
+                torch.from_numpy(strat_data[1]),
+                torch.from_numpy(strat_data[2]),
+                torch.full((strat_data[0].shape[0],), strat_w, dtype=torch.float32),
+            )
+
+        t1 = time.perf_counter()
+        if not cfg.warm_start_adv:
+            adv_net = make_net()
+        adv_loss = train_network(
+            adv_net,
+            adv_buffer,
+            steps=cfg.adv_train_steps,
+            batch_size=min(cfg.batch_size, max(64, adv_buffer.size)),
+            lr=cfg.lr,
+            weight_decay=cfg.weight_decay,
+            loss_mode="advantage",
+            use_cuda_graph=cfg.use_cuda_graph,
+        )
+        t_train = time.perf_counter() - t1
+
+        log = {
+            "iter": it,
+            "trav_sec": t_trav,
+            "train_sec": t_train,
+            "nodes": counts["nodes_visited"],
+            "nodes_per_sec": counts["nodes_visited"] / max(t_trav, 1e-6),
+            "adv_buf": adv_buffer.size,
+            "strat_buf": strat_buffer.size,
+            "adv_loss": adv_loss,
+        }
+        iter_logs.append(log)
+
+        if on_iter is not None:
+            on_iter(log)
+
+        if cfg.checkpoint_dir and (it % cfg.save_every == 0 or it == cfg.iterations):
+            strat_net = make_net()
+            strat_loss = train_network(
+                strat_net,
+                strat_buffer,
+                steps=cfg.strat_train_steps,
+                batch_size=min(cfg.batch_size, max(64, strat_buffer.size)),
+                lr=cfg.lr,
+                weight_decay=cfg.weight_decay,
+                loss_mode="strategy",
+                use_cuda_graph=cfg.use_cuda_graph,
+            )
+            log["strat_loss"] = strat_loss
+            ckpt_path = Path(cfg.checkpoint_dir) / f"ckpt_iter_{it:04d}.pt"
+            save_checkpoint(
+                ckpt_path,
+                strategy_net=strat_net,
+                advantage_net=adv_net,
+                config=cfg,
+                iteration=it,
+                metrics={"last_log": log},
+            )
+            save_checkpoint(
+                Path(cfg.checkpoint_dir) / "latest.pt",
+                strategy_net=strat_net,
+                advantage_net=adv_net,
+                config=cfg,
+                iteration=it,
+                metrics={"last_log": log},
+            )
+
+    t_s0 = time.perf_counter()
+    strat_net = make_net()
+    final_strat_loss = train_network(
+        strat_net,
+        strat_buffer,
+        steps=cfg.strat_train_steps,
+        batch_size=min(cfg.batch_size, max(64, strat_buffer.size)),
+        lr=cfg.lr,
+        weight_decay=cfg.weight_decay,
+        loss_mode="strategy",
+        use_cuda_graph=cfg.use_cuda_graph,
+    )
+    t_strat = time.perf_counter() - t_s0
+
+    summary = {
+        "total_sec": time.perf_counter() - t_start,
+        "strat_train_sec": t_strat,
+        "final_strat_loss": final_strat_loss,
+        "total_traversals": total_traversals,
+        "total_nodes": total_nodes,
+        "adv_buf_size": adv_buffer.size,
+        "strat_buf_size": strat_buffer.size,
+        "iter_logs": iter_logs,
+    }
+    return DeepCFRPolicy(strat_net, mode="strategy", device=dev), summary

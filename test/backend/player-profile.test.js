@@ -242,10 +242,10 @@ describe("player-profile", function () {
       pots: [
         {
           number: 1,
-          amount: 175,
+          amount: 150,
           winning_hand: null,
           player_wins: [
-            { player_id: "player2", win_amount: 175, contributed_rake: 0 },
+            { player_id: "player2", win_amount: 150, contributed_rake: 0 },
           ],
         },
       ],

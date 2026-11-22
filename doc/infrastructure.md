@@ -37,20 +37,16 @@ volume unmounts cleanly, starts a fresh one and reattaches the volume. The
 Elastic IP keeps the IPv4 address; the IPv6 address and SSH host key change.
 After a replacement, run **Deploy to Production** to start the app on it.
 
-**Bot engine.** The image includes the
-[noregrets fork](https://github.com/eliOcs/noregrets)'s static binary,
-downloaded from a tagged release and pinned by checksum in the `Dockerfile`.
-Its blueprint is too big for the image and lives on the data volume under
-`engine/`. `npm run upload:blueprint -- <file.nrc>` copies one there, and
-`BOT_BLUEPRINT_PATH` in `config/deploy.yml` picks one by file name, so a
-deploy switches blueprints and a rollback switches back. Without a readable
-blueprint, the bots are unavailable and the rest of the site is unaffected.
-The binary is downloaded rather than built here because deploys build ARM64
-on x86, and an LTO Rust build under QEMU takes tens of minutes. We train our
-own blueprints because upstream's pretrained ones are commercially licensed.
-The blueprint is memory-mapped, so the t4g.micro serves it from page cache:
-app memory growth costs bot latency, which has ample headroom, rather than
-failing. The data volume fits two blueprints during a swap.
+**Bot engine.** Production runs the pure Node.js Deep CFR inference server
+(`src/backend/deepcfr/serve.js`), which ships inside the `node:26-alpine` image
+with zero extra runtime dependencies or native build steps. Exported strategy
+weights (`.dcp`, ~6.7 MB float32) live on the data volume under `engine/`.
+`npm run upload:blueprint -- <model.dcp>` copies a model there, and
+`BOT_BLUEPRINT_PATH` in `config/deploy.yml` picks one by file name, so a deploy
+switches models and a rollback switches back. Without a readable model file,
+the bots are unavailable and the rest of the site is unaffected. Inference runs
+in ~1 ms per decision with ~7 MB of weight memory, leaving generous headroom on
+the `t4g.micro`.
 
 **Monitoring.** A scheduled Lambda requests the site over HTTPS. When the site
 goes down or recovers, an email goes out through SNS. CloudWatch alarms

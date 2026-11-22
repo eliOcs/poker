@@ -171,9 +171,7 @@ export function buyIn(game, { seat, amount }) {
   if (handInProgress && !occupiedSeat.sittingOut) {
     throw new Error("cannot buy in while playing a hand");
   }
-  const chipAmount = game.blinds.big * amount;
-  occupiedSeat.stack += chipAmount;
-  occupiedSeat.totalBuyIn += chipAmount;
+  Seat.addBuyIn(occupiedSeat, game.blinds.big * amount);
   occupiedSeat.sittingOut = false;
   if (handInProgress) {
     occupiedSeat.folded = true;
@@ -609,7 +607,7 @@ export function endHand(game) {
   resetHandState(game, "waiting");
   delete game.runout;
 
-  resetBotTableStacks(game);
+  rebuyBustedBotTableSeats(game);
 
   for (const seat of game.seats) {
     if (!seat.empty && seat.cards.length > 0) {
@@ -640,19 +638,18 @@ export function endHand(game) {
 }
 
 /**
- * At a bot table, resets every stack to the table depth, so nobody busts and
- * the blueprint always plays the depth it was trained for. The reset tops a
- * loser up and takes a winner's profit off the table, and the buy-in records
- * both, so the stack minus the buy-in stays the session's net result.
  * @param {Game} game
  */
-function resetBotTableStacks(game) {
+export function rebuyBustedBotTableSeats(game) {
   if (game.kind !== "bots") return;
-  const stack = BOT_TABLE_STACK_BIG_BLINDS * game.blinds.big;
+  const buyIn = BOT_TABLE_STACK_BIG_BLINDS * game.blinds.big;
   for (const seat of game.seats) {
     if (seat.empty) continue;
-    seat.totalBuyIn += stack - seat.stack;
-    seat.stack = stack;
+    if (seat.stack < 0) {
+      throw new Error(`negative stack (${seat.stack}) at bot table`);
+    }
+    if (seat.stack > 0) continue;
+    Seat.addBuyIn(seat, buyIn);
   }
 }
 

@@ -1,0 +1,256 @@
+"""Lossless neural infoset feature encoding for 6-max variable-stack NLHE."""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+
+from deepcfr.games.abstraction import LegalActionSet, LegalRaise
+from deepcfr.games.cards import (
+    ABSENT_CARD,
+    CAT_HIGH_CARD,
+    CAT_ONE_PAIR,
+    CAT_STRAIGHT_FLUSH,
+    CardId,
+    canonicalize_cards_batch,
+    evaluate_hand_5to7,
+)
+from deepcfr.games.nlhe6max import (
+    ActiveSeat,
+    AllInSeat,
+    CallRecord,
+    FoldedSeat,
+    NLHEState,
+    NUM_SEATS,
+    RaiseRecord,
+    Street,
+    VISIBLE_BOARD_CARDS,
+)
+
+HIST_SLOTS = 16
+HIST_FEAT_DIM = 7
+CARD_OFFSET = 0
+HAND_BOARD_OFFSET = 7
+STREET_OFFSET = 32
+POSITION_OFFSET = 36
+SCALAR_OFFSET = 42
+SEAT_OFFSET = 54
+LEGAL_ACTION_OFFSET = 78
+HISTORY_OFFSET = 94
+NLHE_FEATURE_DIM = HISTORY_OFFSET + (HIST_SLOTS * HIST_FEAT_DIM)
+
+_LOG_SCALE = 5.0
+
+
+def _log_bb(bb_val: float) -> float:
+    if not math.isfinite(bb_val) or bb_val < 0.0:
+        raise ValueError(f"Expected non-negative finite bb amount, got {bb_val}")
+    return math.log1p(bb_val) / _LOG_SCALE
+
+
+def _has_five_card_straight(rank_mask: int) -> bool:
+    wheel_mask = (1 << 12) | 0b1111
+    if (rank_mask & wheel_mask) == wheel_mask:
+        return True
+    return any(((rank_mask >> start) & 0b11111) == 0b11111 for start in range(9))
+
+
+def _has_flush_draw(all_cards: list[CardId], hole_suits: set[int]) -> bool:
+    suit_cnt = [0, 0, 0, 0]
+    for c in all_cards:
+        suit_cnt[c % 4] += 1
+    return any(suit_cnt[su] == 4 and su in hole_suits for su in range(4))
+
+
+def _normalized_straight_draw_outs(all_cards: list[CardId]) -> float:
+    present_mask = 0
+    for c in all_cards:
+        present_mask |= 1 << (c // 4)
+    completing_ranks = sum(
+        1
+        for cand in range(13)
+        if not ((present_mask >> cand) & 1) and _has_five_card_straight(present_mask | (1 << cand))
+    )
+    return min(completing_ranks, 4) / 4.0
+
+
+_MADE_HAND_CAT_OFFSET = 7
+
+
+def _hand_board_features(hole: tuple[CardId, CardId], board: tuple[CardId, ...], street: Street) -> list[float]:
+    feats = [0.0] * 25
+    c0, c1 = hole
+    r0, s0 = c0 // 4, c0 % 4
+    r1, s1 = c1 // 4, c1 % 4
+    hi, lo = (r0, r1) if r0 >= r1 else (r1, r0)
+
+    feats[0] = hi / 12.0
+    feats[1] = lo / 12.0
+    feats[2] = 1.0 if hi == lo else 0.0
+    feats[3] = 1.0 if s0 == s1 else 0.0
+    gap = hi - lo
+    feats[4] = gap / 12.0
+    feats[5] = 1.0 if gap == 1 else 0.0
+    both_broadway = hi >= 8 and lo >= 8
+    feats[6] = 1.0 if both_broadway else 0.0
+
+    vis_count = VISIBLE_BOARD_CARDS[street]
+    vis_board = board[:vis_count]
+
+    if vis_count == 0:
+        cat = CAT_ONE_PAIR if hi == lo else CAT_HIGH_CARD
+        feats[_MADE_HAND_CAT_OFFSET + cat] = 1.0
+        return feats
+
+    all_cards = [c0, c1, *vis_board]
+    score = evaluate_hand_5to7(all_cards)
+    cat = score >> 20
+    if not (CAT_HIGH_CARD <= cat <= CAT_STRAIGHT_FLUSH):
+        raise ValueError(f"Invalid hand category from evaluator: {cat}")
+    feats[_MADE_HAND_CAT_OFFSET + cat] = 1.0
+
+    b_ranks = [c // 4 for c in vis_board]
+    b_suits = [c % 4 for c in vis_board]
+    max_b_rank = max(b_ranks)
+
+    if street in (1, 2):
+        feats[16] = 1.0 if _has_flush_draw(all_cards, {s0, s1}) else 0.0
+        feats[17] = _normalized_straight_draw_outs(all_cards)
+
+    has_top_pair = (hi == max_b_rank or lo == max_b_rank)
+    is_overpair = (hi == lo and hi > max_b_rank)
+    feats[18] = 1.0 if (has_top_pair or is_overpair) else 0.0
+    feats[19] = 1.0 if is_overpair else 0.0
+
+    b_rc: dict[int, int] = {}
+    for r in b_ranks:
+        b_rc[r] = b_rc.get(r, 0) + 1
+    max_mult = max(b_rc.values())
+    b_sc: dict[int, int] = {}
+    for su in b_suits:
+        b_sc[su] = b_sc.get(su, 0) + 1
+    max_suit = max(b_sc.values())
+
+    board_paired = max_mult >= 2
+    board_trips_plus = max_mult >= 3
+    board_flush_possible = max_suit >= 3
+    board_two_tone = max_suit == 2
+    feats[20] = 1.0 if board_paired else 0.0
+    feats[21] = 1.0 if board_trips_plus else 0.0
+    feats[22] = 1.0 if board_flush_possible else 0.0
+    feats[23] = 1.0 if board_two_tone else 0.0
+    feats[24] = max_b_rank / 12.0
+    return feats
+
+
+def encode_state(
+    state: NLHEState,
+    legal: LegalActionSet | None = None,
+) -> np.ndarray:
+    legal_set = state.legal_actions() if legal is None else legal
+
+    hero = state.acting_seat
+    n = state.num_seats
+    if n > NUM_SEATS:
+        raise ValueError(f"Unsupported table size {n}; maximum is {NUM_SEATS}")
+    bb = float(state.big_blind)
+    out = np.zeros(NLHE_FEATURE_DIM, dtype=np.float32)
+
+    hole_arr = np.array([[state.hole[hero][0], state.hole[hero][1]]], dtype=np.int32)
+    board_arr = np.array([state.board], dtype=np.int32)
+    st_arr = np.array([state.street], dtype=np.int32)
+    canon = canonicalize_cards_batch(hole_arr, board_arr, st_arr)[0]
+    out[CARD_OFFSET:HAND_BOARD_OFFSET] = canon.astype(np.float32)
+
+    out[HAND_BOARD_OFFSET:STREET_OFFSET] = _hand_board_features(state.hole[hero], state.board, state.street)
+
+    out[STREET_OFFSET + state.street] = 1.0
+
+    rel_pos = (hero - state.button) % n
+    out[POSITION_OFFSET + rel_pos] = 1.0
+
+    pot_bb = state.pot / bb
+    to_call = max(0, state.current_bet - state.street_bets[hero])
+    to_call_bb = to_call / bb
+    hero_stack_bb = state.seat_stack(hero) / bb
+
+    live_opp_stacks = [
+        state.seat_stack(i) for i in range(n) if i != hero and not isinstance(state.seats[i], FoldedSeat)
+    ]
+    if not live_opp_stacks:
+        raise ValueError("Active hand must have at least one live opponent")
+    max_opp_stack_bb = max(live_opp_stacks) / bb
+    eff_stack_bb = min(hero_stack_bb, max_opp_stack_bb)
+    spr = eff_stack_bb / max(pot_bb, 1.0)
+
+    out[SCALAR_OFFSET + 0] = _log_bb(pot_bb)
+    out[SCALAR_OFFSET + 1] = _log_bb(to_call_bb)
+    out[SCALAR_OFFSET + 2] = to_call / max(state.pot + to_call, 1)
+    out[SCALAR_OFFSET + 3] = _log_bb(hero_stack_bb)
+    out[SCALAR_OFFSET + 4] = _log_bb(eff_stack_bb)
+    if not math.isfinite(spr) or spr < 0.0:
+        raise ValueError(f"Expected non-negative finite SPR, got {spr}")
+    out[SCALAR_OFFSET + 5] = math.log1p(spr) / 4.0
+    out[SCALAR_OFFSET + 6] = state.total_bets[hero] / max(state.initial_stacks[hero], 1)
+    out[SCALAR_OFFSET + 7] = state.raises_this_street / 4.0
+
+    live_seats = [i for i in range(n) if not isinstance(state.seats[i], FoldedSeat)]
+    can_act_cnt = sum(1 for i in live_seats if isinstance(state.seats[i], ActiveSeat))
+    out[SCALAR_OFFSET + 8] = len(live_seats) / float(NUM_SEATS)
+    out[SCALAR_OFFSET + 9] = can_act_cnt / float(NUM_SEATS)
+    out[SCALAR_OFFSET + 10] = 1.0 if to_call > 0 else 0.0
+
+    def postflop_order(seat: int) -> int:
+        return (seat - state.button - 1) % n
+
+    hero_ord = postflop_order(hero)
+    live_opps = [i for i in live_seats if i != hero]
+    if live_opps:
+        behind = sum(1 for i in live_opps if postflop_order(i) < hero_ord)
+        out[SCALAR_OFFSET + 11] = behind / float(len(live_opps))
+
+    for k in range(NUM_SEATS):
+        if k < n:
+            s = (hero + k) % n
+            seat_state = state.seats[s]
+            out[SEAT_OFFSET + k * 4 + 0] = _log_bb(state.seat_stack(s) / bb)
+            out[SEAT_OFFSET + k * 4 + 1] = _log_bb(state.street_bets[s] / bb)
+            out[SEAT_OFFSET + k * 4 + 2] = 0.0 if isinstance(seat_state, FoldedSeat) else 1.0
+            out[SEAT_OFFSET + k * 4 + 3] = 1.0 if isinstance(seat_state, AllInSeat) else 0.0
+
+    for act in legal_set.actions:
+        off = LEGAL_ACTION_OFFSET + act.action_id * 2
+        out[off + 0] = 1.0
+        if isinstance(act, LegalRaise):
+            out[off + 1] = _log_bb(act.raise_to / bb)
+
+    recent = state.history[-HIST_SLOTS:]
+    for idx, rec in enumerate(recent):
+        off = HISTORY_OFFSET + idx * HIST_FEAT_DIM
+        rel_actor = (rec.seat - hero) % n
+        out[off + 0] = rel_actor / max(n - 1, 1)
+        out[off + 1] = rec.street / 3.0
+        if isinstance(rec.action, CallRecord):
+            out[off + 2] = 1.0
+            out[off + 5] = _log_bb(rec.action.amount_bb)
+            out[off + 6] = min(rec.action.pot_ratio, 3.0) / 3.0
+        elif isinstance(rec.action, RaiseRecord):
+            out[off + (4 if rec.action.is_all_in else 3)] = 1.0
+            out[off + 5] = _log_bb(rec.action.amount_bb)
+            out[off + 6] = min(rec.action.pot_ratio, 3.0) / 3.0
+
+    return out
+
+
+def encode_states_batch(
+    states: list[NLHEState],
+    legals: list[LegalActionSet],
+) -> np.ndarray:
+    if len(states) != len(legals):
+        raise ValueError(f"Mismatched batch lengths: {len(states)} states vs {len(legals)} legal sets")
+    n = len(states)
+    out = np.empty((n, NLHE_FEATURE_DIM), dtype=np.float32)
+    for i in range(n):
+        out[i] = encode_state(states[i], legals[i])
+    return out

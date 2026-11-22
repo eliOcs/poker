@@ -66,9 +66,13 @@ function getFilteredHoleCards(hand) {
   return cards;
 }
 
-function getReplayStreet(street) {
-  if (!replayStreets.has(street)) {
-    throw new Error(`Replay contains unknown street: ${street}`);
+/**
+ * @param {unknown} street
+ * @returns {ReplayStreet}
+ */
+export function getReplayStreet(street) {
+  if (typeof street !== "string" || !replayStreets.has(street)) {
+    throw new Error(`Replay contains unknown street: ${String(street)}`);
   }
   return /** @type {ReplayStreet} */ (street);
 }

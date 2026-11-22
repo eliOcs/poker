@@ -36,6 +36,7 @@ module.exports = {
         orphan: true,
         pathNot: [
           "^src/backend/index\\.js$", // server entry point (nothing imports it)
+          "^src/backend/deepcfr/serve\\.js$", // bot engine subprocess entry point
           "^src/frontend/app\\.js$", // browser entry point (nothing imports it)
           "^src/backend/(poker/types|learn-types)\\.js$", // JSDoc-only type definitions
           "^test/", // test runner is the implicit importer

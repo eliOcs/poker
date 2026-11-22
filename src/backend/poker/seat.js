@@ -92,6 +92,15 @@ export function occupied(player, stack = 0, sittingOut = false) {
 }
 
 /**
+ * @param {OccupiedSeat} seat
+ * @param {Cents} chipAmount
+ */
+export function addBuyIn(seat, chipAmount) {
+  seat.stack += chipAmount;
+  seat.totalBuyIn += chipAmount;
+}
+
+/**
  * Takes a finished hand off the seat: its cards, how it played and its result.
  * @param {OccupiedSeat} seat
  */

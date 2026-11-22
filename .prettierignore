@@ -11,3 +11,6 @@ coverage/
 
 # Data files
 data/
+
+# Python ML trainer
+bot-trainer/

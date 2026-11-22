@@ -163,6 +163,46 @@ describe("game recovery", () => {
     assert.equal(spectatorView(game).button, 0);
   });
 
+  /**
+   * @param {number} sb
+   * @param {number} bb
+   */
+  function makeFoldedPreflop(sb, bb) {
+    const pot = sb + bb;
+    return {
+      rounds: [
+        {
+          id: 0,
+          street: "Preflop",
+          actions: [
+            {
+              action_number: 1,
+              player_id: "p1",
+              action: "Post SB",
+              amount: sb,
+            },
+            {
+              action_number: 2,
+              player_id: "p2",
+              action: "Post BB",
+              amount: bb,
+            },
+            { action_number: 3, player_id: "p1", action: "Fold" },
+          ],
+        },
+      ],
+      pots: [
+        {
+          number: 0,
+          amount: pot,
+          player_wins: [
+            { player_id: "p2", win_amount: pot, contributed_rake: 0 },
+          ],
+        },
+      ],
+    };
+  }
+
   it("ignores malformed trailing OHH data", async () => {
     const gameId = "cashrecover2";
     await writeOHH(
@@ -179,8 +219,7 @@ describe("game recovery", () => {
             { id: "p1", seat: 1, name: "Alice", starting_stack: 20 },
             { id: "p2", seat: 2, name: "Bob", starting_stack: 20 },
           ],
-          rounds: [],
-          pots: [],
+          ...makeFoldedPreflop(0.5, 1),
         },
       ],
       '{"ohh":',
@@ -344,8 +383,7 @@ describe("game recovery", () => {
           { id: "p1", seat: 1, name: "Alice", starting_stack: 5000 },
           { id: "p2", seat: 2, name: "Bob", starting_stack: 5000 },
         ],
-        rounds: [],
-        pots: [],
+        ...makeFoldedPreflop(50, 100),
       },
     ]);
 
@@ -386,8 +424,7 @@ describe("game recovery", () => {
           { id: "p1", seat: 1, name: "Alice", starting_stack: 5000 },
           { id: "p2", seat: 2, name: "Bob", starting_stack: 5000 },
         ],
-        rounds: [],
-        pots: [],
+        ...makeFoldedPreflop(25, 50),
       },
     ]);
 

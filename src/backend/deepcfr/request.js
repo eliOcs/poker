@@ -1,0 +1,244 @@
+import { addSafeCents } from "../poker/hand-history/contributions.js";
+import { ALL_CARD_IDS, parseCard } from "./cards.js";
+import {
+  NUM_SEATS,
+  SEAT_INDICES,
+  VISIBLE_BOARD_CARDS,
+  applyConcreteActionInPlace,
+  dealInitialState,
+} from "./state.js";
+
+/**
+ * @typedef {import("../poker/types.js").Cents} Cents
+ * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {import("./state.js").ConcreteAction} ConcreteAction
+ * @typedef {import("./state.js").FiveCardBoard} FiveCardBoard
+ * @typedef {import("./state.js").NLHEState} NLHEState
+ * @typedef {import("./state.js").SeatIndex} SeatIndex
+ * @typedef {import("./state.js").SixCents} SixCents
+ * @typedef {import("./state.js").SixHoles} SixHoles
+ */
+
+/** @type {ReadonlySet<number>} */
+const VALID_BOARD_LENGTHS = new Set(VISIBLE_BOARD_CARDS);
+
+/**
+ * @param {unknown} value
+ * @param {string} name
+ */
+function requireSafeInt(value, name) {
+  if (typeof value !== "number" || !Number.isSafeInteger(value)) {
+    throw new Error(`${name} must be a safe integer`);
+  }
+  return value;
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} name
+ * @returns {SeatIndex}
+ */
+function requireSeatIndex(value, name) {
+  const idx = requireSafeInt(value, name);
+  const seat = SEAT_INDICES[idx];
+  if (seat === undefined) throw new Error(`${name} out of range: ${idx}`);
+  return seat;
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {SixCents}
+ */
+function parseStacks(raw) {
+  if (!Array.isArray(raw) || raw.length !== NUM_SEATS) {
+    throw new Error(`expected ${NUM_SEATS} stacks`);
+  }
+  const parsed = raw.map((s) => {
+    const chips = requireSafeInt(s, "stack");
+    if (chips < 0) throw new Error("stacks must be non-negative");
+    return chips;
+  });
+  parsed.reduce((sum, chips) => addSafeCents(sum, chips, "table stacks"), 0);
+  const [s0, s1, s2, s3, s4, s5] = parsed;
+  if (
+    s0 === undefined ||
+    s1 === undefined ||
+    s2 === undefined ||
+    s3 === undefined ||
+    s4 === undefined ||
+    s5 === undefined
+  ) {
+    throw new Error(`expected ${NUM_SEATS} stacks`);
+  }
+  return [s0, s1, s2, s3, s4, s5];
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {[CardId, CardId]}
+ */
+function parseHoleCards(raw) {
+  if (!Array.isArray(raw) || raw.length !== 2) {
+    throw new Error("hole must be a list of 2 card strings");
+  }
+  const c0 = raw[0];
+  const c1 = raw[1];
+  if (typeof c0 !== "string" || typeof c1 !== "string") {
+    throw new Error("hole must be a list of 2 card strings");
+  }
+  return [parseCard(c0), parseCard(c1)];
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {CardId[]}
+ */
+function parseBoardCards(raw) {
+  if (!Array.isArray(raw) || !raw.every((c) => typeof c === "string")) {
+    throw new Error("board must be a list of card strings");
+  }
+  if (!VALID_BOARD_LENGTHS.has(raw.length)) {
+    throw new Error(`invalid board length: ${raw.length}`);
+  }
+  return raw.map(parseCard);
+}
+
+/**
+ * @param {unknown} raw
+ * @returns {ConcreteAction}
+ */
+function parseProtocolAction(raw) {
+  if (typeof raw !== "object" || !raw || Array.isArray(raw)) {
+    throw new Error("action must be an object");
+  }
+  const rec = /** @type {Record<string, unknown>} */ (raw);
+  if (rec.type === "fold") return { kind: "fold" };
+  if (rec.type === "call") return { kind: "call" };
+  if (rec.type === "raise") {
+    const to = requireSafeInt(rec.to, "raise.to");
+    if (to <= 0) throw new Error(`raise.to must be positive, got ${to}`);
+    return { kind: "raise", to };
+  }
+  throw new Error(`unknown action type: ${String(rec.type)}`);
+}
+
+/** @param {unknown} raw */
+function parseRequest(raw) {
+  if (typeof raw !== "object" || !raw || Array.isArray(raw)) {
+    throw new Error("request must be a JSON object");
+  }
+  const req = /** @type {Record<string, unknown>} */ (raw);
+  const id = requireSafeInt(req.id, "id");
+  const stacks = parseStacks(req.stacks);
+  const button = requireSeatIndex(req.button, "button");
+  const seat = requireSeatIndex(req.seat, "seat");
+  const hole = parseHoleCards(req.hole);
+  const board = parseBoardCards(req.board);
+
+  const visible = [...hole, ...board];
+  if (new Set(visible).size !== visible.length) {
+    throw new Error("duplicate card in hole/board");
+  }
+  if (!Array.isArray(req.actions)) {
+    throw new Error("actions must be a list of objects");
+  }
+  return {
+    id,
+    button,
+    stacks,
+    seat,
+    hole,
+    board,
+    actions: req.actions.map(parseProtocolAction),
+  };
+}
+
+/**
+ * @param {CardId[]} deck
+ * @param {number} index
+ * @returns {CardId}
+ */
+function cardAt(deck, index) {
+  const card = deck[index];
+  if (card === undefined)
+    throw new RangeError(`Deck index ${index} out of bounds`);
+  return card;
+}
+
+/**
+ * @param {SeatIndex} heroSeat
+ * @param {[CardId, CardId]} heroHole
+ * @param {CardId[]} board
+ * @returns {{ holes: SixHoles, paddedBoard: FiveCardBoard }}
+ */
+function dealPlaceholderDeck(heroSeat, heroHole, board) {
+  const used = new Set([...heroHole, ...board]);
+  const remaining = ALL_CARD_IDS.filter((card) => !used.has(card));
+  let ptr = 0;
+
+  /** @param {SeatIndex} seat */
+  const dealHole = (seat) => {
+    if (seat === heroSeat) return heroHole;
+    /** @type {[CardId, CardId]} */
+    const pair = [cardAt(remaining, ptr), cardAt(remaining, ptr + 1)];
+    ptr += 2;
+    return pair;
+  };
+
+  /** @type {SixHoles} */
+  const holes = [
+    dealHole(0),
+    dealHole(1),
+    dealHole(2),
+    dealHole(3),
+    dealHole(4),
+    dealHole(5),
+  ];
+
+  /** @param {number} idx */
+  const dealBoardCard = (idx) => {
+    const existing = board[idx];
+    if (existing !== undefined) return existing;
+    const next = cardAt(remaining, ptr);
+    ptr += 1;
+    return next;
+  };
+
+  /** @type {FiveCardBoard} */
+  const paddedBoard = [
+    dealBoardCard(0),
+    dealBoardCard(1),
+    dealBoardCard(2),
+    dealBoardCard(3),
+    dealBoardCard(4),
+  ];
+  return { holes, paddedBoard };
+}
+
+/**
+ * @param {unknown} rawReq
+ * @returns {{ id: number, state: NLHEState }}
+ */
+export function reconstructStateFromRequest(rawReq) {
+  const { id, button, stacks, seat, hole, board, actions } =
+    parseRequest(rawReq);
+  const { holes, paddedBoard } = dealPlaceholderDeck(seat, hole, board);
+  const state = dealInitialState(button, stacks, holes, paddedBoard);
+  for (const action of actions) applyConcreteActionInPlace(state, action);
+
+  if (state.phase.kind !== "active") {
+    throw new Error("replayed hand is terminal; no decision needed");
+  }
+  if (state.phase.actingSeat !== seat) {
+    throw new Error(
+      `expected seat ${seat} to act, but engine has seat ${state.phase.actingSeat}`,
+    );
+  }
+  const expectedBoard = VISIBLE_BOARD_CARDS[state.street];
+  if (board.length !== expectedBoard) {
+    throw new Error(
+      `board length ${board.length} disagrees with replayed street ${state.street} (expected ${expectedBoard})`,
+    );
+  }
+  return { id, state };
+}
