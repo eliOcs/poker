@@ -168,6 +168,24 @@ def masked_softmax(logits: torch.Tensor, legal_mask: torch.Tensor) -> torch.Tens
     return torch.where(legal_mask, probs, torch.zeros_like(probs))
 
 
+def _build_lr_schedule(
+    steps: int,
+    lr: float,
+    min_lr_ratio: float,
+    device: torch.device,
+) -> tuple[torch.Tensor, int]:
+    warmup_steps = max(1, steps // 20)
+    step_idx_f = torch.arange(steps, device=device, dtype=torch.float32)
+    warmup_mult = torch.clamp((step_idx_f + 1.0) / float(warmup_steps), max=1.0)
+    decay_frac = torch.clamp(
+        (step_idx_f - float(warmup_steps)) / float(max(steps - warmup_steps, 1)),
+        min=0.0,
+        max=1.0,
+    )
+    cosine_mult = min_lr_ratio + 0.5 * (1.0 - min_lr_ratio) * (1.0 + torch.cos(math.pi * decay_frac))
+    return lr * torch.where(step_idx_f < warmup_steps, warmup_mult, cosine_mult), warmup_steps
+
+
 def train_network(
     model: nn.Module,
     buffer: ReservoirBuffer,
@@ -180,6 +198,7 @@ def train_network(
     loss_mode: LossMode = "advantage",
     grad_clip: float = 1.0,
     use_cuda_graph: bool = True,
+    use_amp: bool = True,
 ) -> float:
     if buffer.size == 0:
         raise ValueError("Cannot train on an empty ReservoirBuffer")
@@ -192,19 +211,27 @@ def train_network(
     model.to(device)
     model.train()
 
-    use_capturable = use_cuda_graph and device.type == "cuda"
+    is_cuda = device.type == "cuda"
+    amp_bf16 = is_cuda and use_amp and torch.cuda.is_bf16_supported()
+    use_capturable = use_cuda_graph and is_cuda
     lr_tensor = torch.tensor(lr, dtype=torch.float32, device=device)
     optimizer = torch.optim.AdamW(
         model.parameters(),
         lr=lr_tensor if use_capturable else lr,
         weight_decay=weight_decay,
         capturable=use_capturable,
+        fused=is_cuda,
     )
 
     def compute_loss(
         feats: torch.Tensor, mask: torch.Tensor, targets: torch.Tensor, weights: torch.Tensor
     ) -> torch.Tensor:
-        out = model(feats)
+        if amp_bf16:
+            with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                out = model(feats)
+            out = out.to(torch.float32)
+        else:
+            out = model(feats)
         norm_w = weights / torch.clamp(weights.mean(), min=1e-8)
         if loss_mode == "advantage":
             diff = torch.where(mask, out - targets, torch.zeros_like(out))
@@ -252,25 +279,25 @@ def train_network(
             static_loss.copy_(g_loss.detach())
         del g_loss
 
-        t_vals = torch.linspace(0.0, math.pi, steps, device=device, dtype=torch.float32)
-        lr_schedule = lr * (min_lr_ratio + 0.5 * (1.0 - min_lr_ratio) * (1.0 + torch.cos(t_vals)))
+        lr_schedule, warmup_steps = _build_lr_schedule(steps, lr, min_lr_ratio, device)
 
         tail_start = max(0, steps - max(1, steps // 10))
         tail_losses: list[float] = []
-        update_every = max(1, steps // 40)
+        update_every = max(1, steps // 80)
         for step_idx in range(steps):
-            if step_idx % update_every == 0:
+            if step_idx < warmup_steps or step_idx % update_every == 0:
                 lr_tensor.copy_(lr_schedule[step_idx])
             graph.replay()
             if step_idx >= tail_start:
                 tail_losses.append(float(static_loss.item()))
         return sum(tail_losses) / len(tail_losses)
 
+    lr_schedule, _ = _build_lr_schedule(steps, lr, min_lr_ratio, torch.device("cpu"))
+    lr_values = lr_schedule.tolist()
     tail_start = max(0, steps - max(1, steps // 10))
     tail_losses = []
     for step_idx in range(steps):
-        frac = step_idx / max(steps - 1, 1)
-        cur_lr = lr * (min_lr_ratio + 0.5 * (1.0 - min_lr_ratio) * (1.0 + math.cos(math.pi * frac)))
+        cur_lr = lr_values[step_idx]
         for pg in optimizer.param_groups:
             pg["lr"] = cur_lr
         feats, mask, targets, weights = buffer.sample(batch_size)

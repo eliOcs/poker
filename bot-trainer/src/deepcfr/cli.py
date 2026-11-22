@@ -18,6 +18,7 @@ from deepcfr.arena import (
 from deepcfr.evaluator import (
     NeuralAgent,
     OpponentPoolName,
+    evaluate_agents_head_to_head,
     evaluate_duplicate_6max,
     evaluate_multiway_lbr_probe,
     parse_opponent_pool_name,
@@ -72,7 +73,15 @@ def _cmd_leduc_verify(args: argparse.Namespace) -> None:
     print(f"[Deep CFR Final] exploitability={res.final_exploitability:.4f} | gv_p0={res.final_game_value_p0:.5f}")
 
 
+def _validate_weight_power_for_iters(name: str, power: float, iterations: int) -> None:
+    max_f32 = float(torch.finfo(torch.float32).max)
+    if iterations > 1 and power * math.log(float(iterations)) > math.log(max_f32):
+        raise ValueError(f"--{name} {power} overflows float32 weights for --iters {iterations}")
+
+
 def _cmd_train(args: argparse.Namespace) -> None:
+    _validate_weight_power_for_iters("adv-weight-power", args.adv_weight_power, args.iters)
+    _validate_weight_power_for_iters("strat-weight-power", args.strat_weight_power, args.iters)
     cfg = NLHETrainConfig(
         iterations=args.iters,
         traversals_per_iter=args.traversals,
@@ -81,12 +90,18 @@ def _cmd_train(args: argparse.Namespace) -> None:
         strat_train_steps=args.strat_steps,
         batch_size=args.batch_size,
         hidden_dim=args.hidden_dim,
+        card_embed_dim=args.card_embed_dim,
         num_blocks=args.num_blocks,
         lr=args.lr,
         stack_mode=args.stack_mode,
         adv_buffer_capacity=args.buf_cap,
         strat_buffer_capacity=args.buf_cap,
         max_nodes_per_hand=args.max_nodes,
+        adv_weight_power=args.adv_weight_power,
+        strat_weight_power=args.strat_weight_power,
+        weighted_reservoir=not args.no_weighted_reservoir,
+        normalize_advantages=not args.no_normalize_adv,
+        use_amp=not args.no_amp,
         use_native=not args.no_native,
         warm_start_adv=args.warm_start_adv,
         seed=args.seed,
@@ -175,6 +190,41 @@ def _cmd_export(args: argparse.Namespace) -> None:
     out = export_policy_dcp(args.checkpoint, args.out)
     size_mb = out.stat().st_size / (1024 * 1024)
     print(f"Exported {args.checkpoint} -> {out} ({size_mb:.2f} MB)")
+
+
+def _cmd_vs_ckpt(args: argparse.Namespace) -> None:
+    pol_a, meta_a = load_policy(args.a, device=args.device, mode=args.mode_a)
+    pol_b, meta_b = load_policy(args.b, device=args.device, mode=args.mode_b)
+    agent_a = NeuralAgent(pol_a)
+    agent_b = NeuralAgent(pol_b)
+    print(
+        f"Head-to-head GPU batched: A={args.a} (iter={meta_a.iteration}, {args.mode_a}) "
+        f"vs B={args.b} (iter={meta_b.iteration}, {args.mode_b})"
+    )
+    r1 = evaluate_agents_head_to_head(
+        agent_a,
+        agent_b,
+        opponent_name="B",
+        num_deals=args.deals,
+        stack_mode=args.stack_mode,
+        seed=args.seed,
+    )
+    print(
+        f"  1 A vs 5 B ({r1.hands_played:5d} dup hands, {r1.stack_mode}): "
+        f"{r1.mbb_per_hand:+8.1f} +/- {r1.ci95_mbb:6.1f} mbb/hand"
+    )
+    r2 = evaluate_agents_head_to_head(
+        agent_b,
+        agent_a,
+        opponent_name="A",
+        num_deals=args.deals,
+        stack_mode=args.stack_mode,
+        seed=args.seed + 1000,
+    )
+    print(
+        f"  1 B vs 5 A ({r2.hands_played:5d} dup hands, {r2.stack_mode}): "
+        f"{r2.mbb_per_hand:+8.1f} +/- {r2.ci95_mbb:6.1f} mbb/hand (negative = A wins)"
+    )
 
 
 def _cmd_vs_engine(args: argparse.Namespace) -> None:
@@ -268,6 +318,23 @@ def _positive_float(raw: str) -> float:
     return value
 
 
+def _non_negative_float(raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value) or value < 0.0:
+        raise argparse.ArgumentTypeError(f"must be a non-negative finite number, got {raw}")
+    return value
+
+
+def _parse_torch_device(raw: str) -> torch.device:
+    try:
+        dev = torch.device(raw)
+    except RuntimeError as exc:
+        raise argparse.ArgumentTypeError(f"invalid device {raw!r}: {exc}") from exc
+    if dev.type == "cuda" and not torch.cuda.is_available():
+        raise argparse.ArgumentTypeError("CUDA device requested but CUDA is not available")
+    return dev
+
+
 def _parse_opponents_arg(raw: str) -> list[OpponentPoolName]:
     opponents: list[OpponentPoolName] = []
     for item in raw.split(","):
@@ -303,11 +370,17 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--strat-steps", type=_positive_int, default=2500)
     p_tr.add_argument("--batch-size", type=_positive_int, default=2048)
     p_tr.add_argument("--hidden-dim", type=_positive_int, default=384)
+    p_tr.add_argument("--card-embed-dim", type=_positive_int, default=64)
     p_tr.add_argument("--num-blocks", type=_positive_int, default=4)
     p_tr.add_argument("--lr", type=_positive_float, default=1e-3)
     p_tr.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
-    p_tr.add_argument("--buf-cap", type=_positive_int, default=2_000_000, help="Reservoir buffer capacity")
-    p_tr.add_argument("--max-nodes", type=_positive_int, default=160, help="Max external-sampling nodes per hand")
+    p_tr.add_argument("--buf-cap", type=_positive_int, default=3_500_000, help="Reservoir buffer capacity")
+    p_tr.add_argument("--max-nodes", type=_positive_int, default=384, help="Max external-sampling nodes per hand")
+    p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.5)
+    p_tr.add_argument("--strat-weight-power", type=_non_negative_float, default=2.0)
+    p_tr.add_argument("--no-weighted-reservoir", action="store_true", help="Use uniform Vitter R reservoir")
+    p_tr.add_argument("--no-normalize-adv", action="store_true", help="Disable pot+stack infoset regret scaling")
+    p_tr.add_argument("--no-amp", action="store_true", help="Disable BF16 mixed-precision training")
     p_tr.add_argument("--no-native", action="store_true", help="Disable C++/OpenMP traversal accelerator")
     p_tr.add_argument("--warm-start-adv", action="store_true")
     p_tr.add_argument("--no-cuda-graph", action="store_true")
@@ -343,6 +416,17 @@ def main(argv: list[str] | None = None) -> None:
     p_ex.add_argument("--checkpoint", required=True)
     p_ex.add_argument("--out", required=True)
     p_ex.set_defaults(func=_cmd_export)
+
+    p_vc = sub.add_parser("vs-ckpt", help="Fast GPU-batched duplicate 6-max H2H between two checkpoints")
+    p_vc.add_argument("--a", required=True, help="Candidate Deep CFR .pt checkpoint")
+    p_vc.add_argument("--b", required=True, help="Baseline Deep CFR .pt checkpoint")
+    p_vc.add_argument("--mode-a", choices=["strategy", "advantage"], default="strategy")
+    p_vc.add_argument("--mode-b", choices=["strategy", "advantage"], default="strategy")
+    p_vc.add_argument("--deals", type=_positive_int, default=500)
+    p_vc.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
+    p_vc.add_argument("--seed", type=_non_negative_int, default=123)
+    p_vc.add_argument("--device", type=_parse_torch_device, default=default_dev)
+    p_vc.set_defaults(func=_cmd_vs_ckpt)
 
     p_vs = sub.add_parser("vs-engine", help="Duplicate 6-max head-to-head benchmark vs noregrets serve")
     p_vs.add_argument("--blueprint", required=True, help="Deep CFR .pt checkpoint")

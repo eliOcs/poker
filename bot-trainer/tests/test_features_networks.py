@@ -9,7 +9,11 @@ from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.games.nlhe6max import sample_random_hands
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
 from deepcfr.reservoir import ReservoirBuffer
-from deepcfr.trainer_nlhe import NLHETrainConfig, load_policy, train_deep_cfr_nlhe
+from deepcfr.trainer_nlhe import (
+    NLHETrainConfig,
+    load_policy,
+    train_deep_cfr_nlhe,
+)
 
 
 def test_untrained_network_distributes_probability_uniformly_over_legal_actions() -> None:
@@ -103,3 +107,68 @@ def test_scripted_archetypes_produce_legal_actions() -> None:
             for st, act in zip(hands, actions, strict=True):
                 mask = st.legal_actions().mask()
                 assert mask[act]
+
+
+def test_weighted_reservoir_preserves_unbiased_weighted_mean_and_evicts_early_samples() -> None:
+    torch.manual_seed(7)
+    cap = 200
+    buf = ReservoirBuffer(capacity=cap, feature_dim=2, num_actions=2, device="cpu", weighted=True)
+    mask = torch.ones((100, 2), dtype=torch.bool)
+
+    true_num = 0.0
+    true_den = 0.0
+    for t in range(1, 21):
+        val = float(t)
+        w = float(t * t)
+        feats = torch.full((100, 2), val)
+        targs = torch.full((100, 2), val)
+        wts = torch.full((100,), w)
+        buf.add_batch(feats, mask, targs, wts)
+        true_num += 100.0 * w * val
+        true_den += 100.0 * w
+
+    expected_mean = true_num / true_den
+    _, _, sampled_targs, sampled_wts = buf.sample(4000)
+    sampled_vals = sampled_targs[:, 0].to(torch.float64)
+    sampled_w64 = sampled_wts.to(torch.float64)
+    est_mean = float((sampled_vals * sampled_w64).sum().item() / sampled_w64.sum().item())
+    assert abs(est_mean - expected_mean) < 0.6, f"weighted mean {est_mean:.3f} drifted from {expected_mean:.3f}"
+
+    early_frac = float((sampled_vals <= 5.0).to(torch.float32).mean().item())
+    late_frac = float((sampled_vals >= 16.0).to(torch.float32).mean().item())
+    assert early_frac < 0.08, f"early noisy samples not evicted enough: {early_frac:.3f}"
+    assert late_frac > 0.45, f"late high-weight samples under-represented: {late_frac:.3f}"
+
+
+def test_normalized_advantage_training_scales_down_loss_and_preserves_legal_policy() -> None:
+    base_kwargs = dict(
+        iterations=2,
+        traversals_per_iter=32,
+        traversal_batch_size=16,
+        adv_train_steps=15,
+        strat_train_steps=15,
+        batch_size=32,
+        hidden_dim=64,
+        card_embed_dim=16,
+        num_blocks=2,
+        adv_buffer_capacity=10_000,
+        strat_buffer_capacity=10_000,
+        seed=13,
+        device="cpu",
+        use_cuda_graph=False,
+    )
+    raw_policy, raw_summary = train_deep_cfr_nlhe(NLHETrainConfig(**base_kwargs, normalize_advantages=False))
+    norm_policy, norm_summary = train_deep_cfr_nlhe(NLHETrainConfig(**base_kwargs, normalize_advantages=True))
+
+    raw_loss = raw_summary["iter_logs"][-1]["adv_loss"]
+    norm_loss = norm_summary["iter_logs"][-1]["adv_loss"]
+    assert np.isfinite(norm_loss) and norm_loss < raw_loss * 0.1
+
+    rng = np.random.default_rng(19)
+    hands = sample_random_hands(rng, 6, stack_mode="variable")
+    for pol in (raw_policy, norm_policy):
+        probs = pol.predict_batch(hands)
+        assert np.allclose(probs.sum(axis=1), 1.0, atol=1e-5)
+        for st, row in zip(hands, probs, strict=True):
+            mask = np.asarray(st.legal_actions().mask(), dtype=np.bool_)
+            assert np.all(row[~mask] == 0.0)

@@ -40,21 +40,21 @@ uv sync --extra dev
 
 ### Exporting & Deploying to Production
 
-Export the Strategy Network from any `.pt` checkpoint to the compact `.dcp` binary format (~6.7 MB float32) served directly by Pluton Poker's zero-dependency Node.js engine (`src/backend/deepcfr/serve.js`):
+Export the Strategy Network from any `.pt` checkpoint to the compact `.dcp` binary format (~6–11 MB float32 depending on width/depth) served directly by Pluton Poker's zero-dependency Node.js engine (`src/backend/deepcfr/serve.js`):
 
 ```bash
-# 1. Export strategy weights (~6.7 MB)
+# 1. Export strategy weights
 .venv/bin/deepcfr export \
-  --checkpoint runs/native_v2/latest.pt \
-  --out runs/native_v2/deepcfr-v2.dcp
+  --checkpoint runs/v3_512x4_300/latest.pt \
+  --out runs/v3_512x4_300/deepcfr-v3.dcp
 
 # 2. Test locally with the pure Node.js server
 BOT_ENGINE_PATH=./src/backend/deepcfr/serve.js \
-BOT_BLUEPRINT_PATH=./bot-trainer/runs/native_v2/deepcfr-v2.dcp \
+BOT_BLUEPRINT_PATH=./bot-trainer/runs/v3_512x4_300/deepcfr-v3.dcp \
 npm start
 
 # 3. Upload to production EBS volume and deploy
-npm run upload:blueprint -- bot-trainer/runs/native_v2/deepcfr-v2.dcp
+npm run upload:blueprint -- bot-trainer/runs/v3_512x4_300/deepcfr-v3.dcp
 ```
 
 During training, you can also serve `.pt` checkpoints directly without exporting via `BOT_ENGINE_PATH="./bot-trainer/bin/deepcfr-serve"`.
@@ -68,7 +68,15 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 - **GPU-CFR for verification, Deep CFR for 6-max.** Compiling finite games into
   static depth-level GPU arrays with CUDA Graph Replay verifies exact Nash
   convergence on Leduc Hold'em; full 6-max NLHE uses batched external-sampling
-  Deep CFR with GPU-resident reservoir buffers and CUDA-graphed cosine-LR AdamW.
+  Deep CFR with GPU-resident reservoir buffers and CUDA-graphed BF16/fused-AdamW
+  cosine-LR updates (with fresh advantage network initialization each iteration,
+  verified on Leduc to outperform warm-starting).
+- **Scale-invariant advantage normalization & weighted reservoirs.** Dividing
+  regrets by a deterministic pot-and-effective-stack infoset scale is unbiased
+  and exact under regret matching while equalizing gradient variance across
+  streets and 20–200 BB stack depths. Horvitz-Thompson weighted reservoir
+  replacement evicts noisy early iterations proportionally to cumulative weight
+  while keeping unbiased expectations and uniform sample weights.
 - **Native C++ traversal with batched GPU inference.** Pure Python tree stepping
   and feature encoding left the GPU idle; compiling the identical state machine
   and encoder into a C++17/OpenMP shared library drives large BF16 GPU waves at
@@ -79,8 +87,9 @@ During training, you can also serve `.pt` checkpoints directly without exporting
   Python or PyTorch.
 - **Measurement discipline.** Every training run is evaluated with duplicate
   deals against scripted recreational archetypes, a multiway LBR probe,
-  Acevedo's 6-max preflop charts, and direct head-to-head matches against
-  `noregrets` over the shared Pluton JSON-lines protocol.
+  Acevedo's 6-max preflop charts, GPU-batched checkpoint-vs-checkpoint matches
+  (`deepcfr vs-ckpt`), and direct head-to-head matches against `noregrets` over
+  the shared Pluton JSON-lines protocol.
 
 ## Measured Benchmarks (RTX 3060 Ti 8 GB + Ryzen 5 7600)
 
@@ -89,31 +98,33 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 - **GPU-CFR (`arXiv:2609.11923`, 2,000 iters):**
   - Eager GPU: `537 it/s` (`3.72s`), exact exploitability `0.000075`, game value `-0.08565` (matches exact Nash).
   - CUDA Graph Replay (`steps_per_graph=50`): `1,251 it/s` (`1.60s`, **2.3x** faster incl. capture), exact exploitability `0.000088`.
-- **Deep CFR (`arXiv:1811.00164`, 40 iters x 1,000 traversals):**
-  - Exploitability drops from `2.3736` (uniform) to **`0.22–0.28`** (matching exact tabular External-Sampling MCCFR's `0.16` at the same sample budget).
+- **Deep CFR (`arXiv:1811.00164`, 60 iters x 800 traversals, saturated 20k reservoir):**
+  - Uniform reservoir + linear weighting: exact exploitability `0.3558`.
+  - Weighted reservoir + `t^1.5 / t^2` weighting (fresh init): **`0.2611`** (**-27%** exploitability).
+  - Warm-starting the advantage net hurt (`0.4180`), confirming fresh re-initialization.
 
 ### 2. C++17 + OpenMP Accelerator Speedup
 
 - **Pure Python traversal:** `~9,500 nodes/sec`
 - **C++17/OpenMP (`fast_trav.cpp`) + RTX 3060 Ti BF16:** **`1.18M–1.68M nodes/sec`** (**~125–170x faster**, verified against Python on 5,000 7-card hands & 250 full variable-stack hands).
 
-### 3. 6-Max NLHE `native_v2` (19.9 min on RTX 3060 Ti) vs `noregrets` (`it-800m-r.nrc`, 800M iters)
+### 3. 6-Max NLHE `v3_512x4_300` vs `native_v2` & `noregrets` (`it-800m-r.nrc`)
 
-`native_v2` trained for `100` iterations x `8,192` traversals (`819,200` traversals, `226.6M` nodes, `hidden_dim=384`, `4` blocks, `2.5M` GPU reservoir buffers, DCFR $t^{1.5}/t^2$ weights, CUDA-graphed cosine-LR AdamW):
+`v3_512x4_300` trained for `300` iterations x `12,288` traversals (`3.69M` traversals, `1.53B` nodes, `72.5 min` on RTX 3060 Ti, `hidden_dim=512`, `4` blocks, `4.0M` weighted GPU buffers, `max_nodes=384`, infoset regret normalization, BF16 AMP + fused AdamW):
 
-| Metric | `noregrets` (`it-800m-r.nrc`) | `Deep CFR native_v2` (19.9 min, RTX 3060 Ti) |
-| --- | --- | --- |
-| Checkpoint size | 1,303 MB | **13 MB** (6.5 MB strategy net alone, ~200x smaller) |
-| Variable stacks (20–200 BB) | No (100 BB mirror) | **Native** |
-| vs `random` / `station` / `maniac` | — / `+611 ± 5241` / — | **`+4298 ± 2183`** / **`+1432 ± 754`** / **`+2909 ± 2579`** |
-| vs `nit` / `tag_rec` / `mixed` | — / `-83 ± 1017` / `-741 ± 2653` | `-58 ± 505` / `-263 ± 428` / **`+1534 ± 982`** |
-| Multiway LBR probe (lower = better) | — | **`-3145 ± 3345`** (LBR lost) |
-| Acevedo MPT preflop jam freq | `2.52%` | **`1.02%`** (`0.0%` LJ/HJ/CO RFI) |
-| **H2H 100 BB (`1 DCFR vs 5 NR` / `1 NR vs 5 DCFR`)** | — | **`+675 ± 924`** / **`-599 ± 865`** (3,000 dup hands) |
-| **H2H Variable 20–200 BB (`1 DCFR vs 5 NR` / `1 NR vs 5 DCFR`)** | — | **`-24 ± 721`** / **`-993 ± 777`** (3,000 dup hands) |
-| **Pooled H2H (6,000 dup hands)** | — | **Deep CFR leads by `+561 ± 412 mbb/hand` (`p < 0.008`)** |
+| Metric | `noregrets` (`it-800m-r.nrc`) | `native_v2` (100 iters, `384x4`) | **`v3_512x4_300`** (300 iters, `512x4`) |
+| --- | --- | --- | --- |
+| Served artifact size | 1,303 MB | 6.36 MB (`.dcp`) | **10.91 MB** (`.dcp`, `2.06 ms/dec` in Node.js) |
+| Variable stacks (20–200 BB) | No (100 BB mirror) | Native | **Native** |
+| vs `station` / `maniac` / `mixed` | `+611` / — / `-741` | `+1432` / `+2909` / `+1534` | **`+7191`** / **`+2409`** / **`+1303`** mbb/h |
+| vs `nit` / `tag_rec` | — / `-83 ± 1017` | `-58 ± 505` / `-263 ± 428` | **`+118 ± 314`** / **`+254 ± 413`** mbb/h |
+| Multiway LBR probe (lower = better) | — | `-4411 ± 3632` | **`-5472 ± 3622`** mbb/h |
+| Acevedo 100 BB `mean_L1` / `top1` / `jam` | — / — / `2.52%` | `0.784` / `60.1%` / `1.02%` | **`0.616`** / **`75.5%`** / **`0.09%`** |
+| **H2H vs `native_v2` (variable, 12k hands)** | — | — | **`+373 ± 344`** (1v5) / **`-556 ± 360`** (5v1) |
+| **H2H vs `native_v2` (100 BB, 12k hands)** | — | — | **`+67 ± 421`** (1v5) / **`-590 ± 425`** (5v1) |
+| **H2H vs `noregrets` (100 BB, 3.6k hands)** | — | `+675` / `-599` | **`+220 ± 794`** (1v5) / **`-757 ± 831`** (5v1) |
 
-### 4. Next Scaling Steps (Local & AWS)
+### 4. Next Scaling Steps
 
-1. **Train longer & reduce preflop limping / tighten `tag_rec` edge:** `native_v2` still limps strong hands early (a known zero-rake early-CFR basin) and ran only 100 iterations (~20 min). Running `300–500` iterations x `16,384` traversals (~1.5–3 hours locally on the RTX 3060 Ti, or ~20 min on an AWS L4/A10G/A100) with larger buffers (`4M–8M` on 24 GB VRAM) will sharpen 3-bet/4-bet and postflop play against `tag_rec` and `nit`.
-2. **Distillation & serving optimization (once poker strength is locked in):** Export the final Strategy Network to ONNX / INT8 or a compact C++ / Rust inference binary for ultra-cheap Graviton production hosting.
+1. **Real-time turn/river subgame refinement:** Adding a lightweight value head or depth-limited search in Node.js for late-street spots.
+2. **Longer training runs:** Scaling to `600–800` iterations with `512x6` (`14.9 MB`, `~3 ms/decision` in Node.js) for tighter multiway postflop convergence.

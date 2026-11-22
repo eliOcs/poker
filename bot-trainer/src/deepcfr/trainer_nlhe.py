@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from deepcfr.evaluator import sample_abstract_actions
-from deepcfr.features import NLHE_FEATURE_DIM, encode_states_batch
+from deepcfr.features import NLHE_FEATURE_DIM, SCALAR_OFFSET, encode_states_batch
 from deepcfr.games.abstraction import AbstractActionId, LegalActionSet, NUM_ACTIONS
 from deepcfr.games.nlhe6max import (
     BIG_BLIND,
@@ -62,13 +62,36 @@ class NLHETrainConfig:
     max_nodes_per_hand: int = 160
     adv_weight_power: float = 1.5
     strat_weight_power: float = 2.0
+    weighted_reservoir: bool = True
+    normalize_advantages: bool = True
+    use_amp: bool = True
     use_native: bool = True
     warm_start_adv: bool = False
+    warm_start_lr_scale: float = 0.5
     seed: int = 42
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
     use_cuda_graph: bool = True
     checkpoint_dir: str | None = None
     save_every: int = 10
+
+
+_FEATURE_LOG_SCALE = 5.0
+
+
+def compute_infoset_regret_scale(feats_np: np.ndarray) -> np.ndarray:
+    pot_bb = np.expm1(feats_np[:, SCALAR_OFFSET + 0].astype(np.float64) * _FEATURE_LOG_SCALE)
+    eff_bb = np.expm1(feats_np[:, SCALAR_OFFSET + 4].astype(np.float64) * _FEATURE_LOG_SCALE)
+    scale = 0.5 * np.maximum(pot_bb + eff_bb, 2.0)
+    if not np.isfinite(scale).all() or bool((scale <= 0.0).any()):
+        raise ValueError("Computed non-positive or non-finite infoset regret scale")
+    return scale.astype(np.float32)
+
+
+@dataclass(frozen=True, slots=True)
+class _TrainedStrategy:
+    iteration: int
+    loss: float
+    elapsed_sec: float
 
 
 @dataclass(frozen=True, slots=True)
@@ -508,6 +531,7 @@ def train_deep_cfr_nlhe(
         NUM_ACTIONS,
         device=dev,
         feature_dtype=feat_dtype,
+        weighted=cfg.weighted_reservoir,
     )
     strat_buffer = ReservoirBuffer(
         cfg.strat_buffer_capacity,
@@ -515,6 +539,7 @@ def train_deep_cfr_nlhe(
         NUM_ACTIONS,
         device=dev,
         feature_dtype=feat_dtype,
+        weighted=cfg.weighted_reservoir,
     )
 
     def make_net() -> NLHEDeepCFRNet:
@@ -533,6 +558,7 @@ def train_deep_cfr_nlhe(
     total_nodes = 0
     total_traversals = 0
     iter_logs: list[dict] = []
+    last_strat: _TrainedStrategy | None = None
 
     for it in range(1, cfg.iterations + 1):
         t0 = time.perf_counter()
@@ -569,10 +595,14 @@ def train_deep_cfr_nlhe(
         adv_w = float(it) ** cfg.adv_weight_power
         strat_w = float(it) ** cfg.strat_weight_power
         if adv_data[0].shape[0] > 0:
+            adv_regrets = adv_data[2]
+            if cfg.normalize_advantages:
+                scale = compute_infoset_regret_scale(adv_data[0])
+                adv_regrets = adv_regrets / scale[:, None]
             adv_buffer.add_batch(
                 torch.from_numpy(adv_data[0]),
                 torch.from_numpy(adv_data[1]),
-                torch.from_numpy(adv_data[2]),
+                torch.from_numpy(adv_regrets),
                 torch.full((adv_data[0].shape[0],), adv_w, dtype=torch.float32),
             )
         if strat_data[0].shape[0] > 0:
@@ -586,15 +616,19 @@ def train_deep_cfr_nlhe(
         t1 = time.perf_counter()
         if not cfg.warm_start_adv:
             adv_net = make_net()
+            adv_lr = cfg.lr
+        else:
+            adv_lr = cfg.lr if it == 1 else cfg.lr * cfg.warm_start_lr_scale
         adv_loss = train_network(
             adv_net,
             adv_buffer,
             steps=cfg.adv_train_steps,
             batch_size=min(cfg.batch_size, max(64, adv_buffer.size)),
-            lr=cfg.lr,
+            lr=adv_lr,
             weight_decay=cfg.weight_decay,
             loss_mode="advantage",
             use_cuda_graph=cfg.use_cuda_graph,
+            use_amp=cfg.use_amp,
         )
         t_train = time.perf_counter() - t1
 
@@ -614,6 +648,7 @@ def train_deep_cfr_nlhe(
             on_iter(log)
 
         if cfg.checkpoint_dir and (it % cfg.save_every == 0 or it == cfg.iterations):
+            t_ck = time.perf_counter()
             strat_net = make_net()
             strat_loss = train_network(
                 strat_net,
@@ -624,6 +659,12 @@ def train_deep_cfr_nlhe(
                 weight_decay=cfg.weight_decay,
                 loss_mode="strategy",
                 use_cuda_graph=cfg.use_cuda_graph,
+                use_amp=cfg.use_amp,
+            )
+            last_strat = _TrainedStrategy(
+                iteration=it,
+                loss=strat_loss,
+                elapsed_sec=time.perf_counter() - t_ck,
             )
             log["strat_loss"] = strat_loss
             ckpt_path = Path(cfg.checkpoint_dir) / f"ckpt_iter_{it:04d}.pt"
@@ -644,19 +685,24 @@ def train_deep_cfr_nlhe(
                 metrics={"last_log": log},
             )
 
-    t_s0 = time.perf_counter()
-    strat_net = make_net()
-    final_strat_loss = train_network(
-        strat_net,
-        strat_buffer,
-        steps=cfg.strat_train_steps,
-        batch_size=min(cfg.batch_size, max(64, strat_buffer.size)),
-        lr=cfg.lr,
-        weight_decay=cfg.weight_decay,
-        loss_mode="strategy",
-        use_cuda_graph=cfg.use_cuda_graph,
-    )
-    t_strat = time.perf_counter() - t_s0
+    if last_strat is not None and last_strat.iteration == cfg.iterations:
+        final_strat_loss = last_strat.loss
+        t_strat = last_strat.elapsed_sec
+    else:
+        t_s0 = time.perf_counter()
+        strat_net = make_net()
+        final_strat_loss = train_network(
+            strat_net,
+            strat_buffer,
+            steps=cfg.strat_train_steps,
+            batch_size=min(cfg.batch_size, max(64, strat_buffer.size)),
+            lr=cfg.lr,
+            weight_decay=cfg.weight_decay,
+            loss_mode="strategy",
+            use_cuda_graph=cfg.use_cuda_graph,
+            use_amp=cfg.use_amp,
+        )
+        t_strat = time.perf_counter() - t_s0
 
     summary = {
         "total_sec": time.perf_counter() - t_start,

@@ -188,6 +188,9 @@ if [[ -n "${DEBUG:-}" ]]; then
   runReview | tee "$events"
 elif ! runReview >"$events" 2>"$log"; then
   cat "$log" >&2
+  if [[ ! -s "$log" && -s "$events" ]]; then
+    cat "$events" >&2
+  fi
   exit 1
 fi
 

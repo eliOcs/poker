@@ -404,7 +404,7 @@ def _run_duplicate_6max_eval(
                 hero_batch_idx.append(pos_in_list)
                 hero_states.append(st)
             else:
-                opp_slot = opponent_slot_for_seat(st.acting_seat, hero_seat)
+                opp_slot = opponent_slot_for_seat(st.acting_seat, hero_seat) % len(opp_pool)
                 opp_buckets.setdefault(opp_slot, []).append((pos_in_list, st))
 
         if not still_active:
@@ -417,7 +417,7 @@ def _run_duplicate_6max_eval(
                 chosen_actions[pos] = act
 
         for opp_slot, pairs in opp_buckets.items():
-            agent = opp_pool[opp_slot % len(opp_pool)]
+            agent = opp_pool[opp_slot]
             o_acts = agent.act_batch([p[1] for p in pairs], rng)
             for (pos, _), act in zip(pairs, o_acts, strict=True):
                 chosen_actions[pos] = act
@@ -456,6 +456,26 @@ def evaluate_duplicate_6max(
     return _run_duplicate_6max_eval(
         hero_agent=hero_agent,
         opp_pool=opp_pool,
+        opponent_name=opponent_name,
+        num_deals=num_deals,
+        stack_mode=stack_mode,
+        rng=rng,
+    )
+
+
+def evaluate_agents_head_to_head(
+    focal_agent: Agent,
+    field_agent: Agent,
+    *,
+    opponent_name: str = "field",
+    num_deals: int = 500,
+    stack_mode: StackMode = "variable",
+    seed: int = 123,
+) -> EvalResult:
+    rng = np.random.default_rng(seed)
+    return _run_duplicate_6max_eval(
+        hero_agent=focal_agent,
+        opp_pool=[field_agent],
         opponent_name=opponent_name,
         num_deals=num_deals,
         stack_mode=stack_mode,
