@@ -4,6 +4,7 @@ import io
 import json
 
 import pytest
+import torch
 
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
@@ -103,3 +104,26 @@ def test_serve_rejects_mismatched_board_and_fractional_inputs() -> None:
                 "actions": [],
             },
         )
+
+
+def test_serve_prunes_low_probability_softmax_tails_and_renormalizes() -> None:
+    net = NLHEDeepCFRNet(NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2)
+    with torch.no_grad():
+        net.head.weight.zero_()
+        net.head.bias.copy_(torch.tensor([3.0, 2.0, -2.0, -3.0, -4.0, -5.0, -5.0, -6.0]))
+    policy = DeepCFRPolicy(net, mode="strategy", device="cpu")
+
+    resp = decide_request(
+        policy,
+        {
+            "id": 9,
+            "button": 0,
+            "stacks": [10000] * 6,
+            "seat": 3,
+            "hole": ["4s", "9c"],
+            "board": [],
+            "actions": [],
+        },
+    )
+    assert [c["type"] for c in resp["strategy"]] == ["fold", "call"]
+    assert abs(sum(c["p"] for c in resp["strategy"]) - 1.0) < 1e-5

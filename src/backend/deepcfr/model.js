@@ -42,7 +42,7 @@ const DCP_FORMAT_VERSION = 1;
 const FIXED_TENSOR_COUNT = 21;
 const TENSORS_PER_BLOCK = 6;
 const LAYER_NORM_EPS = 1e-5;
-const PROB_CUTOFF = 1e-6;
+const PROB_CUTOFF = 0.08;
 
 /**
  * @param {Float32Array} arr
@@ -595,7 +595,7 @@ function buildStrategyChoices(legal, probs) {
     if (!Number.isFinite(p) || p < 0) {
       throw new Error(`Invalid probability ${p} for action ${act.actionId}`);
     }
-    if (p > PROB_CUTOFF) recordActionChoice(act, p, choices, raiseByTo);
+    if (p >= PROB_CUTOFF) recordActionChoice(act, p, choices, raiseByTo);
   }
   for (const [to, p] of [...raiseByTo.entries()].sort((a, b) => a[0] - b[0])) {
     choices.push({ type: "raise", to, p });

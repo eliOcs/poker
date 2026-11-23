@@ -8,7 +8,7 @@ from deepcfr.features import NLHE_FEATURE_DIM, encode_state
 from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.games.nlhe6max import sample_random_hands
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
-from deepcfr.reservoir import ReservoirBuffer
+from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.trainer_nlhe import (
     NLHETrainConfig,
     load_policy,
@@ -172,3 +172,43 @@ def test_normalized_advantage_training_scales_down_loss_and_preserves_legal_poli
         for st, row in zip(hands, probs, strict=True):
             mask = np.asarray(st.legal_actions().mask(), dtype=np.bool_)
             assert np.all(row[~mask] == 0.0)
+
+
+def test_stratified_reservoir_balances_rare_buckets_and_preserves_per_bucket_mean() -> None:
+    torch.manual_seed(21)
+    buf = StratifiedReservoirBuffer(
+        bucket_capacities=(200, 200),
+        bucket_sample_weights=(0.5, 0.5),
+        bucket_fn=lambda f: f[:, 0].to(torch.long),
+        feature_dim=2,
+        num_actions=2,
+        device="cpu",
+        weighted=True,
+    )
+    rare_mask = torch.ones((10, 2), dtype=torch.bool)
+    common_mask = torch.ones((500, 2), dtype=torch.bool)
+    for t in range(1, 11):
+        w = float(t * t)
+        buf.add_batch(
+            torch.tensor([[0.0, float(t)]] * 10),
+            rare_mask,
+            torch.full((10, 2), float(t)),
+            torch.full((10,), w),
+        )
+        buf.add_batch(
+            torch.tensor([[1.0, float(t)]] * 500),
+            common_mask,
+            torch.full((500, 2), float(t * 10)),
+            torch.full((500,), w),
+        )
+
+    feats, _, targs, wts = buf.sample(2000)
+    is_rare = feats[:, 0] < 0.5
+    assert int(is_rare.sum().item()) == 1000
+    assert int((~is_rare).sum().item()) == 1000
+
+    expected_t = sum((t * t) * t for t in range(1, 11)) / sum(t * t for t in range(1, 11))
+    rare_mean = float((targs[is_rare, 0] * wts[is_rare]).sum().item() / wts[is_rare].sum().item())
+    common_mean = float((targs[~is_rare, 0] * wts[~is_rare]).sum().item() / wts[~is_rare].sum().item())
+    assert abs(rare_mean - expected_t) < 0.5
+    assert abs(common_mean - expected_t * 10.0) < 5.0

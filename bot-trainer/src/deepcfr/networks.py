@@ -9,7 +9,7 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .reservoir import ReservoirBuffer
+from .reservoir import TrainingBuffer
 
 LossMode = Literal["advantage", "strategy"]
 
@@ -188,7 +188,7 @@ def _build_lr_schedule(
 
 def train_network(
     model: nn.Module,
-    buffer: ReservoirBuffer,
+    buffer: TrainingBuffer,
     *,
     steps: int,
     batch_size: int,
@@ -204,7 +204,7 @@ def train_network(
         raise ValueError("Cannot train on an empty ReservoirBuffer")
     if steps <= 0:
         raise ValueError(f"steps must be positive, got {steps}")
-    if not bool(buffer.legal_mask[: buffer.size].any(dim=-1).all()):
+    if not buffer.all_samples_have_legal_action():
         raise ValueError("ReservoirBuffer contains a sample with no legal actions")
 
     device = buffer.device

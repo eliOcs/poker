@@ -6,7 +6,33 @@ so Advantage (M_V) and Strategy (M_Pi) training runs with zero host-device copie
 
 from __future__ import annotations
 
+from typing import Callable, Protocol
+
 import torch
+
+
+class TrainingBuffer(Protocol):
+    feature_dim: int
+    num_actions: int
+    device: torch.device
+
+    @property
+    def size(self) -> int: ...
+
+    def all_samples_have_legal_action(self) -> bool: ...
+
+    def sample(
+        self, batch_size: int
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]: ...
+
+    def sample_into(
+        self,
+        batch_size: int,
+        out_features: torch.Tensor,
+        out_mask: torch.Tensor,
+        out_targets: torch.Tensor,
+        out_weights: torch.Tensor,
+    ) -> None: ...
 
 
 class ReservoirBuffer:
@@ -43,6 +69,9 @@ class ReservoirBuffer:
         self.size = 0
         self.total_seen = 0
         self._weight_scale = 1.0
+
+    def all_samples_have_legal_action(self) -> bool:
+        return bool(self.legal_mask[: self.size].any(dim=-1).all())
 
     @torch.no_grad()
     def add_batch(
@@ -249,3 +278,137 @@ class ReservoirBuffer:
         out_mask.copy_(self.legal_mask.index_select(0, idx))
         out_targets.copy_(self.targets.index_select(0, idx))
         out_weights.copy_(self.weights.index_select(0, idx))
+
+
+class StratifiedReservoirBuffer:
+    """Infoset-stratified collection of ReservoirBuffers with balanced minibatch sampling."""
+
+    def __init__(
+        self,
+        bucket_capacities: tuple[int, ...],
+        bucket_sample_weights: tuple[float, ...],
+        bucket_fn: Callable[[torch.Tensor], torch.Tensor],
+        feature_dim: int,
+        num_actions: int,
+        device: torch.device | str = "cpu",
+        feature_dtype: torch.dtype = torch.float32,
+        weighted: bool = True,
+    ) -> None:
+        if not bucket_capacities or len(bucket_capacities) != len(bucket_sample_weights):
+            raise ValueError("bucket_capacities and bucket_sample_weights must be non-empty and equal length")
+        if any(w <= 0.0 for w in bucket_sample_weights):
+            raise ValueError("bucket_sample_weights must be strictly positive")
+        self.feature_dim = feature_dim
+        self.num_actions = num_actions
+        self.device = torch.device(device)
+        self.feature_dtype = feature_dtype
+        self._bucket_fn = bucket_fn
+        total_w = sum(bucket_sample_weights)
+        self._bucket_sample_weights = tuple(w / total_w for w in bucket_sample_weights)
+        self.buckets = tuple(
+            ReservoirBuffer(
+                cap,
+                feature_dim,
+                num_actions,
+                device=self.device,
+                feature_dtype=feature_dtype,
+                weighted=weighted,
+            )
+            for cap in bucket_capacities
+        )
+
+    @property
+    def size(self) -> int:
+        return sum(b.size for b in self.buckets)
+
+    def clear(self) -> None:
+        for b in self.buckets:
+            b.clear()
+
+    def all_samples_have_legal_action(self) -> bool:
+        return all(b.all_samples_have_legal_action() for b in self.buckets if b.size > 0)
+
+    @torch.no_grad()
+    def add_batch(
+        self,
+        features: torch.Tensor,
+        legal_mask: torch.Tensor,
+        targets: torch.Tensor,
+        weights: torch.Tensor,
+    ) -> None:
+        total_n = int(features.shape[0])
+        if (
+            int(legal_mask.shape[0]) != total_n
+            or int(targets.shape[0]) != total_n
+            or int(weights.shape[0]) != total_n
+        ):
+            raise ValueError(
+                f"Mismatched batch row counts: features={total_n}, legal_mask={legal_mask.shape[0]}, "
+                f"targets={targets.shape[0]}, weights={weights.shape[0]}"
+            )
+        if total_n == 0:
+            return
+        bucket_ids = self._bucket_fn(features)
+        num_b = len(self.buckets)
+        if bucket_ids.ndim != 1 or int(bucket_ids.shape[0]) != total_n:
+            raise ValueError(f"bucket_fn must return a 1D tensor of length {total_n}, got {tuple(bucket_ids.shape)}")
+        if bucket_ids.is_floating_point() or bucket_ids.dtype == torch.bool:
+            raise ValueError(f"bucket_fn must return integer bucket IDs, got {bucket_ids.dtype}")
+        if bool(((bucket_ids < 0) | (bucket_ids >= num_b)).any()):
+            raise ValueError(f"bucket_fn returned out-of-range bucket id (expected 0..{num_b - 1})")
+        for idx, buf in enumerate(self.buckets):
+            sel = bucket_ids == idx
+            if bool(sel.any()):
+                buf.add_batch(features[sel], legal_mask[sel], targets[sel], weights[sel])
+
+    def _allocate_counts(self, batch_size: int) -> list[tuple[int, int]]:
+        active = [(i, self._bucket_sample_weights[i]) for i, b in enumerate(self.buckets) if b.size > 0]
+        if not active:
+            raise ValueError("Cannot sample from an empty StratifiedReservoirBuffer")
+        w_sum = sum(w for _, w in active)
+        raw = [(i, batch_size * (w / w_sum)) for i, w in active]
+        counts = [[i, int(val)] for i, val in raw]
+        rem = batch_size - sum(c for _, c in counts)
+        fracs = sorted(
+            range(len(counts)),
+            key=lambda k: raw[k][1] - counts[k][1],
+            reverse=True,
+        )
+        for k in range(rem):
+            counts[fracs[k]][1] += 1
+        return [(i, c) for i, c in counts if c > 0]
+
+    @torch.no_grad()
+    def sample(
+        self, batch_size: int
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        out_f = torch.empty((batch_size, self.feature_dim), dtype=torch.float32, device=self.device)
+        out_m = torch.empty((batch_size, self.num_actions), dtype=torch.bool, device=self.device)
+        out_t = torch.empty((batch_size, self.num_actions), dtype=torch.float32, device=self.device)
+        out_w = torch.empty((batch_size,), dtype=torch.float32, device=self.device)
+        self.sample_into(batch_size, out_f, out_m, out_t, out_w)
+        return out_f, out_m, out_t, out_w
+
+    @torch.no_grad()
+    def sample_into(
+        self,
+        batch_size: int,
+        out_features: torch.Tensor,
+        out_mask: torch.Tensor,
+        out_targets: torch.Tensor,
+        out_weights: torch.Tensor,
+    ) -> None:
+        alloc = self._allocate_counts(batch_size)
+        off = 0
+        for b_idx, cnt in alloc:
+            end = off + cnt
+            self.buckets[b_idx].sample_into(
+                cnt,
+                out_features[off:end],
+                out_mask[off:end],
+                out_targets[off:end],
+                out_weights[off:end],
+            )
+            w_slice = out_weights[off:end]
+            w_slice.div_(torch.clamp(w_slice.mean(), min=1e-8))
+            off = end

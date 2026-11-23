@@ -88,6 +88,7 @@ class DecisionResponseDict(TypedDict):
 
 
 MAX_JS_SAFE_INT = (1 << 53) - 1
+PROB_CUTOFF = 0.08
 
 
 def _require_strict_int(value: object, name: str) -> int:
@@ -217,7 +218,7 @@ def decide_request(policy: DeepCFRPolicy, req: dict) -> DecisionResponseDict:
         p = float(probs[act.action_id])
         if not math.isfinite(p) or p < 0.0:
             raise RuntimeError(f"policy produced invalid probability {p!r} for action {act.action_id}")
-        if p <= 1e-6:
+        if p < PROB_CUTOFF:
             continue
         if isinstance(act, LegalFold):
             choices.append({"type": "fold", "p": p})

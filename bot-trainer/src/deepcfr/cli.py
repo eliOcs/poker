@@ -93,6 +93,7 @@ def _cmd_train(args: argparse.Namespace) -> None:
         card_embed_dim=args.card_embed_dim,
         num_blocks=args.num_blocks,
         lr=args.lr,
+        min_lr_ratio=args.min_lr_ratio,
         stack_mode=args.stack_mode,
         adv_buffer_capacity=args.buf_cap,
         strat_buffer_capacity=args.buf_cap,
@@ -100,6 +101,7 @@ def _cmd_train(args: argparse.Namespace) -> None:
         adv_weight_power=args.adv_weight_power,
         strat_weight_power=args.strat_weight_power,
         weighted_reservoir=not args.no_weighted_reservoir,
+        stratified_reservoir=not args.no_stratified_reservoir,
         normalize_advantages=not args.no_normalize_adv,
         use_amp=not args.no_amp,
         use_native=not args.no_native,
@@ -325,6 +327,13 @@ def _non_negative_float(raw: str) -> float:
     return value
 
 
+def _unit_interval_float(raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value) or value <= 0.0 or value > 1.0:
+        raise argparse.ArgumentTypeError(f"must be a finite number in (0, 1], got {raw}")
+    return value
+
+
 def _parse_torch_device(raw: str) -> torch.device:
     try:
         dev = torch.device(raw)
@@ -373,12 +382,14 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--card-embed-dim", type=_positive_int, default=64)
     p_tr.add_argument("--num-blocks", type=_positive_int, default=4)
     p_tr.add_argument("--lr", type=_positive_float, default=1e-3)
+    p_tr.add_argument("--min-lr-ratio", type=_unit_interval_float, default=0.01)
     p_tr.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
-    p_tr.add_argument("--buf-cap", type=_positive_int, default=3_500_000, help="Reservoir buffer capacity")
+    p_tr.add_argument("--buf-cap", type=_positive_int, default=3_600_000, help="Reservoir buffer capacity")
     p_tr.add_argument("--max-nodes", type=_positive_int, default=384, help="Max external-sampling nodes per hand")
-    p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.5)
-    p_tr.add_argument("--strat-weight-power", type=_non_negative_float, default=2.0)
+    p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.0)
+    p_tr.add_argument("--strat-weight-power", type=_non_negative_float, default=2.5)
     p_tr.add_argument("--no-weighted-reservoir", action="store_true", help="Use uniform Vitter R reservoir")
+    p_tr.add_argument("--no-stratified-reservoir", action="store_true", help="Disable per-street stratified reservoirs")
     p_tr.add_argument("--no-normalize-adv", action="store_true", help="Disable pot+stack infoset regret scaling")
     p_tr.add_argument("--no-amp", action="store_true", help="Disable BF16 mixed-precision training")
     p_tr.add_argument("--no-native", action="store_true", help="Disable C++/OpenMP traversal accelerator")

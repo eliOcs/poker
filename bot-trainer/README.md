@@ -40,21 +40,21 @@ uv sync --extra dev
 
 ### Exporting & Deploying to Production
 
-Export the Strategy Network from any `.pt` checkpoint to the compact `.dcp` binary format (~6–11 MB float32 depending on width/depth) served directly by Pluton Poker's zero-dependency Node.js engine (`src/backend/deepcfr/serve.js`):
+Export the Strategy Network from any `.pt` checkpoint to the compact `.dcp` binary format (~6–16 MB float32 depending on width/depth) served directly by Pluton Poker's zero-dependency Node.js engine (`src/backend/deepcfr/serve.js`):
 
 ```bash
 # 1. Export strategy weights
 .venv/bin/deepcfr export \
-  --checkpoint runs/v3_512x4_300/latest.pt \
-  --out runs/v3_512x4_300/deepcfr-v3.dcp
+  --checkpoint runs/v4_512x6_800/ckpt_iter_0500.pt \
+  --out runs/v4_512x6_800/deepcfr-v4.dcp
 
 # 2. Test locally with the pure Node.js server
 BOT_ENGINE_PATH=./src/backend/deepcfr/serve.js \
-BOT_BLUEPRINT_PATH=./bot-trainer/runs/v3_512x4_300/deepcfr-v3.dcp \
+BOT_BLUEPRINT_PATH=./bot-trainer/runs/v4_512x6_800/deepcfr-v4.dcp \
 npm start
 
 # 3. Upload to production EBS volume and deploy
-npm run upload:blueprint -- bot-trainer/runs/v3_512x4_300/deepcfr-v3.dcp
+npm run upload:blueprint -- bot-trainer/runs/v4_512x6_800/deepcfr-v4.dcp
 ```
 
 During training, you can also serve `.pt` checkpoints directly without exporting via `BOT_ENGINE_PATH="./bot-trainer/bin/deepcfr-serve"`.
@@ -71,12 +71,16 @@ During training, you can also serve `.pt` checkpoints directly without exporting
   Deep CFR with GPU-resident reservoir buffers and CUDA-graphed BF16/fused-AdamW
   cosine-LR updates (with fresh advantage network initialization each iteration,
   verified on Leduc to outperform warm-starting).
-- **Scale-invariant advantage normalization & weighted reservoirs.** Dividing
-  regrets by a deterministic pot-and-effective-stack infoset scale is unbiased
-  and exact under regret matching while equalizing gradient variance across
-  streets and 20–200 BB stack depths. Horvitz-Thompson weighted reservoir
-  replacement evicts noisy early iterations proportionally to cumulative weight
-  while keeping unbiased expectations and uniform sample weights.
+- **Scale-invariant advantage normalization & stratified weighted reservoirs.**
+  Dividing regrets by a deterministic pot-and-effective-stack infoset scale is
+  unbiased and exact under regret matching while equalizing gradient variance
+  across streets and 20–200 BB stack depths. Infoset-stratified Horvitz-Thompson
+  weighted reservoirs give rare preflop spots dedicated capacity and minibatch
+  share while evicting noisy early iterations proportionally to cumulative
+  weight.
+- **Inference-time tail pruning.** Neural softmax strategy heads carry low-probability
+  noise tails on dominated actions; both the Python and Node.js servers prune
+  sub-threshold tail actions and renormalize surviving legal choices in lockstep.
 - **Native C++ traversal with batched GPU inference.** Pure Python tree stepping
   and feature encoding left the GPU idle; compiling the identical state machine
   and encoder into a C++17/OpenMP shared library drives large BF16 GPU waves at

@@ -16,12 +16,41 @@ const SERVE_PATH = new URL(
 ).pathname;
 
 /**
+ * @typedef {[number, number, number, number, number, number, number, number]} EightBiases
+ */
+
+/**
+ * @param {number} totalFloats
+ * @param {EightBiases | undefined} headBias
+ */
+function buildSyntheticPayload(totalFloats, headBias) {
+  const payload = Buffer.alloc(totalFloats * 4);
+  if (headBias) {
+    const biasOffset = (totalFloats - headBias.length) * 4;
+    for (const [i, bias] of headBias.entries()) {
+      payload.writeFloatLE(bias, biasOffset + i * 4);
+    }
+    return payload;
+  }
+  for (let i = 0; i < totalFloats; i += 1) {
+    payload.writeFloatLE(((i % 19) - 9) * 0.01, i * 4);
+  }
+  return payload;
+}
+
+/**
  * @param {string} outPath
- * @param {{ hiddenDim?: number, cardEmbedDim?: number, numBlocks?: number, iteration?: number }} [opts]
+ * @param {{ hiddenDim?: number, cardEmbedDim?: number, numBlocks?: number, iteration?: number, headBias?: EightBiases }} [opts]
  */
 function writeSyntheticDcp(
   outPath,
-  { hiddenDim = 16, cardEmbedDim = 8, numBlocks = 1, iteration = 7 } = {},
+  {
+    hiddenDim = 16,
+    cardEmbedDim = 8,
+    numBlocks = 1,
+    iteration = 7,
+    headBias,
+  } = {},
 ) {
   const featureDim = 206;
   const numActions = 8;
@@ -87,10 +116,7 @@ function writeSyntheticDcp(
     (sum, t) => sum + t.shape.reduce((p, d) => p * d, 1),
     0,
   );
-  const payload = Buffer.alloc(totalFloats * 4);
-  for (let i = 0; i < totalFloats; i += 1) {
-    payload.writeFloatLE(((i % 19) - 9) * 0.01, i * 4);
-  }
+  const payload = buildSyntheticPayload(totalFloats, headBias);
 
   fs.writeFileSync(
     outPath,
@@ -201,5 +227,30 @@ describe("Node Deep CFR inference engine", () => {
     assert.ok(decision.strategy.length > 0);
     const total = decision.strategy.reduce((sum, c) => sum + c.p, 0);
     assert.ok(Math.abs(total - 1) < 1e-3);
+  });
+
+  it("prunes low-probability softmax tails and renormalizes surviving actions", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-prune-"));
+    tmpDirs.push(dir);
+    const modelPath = path.join(dir, "prune.dcp");
+    writeSyntheticDcp(modelPath, {
+      headBias: [3.0, 2.0, -2.0, -3.0, -4.0, -5.0, -5.0, -6.0],
+    });
+
+    const model = loadPolicyModel(modelPath);
+    const resp = decideRequest(model, {
+      id: 9,
+      button: 0,
+      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+      seat: 3,
+      hole: ["4s", "9c"],
+      board: [],
+      actions: [],
+    });
+
+    const types = resp.strategy.map((c) => c.type);
+    assert.deepStrictEqual(types, ["fold", "call"]);
+    const total = resp.strategy.reduce((sum, c) => sum + c.p, 0);
+    assert.ok(Math.abs(total - 1) < 1e-5);
   });
 });

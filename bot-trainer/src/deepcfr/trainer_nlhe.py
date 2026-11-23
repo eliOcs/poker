@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from deepcfr.evaluator import sample_abstract_actions
-from deepcfr.features import NLHE_FEATURE_DIM, SCALAR_OFFSET, encode_states_batch
+from deepcfr.features import NLHE_FEATURE_DIM, SCALAR_OFFSET, STREET_OFFSET, encode_states_batch
 from deepcfr.games.abstraction import AbstractActionId, LegalActionSet, NUM_ACTIONS
 from deepcfr.games.nlhe6max import (
     BIG_BLIND,
@@ -23,7 +23,7 @@ from deepcfr.games.nlhe6max import (
     sample_random_hands,
 )
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching, train_network
-from deepcfr.reservoir import ReservoirBuffer
+from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 
 PolicyMode = Literal["strategy", "advantage"]
 StateDictKey = Literal["strategy_state_dict", "advantage_state_dict"]
@@ -53,6 +53,7 @@ class NLHETrainConfig:
     card_embed_dim: int = 64
     num_blocks: int = 4
     lr: float = 1e-3
+    min_lr_ratio: float = 0.01
     weight_decay: float = 1e-4
     adv_buffer_capacity: int = 1_500_000
     strat_buffer_capacity: int = 1_500_000
@@ -60,9 +61,10 @@ class NLHETrainConfig:
     min_stack_bb: float = 20.0
     max_stack_bb: float = 200.0
     max_nodes_per_hand: int = 160
-    adv_weight_power: float = 1.5
-    strat_weight_power: float = 2.0
+    adv_weight_power: float = 1.0
+    strat_weight_power: float = 2.5
     weighted_reservoir: bool = True
+    stratified_reservoir: bool = True
     normalize_advantages: bool = True
     use_amp: bool = True
     use_native: bool = True
@@ -76,12 +78,33 @@ class NLHETrainConfig:
 
 
 _FEATURE_LOG_SCALE = 5.0
+_STRAT_BUCKET_CAP_RATIOS = (0.11, 0.19, 0.25, 0.24, 0.21)
+_STRAT_BUCKET_SAMPLE_WEIGHTS = (0.125, 0.125, 0.25, 0.25, 0.25)
+
+
+def nlhe_infoset_bucket(feats: torch.Tensor) -> torch.Tensor:
+    streets = feats[:, STREET_OFFSET : STREET_OFFSET + 4].argmax(dim=-1)
+    is_preflop_raised = (streets == 0) & (feats[:, SCALAR_OFFSET + 7] > 0.0)
+    return torch.where(streets == 0, is_preflop_raised.to(torch.long), streets + 1)
+
+
+def _split_bucket_capacities(total_capacity: int) -> tuple[int, ...]:
+    num_buckets = len(_STRAT_BUCKET_CAP_RATIOS)
+    if total_capacity < num_buckets:
+        raise ValueError(f"stratified reservoir requires capacity >= {num_buckets}, got {total_capacity}")
+    caps = [max(1, int(round(total_capacity * r))) for r in _STRAT_BUCKET_CAP_RATIOS]
+    while sum(caps) > total_capacity:
+        largest = max(range(num_buckets), key=lambda i: caps[i])
+        caps[largest] -= 1
+    while sum(caps) < total_capacity:
+        caps[2] += 1
+    return tuple(caps)
 
 
 def compute_infoset_regret_scale(feats_np: np.ndarray) -> np.ndarray:
     pot_bb = np.expm1(feats_np[:, SCALAR_OFFSET + 0].astype(np.float64) * _FEATURE_LOG_SCALE)
     eff_bb = np.expm1(feats_np[:, SCALAR_OFFSET + 4].astype(np.float64) * _FEATURE_LOG_SCALE)
-    scale = 0.5 * np.maximum(pot_bb + eff_bb, 2.0)
+    scale = np.maximum(pot_bb, 1.5) + 0.15 * eff_bb
     if not np.isfinite(scale).all() or bool((scale <= 0.0).any()):
         raise ValueError("Computed non-positive or non-finite infoset regret scale")
     return scale.astype(np.float32)
@@ -525,22 +548,30 @@ def train_deep_cfr_nlhe(
 
     # Store features in float16 on CUDA to maximize reservoir capacity inside 8 GB VRAM
     feat_dtype = torch.float16 if dev.type == "cuda" else torch.float32
-    adv_buffer = ReservoirBuffer(
-        cfg.adv_buffer_capacity,
-        NLHE_FEATURE_DIM,
-        NUM_ACTIONS,
-        device=dev,
-        feature_dtype=feat_dtype,
-        weighted=cfg.weighted_reservoir,
-    )
-    strat_buffer = ReservoirBuffer(
-        cfg.strat_buffer_capacity,
-        NLHE_FEATURE_DIM,
-        NUM_ACTIONS,
-        device=dev,
-        feature_dtype=feat_dtype,
-        weighted=cfg.weighted_reservoir,
-    )
+
+    def make_buffer(capacity: int) -> ReservoirBuffer | StratifiedReservoirBuffer:
+        if cfg.stratified_reservoir:
+            return StratifiedReservoirBuffer(
+                _split_bucket_capacities(capacity),
+                _STRAT_BUCKET_SAMPLE_WEIGHTS,
+                nlhe_infoset_bucket,
+                NLHE_FEATURE_DIM,
+                NUM_ACTIONS,
+                device=dev,
+                feature_dtype=feat_dtype,
+                weighted=cfg.weighted_reservoir,
+            )
+        return ReservoirBuffer(
+            capacity,
+            NLHE_FEATURE_DIM,
+            NUM_ACTIONS,
+            device=dev,
+            feature_dtype=feat_dtype,
+            weighted=cfg.weighted_reservoir,
+        )
+
+    adv_buffer = make_buffer(cfg.adv_buffer_capacity)
+    strat_buffer = make_buffer(cfg.strat_buffer_capacity)
 
     def make_net() -> NLHEDeepCFRNet:
         return NLHEDeepCFRNet(
@@ -625,6 +656,7 @@ def train_deep_cfr_nlhe(
             steps=cfg.adv_train_steps,
             batch_size=min(cfg.batch_size, max(64, adv_buffer.size)),
             lr=adv_lr,
+            min_lr_ratio=cfg.min_lr_ratio,
             weight_decay=cfg.weight_decay,
             loss_mode="advantage",
             use_cuda_graph=cfg.use_cuda_graph,
@@ -656,6 +688,7 @@ def train_deep_cfr_nlhe(
                 steps=cfg.strat_train_steps,
                 batch_size=min(cfg.batch_size, max(64, strat_buffer.size)),
                 lr=cfg.lr,
+                min_lr_ratio=cfg.min_lr_ratio,
                 weight_decay=cfg.weight_decay,
                 loss_mode="strategy",
                 use_cuda_graph=cfg.use_cuda_graph,
@@ -697,6 +730,7 @@ def train_deep_cfr_nlhe(
             steps=cfg.strat_train_steps,
             batch_size=min(cfg.batch_size, max(64, strat_buffer.size)),
             lr=cfg.lr,
+            min_lr_ratio=cfg.min_lr_ratio,
             weight_decay=cfg.weight_decay,
             loss_mode="strategy",
             use_cuda_graph=cfg.use_cuda_graph,
