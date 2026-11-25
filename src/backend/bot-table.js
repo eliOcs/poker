@@ -8,6 +8,7 @@ import { BOT_TABLE_STACK_BIG_BLINDS } from "./poker/game-constants.js";
 import { applyGameAction } from "./websocket-handler.js";
 import { createLog, emitLog } from "./logger.js";
 import { BOTS } from "./bot-roster.js";
+import { gradeDecision, wagerName } from "./decision-feedback.js";
 import { snapToStep } from "../shared/snap-to-step.js";
 
 /**
@@ -20,6 +21,14 @@ import { snapToStep } from "../shared/snap-to-step.js";
  * @typedef {import('./bot-engine.js').EngineChoice} EngineChoice
  * @typedef {import('./bot-engine.js').EngineRequest} EngineRequest
  * @typedef {{ action: "fold"|"check"|"call"|"allIn" } | { action: "bet"|"raise", amount: number }} BotAction
+ *
+ * @typedef {object} LearnerDecision - The learner's turn, until their action is graded
+ * @property {number} handNumber
+ * @property {number} actionIndex - Where the learner's action lands in the hand's engine actions
+ * @property {OccupiedSeat} seat
+ * @property {import('./decision-feedback.js').DecisionSpot} spot
+ * @property {EngineRequest} request
+ * @property {EngineChoice[]} [strategy] - Once the engine answers
  */
 
 const TABLE_SIZE = 6;
@@ -112,16 +121,34 @@ export function buildEngineRequest(game, seatIndex) {
     seat: seatIndex,
     hole: seat.cards,
     board: game.board.cards,
-    actions: recorder.actions.flatMap((action) => {
-      const type = ENGINE_ACTION_TYPES[action.action];
-      if (!type) return [];
-      return [
-        type === "raise"
-          ? { type, to: /** @type {number} */ (action.amount) }
-          : { type },
-      ];
-    }),
+    actions: recordedEngineActions(game),
   };
+}
+
+/**
+ * @param {Game} game
+ * @returns {EngineAction[]}
+ */
+function recordedEngineActions(game) {
+  return HandHistory.getRecorder(game.id).actions.flatMap((action) => {
+    const type = ENGINE_ACTION_TYPES[action.action];
+    if (!type) return [];
+    return [
+      type === "raise"
+        ? { type, to: /** @type {number} */ (action.amount) }
+        : { type },
+    ];
+  });
+}
+
+/**
+ * @param {Game} game
+ * @param {OccupiedSeat} seat
+ * @returns {import('./decision-feedback.js').DecisionSpot}
+ */
+function getDecisionSpot(game, seat) {
+  if (game.hand.currentBet === 0) return "unopened";
+  return seat.bet < game.hand.currentBet ? "facingBet" : "matched";
 }
 
 /**
@@ -170,7 +197,7 @@ export function toBotAction(game, seatIndex, choice) {
     step: Betting.getBetStep(game),
   });
   if (amount === allInTo) return { action: "allIn" };
-  return { action: game.hand.currentBet === 0 ? "bet" : "raise", amount };
+  return { action: wagerName(getDecisionSpot(game, seat)), amount };
 }
 
 /**
@@ -185,6 +212,8 @@ export function toBotAction(game, seatIndex, choice) {
 export function createBotDriver({ engine, games, broadcast }) {
   /** @type {WeakMap<Game, string>} the decision each table awaits */
   const awaiting = new WeakMap();
+  /** @type {WeakMap<Game, LearnerDecision>} */
+  const learnerDecisions = new WeakMap();
 
   /**
    * One key per decision: any action, by anyone, changes it.
@@ -266,22 +295,88 @@ export function createBotDriver({ engine, games, broadcast }) {
   }
 
   /**
+   * Asks the engine what it would play in the learner's spot, to grade the
+   * learner's action against once they take it.
    * @param {Game} game
-   * @returns {number|undefined} the acting seat, if a bot sits there
+   * @param {number} seatIndex
    */
-  function getActingBotSeat(game) {
+  async function adviseLearner(game, seatIndex) {
+    const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
+    const request = buildEngineRequest(game, seatIndex);
+    /** @type {LearnerDecision} */
+    const decision = {
+      handNumber: game.handNumber,
+      actionIndex: request.actions.length,
+      seat,
+      spot: getDecisionSpot(game, seat),
+      request,
+    };
+    learnerDecisions.set(game, decision);
+    try {
+      decision.strategy = (await engine.decide(request)).strategy;
+    } catch (err) {
+      const log = createLog("learner_decision");
+      log.context.game = { tableId: game.id, handNumber: decision.handNumber };
+      log.context.engine = { request };
+      log.context.error = { message: err.message };
+      emitLog(log);
+      return;
+    }
+    if (games.get(game.id) !== game) return;
+    if (gradeLearnerDecision(game)) {
+      broadcast({ type: "gameState", gameId: game.id });
+    }
+  }
+
+  /**
+   * Grades the learner's action once both it and the engine's strategy for
+   * that spot are known.
+   * @param {Game} game
+   * @returns {boolean} whether feedback was added
+   */
+  function gradeLearnerDecision(game) {
+    const decision = learnerDecisions.get(game);
+    if (!decision?.strategy) return false;
+    if (decision.handNumber !== game.handNumber) {
+      learnerDecisions.delete(game);
+      return false;
+    }
+    const action = recordedEngineActions(game)[decision.actionIndex];
+    if (!action) return false;
+    learnerDecisions.delete(game);
+
+    const feedback = gradeDecision(decision.strategy, action, decision.spot);
+    Seat.recordDecisionFeedback(decision.seat, feedback);
+    const log = createLog("learner_decision");
+    log.context.game = { tableId: game.id, handNumber: decision.handNumber };
+    log.context.engine = {
+      request: decision.request,
+      strategy: decision.strategy,
+    };
+    log.context.action = action;
+    log.context.grade = feedback.grade;
+    emitLog(log);
+    return true;
+  }
+
+  /**
+   * @param {Game} game
+   * @returns {OccupiedSeat|undefined}
+   */
+  function getActingSeat(game) {
     const seatIndex = game.hand.actingSeat;
     if (seatIndex === -1) return;
     const seat = game.seats[seatIndex];
     if (!seat || seat.empty) {
       throw new Error(`seat ${seatIndex} is to act but has no player`);
     }
-    return seat.player.bot ? seatIndex : undefined;
+    return seat;
   }
 
   return function driveBots(gameId) {
     const game = games.get(gameId);
     if (game?.kind !== "bots") return;
+    gradeLearnerDecision(game);
 
     if (game.hand.phase === "waiting") {
       if (game.countdown === undefined && Actions.canDealHand(game)) {
@@ -291,11 +386,13 @@ export function createBotDriver({ engine, games, broadcast }) {
       return;
     }
 
-    const seatIndex = getActingBotSeat(game);
-    if (seatIndex === undefined) return;
+    const seat = getActingSeat(game);
+    if (!seat) return;
     const key = decisionKey(game);
     if (awaiting.get(game) === key) return;
     awaiting.set(game, key);
-    void decide(game, seatIndex, key);
+    const seatIndex = game.hand.actingSeat;
+    if (seat.player.bot) void decide(game, seatIndex, key);
+    else void adviseLearner(game, seatIndex);
   };
 }

@@ -44,6 +44,7 @@ function getPreActionProps(game, seatIndex) {
   return {
     phase: hand.phase,
     preAction: seat?.preAction,
+    decisionFeedback: seat?.decisionFeedback,
     currentBet: hand.currentBet,
     myBet: seat?.bet ?? 0,
   };
@@ -81,6 +82,7 @@ export function renderActionPanel(
     .bustedPosition=${bustedPosition}
     .isWinner=${isWinner}
     .preAction=${pre.preAction}
+    .decisionFeedback=${pre.decisionFeedback}
     .currentBet=${pre.currentBet}
     .myBet=${pre.myBet}
     .connectionStatus=${host.connectionStatus}

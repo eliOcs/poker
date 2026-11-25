@@ -185,6 +185,7 @@ import { HIDDEN, getRank } from "./deck.js";
  * @property {import('./pre-action.js').PreAction} [preAction] - Pre-selected action (own seat only)
  * @property {boolean} [pendingSitOut] - Whether player has pending sit-out (own seat only)
  * @property {CardChoiceView} [cardChoice] - The player's show-or-muck choice (own seat only)
+ * @property {import('../decision-feedback.js').DecisionFeedback} [decisionFeedback] - How the learner's last action compares with the bot engine's strategy (own seat only)
  */
 
 /**
@@ -863,6 +864,7 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
           preAction: seat.preAction,
           pendingSitOut: seat.pendingSitOut,
           cardChoice: getCardChoice(seat),
+          decisionFeedback: seat.decisionFeedback,
         }
       : {}),
   };

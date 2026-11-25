@@ -128,4 +128,87 @@ export const BOT_TABLE_TEST_CASES = {
         ],
       }),
     ),
+
+  "game-bots-feedback-waiting": () =>
+    botTableView(
+      createGame({
+        button: 3,
+        blinds: { ante: 0, small: 50, big: 100 },
+        board: { cards: ["Qs", "7d", "2c"] },
+        hand: {
+          phase: "flop",
+          collectedPot: 650,
+          currentBet: 0,
+          actingSeat: 2,
+        },
+        seats: [
+          createPlayer("You", {
+            isCurrentPlayer: true,
+            stack: 9700,
+            cards: ["Qh", "Qd"],
+            lastAction: "check",
+            actions: [{ action: "preAction", callAmount: 0 }],
+            handRank: "Three of a Kind, Queens",
+            decisionFeedback: {
+              grade: "correct",
+              strategy: [
+                { action: "check", frequency: 0.62 },
+                { action: "bet", to: 220, frequency: 0.31 },
+                { action: "bet", to: 490, frequency: 0.07 },
+              ],
+              chosen: 0,
+            },
+          }),
+          bot("Ada", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Chip", { stack: 9700, isActing: true }),
+          bot("Pixel", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Turing", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Volt", { folded: true, cards: [], lastAction: "fold" }),
+        ],
+      }),
+    ),
+
+  // The previous decision stays graded while the learner makes the next one.
+  "game-bots-feedback-acting": () =>
+    botTableView(
+      createGame({
+        button: 3,
+        blinds: { ante: 0, small: 50, big: 100 },
+        board: { cards: ["Qs", "7d", "2c"] },
+        hand: {
+          phase: "flop",
+          collectedPot: 650,
+          currentBet: 220,
+          actingSeat: 0,
+        },
+        seats: [
+          createPlayer("You", {
+            isCurrentPlayer: true,
+            isActing: true,
+            stack: 9700,
+            cards: ["Kh", "Jd"],
+            actions: [
+              { action: "fold" },
+              { action: "call", amount: 220 },
+              { action: "raise", min: 440, max: 9700, step: 50 },
+            ],
+            handRank: "K High",
+            decisionFeedback: {
+              grade: "incorrect",
+              strategy: [
+                { action: "fold", frequency: 0.02 },
+                { action: "call", frequency: 0.78 },
+                { action: "raise", to: 750, frequency: 0.2 },
+              ],
+              chosen: 0,
+            },
+          }),
+          bot("Ada", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Chip", { stack: 9480, bet: 220, lastAction: "bet" }),
+          bot("Pixel", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Turing", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Volt", { folded: true, cards: [], lastAction: "fold" }),
+        ],
+      }),
+    ),
 };

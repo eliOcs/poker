@@ -22,6 +22,10 @@ test("plays hands against bots at a private table", async ({
   const checkOrCall = player1.actionPanel.getByRole("button", {
     name: /^(Check|Call)\b/,
   });
+  await checkOrCall.click();
+  await expect(player1.actionPanel.locator(".decision-feedback")).toContainText(
+    "Correct",
+  );
   await expect(async () => {
     if (await checkOrCall.isVisible()) await checkOrCall.click();
     expect(await player1.getServerHandNumber()).toBeGreaterThanOrEqual(3);

@@ -65,6 +65,12 @@ function drivenTable(decide, game) {
   return { games, requests, drive };
 }
 
+/** @param {import('../../src/backend/poker/game.js').Game|undefined} game */
+function isLearnersTurn(game) {
+  const learner = game && seatView(game, 0);
+  return Boolean(learner && !learner.empty && learner.isActing);
+}
+
 /** @param {() => boolean} condition */
 async function waitFor(condition) {
   for (let i = 0; i < 200 && !condition(); i += 1) await delay(1);
@@ -214,7 +220,7 @@ describe("bot table", () => {
     });
   });
 
-  it("plays every bot seat until the learner is to act", async () => {
+  it("plays every bot seat until the learner is to act, then asks about the learner's spot", async () => {
     game = dealtTable();
     const { requests, drive } = drivenTable(
       async () => ({ strategy: [{ type: "call", p: 1 }], source: "blueprint" }),
@@ -226,11 +232,11 @@ describe("bot table", () => {
 
     assert.deepStrictEqual(
       requests.map((request) => request.seat),
-      [3, 4, 5],
+      [3, 4, 5, 0],
     );
     assert.deepStrictEqual(
       requests.map((request) => request.actions.length),
-      [0, 1, 2],
+      [0, 1, 2, 3],
     );
     assert.deepStrictEqual(
       spectatorView(game)
@@ -238,6 +244,82 @@ describe("bot table", () => {
         .map((seat) => !seat.empty && seat.bet),
       [100, 100, 100],
     );
+  });
+
+  it("grades the learner's action against the engine's strategy for that spot", async () => {
+    game = dealtTable();
+    const { games, drive } = drivenTable(
+      async (request) => ({
+        strategy:
+          request.seat === 0
+            ? [
+                { type: "fold", p: 0.25 },
+                { type: "call", p: 0.25 },
+                { type: "raise", to: 250, p: 0.5 },
+              ]
+            : [{ type: "call", p: 1 }],
+        source: "blueprint",
+      }),
+      game,
+    );
+    drive(game.id);
+    await waitFor(() => isLearnersTurn(game));
+    await delay(1);
+
+    act(game, "raise", { amount: 250 });
+    drive(game.id);
+
+    const learner = seatView(game, 0);
+    assert.ok(!learner.empty);
+    assert.deepStrictEqual(learner.decisionFeedback, {
+      grade: "correct",
+      strategy: [
+        { action: "fold", frequency: 0.25 },
+        { action: "call", frequency: 0.25 },
+        { action: "raise", to: 250, frequency: 0.5 },
+      ],
+      chosen: 2,
+    });
+    games.delete(game.id);
+  });
+
+  it("grades a learner who acts before the engine answers", async () => {
+    game = dealtTable();
+    /** @type {(decision: import('../../src/backend/bot-engine.js').EngineDecision) => void} */
+    let answerLearner = () => {};
+    const { games, drive } = drivenTable(
+      (request) =>
+        request.seat === 0
+          ? new Promise((resolve) => {
+              answerLearner = resolve;
+            })
+          : Promise.resolve({
+              strategy: [{ type: "call", p: 1 }],
+              source: "blueprint",
+            }),
+      game,
+    );
+    drive(game.id);
+    await waitFor(() => isLearnersTurn(game));
+
+    act(game, "fold");
+    drive(game.id);
+    answerLearner({
+      strategy: [
+        { type: "fold", p: 0.01 },
+        { type: "call", p: 0.99 },
+      ],
+      source: "blueprint",
+    });
+
+    await waitFor(() => {
+      const learner = game && seatView(game, 0);
+      return Boolean(learner && !learner.empty && learner.decisionFeedback);
+    });
+    const learner = seatView(game, 0);
+    assert.ok(!learner.empty);
+    assert.strictEqual(learner.decisionFeedback?.grade, "incorrect");
+    games.delete(game.id);
   });
 
   it("logs each decision with all a replay needs", async (t) => {
@@ -264,7 +346,7 @@ describe("bot table", () => {
       });
     assert.deepStrictEqual(
       engines.map((engine) => engine.request),
-      requests,
+      requests.filter((request) => request.seat !== 0),
     );
     for (const engine of engines) {
       assert.deepStrictEqual(engine.strategy, strategy);

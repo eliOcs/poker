@@ -173,6 +173,15 @@ and showdown are the same code as everywhere else. What differs:
   returned mix with the game's RNG (so `RNG_SEED` keeps e2e runs
   reproducible) and applies the action through the same
   path as a WebSocket action. If the engine fails, the bot checks or folds.
+- **The learner's decisions are graded.** When the learner is to act, the
+  driver asks the engine what it would play in their spot, and grades their
+  action against that mix once it is recorded (`decision-feedback.js`). A
+  mixed strategy has no single right answer, so an action is correct when the
+  engine takes it often, close when it does so rarely or with a bet size it
+  never uses, and incorrect otherwise. The grade stays on the learner's seat
+  until the table clears for the next hand, because bots answer within
+  milliseconds and the learner would otherwise never see it. Nothing about
+  the engine's view reaches the learner before they act.
 
 The engine (`bot-engine.js`) runs as one child process answering JSON lines
 (`BOT_ENGINE_PATH serve --blueprint BOT_BLUEPRINT_PATH`). A child process needs

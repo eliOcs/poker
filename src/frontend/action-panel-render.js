@@ -6,6 +6,7 @@ import { renderRebuyDecision } from "./action-panel-rebuy.js";
 import { ICONS } from "./icons.js";
 import { formatPosition } from "./action-panel-format.js";
 import { renderShowButtons } from "./action-panel-show.js";
+import { renderDecisionFeedback } from "./decision-feedback.js";
 import {
   renderRegisterButton,
   renderSignInButton,
@@ -518,9 +519,8 @@ export function renderActionPanel(panel) {
     return html`<span class="waiting">Waiting for server...</span>`;
   }
 
-  if (!panel.actions || panel.actions.length === 0) {
-    return renderWithoutActions(panel);
-  }
-
-  return renderForActionMap(panel, buildActionMap(panel.actions));
+  const content = panel.actions?.length
+    ? renderForActionMap(panel, buildActionMap(panel.actions))
+    : renderWithoutActions(panel);
+  return html`${renderDecisionFeedback(panel.decisionFeedback, panel.displayBigBlind)}${content}`;
 }

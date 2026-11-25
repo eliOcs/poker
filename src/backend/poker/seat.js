@@ -49,6 +49,7 @@
  * @property {boolean} [mucked] - Cards were discarded without being shown
  * @property {number} [bustedPosition] - Tournament finishing position (e.g., 6 for 6th place)
  * @property {import('./pre-action.js').PreAction} [preAction] - Pre-selected action for when turn arrives
+ * @property {import('../decision-feedback.js').DecisionFeedback} [decisionFeedback] - At a bot table, how the learner's last action this hand compares with the engine's strategy
  */
 
 /**
@@ -117,6 +118,15 @@ export function clearHand(seat) {
   delete seat.muckDecision;
   delete seat.pendingShow;
   delete seat.mucked;
+  delete seat.decisionFeedback;
+}
+
+/**
+ * @param {OccupiedSeat} seat
+ * @param {import('../decision-feedback.js').DecisionFeedback} feedback
+ */
+export function recordDecisionFeedback(seat, feedback) {
+  seat.decisionFeedback = feedback;
 }
 
 /**

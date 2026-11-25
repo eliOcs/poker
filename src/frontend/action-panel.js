@@ -25,6 +25,7 @@ class ActionPanel extends LitElement {
       totalPot: { type: Number },
       phase: { type: String },
       preAction: { type: Object },
+      decisionFeedback: { type: Object },
       currentBet: { type: Number },
       myBet: { type: Number },
       connectionStatus: { type: String },
@@ -51,6 +52,7 @@ class ActionPanel extends LitElement {
     this.totalPot = 0;
     this.phase = "preflop";
     this.preAction = undefined;
+    this.decisionFeedback = undefined;
     this.currentBet = 0;
     this.myBet = 0;
     this.connectionStatus = "connected";
