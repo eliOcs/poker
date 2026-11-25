@@ -139,7 +139,8 @@ npm run validate       # everything below; also the pre-commit hook
 `npm run validate` runs formatting, linting, type checking, Knip (unused
 files, exports and dependencies), jscpd (duplication), dependency-cruiser
 (architectural rules: no cycles, no orphans, the frontend never imports the
-backend), unit tests, the e2e smoke test, the UI catalog in Docker, and
+backend), unit tests, every e2e test except the stress tests, the UI catalog in
+Docker, and
 `npm run review`. Docker must be running. The review step sends uncommitted
 changes to the Codex CLI and checks them against
 [semantic review rules](scripts/review/rules.md) that linters cannot express.
@@ -147,7 +148,8 @@ It caches a failed review's session ID to resume on retries and reuses a cached
 pass when the uncommitted worktree is unchanged (`REVIEW_FRESH=1` forces a new
 review).
 CI runs the same checks except duplication, dependency rules and the review,
-and it runs the UI catalog natively on Ubuntu instead of in Docker.
+runs only the e2e smoke test, and runs the UI catalog natively on Ubuntu
+instead of in Docker.
 
 Type checking uses the TypeScript 7 native compiler (`@typescript/native`). The
 `typescript` dependency is an alias for TypeScript 6 because ESLint still needs

@@ -54,8 +54,9 @@ catalog tests do the same. A running dev server is never affected.
   only last a few frames at that speed.
 - `DEBUG_E2E=1` forwards page console output and errors.
 
-The pre-commit hook and CI run only `npm run test:e2e:smoke`; run the full
-suite when you change game flow.
+The pre-commit hook runs every spec except the stress tests
+(`npm run test:e2e:no-stress`), and CI runs only `npm run test:e2e:smoke`. Run
+the stress tests when you change game flow.
 
 ### Coverage
 
