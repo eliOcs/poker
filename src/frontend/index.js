@@ -42,7 +42,7 @@ export class Game extends LitElement {
   static get properties() {
     return {
       gameId: { type: String, attribute: "game-id" },
-      gameKind: { type: String, reflect: true, attribute: "game-kind" },
+      gameKind: { type: String },
       tournamentId: { type: String },
       mttTournament: { type: Object },
       tournamentFinishPosition: { type: Number },

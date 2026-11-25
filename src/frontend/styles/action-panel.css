@@ -8,11 +8,6 @@
     :where(:scope) {
       --action-panel-height: 172px;
     }
-
-    /* Room for the decision feedback above the betting controls. */
-    :where(:scope[game-kind="bots"]) {
-      --action-panel-height: 216px;
-    }
   }
 }
 

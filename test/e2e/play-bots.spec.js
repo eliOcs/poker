@@ -22,14 +22,16 @@ test("plays hands against bots at a private table", async ({
   const checkOrCall = player1.actionPanel.getByRole("button", {
     name: /^(Check|Call)\b/,
   });
-  await checkOrCall.click();
-  await expect(player1.actionPanel.locator(".decision-feedback")).toContainText(
-    "Optimal",
-  );
+  const feedback = player1.actionPanel.locator(".decision-feedback");
+  let gradedWhileWaiting = false;
   await expect(async () => {
     if (await checkOrCall.isVisible()) await checkOrCall.click();
+    gradedWhileWaiting ||= (await feedback.allTextContents()).some((text) =>
+      text.includes("Optimal"),
+    );
     expect(await player1.getServerHandNumber()).toBeGreaterThanOrEqual(3);
   }).toPass({ timeout: 30_000, intervals: [100] });
+  expect(gradedWhileWaiting).toBe(true);
 
   // Someone else with the link gets a table of their own, not this one.
   const tableUrl = page.url();

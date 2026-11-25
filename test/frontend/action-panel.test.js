@@ -69,6 +69,47 @@ describe("phg-action-panel", () => {
       expect(actionPanel.textContent).to.include("Waiting for your turn");
     });
 
+    describe("decision feedback", () => {
+      const decisionFeedback = {
+        grade: "suboptimal",
+        strategy: [
+          { action: "fold", frequency: 0.02 },
+          { action: "call", frequency: 0.98 },
+        ],
+        chosen: 0,
+      };
+
+      async function renderOwnSeat(ownSeat) {
+        element.game = createMockGameState({
+          seats: [
+            { ...mockOpponentSeat, ...ownSeat, isCurrentPlayer: true },
+            { ...mockOpponentSeat, isCurrentPlayer: false },
+          ],
+        });
+        await element.updateComplete;
+        const actionPanel = element.querySelector("phg-action-panel");
+        await actionPanel.updateComplete;
+        return actionPanel;
+      }
+
+      it("grades the last decision in place of the waiting message", async () => {
+        const actionPanel = await renderOwnSeat({ decisionFeedback });
+
+        expect(actionPanel.textContent).to.include("Not optimal");
+        expect(actionPanel.textContent).not.to.include("Waiting for your turn");
+      });
+
+      it("drops the grade once it is the player's turn again", async () => {
+        const actionPanel = await renderOwnSeat({
+          decisionFeedback,
+          actions: [{ action: "fold" }, { action: "call", amount: 50 }],
+        });
+
+        expect(findButtonByText(actionPanel, "Call")).to.exist;
+        expect(actionPanel.querySelector(".decision-feedback")).to.equal(null);
+      });
+    });
+
     it("renders buyIn slider with min/max from action", async () => {
       element.game = createMockGameWithBuyIn();
       await element.updateComplete;

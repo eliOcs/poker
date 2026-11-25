@@ -181,9 +181,10 @@ and showdown are the same code as everywhere else. What differs:
   never uses, and not optimal otherwise. The grades and the mix shown beside
   them are worded as the solver's view rather than as right and wrong, since
   the engine only approximates equilibrium. The grade stays on the learner's seat
-  until the table clears for the next hand, because bots answer within
-  milliseconds and the learner would otherwise never see it. Nothing about
-  the engine's view reaches the learner before they act.
+  until the table clears for the next hand, and the action panel shows it
+  whenever the learner is waiting, in place of the waiting message, but not
+  while they decide. Nothing about the engine's view reaches the learner
+  before they act.
 
 The engine (`bot-engine.js`) runs as one child process answering JSON lines
 (`BOT_ENGINE_PATH serve --blueprint BOT_BLUEPRINT_PATH`). A child process needs

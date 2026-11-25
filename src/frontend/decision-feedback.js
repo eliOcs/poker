@@ -6,6 +6,7 @@ import { formatAmount } from "./currency.js";
  * @typedef {import('../backend/decision-feedback.js').DecisionFeedback} DecisionFeedback
  * @typedef {import('../backend/decision-feedback.js').FeedbackChoice} FeedbackChoice
  * @typedef {import('../backend/poker/types.js').Cents} Cents
+ * @typedef {import('../backend/poker/player-view.js').PlayerAction} PlayerAction
  */
 
 const GRADES = {
@@ -34,11 +35,31 @@ function choiceLabel(choice, displayBigBlind) {
   }
 }
 
+/** @type {ReadonlySet<PlayerAction["action"]>} */
+const BETTING_ACTIONS = new Set([
+  "fold",
+  "check",
+  "call",
+  "bet",
+  "raise",
+  "allIn",
+]);
+
+/**
+ * @param {{ actions?: PlayerAction[], decisionFeedback?: DecisionFeedback, displayBigBlind: Cents }} panel
+ */
+export function renderWaitingFeedback(panel) {
+  if (panel.actions?.some(({ action }) => BETTING_ACTIONS.has(action))) {
+    return "";
+  }
+  return renderDecisionFeedback(panel.decisionFeedback, panel.displayBigBlind);
+}
+
 /**
  * @param {DecisionFeedback|undefined} feedback
  * @param {Cents} displayBigBlind
  */
-export function renderDecisionFeedback(feedback, displayBigBlind) {
+function renderDecisionFeedback(feedback, displayBigBlind) {
   if (!feedback) return "";
   const grade = GRADES[feedback.grade];
   return html`<div class="decision-feedback" role="status">

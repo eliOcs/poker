@@ -168,8 +168,7 @@ export const BOT_TABLE_TEST_CASES = {
       }),
     ),
 
-  // The previous decision stays graded while the learner makes the next one.
-  "game-bots-feedback-acting": () =>
+  "game-bots-feedback-folded": () =>
     botTableView(
       createGame({
         button: 3,
@@ -177,22 +176,18 @@ export const BOT_TABLE_TEST_CASES = {
         board: { cards: ["Qs", "7d", "2c"] },
         hand: {
           phase: "flop",
-          collectedPot: 650,
+          collectedPot: 870,
           currentBet: 220,
-          actingSeat: 0,
+          actingSeat: 1,
         },
         seats: [
           createPlayer("You", {
             isCurrentPlayer: true,
-            isActing: true,
             stack: 9700,
-            cards: ["Kh", "Jd"],
-            actions: [
-              { action: "fold" },
-              { action: "call", amount: 220 },
-              { action: "raise", min: 440, max: 9700, step: 50 },
-            ],
-            handRank: "K High",
+            folded: true,
+            cards: [],
+            lastAction: "fold",
+            actions: [],
             decisionFeedback: {
               grade: "suboptimal",
               strategy: [
@@ -203,7 +198,7 @@ export const BOT_TABLE_TEST_CASES = {
               chosen: 0,
             },
           }),
-          bot("Ada", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Ada", { stack: 9700, isActing: true }),
           bot("Chip", { stack: 9480, bet: 220, lastAction: "bet" }),
           bot("Pixel", { folded: true, cards: [], lastAction: "fold" }),
           bot("Turing", { folded: true, cards: [], lastAction: "fold" }),
