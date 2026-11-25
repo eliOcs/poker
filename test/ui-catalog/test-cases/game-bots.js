@@ -87,8 +87,6 @@ export const BOT_TABLE_TEST_CASES = {
               { action: "fold" },
               { action: "call", amount: 300 },
               { action: "raise", min: 500, max: 10000, step: 50 },
-              { action: "emote" },
-              { action: "chat" },
             ],
             handRank: "Pair of Queens",
           }),

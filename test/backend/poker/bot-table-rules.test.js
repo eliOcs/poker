@@ -67,7 +67,7 @@ describe("bot table rules", () => {
     );
   });
 
-  it("offers neither sharing nor leaving", () => {
+  it("offers neither sharing, leaving nor chatting", () => {
     const game = createBotTable(LEARNER);
     delete game.countdown;
     // As when a disconnected learner is sat out
@@ -76,8 +76,6 @@ describe("bot table rules", () => {
     const seat = playerView(game, LEARNER).seats[0];
 
     assert.deepStrictEqual(!seat.empty && seat.actions, [
-      { action: "emote" },
-      { action: "chat" },
       { action: "sitIn", cost: 0 },
     ]);
   });

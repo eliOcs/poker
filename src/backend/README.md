@@ -155,7 +155,8 @@ and showdown are the same code as everywhere else. What differs:
 - **Private.** Only the seated learner may connect, nobody else can sit, and
   the learner cannot give up the seat. Leaving (`DELETE /api/learn/bots`) or
   opening a new table ends the live table, after recording the hand that just
-  ended; its URL resumes it from its history.
+  ended; its URL resumes it from its history. With nobody to talk to, chat and
+  emotes are neither offered nor relayed.
 - **Variable cash-game stacks, always six, no clock.** Every seat starts at
   100 BB and stacks carry over between hands like a real cash game. Only a
   busted seat automatically rebuys to 100 BB, recorded in its buy-in so

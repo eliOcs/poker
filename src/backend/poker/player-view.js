@@ -2,6 +2,7 @@ import * as Betting from "./betting.js";
 import * as Seat from "./seat.js";
 import * as ActionClock from "./action-clock.js";
 import { canDealHand } from "./actions.js";
+import { hasTableTalk } from "./game.js";
 import * as TournamentTick from "./tournament-tick.js";
 import HandRankings from "./hand-rankings.js";
 import * as Ranking from "./ranking.js";
@@ -768,7 +769,7 @@ function getAvailableActions(game, seatIndex, playerSeatIndex) {
     actions.push({ action: "callClock" });
   }
 
-  if (game.hand.actingSeat !== seatIndex) {
+  if (hasTableTalk(game) && game.hand.actingSeat !== seatIndex) {
     actions.push({ action: "emote" });
     actions.push({ action: "chat" });
   }

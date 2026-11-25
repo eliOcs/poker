@@ -178,6 +178,29 @@ describe("ws-message-handler", () => {
     assert.deepEqual(ctx.ws.sent, []);
   });
 
+  it("rejects social actions at a bot table, where nobody would read them", () => {
+    const ctx = createHandlerContext({
+      game: PokerGame.create({ kind: "bots" }),
+    });
+    ctx.game.seats[0] = Seat.occupied(ctx.player, 1_000);
+
+    ctx.handler(
+      JSON.stringify({ action: "chat", message: "Hello bots", actionId: "a1" }),
+    );
+    ctx.handler(JSON.stringify({ action: "emote", emoji: "👋" }));
+
+    assert.deepEqual(ctx.broadcasts, []);
+    assert.deepEqual(ctx.ws.sent, [
+      {
+        type: "actionResult",
+        actionId: "a1",
+        accepted: false,
+        error: { message: "this table has no chat or emotes" },
+      },
+      { error: { message: "this table has no chat or emotes" } },
+    ]);
+  });
+
   it("passes authenticated action context to a managed handler", () => {
     let received;
     const ctx = createHandlerContext({

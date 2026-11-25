@@ -368,6 +368,14 @@ export function createMttTable({
 
 /**
  * @param {Game} game
+ * @returns {boolean}
+ */
+export function hasTableTalk(game) {
+  return game.kind !== "bots";
+}
+
+/**
+ * @param {Game} game
  * @param {PlayerType} player
  * @returns {number} Seat index or -1 if not found
  */

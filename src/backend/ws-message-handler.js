@@ -44,6 +44,9 @@ function handleSocialAction(
   broadcastGameMessage,
   gameId,
 ) {
+  if (!PokerGame.hasTableTalk(game)) {
+    throw new Error("this table has no chat or emotes");
+  }
   const player = Player.fromUser(user);
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   if (
