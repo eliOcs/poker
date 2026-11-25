@@ -53,7 +53,7 @@ jobs:
         run: npm ci
 
       - name: Check formatting
-        run: npx prettier --check .
+        run: npm run format
 
       - name: Lint
         run: npm run lint
@@ -63,6 +63,12 @@ jobs:
 
       - name: Check for unused code
         run: npm run knip
+
+      - name: Check for duplication
+        run: npm run duplicates
+
+      - name: Check dependency rules
+        run: npm run deps:check
 
       - name: Run unit tests
         run: npm run test
@@ -93,8 +99,8 @@ jobs:
           rm -rf test-results/runtime-data test-results/runtime-emails
           mkdir -p test-results/runtime-data test-results/runtime-emails
 
-      - name: Run smoke e2e tests
-        run: npm run test:e2e:smoke
+      - name: Run e2e tests
+        run: npm run test:e2e
 
       - name: Upload test artifacts
         uses: actions/upload-artifact@v7

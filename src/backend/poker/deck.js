@@ -1,5 +1,3 @@
-import { random } from "./rng.js";
-
 /** @typedef {'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'T' | 'J' | 'Q' | 'K'} Rank */
 /** @typedef {'s' | 'h' | 'd' | 'c'} Suit */
 /** @typedef {`${Rank}${Suit}`} Card */
@@ -42,10 +40,11 @@ export function create() {
 
 /**
  * @param {Card[]} deck will be altered
+ * @param {number} random - in [0, 1)
  * @returns {Card} random card from deck
  */
-export function deal(deck) {
-  const randomIndex = Math.floor(random() * deck.length);
+export function deal(deck, random) {
+  const randomIndex = Math.floor(random * deck.length);
   return /** @type {Card} */ (deck.splice(randomIndex, 1)[0]);
 }
 

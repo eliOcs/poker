@@ -166,6 +166,13 @@ export class PokerPlayerActions extends PokerPlayerBase {
     await this.actionPanel.evaluate((el) => el.updateComplete);
   }
 
+  /** @param {{ name: string | RegExp }} options */
+  _bettingButton({ name }) {
+    return this.actionPanel
+      .getByRole("button", { name })
+      .and(this.actionPanel.locator(":not(.button--pre-action)"));
+  }
+
   /**
    * Perform a betting action
    * @param {'check' | 'call' | 'fold' | 'bet' | 'raise' | 'allIn' | 'rebuy' | 'leave'} action
@@ -174,34 +181,30 @@ export class PokerPlayerActions extends PokerPlayerBase {
     const handlers = {
       allIn: async () => {
         await this._clickToAllIn();
-        await this.actionPanel.getByRole("button", { name: "All-In" }).click();
+        await this._bettingButton({ name: "All-In" }).click();
       },
       call: async () => {
-        await this.actionPanel
-          .getByRole("button", { name: /^Call \$/ })
-          .click();
+        await this._bettingButton({ name: /^Call \$/ }).click();
       },
       check: async () => {
-        await this.actionPanel.getByRole("button", { name: "Check" }).click();
+        await this._bettingButton({ name: /^Check$/ }).click();
       },
       fold: async () => {
-        await this.actionPanel.getByRole("button", { name: "Fold" }).click();
+        await this._bettingButton({ name: /^Fold$/ }).click();
       },
       bet: async () => {
         await this._moveSliderToMin();
-        await this.actionPanel.getByRole("button", { name: /^Bet/ }).click();
+        await this._bettingButton({ name: /^Bet/ }).click();
       },
       raise: async () => {
         await this._moveSliderToMin();
-        await this.actionPanel
-          .getByRole("button", { name: /^Raise to/ })
-          .click();
+        await this._bettingButton({ name: /^Raise to/ }).click();
       },
       rebuy: async () => {
-        await this.actionPanel.getByRole("button", { name: "Rebuy" }).click();
+        await this._bettingButton({ name: "Rebuy" }).click();
       },
       leave: async () => {
-        await this.actionPanel.getByRole("button", { name: "Leave" }).click();
+        await this._bettingButton({ name: "Leave" }).click();
       },
     };
     const handler = handlers[action];

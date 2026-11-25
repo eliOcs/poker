@@ -29,12 +29,10 @@
     "test:backend": "DATA_DIR=$(mktemp -d) node --test 'test/backend/**/*.js'",
     "test:backend:coverage": "c8 --temp-directory coverage/backend/tmp --reports-dir coverage/backend --include 'src/backend/**/*.js' --reporter text --reporter html --reporter json-summary node --test 'test/backend/**/*.js'",
     "test:coverage": "npm run test:backend:coverage && npm run test:frontend:coverage",
-    "test:e2e": "playwright test",
+    "test:e2e": "playwright test --project=e2e",
     "test:e2e:coverage": "rm -rf coverage/e2e && E2E_COVERAGE=1 playwright test && npm run test:e2e:coverage:report",
     "test:e2e:coverage:report": "c8 report --all --temp-directory coverage/e2e/tmp --reports-dir coverage/e2e --include 'src/**/*.js' --reporter text --reporter html --reporter json-summary && node scripts/report-css-coverage.js",
-    "test:e2e:debug": "DEBUG=pw:api DEBUG_E2E=1 playwright test",
-    "test:e2e:no-stress": "playwright test --project=chromium",
-    "test:e2e:smoke": "playwright test test/e2e/smoke.spec.js",
+    "test:e2e:stress": "playwright test --project=stress",
     "test:frontend": "web-test-runner",
     "test:frontend:coverage": "web-test-runner --coverage",
     "test:game": "node --env-file=.env scripts/test-cash-game.js",
@@ -45,7 +43,7 @@
     "test:ui-catalog:update:docker": "bash scripts/test-ui-catalog-docker.sh --update-snapshots",
     "upload:blueprint": "bash scripts/upload-blueprint.sh",
     "typecheck": "tsc",
-    "validate": "npm run format && npm run lint && npm run typecheck && npm run knip && npm run duplicates && npm run deps:check && npm run test && npm run test:e2e:no-stress && npm run test:ui-catalog:docker && npm run review"
+    "validate": "npm run format && npm run lint && npm run typecheck && npm run knip && npm run duplicates && npm run deps:check && npm run test && npm run test:e2e && npm run test:ui-catalog:docker && npm run review"
   },
   "devDependencies": {
     "@eslint/compat": "2.1.1",

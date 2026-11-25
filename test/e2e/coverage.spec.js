@@ -9,9 +9,6 @@ import {
 } from "./utils/coverage.js";
 import { PokerPlayer } from "./utils/poker-player.js";
 
-// eslint-disable-next-line playwright/no-skipped-test -- Collection is intentionally disabled in ordinary E2E runs.
-test.skip(process.env.E2E_COVERAGE !== "1", "Requires E2E_COVERAGE=1");
-
 const css = ".before { color: red; }\n.after { color: blue; }";
 const script = `
 function beforeNavigation() { document.querySelector('button').className = 'before'; }

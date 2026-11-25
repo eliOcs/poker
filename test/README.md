@@ -38,25 +38,28 @@ Pick the cheapest layer that can observe the behavior.
 
 ## End-to-end
 
-`playwright.config.js` starts a dedicated server for each project, with its own
-data directory under `test-results/runtime-data/`, on a free port chosen for
-the run. A fixed port let a run reuse whatever server already listened there,
+`playwright.config.js` starts two dedicated servers, one for the stress tests
+and one for everything else, each with its own data directory under
+`test-results/runtime-data/` and on a free port chosen for the run. A fixed port let a run reuse whatever server already listened there,
 such as a UI catalog opened for browsing, so every run starts its own; the UI
 catalog tests do the same. A running dev server is never affected.
 
-- `chromium` runs every spec except the stress tests. It uses a fixed
-  `RNG_SEED`, so deals are deterministic. `smoke.spec.js` is scripted for the
-  default seed and fails with any other.
-- `stress` (`stress*.spec.js`) uses a new random seed on each run and prints
-  it. Replay a failure with `STRESS_RNG_SEED=<seed>`.
+- `e2e` (`npm run test:e2e`) runs every spec except the stress tests, in
+  parallel. It uses a fixed `RNG_SEED`, so deals are deterministic: each table
+  replays the seeded stream of its own, whatever else runs on the server.
+  `smoke.spec.js` is scripted for the default seed and fails with any other.
+- `stress` (`npm run test:e2e:stress`, `stress*.spec.js`) uses a new random
+  seed on each run and prints it. Replay a failure with
+  `STRESS_RNG_SEED=<seed>`.
+- `coverage` checks the coverage collection itself and exists only while
+  collecting it (see below).
 - `TIMER_SPEED=10` runs the server's clocks ten times faster. Assert on durable
   state, such as the number of board cards, rather than on messages that may
   only last a few frames at that speed.
 - `DEBUG_E2E=1` forwards page console output and errors.
 
-The pre-commit hook runs every spec except the stress tests
-(`npm run test:e2e:no-stress`), and CI runs only `npm run test:e2e:smoke`. Run
-the stress tests when you change game flow.
+The pre-commit hook and CI run `npm run test:e2e`. They leave out the stress
+tests, which take several minutes; run them when you change game flow.
 
 ### Coverage
 

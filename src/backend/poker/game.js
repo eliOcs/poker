@@ -2,7 +2,7 @@ import * as Id from "../id.js";
 import * as ActionClock from "./action-clock.js";
 import * as Deck from "./deck.js";
 import * as Seat from "./seat.js";
-import { restartSeededRandom } from "./rng.js";
+import { initialRandomState } from "./rng.js";
 import * as Tournament from "../../shared/tournament.js";
 import { calculateTournamentSchedule } from "../tournament-schedule.js";
 import { calculateBlindStructure } from "../../shared/blind-calculator.js";
@@ -111,6 +111,7 @@ export { processGameFlow } from "./game-flow.js";
  * @property {string|undefined} tableName - Human-readable table name for history/UX
  * @property {Seat[]} seats - Array of seats
  * @property {Card[]} deck - Current deck
+ * @property {number} [randomState] - The table's seeded generator, with RNG_SEED
  * @property {Board} board - Community cards
  * @property {Hand} hand - Current hand state
  * @property {number} handNumber - Current hand number (0 before first hand)
@@ -194,7 +195,6 @@ export function create(options = {}) {
     tableName = undefined,
   } = options;
   const id = Id.generate();
-  restartSeededRandom();
   /** @type {Seat[]} */
   const seats = [];
   for (let i = 0; i < numberOfSeats; i += 1) {
@@ -208,6 +208,7 @@ export function create(options = {}) {
     tableName,
     seats,
     deck: Deck.create(),
+    randomState: initialRandomState(),
     board: { cards: [] },
     hand: createHand(),
     handNumber: 0,

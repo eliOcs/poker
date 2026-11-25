@@ -3,6 +3,7 @@ import { randomInt } from "node:crypto";
 import { reservePort } from "./test/reserve-port.js";
 
 const STRESS_TESTS = /stress.*\.spec\.js$/;
+const COVERAGE_TESTS = /coverage\.spec\.js$/;
 const COVERAGE = process.env.E2E_COVERAGE === "1";
 
 // Workers inherit the env, so email tests can read the sink.
@@ -64,9 +65,7 @@ const stressServer = server(
 export default defineConfig({
   testDir: "./test/e2e",
   timeout: 60000,
-  // Seeded deals replay only one test at a time: each new table restarts the
-  // server's shared generator (src/backend/poker/rng.js).
-  workers: 1,
+  fullyParallel: true,
   reporter: "list",
 
   use: {
@@ -78,8 +77,8 @@ export default defineConfig({
 
   projects: [
     {
-      name: "chromium",
-      testIgnore: STRESS_TESTS,
+      name: "e2e",
+      testIgnore: [STRESS_TESTS, COVERAGE_TESTS],
       use: { baseURL: e2eServer.url },
     },
     {
@@ -87,6 +86,15 @@ export default defineConfig({
       testMatch: STRESS_TESTS,
       use: { baseURL: stressServer.url },
     },
+    ...(COVERAGE
+      ? [
+          {
+            name: "coverage",
+            testMatch: COVERAGE_TESTS,
+            use: { baseURL: e2eServer.url },
+          },
+        ]
+      : []),
   ],
 
   webServer: [e2eServer, stressServer],

@@ -38,9 +38,9 @@ cleared along with the tick. Without the pause, a run of instant actions
 would reach the next human before anyone could see what happened.
 
 **Randomness** goes through `rng.js`. In production it uses `Math.random`. With
-`RNG_SEED`, it uses a seeded generator so that tests replay the same deals.
-Every new table restarts that generator, so a table's deals do not depend on
-the tests that ran before it on the same server.
+`RNG_SEED`, each table carries a seeded generator of its own, started from the
+seed, so tests replay the same deals. A table's deals then depend on nothing
+else on the server, which lets e2e tests share one server and run in parallel.
 
 ## Actions
 

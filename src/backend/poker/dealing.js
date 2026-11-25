@@ -1,5 +1,6 @@
 import * as Deck from "./deck.js";
 import * as Betting from "./betting.js";
+import { nextRandom } from "./rng.js";
 
 /**
  * @typedef {import('./game.js').Game} Game
@@ -75,14 +76,14 @@ export function* dealPreflop(game) {
     game,
     (seat) => !seat.empty && (!seat.sittingOut || seat.bet > 0),
   )) {
-    seat.cards = [Deck.deal(game.deck)];
+    seat.cards = [Deck.deal(game.deck, nextRandom(game))];
     yield;
   }
   for (const seat of createSeatIterator(
     game,
     (seat) => !seat.empty && (!seat.sittingOut || seat.bet > 0),
   )) {
-    seat.cards.push(Deck.deal(game.deck));
+    seat.cards.push(Deck.deal(game.deck, nextRandom(game)));
     yield;
   }
 }
@@ -95,7 +96,7 @@ export function* dealPreflop(game) {
 export function* dealFlop(game) {
   game.board.cards = [];
   for (let i = 0; i < 3; i += 1) {
-    game.board.cards.push(Deck.deal(game.deck));
+    game.board.cards.push(Deck.deal(game.deck, nextRandom(game)));
     yield;
   }
 }
@@ -106,7 +107,7 @@ export function* dealFlop(game) {
  * @returns {Generator<void>}
  */
 export function* dealTurn(game) {
-  game.board.cards.push(Deck.deal(game.deck));
+  game.board.cards.push(Deck.deal(game.deck, nextRandom(game)));
   yield;
 }
 
@@ -116,6 +117,6 @@ export function* dealTurn(game) {
  * @returns {Generator<void>}
  */
 export function* dealRiver(game) {
-  game.board.cards.push(Deck.deal(game.deck));
+  game.board.cards.push(Deck.deal(game.deck, nextRandom(game)));
   yield;
 }

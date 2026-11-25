@@ -3,7 +3,7 @@ import * as Seat from "./poker/seat.js";
 import * as Actions from "./poker/actions.js";
 import * as Betting from "./poker/betting.js";
 import * as HandHistory from "./poker/hand-history/index.js";
-import { random } from "./poker/rng.js";
+import { nextRandom } from "./poker/rng.js";
 import { BOT_TABLE_STACK_BIG_BLINDS } from "./poker/game-constants.js";
 import { applyGameAction } from "./websocket-handler.js";
 import { createLog, emitLog } from "./logger.js";
@@ -51,12 +51,13 @@ const ENGINE_ACTION_TYPES = {
 /**
  * @template T
  * @param {readonly T[]} items
+ * @param {Game} game
  * @returns {T[]}
  */
-function shuffled(items) {
+function shuffled(items, game) {
   const result = [...items];
   for (let i = result.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(random() * (i + 1));
+    const j = Math.floor(nextRandom(game) * (i + 1));
     [result[i], result[j]] = [
       /** @type {T} */ (result[j]),
       /** @type {T} */ (result[i]),
@@ -80,11 +81,11 @@ export function createBotTable(learner) {
     tableName: "Bot table",
   });
   const stack = BOT_TABLE_STACK_BIG_BLINDS * BLINDS.big;
-  const bots = shuffled(BOTS).slice(0, TABLE_SIZE - 1);
+  const bots = shuffled(BOTS, game).slice(0, TABLE_SIZE - 1);
   game.seats = [learner, ...bots.map((bot) => ({ ...bot.player }))].map(
     (player) => ({ ...Seat.occupied(player, stack), totalBuyIn: stack }),
   );
-  game.button = Math.floor(random() * TABLE_SIZE);
+  game.button = Math.floor(nextRandom(game) * TABLE_SIZE);
   Actions.start(game);
   return game;
 }
@@ -245,7 +246,7 @@ export function createBotDriver({ engine, games, broadcast }) {
       const request = buildEngineRequest(game, seatIndex);
       log.context.engine = { request };
       const decision = await engine.decide(request);
-      const sample = random();
+      const sample = nextRandom(game);
       choice = sampleStrategy(decision.strategy, sample);
       log.context.engine = {
         request,
