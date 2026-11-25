@@ -16,6 +16,9 @@ import {
 } from "../../src/backend/bot-table.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import {
+  faceUpCards,
+  offersShowOrMuck,
+  seatView,
   spectatorView,
   ticksUntilNextHandIsDue,
 } from "./poker/test-helpers.js";
@@ -46,6 +49,11 @@ function playStealHand(game) {
   act(game, "raise", { amount: 250 });
   act(game, "fold");
   act(game, "fold");
+}
+
+/** @param {import('../../src/backend/poker/game.js').Game} game */
+function foldAroundToBigBlind(game) {
+  for (let i = 0; i < 5; i += 1) act(game, "fold");
 }
 
 /** @param {import('../../src/backend/poker/game.js').Game} game */
@@ -133,6 +141,29 @@ describe("bot table history", () => {
     );
     assert.deepStrictEqual(netResults(recovered), netResults(game));
     assert.ok(computeRankings(recovered).every((r) => r.handsPlayed === 1));
+  });
+
+  it("shows the uncontested winner's cards instead of offering the muck", () => {
+    const game = createBotTable(LEARNER);
+    games.push(game);
+    delete game.countdown;
+    game.button = 0;
+    PokerGame.startHand(game);
+    const bigBlind = seatView(game, 2);
+    assert.ok(!bigBlind.empty);
+
+    foldAroundToBigBlind(game);
+
+    assert.deepStrictEqual(faceUpCards(game, 2), bigBlind.cards);
+    assert.strictEqual(offersShowOrMuck(game, 2), false);
+    const { historyHand } = finalizePendingHandHistory(game);
+    const lastAction = historyHand.rounds
+      .flatMap((round) => round.actions)
+      .findLast((action) => action.player_id === bigBlind.player.id);
+    assert.deepStrictEqual(
+      lastAction && { action: lastAction.action, cards: lastAction.cards },
+      { action: "Shows Cards", cards: bigBlind.cards },
+    );
   });
 
   it("keeps bot tables off the learner's profile", async () => {

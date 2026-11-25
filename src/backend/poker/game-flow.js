@@ -69,10 +69,13 @@ function logHandEnded(game, winnerName, wonBy, amount) {
  */
 function handleFoldWin(game) {
   const result = Showdown.awardToLastPlayer(game);
-  if (result.winner !== -1) {
-    const winnerSeat = /** @type {import('./seat.js').OccupiedSeat} */ (
-      game.seats[result.winner]
-    );
+  const winnerSeat =
+    result.winner === -1
+      ? undefined
+      : /** @type {import('./seat.js').OccupiedSeat} */ (
+          game.seats[result.winner]
+        );
+  if (winnerSeat) {
     const winnerName = winnerSeat.player.name ?? `Seat ${result.winner + 1}`;
 
     game.winnerMessage = {
@@ -95,7 +98,20 @@ function handleFoldWin(game) {
   }
 
   finishHand(game);
+  if (game.kind === "bots" && winnerSeat) {
+    showWinnerCards(game, winnerSeat);
+  }
   return autoStartNextHand(game);
+}
+
+/**
+ * @param {Game} game
+ * @param {import('./seat.js').OccupiedSeat} winnerSeat
+ */
+function showWinnerCards(game, winnerSeat) {
+  const seat = game.seats.indexOf(winnerSeat);
+  const cards = Actions.showBothCards(game, { seat });
+  HandHistory.recordShowdown(game.id, winnerSeat.player.id, cards, true);
 }
 
 /**
