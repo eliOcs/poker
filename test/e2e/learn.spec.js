@@ -30,12 +30,16 @@ for (const navigationApi of [true, false]) {
     await expect(hero.locator("phg-avatar canvas[data-rendered]")).toHaveCount(
       1,
     );
-    await expect(hero).toHaveAttribute("role", "button");
+    const openSettings = hero.getByRole("button", {
+      name: "Open settings",
+      exact: true,
+    });
+    await expect(openSettings).toBeVisible();
     const raise = page.getByRole("slider", { name: "Raise", exact: true });
     await expect(raise).toBeVisible({ timeout: 10000 });
     await raise.focus();
     await page.keyboard.press("End");
-    await hero.press("Enter");
+    await openSettings.press("Enter");
     await expect(page).toHaveURL(
       /\/learn\/preflop\?source=practice&modal=settings$/,
     );
@@ -73,8 +77,13 @@ for (const navigationApi of [true, false]) {
       raiseTo,
     });
     const result = await response.json();
+    const gradeLabels = {
+      optimal: "Optimal",
+      close: "Close",
+      suboptimal: "Not optimal",
+    };
     await expect(page.locator(".learn-grade")).toHaveText(
-      new RegExp(result.grade, "i"),
+      gradeLabels[result.grade],
     );
     const details = page.getByRole("button", { name: "Details", exact: true });
     const strategy = await page.locator(".learn-strategies").textContent();
