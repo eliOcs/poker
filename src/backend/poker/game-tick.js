@@ -1,3 +1,4 @@
+import * as Betting from "./betting.js";
 /**
  * Game tick module - handles all time-based game logic
  * Designed to be called every second by the server's tick timer
@@ -123,7 +124,7 @@ function handleTournamentTick(game, result) {
  * @returns {boolean} Whether there's an acting player
  */
 function handleActingTick(game, result) {
-  const actingSeat = game.hand.actingSeat;
+  const actingSeat = Betting.actingSeatIndex(game);
   const isActing = actingSeat !== -1;
 
   if (isActing) {
@@ -243,7 +244,7 @@ export function tick(game) {
  */
 export function shouldTickBeRunning(game) {
   const hasCountdown = typeof game.countdown === "number";
-  const hasActingPlayer = game.hand.actingSeat !== -1;
+  const hasActingPlayer = Betting.actingSeatIndex(game) !== -1;
   const isTournamentTicking = TournamentTick.shouldTournamentTick(game);
   const isRunningOut = game.runout?.active === true;
   const isCollectingBets = Boolean(game.collectingBets);

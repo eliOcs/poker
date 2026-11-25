@@ -98,7 +98,9 @@ Node process (src/backend)
 A player action travels over the WebSocket. The server validates it, mutates
 the game, builds a separate view for every connected player, and pushes those
 views. A one-second server tick drives everything time-based: action clocks,
-countdowns, blind levels and runouts. The browser holds no game logic beyond
+countdowns, blind levels and runouts. The one exception is a half-second
+pause before each turn opens, so that fast players and bots can still be
+followed. The browser holds no game logic beyond
 presentation, which is why reconnecting or reloading always shows the correct
 state.
 

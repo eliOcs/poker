@@ -6,6 +6,7 @@ import {
   invalidateCallPreActions,
 } from "../../../src/backend/poker/pre-action.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
+import { openTurn } from "../../../src/backend/poker/game-flow.js";
 import {
   createGameWithPlayers,
   seatView,
@@ -23,6 +24,7 @@ describe("pre-action", () => {
     it("offers waiting players a pre-action priced at what calling costs now", () => {
       const game = createGameWithPlayers();
       setupPreflop(game);
+      openTurn(game);
 
       assert.deepStrictEqual(
         [0, 2, 4].map((seatIndex) => offered(game, seatIndex)),
@@ -61,7 +63,7 @@ describe("pre-action", () => {
     beforeEach(() => {
       game = createGameWithPlayers();
       game.hand.phase = "flop";
-      game.hand.actingSeat = 0;
+      game.hand.turn = { seat: 0, open: true };
     });
 
     describe("checkFold", () => {

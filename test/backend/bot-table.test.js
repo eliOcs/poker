@@ -1,10 +1,12 @@
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert";
-import { setTimeout as delay } from "node:timers/promises";
 import { stripVTControlCharacters } from "node:util";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Actions from "../../src/backend/poker/actions.js";
-import { finishCollectBets } from "../../src/backend/poker/game-flow.js";
+import {
+  finishCollectBets,
+  openTurn,
+} from "../../src/backend/poker/game-flow.js";
 import { processPokerAction } from "../../src/backend/websocket-handler.js";
 import {
   buildEngineRequest,
@@ -33,20 +35,27 @@ function dealtTable() {
  * @param {Record<string, unknown>} [args]
  */
 function act(game, action, args = {}) {
-  const seat = game.hand.actingSeat;
+  openTurn(game);
+  const seat = spectatorView(game).hand.actingSeat;
   const player = /** @type {any} */ (game.seats[seat]).player;
   processPokerAction(game, player, action, { seat, ...args });
 }
 
+/** @type {Map<string, import('../../src/backend/poker/game.js').Game>[]} */
+const drivenTables = [];
+
 /**
- * Drives bots like the server does: every state broadcast runs the driver.
- * @param {import('../../src/backend/bot-engine.js').BotEngine["decide"]} decide
+ * @param {import('node:test').TestContext} t
+ * @param {import('../../src/backend/bot-engine.js').BotEngine['decide']} decide
  * @param {import('../../src/backend/poker/game.js').Game} game
  */
-function drivenTable(decide, game) {
+function drivenTable(t, decide, game) {
+  t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
   const games = new Map([[game.id, game]]);
-  /** @type {any[]} */
+  drivenTables.push(games);
+  /** @type {import('../../src/backend/bot-engine.js').EngineRequest[]} */
   const requests = [];
+  /** @type {import('../../src/backend/bot-engine.js').BotEngine} */
   const engine = {
     isReady: () => true,
     decide: (request) => {
@@ -56,25 +65,31 @@ function drivenTable(decide, game) {
     close: () => {},
   };
   /** @type {(gameId: string) => void} */
-  let drive = () => {};
+  let driveBots = () => {};
+  /** @param {import('../../src/backend/poker/game.js').BroadcastMessage} message */
   const broadcast = (message) => {
-    if (message.type === "gameState") drive(message.gameId);
+    if (message.type === "gameState") driveBots(message.gameId);
     return { recipients: 0, maxPayloadBytes: 0 };
   };
-  drive = createBotDriver({ engine, games, broadcast });
-  return { games, requests, drive };
+  driveBots = createBotDriver({ engine, games, broadcast });
+  /** @param {string} gameId */
+  const drive = (gameId) => {
+    broadcast({ type: "gameState", gameId });
+    PokerGame.ensureGameTick(game, broadcast);
+  };
+  /** @param {() => boolean} condition */
+  const waitFor = async (condition) => {
+    for (let i = 0; i < 100 && !condition(); i += 1) {
+      await settleEngineAnswers();
+      t.mock.timers.tick(100);
+    }
+    assert.ok(condition(), "condition was never met");
+  };
+  return { games, requests, drive, waitFor };
 }
 
-/** @param {import('../../src/backend/poker/game.js').Game|undefined} game */
-function isLearnersTurn(game) {
-  const learner = game && seatView(game, 0);
-  return Boolean(learner && !learner.empty && learner.isActing);
-}
-
-/** @param {() => boolean} condition */
-async function waitFor(condition) {
-  for (let i = 0; i < 200 && !condition(); i += 1) await delay(1);
-  assert.ok(condition(), "condition was never met");
+async function settleEngineAnswers() {
+  for (let i = 0; i < 5; i += 1) await new Promise(setImmediate);
 }
 
 describe("bot table", () => {
@@ -82,6 +97,7 @@ describe("bot table", () => {
   let game;
 
   afterEach(() => {
+    for (const games of drivenTables.splice(0)) games.clear();
     if (game) PokerGame.stopGameTick(game);
   });
 
@@ -136,7 +152,7 @@ describe("bot table", () => {
     act(game, "check");
     finishCollectBets(game);
 
-    const seat = game.hand.actingSeat;
+    const seat = spectatorView(game).hand.actingSeat;
     assert.strictEqual(spectatorView(game).board.cards.length, 3);
     assert.deepStrictEqual(buildEngineRequest(game, seat), {
       button: 0,
@@ -220,15 +236,16 @@ describe("bot table", () => {
     });
   });
 
-  it("plays every bot seat until the learner is to act, then asks about the learner's spot", async () => {
+  it("plays every bot seat until the learner is to act, then asks about the learner's spot", async (t) => {
     game = dealtTable();
-    const { requests, drive } = drivenTable(
+    const { requests, drive, waitFor } = drivenTable(
+      t,
       async () => ({ strategy: [{ type: "call", p: 1 }], source: "blueprint" }),
       game,
     );
 
     drive(game.id);
-    await waitFor(() => game?.hand.actingSeat === 0);
+    await waitFor(() => requests.length === 4);
 
     assert.deepStrictEqual(
       requests.map((request) => request.seat),
@@ -246,9 +263,10 @@ describe("bot table", () => {
     );
   });
 
-  it("grades the learner's action against the engine's strategy for that spot", async () => {
+  it("grades the learner's action against the engine's strategy for that spot", async (t) => {
     game = dealtTable();
-    const { games, drive } = drivenTable(
+    const { requests, drive, waitFor } = drivenTable(
+      t,
       async (request) => ({
         strategy:
           request.seat === 0
@@ -263,8 +281,8 @@ describe("bot table", () => {
       game,
     );
     drive(game.id);
-    await waitFor(() => isLearnersTurn(game));
-    await delay(1);
+    await waitFor(() => requests.some((request) => request.seat === 0));
+    await settleEngineAnswers();
 
     act(game, "raise", { amount: 250 });
     drive(game.id);
@@ -280,14 +298,14 @@ describe("bot table", () => {
       ],
       chosen: 2,
     });
-    games.delete(game.id);
   });
 
-  it("grades a learner who acts before the engine answers", async () => {
+  it("grades a learner who acts before the engine answers", async (t) => {
     game = dealtTable();
     /** @type {(decision: import('../../src/backend/bot-engine.js').EngineDecision) => void} */
     let answerLearner = () => {};
-    const { games, drive } = drivenTable(
+    const { requests, drive, waitFor } = drivenTable(
+      t,
       (request) =>
         request.seat === 0
           ? new Promise((resolve) => {
@@ -300,7 +318,7 @@ describe("bot table", () => {
       game,
     );
     drive(game.id);
-    await waitFor(() => isLearnersTurn(game));
+    await waitFor(() => requests.some((request) => request.seat === 0));
 
     act(game, "fold");
     drive(game.id);
@@ -319,7 +337,6 @@ describe("bot table", () => {
     const learner = seatView(game, 0);
     assert.ok(!learner.empty);
     assert.strictEqual(learner.decisionFeedback?.grade, "incorrect");
-    games.delete(game.id);
   });
 
   it("logs each decision with all a replay needs", async (t) => {
@@ -329,13 +346,17 @@ describe("bot table", () => {
       { type: "fold", p: 0.25 },
       { type: "raise", to: 250, p: 0.75 },
     ];
-    const { requests, drive } = drivenTable(
+    const { requests, drive, waitFor } = drivenTable(
+      t,
       async () => ({ strategy, source: "blueprint" }),
       game,
     );
 
     drive(game.id);
-    await waitFor(() => game?.hand.actingSeat === 0);
+    await waitFor(() => {
+      const learner = game && seatView(game, 0);
+      return Boolean(learner && !learner.empty && learner.isActing);
+    });
 
     const engines = consoleLog.mock.calls
       .map((call) => stripVTControlCharacters(String(call.arguments[0])))
@@ -358,15 +379,19 @@ describe("bot table", () => {
     }
   });
 
-  it("checks, or folds when it cannot, if the engine fails", async () => {
+  it("checks, or folds when it cannot, if the engine fails", async (t) => {
     game = dealtTable();
-    const { drive } = drivenTable(
+    const { drive, waitFor } = drivenTable(
+      t,
       () => Promise.reject(new Error("bot engine exited")),
       game,
     );
 
     drive(game.id);
-    await waitFor(() => game?.hand.actingSeat === 0);
+    await waitFor(() => {
+      const learner = game && seatView(game, 0);
+      return Boolean(learner && !learner.empty && learner.isActing);
+    });
 
     assert.deepStrictEqual(
       spectatorView(game)
@@ -376,11 +401,12 @@ describe("bot table", () => {
     );
   });
 
-  it("asks once per decision and drops answers for a table that ended", async () => {
+  it("asks once per decision and drops answers for a table that ended", async (t) => {
     game = dealtTable();
     /** @type {(decision: any) => void} */
     let answer = () => {};
-    const { games, requests, drive } = drivenTable(
+    const { games, requests, drive, waitFor } = drivenTable(
+      t,
       () =>
         new Promise((resolve) => {
           answer = resolve;
@@ -389,22 +415,27 @@ describe("bot table", () => {
     );
 
     drive(game.id);
+    await waitFor(() => requests.length === 1);
     drive(game.id);
     games.delete(game.id);
     answer({ strategy: [{ type: "call", p: 1 }], source: "blueprint" });
-    await delay(5);
+    await settleEngineAnswers();
 
     assert.strictEqual(requests.length, 1);
     assert.strictEqual(spectatorView(game).hand.actingSeat, 3);
   });
 
-  it("deals again once a disconnected learner sits back in", () => {
+  it("deals again once a disconnected learner sits back in", (t) => {
     game = createBotTable(LEARNER);
     delete game.countdown;
     /** @type {any} */ (game.seats[0]).sittingOut = true;
-    const { drive } = drivenTable(async () => {
-      throw new Error("no decisions while waiting");
-    }, game);
+    const { drive } = drivenTable(
+      t,
+      async () => {
+        throw new Error("no decisions while waiting");
+      },
+      game,
+    );
 
     drive(game.id);
     assert.strictEqual(spectatorView(game).countdown, undefined);

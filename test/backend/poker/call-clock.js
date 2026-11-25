@@ -87,7 +87,7 @@ describe("call the clock", () => {
       Betting.startBettingRound(game, "preflop");
       game.hand.currentBet = game.blinds.big;
 
-      const actingSeat = game.hand.actingSeat;
+      const actingSeat = spectatorView(game).hand.actingSeat;
       // Force enough ticks to have passed
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
 
@@ -105,7 +105,7 @@ describe("call the clock", () => {
       drainGenerator(dealGen);
       Betting.startBettingRound(game, "preflop");
 
-      const nonActingSeat = game.hand.actingSeat === 0 ? 1 : 0;
+      const nonActingSeat = spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
       game.seats[nonActingSeat].folded = true;
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
 
@@ -125,7 +125,7 @@ describe("call the clock", () => {
       game.hand.currentBet = game.blinds.big;
 
       // No wait ticks have elapsed yet.
-      const nonActingSeat = game.hand.actingSeat === 0 ? 1 : 0;
+      const nonActingSeat = spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
 
       assert.throws(() => Actions.callClock(game, { seat: nonActingSeat }), {
         message: "must wait 60 seconds before calling clock",
@@ -146,7 +146,7 @@ describe("call the clock", () => {
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
       ActionClock.start(game.actionClock);
 
-      const nonActingSeat = game.hand.actingSeat === 0 ? 1 : 0;
+      const nonActingSeat = spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
 
       assert.throws(() => Actions.callClock(game, { seat: nonActingSeat }), {
         message: "clock already called",
@@ -166,7 +166,7 @@ describe("call the clock", () => {
       // Force enough ticks to have passed
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
 
-      const nonActingSeat = game.hand.actingSeat === 0 ? 1 : 0;
+      const nonActingSeat = spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
 
       // Should not throw
       assert.doesNotThrow(() =>
@@ -205,8 +205,10 @@ describe("call the clock", () => {
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
 
       // Get view for the non-acting player
-      const nonActingPlayer = game.hand.actingSeat === 0 ? player2 : player1;
-      const nonActingSeatIndex = game.hand.actingSeat === 0 ? 1 : 0;
+      const nonActingPlayer =
+        spectatorView(game).hand.actingSeat === 0 ? player2 : player1;
+      const nonActingSeatIndex =
+        spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
       const view = playerView(game, nonActingPlayer);
 
       // The non-acting player's seat should have callClock action
@@ -229,8 +231,10 @@ describe("call the clock", () => {
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS - 1;
 
       // Get view for the non-acting player
-      const nonActingPlayer = game.hand.actingSeat === 0 ? player2 : player1;
-      const nonActingSeatIndex = game.hand.actingSeat === 0 ? 1 : 0;
+      const nonActingPlayer =
+        spectatorView(game).hand.actingSeat === 0 ? player2 : player1;
+      const nonActingSeatIndex =
+        spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
       const view = playerView(game, nonActingPlayer);
 
       // The callClock action should not be available
@@ -248,8 +252,10 @@ describe("call the clock", () => {
       drainGenerator(dealGen);
       Betting.startBettingRound(game, "preflop");
 
-      const nonActingPlayer = game.hand.actingSeat === 0 ? player2 : player1;
-      const nonActingSeatIndex = game.hand.actingSeat === 0 ? 1 : 0;
+      const nonActingPlayer =
+        spectatorView(game).hand.actingSeat === 0 ? player2 : player1;
+      const nonActingSeatIndex =
+        spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
       game.seats[nonActingSeatIndex].folded = true;
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
 
@@ -275,14 +281,16 @@ describe("call the clock", () => {
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
 
       // Call the clock
-      const nonActingSeatIndex = game.hand.actingSeat === 0 ? 1 : 0;
+      const nonActingSeatIndex =
+        spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
       Actions.callClock(game, { seat: nonActingSeatIndex });
 
       // Simulate the post-action handler starting the clock.
       ActionClock.start(game.actionClock);
 
       // Get view for the non-acting player
-      const nonActingPlayer = game.hand.actingSeat === 0 ? player2 : player1;
+      const nonActingPlayer =
+        spectatorView(game).hand.actingSeat === 0 ? player2 : player1;
       const view = playerView(game, nonActingPlayer);
 
       // The callClock action should no longer be available
@@ -303,7 +311,8 @@ describe("call the clock", () => {
 
       // Reach the wait boundary and call the clock.
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
-      const nonActingSeatIndex = game.hand.actingSeat === 0 ? 1 : 0;
+      const nonActingSeatIndex =
+        spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
       Actions.callClock(game, { seat: nonActingSeatIndex });
 
       const beforeStart = playerView(game, player1);

@@ -10,6 +10,7 @@ import {
   showdownWithAcesForSeatZero,
   spectatorView,
 } from "./test-helpers.js";
+import { openTurn } from "../../../src/backend/poker/game-flow.js";
 
 describe("betting", () => {
   let game;
@@ -163,6 +164,7 @@ describe("betting", () => {
       game.blinds = { small: 25, big: 50, ante: 0 };
 
       Betting.startBettingRound(game, "preflop");
+      openTurn(game);
 
       const actingSeat = spectatorView(game).hand.actingSeat;
       const raise = seatView(game, actingSeat).actions.find(
@@ -251,7 +253,7 @@ describe("betting", () => {
       game.hand.lastRaiser = 0;
 
       // Player 2 needs to act
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.phase = "preflop";
 
       // Player 2 calls, going all-in (has only 500 chips left)
@@ -564,7 +566,7 @@ describe("betting", () => {
       setupFlop(game);
 
       // Seat 2 is acting on the flop
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.lastRaiser = -1;
 
       // New player sits at seat 3 mid-hand

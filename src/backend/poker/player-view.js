@@ -673,8 +673,8 @@ function canCallClock(game, playerSeatIndex) {
   return (
     playerSeat !== undefined &&
     Seat.isActive(playerSeat) &&
-    game.hand.actingSeat !== -1 &&
-    game.hand.actingSeat !== playerSeatIndex &&
+    Betting.actingSeatIndex(game) !== -1 &&
+    Betting.actingSeatIndex(game) !== playerSeatIndex &&
     ActionClock.canStart(game.actionClock)
   );
 }
@@ -783,7 +783,7 @@ function getAvailableActions(game, seatIndex, playerSeatIndex) {
     actions.push({ action: "callClock" });
   }
 
-  if (hasTableTalk(game) && game.hand.actingSeat !== seatIndex) {
+  if (hasTableTalk(game) && Betting.actingSeatIndex(game) !== seatIndex) {
     actions.push({ action: "emote" });
     actions.push({ action: "chat" });
   }
@@ -792,7 +792,7 @@ function getAvailableActions(game, seatIndex, playerSeatIndex) {
     return actions.concat(getWaitingPhaseActions(seat, game));
   }
 
-  if (game.hand.actingSeat !== seatIndex) {
+  if (!Betting.hasOpenTurn(game, seatIndex)) {
     return getNotActingActions(game, seat, seatIndex, actions);
   }
 
@@ -850,10 +850,11 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
     cards: getCardsForView(seat, revealAllCards, isOwnSeat),
     actions: getAvailableActions(game, index, playerSeatIndex),
     isCurrentPlayer: index === playerSeatIndex,
-    isActing: index === game.hand.actingSeat || isRebuyDecisionPending,
+    isActing: index === Betting.actingSeatIndex(game) || isRebuyDecisionPending,
     // A player facing a raise is deciding again, so their earlier action in
     // the round no longer describes them.
-    lastAction: index === game.hand.actingSeat ? undefined : seat.lastAction,
+    lastAction:
+      index === Betting.actingSeatIndex(game) ? undefined : seat.lastAction,
     handResult: seat.handResult,
     handRank: hand && HandRankings.formatHand(hand),
     handName: hand?.name,
@@ -928,7 +929,7 @@ export default function playerView(game, player) {
       collectedPot: game.hand.collectedPot,
       totalPot,
       currentBet: game.hand.currentBet,
-      actingSeat: game.hand.actingSeat,
+      actingSeat: Betting.actingSeatIndex(game),
       actingTicks: actionClock.waitTicks,
       clockRemaining: ActionClock.getRemaining(actionClock),
       collectingBets: !!game.collectingBets?.active,

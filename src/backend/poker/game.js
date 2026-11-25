@@ -45,12 +45,18 @@ export { processGameFlow } from "./game-flow.js";
  */
 
 /**
+ * @typedef {object} Turn
+ * @property {number} seat
+ * @property {boolean} open - False while the turn waits out the pause after the previous action
+ */
+
+/**
  * @typedef {object} Hand
  * @property {Phase} phase - Current phase of the hand
  * @property {Cents} collectedPot - Chips collected from betting rounds and antes
  * @property {Cents} currentBet - Highest bet in current round
  * @property {number} lastRaiser - Seat index of last raiser (-1 if none)
- * @property {number} actingSeat - Seat index of player to act (-1 if none)
+ * @property {Turn} [turn] - Whose turn it is, if anyone's
  * @property {Cents} lastRaiseSize - Size of the last raise (for min-raise calculation)
  */
 
@@ -111,6 +117,7 @@ export { processGameFlow } from "./game-flow.js";
  * @property {number} [countdown] - Countdown ticks until hand starts
  * @property {boolean} [startingNextHand] - MTT coordinator may clear this to hold a requested hand start
  * @property {NodeJS.Timeout} [tickTimer] - Unified game tick timer (1 second interval)
+ * @property {NodeJS.Timeout} [turnTimer] - Opens the pending turn once its pause has passed
  * @property {WinnerMessage} [winnerMessage] - Winner info to display after hand ends
  * @property {import('./action-clock.js').ActionClock} actionClock - Shared action timing state
  * @property {TournamentState} [tournament] - Tournament state
@@ -151,7 +158,6 @@ export function createHand() {
     collectedPot: 0,
     currentBet: 0,
     lastRaiser: -1,
-    actingSeat: -1,
     lastRaiseSize: 0,
   };
 }

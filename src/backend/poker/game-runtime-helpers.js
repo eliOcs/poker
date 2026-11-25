@@ -1,4 +1,5 @@
 import * as Actions from "./actions.js";
+import * as Betting from "./betting.js";
 import * as ActionClock from "./action-clock.js";
 import * as HandHistory from "./hand-history/index.js";
 import * as PreAction from "./pre-action.js";
@@ -20,8 +21,8 @@ export function runAll(gen) {
 export function autoFoldSittingOutActingPlayers(game) {
   let foldedAny = false;
 
-  while (game.hand.actingSeat !== -1) {
-    const actingSeat = game.hand.actingSeat;
+  while (Betting.actingSeatIndex(game) !== -1) {
+    const actingSeat = Betting.actingSeatIndex(game);
     const seat = /** @type {import('./seat.js').Seat} */ (
       game.seats[actingSeat]
     );
@@ -47,8 +48,8 @@ export function autoFoldSittingOutActingPlayers(game) {
  * @param {Game} game
  */
 export function executePreActions(game) {
-  while (game.hand.actingSeat !== -1) {
-    const seatIndex = game.hand.actingSeat;
+  while (Betting.actingSeatIndex(game) !== -1 && !Betting.isTurnPending(game)) {
+    const seatIndex = Betting.actingSeatIndex(game);
     const seat = /** @type {import('./seat.js').Seat} */ (
       game.seats[seatIndex]
     );

@@ -46,7 +46,6 @@ describe("showdown winning-card highlights", () => {
       phase: "river",
       collectedPot: 1766,
       currentBet: 0,
-      actingSeat: -1,
     };
 
     drainGenerator(Showdown.showdown(game));
@@ -90,7 +89,6 @@ describe("showdown winning-card highlights", () => {
         phase: "river",
         collectedPot: 1400,
         currentBet: 0,
-        actingSeat: -1,
       };
 
       drainGenerator(Showdown.showdown(game));

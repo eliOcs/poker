@@ -9,6 +9,7 @@ import {
   seatView,
   spectatorView,
 } from "./test-helpers.js";
+import { openTurn } from "../../../src/backend/poker/game-flow.js";
 
 describe("betting actions", () => {
   let game;
@@ -21,7 +22,7 @@ describe("betting actions", () => {
 
   describe("check", () => {
     it("should be valid when no bet to call", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 0;
       game.seats[2].bet = 0;
 
@@ -32,13 +33,13 @@ describe("betting actions", () => {
     });
 
     it("should throw when not player turn", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
 
       assert.throws(() => Actions.check(game, { seat: 4 }), /not your turn/);
     });
 
     it("should throw when there is a bet to call", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 50;
       game.seats[2].bet = 0;
 
@@ -48,7 +49,7 @@ describe("betting actions", () => {
 
   describe("bet", () => {
     it("should place a bet when valid", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 0;
 
       Actions.bet(game, { seat: 2, amount: 100 });
@@ -59,7 +60,7 @@ describe("betting actions", () => {
     });
 
     it("should throw when not player turn", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
 
       assert.throws(
         () => Actions.bet(game, { seat: 4, amount: 100 }),
@@ -68,7 +69,7 @@ describe("betting actions", () => {
     });
 
     it("should throw when there is already a bet", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 50;
 
       assert.throws(
@@ -78,7 +79,7 @@ describe("betting actions", () => {
     });
 
     it("should throw when bet is less than big blind", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 0;
 
       assert.throws(
@@ -88,7 +89,7 @@ describe("betting actions", () => {
     });
 
     it("should throw when bet exceeds stack", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 0;
 
       assert.throws(
@@ -98,7 +99,7 @@ describe("betting actions", () => {
     });
 
     it("should throw when the bet is not a multiple of the smallest chip", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 0;
 
       assert.throws(
@@ -108,7 +109,7 @@ describe("betting actions", () => {
     });
 
     it("should accept an odd stack as a bet of everything", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 0;
       game.seats[2].stack = 1010;
 
@@ -118,7 +119,7 @@ describe("betting actions", () => {
     });
 
     it("should set allIn when betting entire stack", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 0;
 
       Actions.bet(game, { seat: 2, amount: 1000 });
@@ -130,7 +131,7 @@ describe("betting actions", () => {
 
   describe("call", () => {
     it("should match current bet", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 100;
       game.seats[2].bet = 0;
 
@@ -141,14 +142,14 @@ describe("betting actions", () => {
     });
 
     it("should throw when nothing to call", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 0;
 
       assert.throws(() => Actions.call(game, { seat: 2 }), /nothing to call/);
     });
 
     it("should go all-in if stack is less than call amount", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 2000;
       game.seats[2].bet = 0;
       game.seats[2].stack = 500;
@@ -163,7 +164,7 @@ describe("betting actions", () => {
 
   describe("raise", () => {
     it("should raise the bet", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 50;
       game.hand.lastRaiseSize = 50;
       game.seats[2].bet = 0;
@@ -173,11 +174,12 @@ describe("betting actions", () => {
       assert.equal(seatView(game, 2).bet, 150);
       assert.equal(seatView(game, 2).stack, 850);
       assert.equal(spectatorView(game).hand.currentBet, 150);
+      openTurn(game);
       assert.equal(raiseOffered(game, 4)?.min, 150 + 100);
     });
 
     it("should throw when raise is too small", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 100;
       game.hand.lastRaiseSize = 50;
       game.seats[2].bet = 0;
@@ -189,7 +191,7 @@ describe("betting actions", () => {
     });
 
     it("should throw when the raise is not a multiple of the smallest chip", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 50;
       game.hand.lastRaiseSize = 50;
       game.seats[2].bet = 0;
@@ -201,7 +203,7 @@ describe("betting actions", () => {
     });
 
     it("should allow the minimum raise over an odd short all-in, then whole chips", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 137;
       game.hand.lastRaiseSize = 50;
       game.seats[2].bet = 0;
@@ -216,7 +218,7 @@ describe("betting actions", () => {
     });
 
     it("should throw when raise exceeds stack", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 50;
       game.hand.lastRaiseSize = 50;
       game.seats[2].bet = 0;
@@ -230,7 +232,7 @@ describe("betting actions", () => {
 
   describe("fold", () => {
     it("should mark player as folded and keep cards", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.seats[2].totalInvested = 100;
       game.seats[2].cards = ["As", "Kh"];
 
@@ -243,7 +245,7 @@ describe("betting actions", () => {
 
     it("should not offer a show-or-muck decision after a free preflop fold", () => {
       game.hand.phase = "preflop";
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.seats[2].cards = ["As", "Kh"];
 
       Actions.fold(game, { seat: 2 });
@@ -253,7 +255,7 @@ describe("betting actions", () => {
     });
 
     it("should throw when not player turn", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
 
       assert.throws(() => Actions.fold(game, { seat: 4 }), /not your turn/);
     });
@@ -261,7 +263,7 @@ describe("betting actions", () => {
 
   describe("show cards", () => {
     it("should hold back one card shown after folding until the hand ends", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.seats[2].bet = 50;
       game.seats[2].cards = ["As", "Kh"];
       Actions.fold(game, { seat: 2 });
@@ -279,7 +281,7 @@ describe("betting actions", () => {
     });
 
     it("should allow mucking during the post-fold decision window", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.seats[2].totalInvested = 100;
       game.seats[2].cards = ["As", "Kh"];
       Actions.fold(game, { seat: 2 });
@@ -326,7 +328,7 @@ describe("betting actions", () => {
 
     it("should reject showing cards while still active in hand", () => {
       game.hand.phase = "flop";
-      game.hand.actingSeat = 4;
+      game.hand.turn = { seat: 4, open: true };
       game.seats[2].folded = false;
       game.seats[2].cards = ["As", "Kh"];
 
@@ -339,7 +341,7 @@ describe("betting actions", () => {
 
   describe("allIn", () => {
     it("should commit entire stack", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 50;
       game.seats[2].bet = 0;
 
@@ -351,7 +353,7 @@ describe("betting actions", () => {
     });
 
     it("should update current bet if higher", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 50;
       game.seats[2].bet = 0;
 
@@ -361,7 +363,7 @@ describe("betting actions", () => {
     });
 
     it("keeps the minimum raise when an all-in falls short of a call", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 800;
       game.hand.lastRaiseSize = 400;
       game.seats[2].bet = 0;
@@ -371,13 +373,14 @@ describe("betting actions", () => {
       Actions.allIn(game, { seat: 2 });
 
       assert.equal(spectatorView(game).hand.currentBet, 800);
+      openTurn(game);
       assert.equal(raiseOffered(game, 4)?.min, 1200);
     });
   });
 
   describe("turn order", () => {
     it("should cycle through players", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 0;
 
       Actions.check(game, { seat: 2 });
@@ -388,7 +391,7 @@ describe("betting actions", () => {
     });
 
     it("should skip folded players", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.seats[4].folded = true;
       game.hand.currentBet = 0;
 
@@ -397,7 +400,7 @@ describe("betting actions", () => {
     });
 
     it("should skip all-in players", () => {
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.seats[4].allIn = true;
       game.hand.currentBet = 0;
 

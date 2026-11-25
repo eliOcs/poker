@@ -42,7 +42,7 @@ describe("game-tick", () => {
 
       it("takes the finished hand off the table for the countdown's last second", () => {
         Game.startHand(game);
-        Actions.fold(game, { seat: game.hand.actingSeat });
+        Actions.fold(game, { seat: spectatorView(game).hand.actingSeat });
         Game.processGameFlow(game);
         const stacks = spectatorView(game).seats.map(
           (seat) => !seat.empty && seat.stack,
@@ -106,7 +106,7 @@ describe("game-tick", () => {
       });
 
       it("should not increment wait ticks when no one is acting", () => {
-        game.hand.actingSeat = -1;
+        delete game.hand.turn;
         game.actionClock.waitTicks = 0;
 
         tick(game);
@@ -120,7 +120,7 @@ describe("game-tick", () => {
       });
 
       it("should trigger auto-action when clock expires", () => {
-        const actingSeat = game.hand.actingSeat;
+        const actingSeat = spectatorView(game).hand.actingSeat;
         game.actionClock.countdownTicks = ActionClock.CLOCK_DURATION_TICKS - 1;
 
         const result = tick(game);
@@ -163,7 +163,7 @@ describe("game-tick", () => {
       });
 
       it("should request exactly one automatic action when clock expires", () => {
-        const actingSeat = game.hand.actingSeat;
+        const actingSeat = spectatorView(game).hand.actingSeat;
         game.actionClock.countdownTicks = ActionClock.CLOCK_DURATION_TICKS - 1;
 
         const expiryTick = tick(game);
@@ -178,14 +178,14 @@ describe("game-tick", () => {
     describe("shouldTickBeRunning", () => {
       it("should return false when no countdown and no one acting", () => {
         game.countdown = null;
-        game.hand.actingSeat = -1;
+        delete game.hand.turn;
 
         assert.strictEqual(shouldTickBeRunning(game), false);
       });
 
       it("should return true when countdown is active", () => {
         game.countdown = 2;
-        game.hand.actingSeat = -1;
+        delete game.hand.turn;
 
         assert.strictEqual(shouldTickBeRunning(game), true);
       });
@@ -217,7 +217,7 @@ describe("game-tick", () => {
 
       it("should not broadcast when idle", () => {
         game.countdown = null;
-        game.hand.actingSeat = -1;
+        delete game.hand.turn;
 
         const result = tick(game);
 
@@ -227,7 +227,7 @@ describe("game-tick", () => {
 
     describe("post-fold muck countdown", () => {
       it("auto-mucks after exactly five ticks", () => {
-        game.hand.actingSeat = -1;
+        delete game.hand.turn;
         game.seats[0].muckDecision = { remainingTicks: 5 };
 
         for (let tickNumber = 1; tickNumber < 5; tickNumber += 1) {
@@ -244,7 +244,7 @@ describe("game-tick", () => {
 
       it("keeps the timer running when muck is the only pending work", () => {
         game.countdown = null;
-        game.hand.actingSeat = -1;
+        delete game.hand.turn;
         game.seats[0].muckDecision = { remainingTicks: 5 };
 
         assert.strictEqual(shouldTickBeRunning(game), true);
@@ -265,7 +265,7 @@ describe("game-tick", () => {
 
     it("should return false when idle", () => {
       game.countdown = null;
-      game.hand.actingSeat = -1;
+      delete game.hand.turn;
       assert.strictEqual(shouldTickBeRunning(game), false);
     });
   });
@@ -283,7 +283,7 @@ describe("game-tick", () => {
   describe("runout tick", () => {
     it("deals the next street after the runout delay", () => {
       game.runout = { active: true, delayTicks: RUNOUT_DELAY_TICKS };
-      game.hand.actingSeat = -1;
+      delete game.hand.turn;
 
       for (let tickNumber = 1; tickNumber < RUNOUT_DELAY_TICKS; tickNumber++) {
         assert.strictEqual(tick(game).dealNextStreet, false);
@@ -294,7 +294,7 @@ describe("game-tick", () => {
 
     it("should trigger dealNextStreet when delay reaches 0", () => {
       game.runout = { active: true, delayTicks: 1 };
-      game.hand.actingSeat = -1;
+      delete game.hand.turn;
 
       const result = tick(game);
 
@@ -304,7 +304,7 @@ describe("game-tick", () => {
 
     it("should not trigger dealNextStreet when delay is above 0", () => {
       game.runout = { active: true, delayTicks: 2 };
-      game.hand.actingSeat = -1;
+      delete game.hand.turn;
 
       const result = tick(game);
 
@@ -314,7 +314,7 @@ describe("game-tick", () => {
 
     it("should not process runout when not active", () => {
       game.runout = null;
-      game.hand.actingSeat = -1;
+      delete game.hand.turn;
 
       const result = tick(game);
 
@@ -324,7 +324,7 @@ describe("game-tick", () => {
     it("shouldTickBeRunning returns true when runout is active", () => {
       game.runout = { active: true, delayTicks: 2 };
       game.countdown = null;
-      game.hand.actingSeat = -1;
+      delete game.hand.turn;
 
       assert.strictEqual(shouldTickBeRunning(game), true);
     });
@@ -332,7 +332,7 @@ describe("game-tick", () => {
     it("shouldTickBeRunning returns false when runout is inactive", () => {
       game.runout = { active: false, delayTicks: 2 };
       game.countdown = null;
-      game.hand.actingSeat = -1;
+      delete game.hand.turn;
 
       assert.strictEqual(shouldTickBeRunning(game), false);
     });

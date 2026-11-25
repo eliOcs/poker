@@ -221,7 +221,7 @@ export function createBotDriver({ engine, games, broadcast }) {
    */
   function decisionKey(game) {
     const recorder = HandHistory.getRecorder(game.id);
-    return `${game.handNumber}:${game.hand.actingSeat}:${recorder.actions.length}`;
+    return `${game.handNumber}:${Betting.actingSeatIndex(game)}:${recorder.actions.length}`;
   }
 
   /**
@@ -364,8 +364,8 @@ export function createBotDriver({ engine, games, broadcast }) {
    * @returns {OccupiedSeat|undefined}
    */
   function getActingSeat(game) {
-    const seatIndex = game.hand.actingSeat;
-    if (seatIndex === -1) return;
+    const seatIndex = Betting.actingSeatIndex(game);
+    if (seatIndex === -1 || Betting.isTurnPending(game)) return;
     const seat = game.seats[seatIndex];
     if (!seat || seat.empty) {
       throw new Error(`seat ${seatIndex} is to act but has no player`);
@@ -391,7 +391,7 @@ export function createBotDriver({ engine, games, broadcast }) {
     const key = decisionKey(game);
     if (awaiting.get(game) === key) return;
     awaiting.set(game, key);
-    const seatIndex = game.hand.actingSeat;
+    const seatIndex = Betting.actingSeatIndex(game);
     if (seat.player.bot) void decide(game, seatIndex, key);
     else void adviseLearner(game, seatIndex);
   };

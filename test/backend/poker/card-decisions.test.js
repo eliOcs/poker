@@ -25,7 +25,7 @@ describe("card decision visibility", () => {
     game.seats[0].cards = [...holeCards];
     game.seats[0].totalInvested = 100;
     game.hand.phase = "preflop";
-    game.hand.actingSeat = 0;
+    game.hand.turn = { seat: 0, open: true };
   });
 
   function assertCardsVisibleToOthers(expected) {
@@ -36,7 +36,7 @@ describe("card decision visibility", () => {
   }
 
   function winUncontested() {
-    game.hand.actingSeat = 1;
+    game.hand.turn = { seat: 1, open: true };
     Actions.fold(game, { seat: 1 });
     awardToLastPlayer(game);
     Actions.endHand(game);

@@ -32,7 +32,7 @@ export function canSetPreAction(game, seat, seatIndex) {
     !seat.folded &&
     !seat.allIn &&
     !seat.sittingOut &&
-    game.hand.actingSeat !== seatIndex &&
+    !Betting.hasOpenTurn(game, seatIndex) &&
     Betting.isBettingPhase(game.hand.phase)
   );
 }

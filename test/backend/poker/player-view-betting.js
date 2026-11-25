@@ -30,7 +30,7 @@ describe("Player View - Betting Actions", function () {
         phase: "flop",
         collectedPot: 100,
         currentBet: 500, // Opponent bet $5
-        actingSeat: 0,
+        turn: { seat: 0, open: true },
         lastRaiser: 1,
         lastRaiseSize: 500,
       };
@@ -73,7 +73,7 @@ describe("Player View - Betting Actions", function () {
         phase: "flop",
         collectedPot: 100,
         currentBet: 0, // No bet yet this round
-        actingSeat: 0,
+        turn: { seat: 0, open: true },
         lastRaiser: 0,
         lastRaiseSize: 0,
       };
@@ -114,7 +114,7 @@ describe("Player View - Betting Actions", function () {
         phase: "flop",
         collectedPot: 100,
         currentBet: 500, // Opponent all-in bet
-        actingSeat: 0,
+        turn: { seat: 0, open: true },
         lastRaiser: 1,
         lastRaiseSize: 500,
       };
@@ -155,7 +155,7 @@ describe("Player View - Betting Actions", function () {
         phase: "flop",
         collectedPot: 100,
         currentBet: 500,
-        actingSeat: 0,
+        turn: { seat: 0, open: true },
         lastRaiser: 1,
         lastRaiseSize: 500,
       };

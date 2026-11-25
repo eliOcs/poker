@@ -4,7 +4,12 @@ import * as Game from "../../../src/backend/poker/game.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
 import * as Ranking from "../../../src/backend/poker/ranking.js";
-import { setupPreflop, seatView, rankingOf } from "./test-helpers.js";
+import {
+  setupPreflop,
+  seatView,
+  rankingOf,
+  spectatorView,
+} from "./test-helpers.js";
 
 describe("ranking", () => {
   let game;
@@ -70,7 +75,7 @@ describe("ranking", () => {
       game.seats[2] = Seat.occupied({ id: "p2", name: "Bob" }, 1000);
       game.seats[4] = Seat.occupied({ id: "p3", name: "Carol" }, 1000);
       setupPreflop(game);
-      const folder = game.hand.actingSeat;
+      const folder = spectatorView(game).hand.actingSeat;
 
       Actions.fold(game, { seat: folder });
       Actions.sitOut(game, { seat: folder });

@@ -31,7 +31,7 @@ describe("Player View", function () {
         phase: "flop",
         collectedPot: 10,
         currentBet: 0,
-        actingSeat: 1,
+        turn: { seat: 1, open: true },
         lastRaiser: -1,
         lastRaiseSize: 0,
       };
@@ -60,7 +60,7 @@ describe("Player View", function () {
         phase: "flop",
         collectedPot: 10,
         currentBet: 0,
-        actingSeat: 1,
+        turn: { seat: 1, open: true },
         lastRaiser: -1,
         lastRaiseSize: 0,
       };
@@ -92,7 +92,7 @@ describe("Player View", function () {
         phase: "flop",
         collectedPot: 10,
         currentBet: 0,
-        actingSeat: 1,
+        turn: { seat: 1, open: true },
         lastRaiser: -1,
         lastRaiseSize: 0,
       };
@@ -124,7 +124,7 @@ describe("Player View", function () {
         phase: "flop",
         collectedPot: 10,
         currentBet: 0,
-        actingSeat: 1,
+        turn: { seat: 1, open: true },
         lastRaiser: -1,
         lastRaiseSize: 0,
       };
@@ -156,7 +156,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
         lastRaiser: -1,
         lastRaiseSize: 0,
       };
@@ -189,7 +188,7 @@ describe("Player View", function () {
           g.seats[0].cards = ["As", "Kh"];
           g.seats[0].totalInvested = 100;
           if (folded) {
-            g.hand.actingSeat = 0;
+            g.hand.turn = { seat: 0, open: true };
             Actions.fold(g, { seat: 0 });
           } else {
             g.seats[0].muckDecision = { remainingTicks: 5 };
@@ -232,7 +231,7 @@ describe("Player View", function () {
         phase: "flop",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: 1,
+        turn: { seat: 1, open: true },
         lastRaiser: -1,
         lastRaiseSize: 0,
       };
@@ -268,7 +267,7 @@ describe("Player View", function () {
       Actions.sit(g, { seat: 1, player: p2 });
 
       g.hand.phase = "flop";
-      g.hand.actingSeat = 1;
+      g.hand.turn = { seat: 1, open: true };
       g.seats[0].cards = ["As", "Kh"];
       g.seats[0].folded = true;
 
@@ -291,7 +290,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
         lastRaiser: -1,
         lastRaiseSize: 0,
       };
@@ -317,7 +315,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
         lastRaiser: -1,
         lastRaiseSize: 0,
       };
@@ -352,7 +349,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
 
       const view = playerView(g, p1);

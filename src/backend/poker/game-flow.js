@@ -203,6 +203,15 @@ const STREET_HANDLERS = {
  * @param {Game} game
  * @returns {FinalizedHand | undefined}
  */
+export function openTurn(game) {
+  Betting.openActingTurn(game);
+  return processGameFlow(game);
+}
+
+/**
+ * @param {Game} game
+ * @returns {FinalizedHand | undefined}
+ */
 export function processGameFlow(game) {
   const phase = game.hand.phase;
   if (!Betting.isBettingPhase(phase)) {
@@ -218,7 +227,7 @@ export function processGameFlow(game) {
     return handleFoldWin(game);
   }
 
-  if (game.hand.actingSeat !== -1) {
+  if (Betting.actingSeatIndex(game) !== -1) {
     return;
   }
 

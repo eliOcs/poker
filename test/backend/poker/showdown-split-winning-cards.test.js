@@ -24,7 +24,6 @@ describe("showdown split winning cards", () => {
       phase: "river",
       collectedPot: 0,
       currentBet: 0,
-      actingSeat: -1,
     };
 
     drainGenerator(Showdown.showdown(game));

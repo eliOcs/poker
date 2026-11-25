@@ -5,7 +5,7 @@ import * as HandHistory from "./hand-history/index.js";
 import * as TournamentSummary from "./tournament-summary.js";
 import { tick, shouldTickBeRunning } from "./game-tick.js";
 import { createLog, emitLog } from "../logger.js";
-import { TIMER_INTERVAL } from "./game-constants.js";
+import { TIMER_INTERVAL, TURN_PAUSE_MS } from "./game-constants.js";
 import {
   runAll,
   autoFoldSittingOutActingPlayers,
@@ -19,6 +19,7 @@ import {
   processGameFlow,
   finishCollectBets,
   dealRunoutStreet,
+  openTurn,
 } from "./game-flow.js";
 
 /**
@@ -39,7 +40,7 @@ export function gameStateSnapshot(game) {
     handNumber: game.handNumber,
     phase: game.hand.phase,
     collectedPot: game.hand.collectedPot,
-    actingSeat: game.hand.actingSeat,
+    actingSeat: Betting.actingSeatIndex(game),
     currentBet: game.hand.currentBet,
   };
 }
@@ -50,6 +51,32 @@ export function stopGameTick(game) {
     clearInterval(game.tickTimer);
     delete game.tickTimer;
   }
+  clearTimeout(game.turnTimer);
+  delete game.turnTimer;
+}
+
+/**
+ * @param {Game} game
+ * @param {BroadcastHandler} onBroadcast
+ */
+function ensureTurnOpens(game, onBroadcast) {
+  const pendingTurn = Betting.getPendingTurn(game);
+  if (!pendingTurn || game.turnTimer) return;
+  game.turnTimer = setTimeout(() => {
+    delete game.turnTimer;
+    if (game.hand.turn === pendingTurn) openPendingTurn(game, onBroadcast);
+    else ensureTurnOpens(game, onBroadcast);
+  }, TURN_PAUSE_MS);
+}
+
+/**
+ * @param {Game} game
+ * @param {BroadcastHandler} onBroadcast
+ */
+function openPendingTurn(game, onBroadcast) {
+  emitHandEnded(game, onBroadcast, openTurn(game));
+  onBroadcast({ type: "gameState", gameId: game.id });
+  ensureGameTick(game, onBroadcast);
 }
 
 /**
@@ -164,6 +191,7 @@ export function startGameTick(game, onBroadcast) {
     if (!shouldTickBeRunning(game)) {
       stopGameTick(game);
     }
+    ensureTurnOpens(game, onBroadcast);
 
     let broadcastStats = { recipients: 0, maxPayloadBytes: 0 };
     if (result.shouldBroadcast) {
@@ -186,6 +214,7 @@ export function ensureGameTick(game, onBroadcast) {
   if (shouldTickBeRunning(game) && !game.tickTimer) {
     startGameTick(game, onBroadcast);
   }
+  ensureTurnOpens(game, onBroadcast);
 }
 
 /**
@@ -267,7 +296,9 @@ export function startHand(game) {
   game.hand.currentBet = game.blinds.big;
   ActionClock.reset(game.actionClock);
   executePreActions(game);
-  return game.hand.actingSeat === -1 ? processGameFlow(game) : undefined;
+  return Betting.actingSeatIndex(game) === -1
+    ? processGameFlow(game)
+    : undefined;
 }
 
 /**

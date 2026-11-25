@@ -199,7 +199,7 @@ function getOccupiedSeat(game, seat) {
  * @returns {OccupiedSeat}
  */
 function getActingSeat(game, seat) {
-  if (seat !== game.hand.actingSeat) {
+  if (seat !== Betting.actingSeatIndex(game)) {
     throw new Error("not your turn");
   }
   return /** @type {OccupiedSeat} */ (game.seats[seat]);
@@ -574,7 +574,7 @@ function resetHandState(game, phase) {
   game.hand.collectedPot = 0;
   game.hand.currentBet = 0;
   game.hand.lastRaiser = -1;
-  game.hand.actingSeat = -1;
+  Betting.setActingSeat(game, -1);
   game.hand.lastRaiseSize = 0;
 }
 
@@ -831,11 +831,11 @@ export function callClock(game, { seat }) {
     throw new Error("must be active in hand to call clock");
   }
 
-  if (game.hand.actingSeat === -1) {
+  if (Betting.actingSeatIndex(game) === -1) {
     throw new Error("no one is acting");
   }
 
-  if (seat === game.hand.actingSeat) {
+  if (seat === Betting.actingSeatIndex(game)) {
     throw new Error("cannot call clock on yourself");
   }
 

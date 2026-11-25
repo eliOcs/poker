@@ -11,6 +11,7 @@ import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import * as Store from "../../src/backend/store.js";
 import playerView from "../../src/backend/poker/player-view.js";
 import { tick } from "../../src/backend/poker/game-tick.js";
+import { openTurn } from "../../src/backend/poker/game-flow.js";
 import {
   createTestGame,
   offersShowOrMuck,
@@ -90,7 +91,7 @@ describe("websocket-handler", () => {
         collectedPot: 800,
         currentBet: 0,
         lastRaiser: -1,
-        actingSeat: 0,
+        turn: { seat: 0, open: true },
         lastRaiseSize: 0,
       };
       game.board.cards = ["Js", "7c", "2h", "5h", "8c"];
@@ -106,21 +107,21 @@ describe("websocket-handler", () => {
       // This should be classified as a RAISE, not a call
 
       // Player 1 bets
-      game.hand.actingSeat = 0;
+      game.hand.turn = { seat: 0, open: true };
       PokerActions.bet(game, { seat: 0, amount: 1000 });
       // currentBet is now 1000
 
       // Player 3 raises to 2000
-      game.hand.actingSeat = 4;
+      game.hand.turn = { seat: 4, open: true };
       PokerActions.raise(game, { seat: 4, amount: 2000 });
       // currentBet is now 2000
 
       // Player 2 folds
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       game.seats[2].folded = true;
 
       // Now player 1 goes all-in
-      game.hand.actingSeat = 0;
+      game.hand.turn = { seat: 0, open: true };
 
       // Capture state BEFORE all-in using the fixed function
       const { betBefore, currentBetBefore } = getSeatStateBefore(game, player1);
@@ -154,14 +155,14 @@ describe("websocket-handler", () => {
 
     it("getSeatStateBefore captures currentBet before action modifies it", () => {
       // This test verifies the fix: currentBetBefore is captured correctly
-      game.hand.actingSeat = 0;
+      game.hand.turn = { seat: 0, open: true };
       PokerActions.bet(game, { seat: 0, amount: 1000 });
 
-      game.hand.actingSeat = 4;
+      game.hand.turn = { seat: 4, open: true };
       PokerActions.raise(game, { seat: 4, amount: 2000 });
 
       // Before all-in, currentBet should be 2000
-      game.hand.actingSeat = 0;
+      game.hand.turn = { seat: 0, open: true };
       const stateBefore = getSeatStateBefore(game, player1);
 
       assert.strictEqual(
@@ -204,7 +205,7 @@ describe("websocket-handler", () => {
       game.seats[1] = { ...Seat.occupied(bob, 1000), cards: ["2c", "3d"] };
       game.seats[2] = { ...Seat.occupied(carol, 1000), cards: ["4h", "5s"] };
       game.hand.phase = "flop";
-      game.hand.actingSeat = 0;
+      game.hand.turn = { seat: 0, open: true };
       game.handNumber = 1;
       HandHistory.clearRecorder(game.id);
       HandHistory.startHand(game);
@@ -213,6 +214,7 @@ describe("websocket-handler", () => {
     }
 
     function endHand(game) {
+      openTurn(game);
       processPokerAction(game, bob, "fold", { seat: 1 });
       assert.strictEqual(spectatorView(game).hand.phase, "waiting");
     }
@@ -358,7 +360,7 @@ describe("websocket-handler", () => {
         open: true,
       });
 
-      game.hand.actingSeat = 2;
+      game.hand.turn = { seat: 2, open: true };
       assert.throws(
         () => processPokerAction(game, bob, "fold", { seat: 2 }),
         /not your turn/,
@@ -428,6 +430,7 @@ describe("websocket-handler", () => {
       HandHistory.clearRecorder(game.id);
       HandHistory.startHand(game);
       setupPreflop(game);
+      openTurn(game);
       return game;
     }
 
@@ -443,7 +446,8 @@ describe("websocket-handler", () => {
       assert.strictEqual(seatView(game, 2).stack, 2500);
       assert.deepStrictEqual(seatView(game, 2).cards, []);
 
-      const actingPlayer = game.seats[game.hand.actingSeat].player;
+      const actingPlayer =
+        game.seats[spectatorView(game).hand.actingSeat].player;
       processPokerAction(game, actingPlayer, "fold", {});
       assert.strictEqual(spectatorView(game).hand.phase, "waiting");
       assert.strictEqual(seatView(game, 2).stack, 2500);
@@ -458,7 +462,8 @@ describe("websocket-handler", () => {
       processPokerAction(game, carol, "sit", {});
       processPokerAction(game, carol, "buyIn", { amount: 50 });
 
-      const actingPlayer = game.seats[game.hand.actingSeat].player;
+      const actingPlayer =
+        game.seats[spectatorView(game).hand.actingSeat].player;
       processPokerAction(game, actingPlayer, "fold", {});
 
       assert.deepStrictEqual(
@@ -494,7 +499,7 @@ describe("websocket-handler", () => {
         collectedPot: 0,
         currentBet: 0,
         lastRaiser: -1,
-        actingSeat: 1,
+        turn: { seat: 1, open: true },
         lastRaiseSize: 0,
       };
       game.handNumber = 1;

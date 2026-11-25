@@ -1,4 +1,5 @@
 import * as PokerActions from "./poker/actions.js";
+import * as PokerBetting from "./poker/betting.js";
 import * as HandHistory from "./poker/hand-history/index.js";
 import {
   classifyAllInAction,
@@ -160,6 +161,13 @@ export function processPokerAction(game, player, action, args) {
     getSeatStateBefore(game, player);
 
   const actionArgs = getPlayerActionArgs(player, action, args, seatIndex);
+  if (
+    BETTING_ACTIONS.includes(action) &&
+    seatIndex === PokerBetting.actingSeatIndex(game) &&
+    PokerBetting.isTurnPending(game)
+  ) {
+    throw new Error("your turn has not started yet");
+  }
   const actionResult = PokerActions[action](game, actionArgs);
 
   if (BETTING_ACTIONS.includes(action) && seatBefore) {

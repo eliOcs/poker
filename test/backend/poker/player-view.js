@@ -69,9 +69,9 @@ describe("Player View", function () {
       Actions.buyIn(g, { seat: 1, amount: 100 });
       setupPreflop(g);
 
-      const opener = g.hand.actingSeat;
+      const opener = spectatorView(g).hand.actingSeat;
       Actions.raise(g, { seat: opener, amount: 150 });
-      const reraiser = g.hand.actingSeat;
+      const reraiser = spectatorView(g).hand.actingSeat;
       Actions.raise(g, { seat: reraiser, amount: 450 });
       assert.equal(spectatorView(g).hand.actingSeat, opener);
 
@@ -97,7 +97,7 @@ describe("Player View", function () {
       const game = createHeadsUpGame();
       const player = game.seats[0].player;
       Game.startHand(game);
-      Actions.fold(game, { seat: game.hand.actingSeat });
+      Actions.fold(game, { seat: spectatorView(game).hand.actingSeat });
       Game.processGameFlow(game);
 
       assert.equal(playerView(game, player).countdown, undefined);
@@ -170,7 +170,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
@@ -199,7 +198,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
@@ -228,7 +226,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
@@ -255,7 +252,6 @@ describe("Player View", function () {
         phase: "flop",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
@@ -279,7 +275,6 @@ describe("Player View", function () {
         phase: "showdown",
         collectedPot: 200,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
@@ -302,7 +297,6 @@ describe("Player View", function () {
         phase: "showdown",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["As", "Ah"];
       g.board = {
@@ -325,7 +319,6 @@ describe("Player View", function () {
         phase: "preflop",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["7s", "7h"];
       assert.equal(playerView(g, p1).seats[0].handName, "pair");
@@ -346,7 +339,6 @@ describe("Player View", function () {
         phase: "showdown",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["Ah", "2h"];
       g.board = {
@@ -368,7 +360,6 @@ describe("Player View", function () {
         phase: "showdown",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["9s", "8h"];
       g.board = {
@@ -390,7 +381,6 @@ describe("Player View", function () {
         phase: "showdown",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["Ks", "Kh"];
       g.board = {
@@ -412,7 +402,6 @@ describe("Player View", function () {
         phase: "showdown",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["As", "Ah"];
       g.seats[0].folded = true;
@@ -438,7 +427,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["As", "Ah"];
       g.seats[0].handResult = 100;
@@ -461,7 +449,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       };
       g.seats[0].cards = ["As", "Ah"];
       g.seats[0].handResult = 100;
@@ -500,7 +487,7 @@ describe("Player View", function () {
         phase: "preflop",
         collectedPot: 0,
         currentBet: 50, // Big blind amount
-        actingSeat: 0, // UTG (button in 3-handed) to act
+        turn: { seat: 0, open: true }, // UTG (button in 3-handed) to act
         lastRaiser: 0,
         lastRaiseSize: 50,
       };
@@ -541,7 +528,7 @@ describe("Player View", function () {
         phase: "preflop",
         collectedPot: 0,
         currentBet: 50,
-        actingSeat: 1, // BB to act (their option)
+        turn: { seat: 1, open: true }, // BB to act (their option)
         lastRaiser: 0,
         lastRaiseSize: 50,
       };

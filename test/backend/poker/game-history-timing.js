@@ -65,7 +65,6 @@ describe("game history timing", () => {
       phase: "flop",
       collectedPot: 50,
       currentBet: 0,
-      actingSeat: -1,
       lastRaiser: -1,
       lastRaiseSize: 0,
     };

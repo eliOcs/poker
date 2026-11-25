@@ -103,18 +103,18 @@ export function getFirstToAct(game, phase) {
  * @returns {number} - Seat index, or -1 if no one can act
  */
 export function getNextToAct(game) {
-  if (game.hand.actingSeat === -1) {
+  if (actingSeatIndex(game) === -1) {
     return -1;
   }
 
   const next = findIndex(
     game.seats,
     Seat.canAct,
-    nextIndex(game.seats, game.hand.actingSeat),
+    nextIndex(game.seats, actingSeatIndex(game)),
   );
 
   // If we've come back to the same seat, no one else can act
-  if (next === game.hand.actingSeat) {
+  if (next === actingSeatIndex(game)) {
     return -1;
   }
 
@@ -148,6 +148,55 @@ export function getBetStep(game) {
 export function getMinRaise(game) {
   const raiseSize = Math.max(game.hand.lastRaiseSize, game.blinds.big);
   return game.hand.currentBet + raiseSize;
+}
+
+/**
+ * @param {Game} game
+ * @param {number} seatIndex
+ */
+export function setActingSeat(game, seatIndex) {
+  if (seatIndex === -1) delete game.hand.turn;
+  else game.hand.turn = { seat: seatIndex, open: false };
+}
+
+/**
+ * @param {Game} game
+ * @returns {number} the acting seat, or -1 if nobody is to act
+ */
+export function actingSeatIndex(game) {
+  return game.hand.turn?.seat ?? -1;
+}
+
+/** @param {Game} game */
+export function openActingTurn(game) {
+  if (!game.hand.turn) throw new Error("no turn to open");
+  game.hand.turn.open = true;
+}
+
+/**
+ * @param {Game} game
+ * @returns {import('./game.js').Turn | undefined}
+ */
+export function getPendingTurn(game) {
+  const turn = game.hand.turn;
+  return turn && !turn.open ? turn : undefined;
+}
+
+/**
+ * @param {Game} game
+ * @returns {boolean}
+ */
+export function isTurnPending(game) {
+  return getPendingTurn(game) !== undefined;
+}
+
+/**
+ * @param {Game} game
+ * @param {number} seatIndex
+ * @returns {boolean}
+ */
+export function hasOpenTurn(game, seatIndex) {
+  return game.hand.turn?.seat === seatIndex && game.hand.turn.open;
 }
 
 /** @type {ReadonlySet<import('./game.js').Phase>} */
@@ -203,12 +252,12 @@ export function startBettingRound(game, phase) {
   // With at most one player able to act, nobody can respond to a bet, so the
   // round is over unless that player still has a blind to call.
   if (countPlayersWhoCanAct(game) <= 1 && !hasBetToCall(game, firstActor)) {
-    game.hand.actingSeat = -1;
+    setActingSeat(game, -1);
     game.hand.lastRaiser = -1;
     return;
   }
 
-  game.hand.actingSeat = firstActor;
+  setActingSeat(game, firstActor);
 
   // Set lastRaiser to first actor so round ends when action returns to them.
   // For preflop, this gives BB their "option" to check or raise.
@@ -254,13 +303,13 @@ export function collectBets(game) {
 export function advanceAction(game) {
   // Check for immediate termination conditions
   if (countActivePlayers(game) <= 1) {
-    game.hand.actingSeat = -1;
+    setActingSeat(game, -1);
     return;
   }
 
   // If no one can act anymore (all all-in or folded)
   if (countPlayersWhoCanAct(game) === 0) {
-    game.hand.actingSeat = -1;
+    setActingSeat(game, -1);
     return;
   }
 
@@ -274,7 +323,7 @@ export function advanceAction(game) {
         (seat.lastAction !== undefined && seat.bet === game.hand.currentBet),
     )
   ) {
-    game.hand.actingSeat = -1;
+    setActingSeat(game, -1);
     return;
   }
 
@@ -291,5 +340,5 @@ export function advanceAction(game) {
     game.hand.lastRaiser = next;
   }
 
-  game.hand.actingSeat = next;
+  setActingSeat(game, next);
 }

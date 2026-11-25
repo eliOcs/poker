@@ -28,6 +28,15 @@ A few modules form the **runtime** that drives those rules:
 and delays are tick counters, so `TIMER_SPEED` (used by e2e tests) speeds up
 every timer uniformly, and tests can advance time by calling `tick`.
 
+**Each turn opens after a pause of half a tick.** When betting hands a player
+the turn, the turn is pending at first. The acting seat is highlighted, but
+the player is offered only pre-actions, and bets sent early are rejected.
+Queued pre-actions and bots wait too, but a player sitting out is folded at
+once: nobody is there to watch or to sit back in. A tick is too coarse for a
+pause this short, so the engine opens the turn with a timer of its own,
+cleared along with the tick. Without the pause, a run of instant actions
+would reach the next human before anyone could see what happened.
+
 **Randomness** goes through `rng.js`. In production it uses `Math.random`. With
 `RNG_SEED`, it uses a seeded generator so that tests replay the same deals.
 Every new table restarts that generator, so a table's deals do not depend on

@@ -8,6 +8,7 @@ import { computeRankings } from "../../src/backend/poker/ranking.js";
 import { recoverGameFromHistory } from "../../src/backend/poker/recovery.js";
 import { finalizePendingHandHistory } from "../../src/backend/poker/game-hand-lifecycle.js";
 import { processPokerAction } from "../../src/backend/websocket-handler.js";
+import { openTurn } from "../../src/backend/poker/game-flow.js";
 import { getPlayerProfile } from "../../src/backend/player-profile.js";
 import { createBotRoutes } from "../../src/backend/bot-routes.js";
 import {
@@ -31,7 +32,8 @@ const LEARNER = { id: "learner1", name: "Alex" };
  * @param {Record<string, unknown>} [args]
  */
 function act(game, action, args = {}) {
-  const seat = game.hand.actingSeat;
+  openTurn(game);
+  const seat = spectatorView(game).hand.actingSeat;
   const player = /** @type {any} */ (game.seats[seat]).player;
   processPokerAction(game, player, action, { seat, ...args });
 }
