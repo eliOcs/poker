@@ -98,7 +98,7 @@ function handleFoldWin(game) {
   }
 
   finishHand(game);
-  if (game.kind === "bots" && winnerSeat) {
+  if (!Actions.offersCardChoice(game) && winnerSeat) {
     showWinnerCards(game, winnerSeat);
   }
   return autoStartNextHand(game);

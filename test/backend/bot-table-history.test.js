@@ -166,6 +166,23 @@ describe("bot table history", () => {
     );
   });
 
+  it("offers the learner no show-or-muck choice after folding chips in the pot", () => {
+    const game = createBotTable(LEARNER);
+    games.push(game);
+    delete game.countdown;
+    game.button = 5;
+    PokerGame.startHand(game);
+    act(game, "raise", { amount: 300 });
+    for (let i = 0; i < 3; i += 1) act(game, "fold");
+
+    act(game, "fold");
+
+    const learner = seatView(game, 0);
+    assert.ok(!learner.empty && learner.folded);
+    assert.strictEqual(offersShowOrMuck(game, 0), false);
+    assert.strictEqual(learner.cardChoice, undefined);
+  });
+
   it("keeps bot tables off the learner's profile", async () => {
     const game = createBotTable(LEARNER);
     games.push(game);

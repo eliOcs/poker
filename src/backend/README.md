@@ -164,9 +164,10 @@ and showdown are the same code as everywhere else. What differs:
   six seats play. With no action clock there is nothing to sit out from, so the
   learner cannot sit out; a disconnect still sits them out, which pauses the
   table until they sit back in.
-- **Winners show.** The table is for learning, so a player who wins without
-  a showdown shows their hand instead of being offered the muck, and the hand
-  history records it as shown.
+- **No show-or-muck choices.** The table is for learning, so a player who
+  wins without a showdown shows their hand, and the hand history records it
+  as shown. A folded hand is simply gone: the learner gains nothing from
+  showing it to bots, so the choice is never offered.
 - **Bots act on broadcasts.** Every state broadcast runs the bot driver. When
   a bot is to act, it asks the engine once for that decision, samples the
   returned mix with the game's RNG (so `RNG_SEED` keeps e2e runs

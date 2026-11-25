@@ -336,6 +336,14 @@ export function raise(game, { seat, amount }) {
 }
 
 /**
+ * @param {Game} game
+ * @returns {boolean}
+ */
+export function offersCardChoice(game) {
+  return game.kind !== "bots";
+}
+
+/**
  * Player folds their hand
  * @param {Game} game
  * @param {{ seat: number }} options
@@ -345,7 +353,7 @@ export function fold(game, { seat }) {
 
   seatObj.folded = true;
   seatObj.lastAction = "fold";
-  if (Seat.hasInvestedInPot(seatObj)) {
+  if (offersCardChoice(game) && Seat.hasInvestedInPot(seatObj)) {
     seatObj.muckDecision = { remainingTicks: MUCK_TIMEOUT_TICKS };
     seatObj.pendingShow = [false, false];
   }
