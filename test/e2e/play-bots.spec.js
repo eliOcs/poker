@@ -24,7 +24,7 @@ test("plays hands against bots at a private table", async ({
   });
   await checkOrCall.click();
   await expect(player1.actionPanel.locator(".decision-feedback")).toContainText(
-    "Correct",
+    "Optimal",
   );
   await expect(async () => {
     if (await checkOrCall.isVisible()) await checkOrCall.click();

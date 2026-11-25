@@ -25,7 +25,7 @@ describe("Learn strategy flow", () => {
           JSON.stringify({
             actions: ["fold", "call", "raise"],
             expected: [0, 50, 50],
-            grade: "correct",
+            grade: "optimal",
             distributionMatch: true,
             playability: {
               cards: [

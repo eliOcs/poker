@@ -55,7 +55,7 @@ for (const [
     let weight = 0;
     for (const [hand, frequencies] of Object.entries(range.hands)) {
       const result = answer(opponent, stage, hand);
-      assert.equal(result.grade, "correct");
+      assert.equal(result.grade, "optimal");
       assert.equal(result.page, page);
       assert.equal(result.chart, chart);
       assert.equal(Object.keys(result.hands).length, count);

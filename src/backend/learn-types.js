@@ -13,7 +13,7 @@
  * @typedef {keyof typeof import('./learn-ranges.json')} RangeKey
  * @typedef {import('./learn-situations.js').SituationKey} SituationKey
  * @typedef {`${SituationKey}-${HandClass}`} ScenarioId
- * @typedef {'correct' | 'close' | 'incorrect'} StrategyGrade
+ * @typedef {'optimal' | 'close' | 'suboptimal'} StrategyGrade
  * @typedef {number} BigBlinds Amount measured in big blinds, not cents.
  * @typedef {number} Percentage Percentage points, from 0 to 100.
  * @typedef {Percentage[]} Frequencies Ordered to match the range's actions.

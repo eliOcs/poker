@@ -133,7 +133,7 @@
     flex-shrink: 0;
   }
 
-  .learn-grade--correct svg {
+  .learn-grade--optimal svg {
     color: var(--color-success);
   }
 
@@ -141,7 +141,7 @@
     color: var(--color-primary);
   }
 
-  .learn-grade--incorrect svg {
+  .learn-grade--suboptimal svg {
     color: var(--color-error);
   }
 

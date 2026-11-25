@@ -23,14 +23,14 @@ describe("decision feedback", () => {
         grade({ type: "call" }),
         grade({ type: "fold" }),
       ],
-      ["correct", "close", "incorrect"],
+      ["optimal", "close", "suboptimal"],
     );
   });
 
   it("counts a near size as the engine's, and an unused size as only close", () => {
     assert.deepStrictEqual(
       [grade({ type: "raise", to: 800 }), grade({ type: "raise", to: 1200 })],
-      ["correct", "close"],
+      ["optimal", "close"],
     );
   });
 

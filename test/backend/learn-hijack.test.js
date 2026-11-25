@@ -8,7 +8,7 @@ test("HJ facing an LJ open uses the full 3-bet-or-fold chart and LJ's opening ra
     frequencies: [90, 0, 10],
     raiseTo: 8.5,
   });
-  assert.equal(result.grade, "correct");
+  assert.equal(result.grade, "optimal");
   assert.equal(result.page, 217);
   assert.equal(result.chart, 56);
   assert.equal(Object.keys(result.hands).length, 169);
@@ -28,12 +28,12 @@ test("HJ facing an LJ open uses the full 3-bet-or-fold chart and LJ's opening ra
   assert.equal(
     evaluateLearnStrategy({ id: "HJ_VS_LJ_OPEN-72o", frequencies: [100, 0, 0] })
       .grade,
-    "correct",
+    "optimal",
   );
   assert.equal(
     evaluateLearnStrategy({ id: "HJ_VS_LJ_OPEN-AA", frequencies: [0, 100, 0] })
       .grade,
-    "incorrect",
+    "suboptimal",
   );
   assert.throws(
     () =>
@@ -52,7 +52,7 @@ test("HJ facing a 4-bet retains slowplays and grades a 100 BB shove", () => {
     frequencies: [0, 50, 50],
     raiseTo: 100,
   });
-  assert.equal(result.grade, "correct");
+  assert.equal(result.grade, "optimal");
   assert.equal(result.page, 218);
   assert.equal(result.chart, 57);
   assert.equal(Object.keys(result.hands).length, 32);
@@ -74,12 +74,12 @@ test("HJ facing a 4-bet retains slowplays and grades a 100 BB shove", () => {
       frequencies: [0, 0, 100],
       raiseTo: 100,
     }).grade,
-    "correct",
+    "optimal",
   );
   assert.equal(
     evaluateLearnStrategy({ id: "HJ_VS_LJ_4BET-JJ", frequencies: [0, 100, 0] })
       .grade,
-    "correct",
+    "optimal",
   );
   assert.throws(
     () =>

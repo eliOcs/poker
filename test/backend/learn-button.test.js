@@ -32,7 +32,7 @@ for (const [opponent, stage, page, chart, count, published, totals] of [
     let weight = 0;
     for (const [hand, mix] of Object.entries(hands)) {
       const answer = evaluate(opponent, stage, hand, mix);
-      assert.equal(answer.grade, "correct");
+      assert.equal(answer.grade, "optimal");
       assert.equal(answer.page, page);
       assert.equal(answer.chart, chart);
       assert.equal(Object.keys(answer.hands).length, count);
@@ -117,7 +117,7 @@ test("BTN adjusts premium 5-bets and calls by opener, including pure AA calls ve
   ])
     assert.deepEqual(evaluate(opponent, "4BET", hand).expected, mix);
   const aces = evaluate("CO", "4BET", "AA", [0, 100, 0]);
-  assert.equal(aces.grade, "correct");
+  assert.equal(aces.grade, "optimal");
   assert.match(
     aces.lessonNotes[0].text,
     /Keeping AA among these calls protects/,
@@ -127,13 +127,13 @@ test("BTN adjusts premium 5-bets and calls by opener, including pure AA calls ve
     aces.playability.situation[0].text,
     /14.5 ÷ \(33 \+ 14.5\) ~ 31%/,
   );
-  assert.equal(evaluate("CO", "4BET", "AA", [0, 0, 100]).grade, "incorrect");
+  assert.equal(evaluate("CO", "4BET", "AA", [0, 0, 100]).grade, "suboptimal");
 });
 
 test("54s rarely 3-bets HJ but always calls the 4-bet when it gets there", () => {
   assert.deepEqual(evaluate("HJ", "OPEN", "54s").expected, [65, 30, 5]);
   const answer = evaluate("HJ", "4BET", "54s", [0, 100, 0]);
-  assert.equal(answer.grade, "correct");
+  assert.equal(answer.grade, "optimal");
   assert.match(answer.lessonNotes[1].text, /only 3-bets it about 4%/);
   const { opponentRange } = evaluateLearnStrategy({
     id: "HJ_RAISE_BTN-AA",

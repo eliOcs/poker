@@ -9,9 +9,9 @@ import { formatAmount } from "./currency.js";
  */
 
 const GRADES = {
-  correct: { label: "Correct", icon: ICONS.check },
+  optimal: { label: "Optimal", icon: ICONS.check },
   close: { label: "Close", icon: ICONS.minus },
-  incorrect: { label: "Incorrect", icon: ICONS.close },
+  suboptimal: { label: "Not optimal", icon: ICONS.close },
 };
 
 /**
@@ -46,6 +46,7 @@ export function renderDecisionFeedback(feedback, displayBigBlind) {
       >${grade.icon} ${grade.label}</span
     >
     <span class="decision-strategy">
+      <span>Solver:</span>
       ${feedback.strategy.map(
         (choice, index) =>
           html`<span

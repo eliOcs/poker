@@ -290,7 +290,7 @@ describe("bot table", () => {
     const learner = seatView(game, 0);
     assert.ok(!learner.empty);
     assert.deepStrictEqual(learner.decisionFeedback, {
-      grade: "correct",
+      grade: "optimal",
       strategy: [
         { action: "fold", frequency: 0.25 },
         { action: "call", frequency: 0.25 },
@@ -336,7 +336,7 @@ describe("bot table", () => {
     });
     const learner = seatView(game, 0);
     assert.ok(!learner.empty);
-    assert.strictEqual(learner.decisionFeedback?.grade, "incorrect");
+    assert.strictEqual(learner.decisionFeedback?.grade, "suboptimal");
   });
 
   it("logs each decision with all a replay needs", async (t) => {

@@ -81,7 +81,7 @@ test("follow-up ranges reproduce conditional source totals and omit unreachable 
         frequencies,
         raiseTo: ranges[key].raiseTo,
       });
-      assert.equal(answer.grade, "correct");
+      assert.equal(answer.grade, "optimal");
     }
     measured.forEach((n, i) =>
       assert.ok(Math.abs(n / weightTotal - totals[i]) < tolerance),
@@ -114,7 +114,7 @@ test("follow-ups grade their own ranges and sizes and explain the actual pot", (
       frequencies: ranges[key].hands.AA,
       raiseTo: size,
     });
-    assert.equal(correct.grade, "correct");
+    assert.equal(correct.grade, "optimal");
     const notes = correct.playability.situation;
     const potNote = notes.find((note) => note.title === `${pot} BB in the pot`);
     assert.equal(Boolean(potNote), correct.expected[1] > 0);
@@ -143,7 +143,7 @@ test("follow-ups grade their own ranges and sizes and explain the actual pot", (
         frequencies: [0, 0, 100],
         raiseTo: min,
       }).grade,
-      "incorrect",
+      "suboptimal",
     );
     assert.equal(
       evaluateLearnStrategy({ id: `${key}-AA`, frequencies: [100, 0, 0] })
@@ -247,14 +247,14 @@ test("rejects malformed or impossible submitted strategies", () => {
 
 test("grades exact mixes green, nearby mixes close, and wrong actions or sizes incorrect", () => {
   for (const [frequencies, raiseTo, grade] of [
-    [[0, 40, 60], 3, "correct"],
+    [[0, 40, 60], 3, "optimal"],
     [[0, 55, 45], 3, "close"],
-    [[0, 60, 40], 3, "incorrect"],
-    [[5, 40, 55], 3, "incorrect"],
+    [[0, 60, 40], 3, "suboptimal"],
+    [[5, 40, 55], 3, "suboptimal"],
     [[0, 40, 60], 4, "close"],
     [[0, 55, 45], 4, "close"],
     [[0, 40, 60], 2, "close"],
-    [[0, 40, 60], 4.1, "incorrect"],
+    [[0, 40, 60], 4.1, "suboptimal"],
   ]) {
     const result = evaluateLearnStrategy({ id: "SB-AA", frequencies, raiseTo });
     assert.equal(result.grade, grade);
@@ -263,7 +263,7 @@ test("grades exact mixes green, nearby mixes close, and wrong actions or sizes i
     id: "LJ-72o",
     frequencies: [100, 0, 0],
   });
-  assert.equal(folded.grade, "correct");
+  assert.equal(folded.grade, "optimal");
   assert.equal(folded.distributionMatch, true);
   const queenFive = evaluateLearnStrategy({
     id: "SB-Q5s",

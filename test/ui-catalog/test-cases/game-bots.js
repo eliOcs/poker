@@ -150,7 +150,7 @@ export const BOT_TABLE_TEST_CASES = {
             actions: [{ action: "preAction", callAmount: 0 }],
             handRank: "Three of a Kind, Queens",
             decisionFeedback: {
-              grade: "correct",
+              grade: "optimal",
               strategy: [
                 { action: "check", frequency: 0.62 },
                 { action: "bet", to: 220, frequency: 0.31 },
@@ -194,7 +194,7 @@ export const BOT_TABLE_TEST_CASES = {
             ],
             handRank: "K High",
             decisionFeedback: {
-              grade: "incorrect",
+              grade: "suboptimal",
               strategy: [
                 { action: "fold", frequency: 0.02 },
                 { action: "call", frequency: 0.78 },

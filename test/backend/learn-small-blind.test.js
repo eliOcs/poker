@@ -34,7 +34,7 @@ for (const [opponent, stage, page, chart, count, published, totals] of [
     const measured = [0, 0, 0];
     for (const [hand, mix] of Object.entries(hands)) {
       const result = evaluate(opponent, stage, hand, mix);
-      assert.equal(result.grade, "correct");
+      assert.equal(result.grade, "optimal");
       assert.equal(result.page, page);
       assert.equal(result.chart, chart);
       assert.equal(Object.keys(result.hands).length, count);
@@ -87,7 +87,7 @@ test("SB widens its 3-bets by opener without adding calls", () => {
   for (const opponent of ["LJ", "HJ", "CO", "BTN"]) {
     assert.equal(
       evaluate(opponent, "OPEN", "AA", [0, 100, 0]).grade,
-      "incorrect",
+      "suboptimal",
     );
     assert.match(
       evaluate(opponent, "OPEN", "AA").explanation,
@@ -128,13 +128,13 @@ test("SB retains selective calls and changes its 5-bet range against later opene
   ])
     assert.deepEqual(evaluate(opponent, "4BET", hand).expected, expected);
   const aces = evaluate("BTN", "4BET", "AA", [0, 100, 0]);
-  assert.equal(aces.grade, "correct");
+  assert.equal(aces.grade, "optimal");
   assert.match(
     aces.lessonNotes[0].text,
     /AA calls 100%, protecting a broad calling range/,
   );
   assert.doesNotMatch(aces.explanation, /5-betting/);
-  assert.equal(evaluate("BTN", "4BET", "AA", [0, 0, 100]).grade, "incorrect");
+  assert.equal(evaluate("BTN", "4BET", "AA", [0, 0, 100]).grade, "suboptimal");
   assert.match(
     evaluate("LJ", "4BET", "76s").lessonNotes[1].text,
     /bluff combinations/,
@@ -154,7 +154,7 @@ test("SB uses its posted blind and 10 BB investment for pricing, legal raises an
     );
     assert.match(call.playability.situation[0].text, /13 ÷ \(34 \+ 13\) ~ 28%/);
     const shove = evaluate(opponent, "4BET", "AKs", [0, 0, 100]);
-    assert.equal(shove.grade, "correct");
+    assert.equal(shove.grade, "optimal");
     assert.match(shove.explanation, /remaining 90 BB/);
     assert.match(
       shove.playability.situation[0].text,

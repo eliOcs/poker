@@ -50,11 +50,15 @@ const HAND_ORDER = RANKS.flatMap((rank, row) =>
 export function renderLearnFeedback(view, scenario, result) {
   const actions = result.actions;
   const comparing = !result.distributionMatch || result.sizingMatch === false;
-  const labels = { correct: "Correct", close: "Close", incorrect: "Incorrect" };
+  const labels = {
+    optimal: "Optimal",
+    close: "Close",
+    suboptimal: "Not optimal",
+  };
   const icons = {
-    correct: ICONS.check,
+    optimal: ICONS.check,
     close: ICONS.minus,
-    incorrect: ICONS.close,
+    suboptimal: ICONS.close,
   };
   return html` <div role="status">
       <h2 class=${`learn-grade learn-grade--${result.grade}`}>

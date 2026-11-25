@@ -409,6 +409,6 @@ function strategyGrade(
     !actionsMatch ||
     !frequencyMatch
   )
-    return "incorrect";
-  return distributionMatch && sizingMatch !== false ? "correct" : "close";
+    return "suboptimal";
+  return distributionMatch && sizingMatch !== false ? "optimal" : "close";
 }

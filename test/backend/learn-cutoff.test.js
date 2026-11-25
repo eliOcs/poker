@@ -40,7 +40,7 @@ for (const [key, page, chart, count, totals, previous, published] of [
         frequencies: expected,
         raiseTo: previous ? 100 : 8.5,
       });
-      assert.equal(result.grade, "correct");
+      assert.equal(result.grade, "optimal");
       assert.equal(result.page, page);
       assert.equal(result.chart, chart);
       assert.equal(Object.keys(result.hands).length, count);
@@ -95,7 +95,7 @@ test("CO widens against HJ with selected suited hands while retaining 3-bet or f
       id: `CO_VS_${opponent}_OPEN-AA`,
       frequencies: [0, 100, 0],
     });
-    assert.equal(result.grade, "incorrect");
+    assert.equal(result.grade, "suboptimal");
     assert.ok(Object.values(result.hands).every((mix) => mix[1] === 0));
     assert.throws(
       () =>
@@ -128,7 +128,7 @@ test("CO retains premium slowplays against LJ and additional suited calls agains
       frequencies: expected,
       raiseTo: 100,
     });
-    assert.equal(result.grade, "correct");
+    assert.equal(result.grade, "optimal");
     assert.deepEqual(result.expected, expected);
     assert.match(
       result.explanation,

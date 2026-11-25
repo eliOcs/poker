@@ -176,9 +176,11 @@ and showdown are the same code as everywhere else. What differs:
 - **The learner's decisions are graded.** When the learner is to act, the
   driver asks the engine what it would play in their spot, and grades their
   action against that mix once it is recorded (`decision-feedback.js`). A
-  mixed strategy has no single right answer, so an action is correct when the
+  mixed strategy has no single right answer, so an action is optimal when the
   engine takes it often, close when it does so rarely or with a bet size it
-  never uses, and incorrect otherwise. The grade stays on the learner's seat
+  never uses, and not optimal otherwise. The grades and the mix shown beside
+  them are worded as the solver's view rather than as right and wrong, since
+  the engine only approximates equilibrium. The grade stays on the learner's seat
   until the table clears for the next hand, because bots answer within
   milliseconds and the learner would otherwise never see it. Nothing about
   the engine's view reaches the learner before they act.

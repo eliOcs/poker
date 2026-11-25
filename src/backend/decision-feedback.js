@@ -2,7 +2,7 @@
  * @typedef {import('./poker/types.js').Cents} Cents
  * @typedef {import('./bot-engine.js').EngineAction} EngineAction
  * @typedef {import('./bot-engine.js').EngineChoice} EngineChoice
- * @typedef {"correct"|"close"|"incorrect"} DecisionGrade
+ * @typedef {"optimal"|"close"|"suboptimal"} DecisionGrade
  * @typedef {{ action: "fold"|"check"|"call" } | { action: "bet"|"raise", to: Cents }} FeedbackAction
  * @typedef {FeedbackAction & { frequency: number }} FeedbackChoice
  *
@@ -79,8 +79,8 @@ export function gradeDecision(strategy, action, spot) {
   const chosenFrequency = (strategy[index]?.p ?? 0) / total;
 
   /** @type {DecisionGrade} */
-  let grade = "correct";
-  if (typeFrequency < CLOSE_FREQUENCY) grade = "incorrect";
+  let grade = "optimal";
+  if (typeFrequency < CLOSE_FREQUENCY) grade = "suboptimal";
   else if (typeFrequency < CORRECT_FREQUENCY || chosenFrequency === 0) {
     grade = "close";
   }
