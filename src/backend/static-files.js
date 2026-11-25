@@ -2,6 +2,7 @@ import * as fs from "fs";
 import path from "path";
 import stream from "stream";
 import zlib from "zlib";
+import * as logger from "./logger.js";
 
 /**
  * Recursively collects all .js files from a directory
@@ -101,6 +102,31 @@ export function getFilePath(url) {
 
 const compressibleTypes = new Set([".html", ".js", ".css", ".json", ".woff2"]);
 
+/**
+ * @param {Record<string, string> | undefined} replacements
+ * @param {boolean} useGzip
+ * @returns {import('stream').Transform[]}
+ */
+function buildTransforms(replacements, useGzip) {
+  /** @type {import('stream').Transform[]} */
+  const transforms = [];
+  if (replacements) {
+    transforms.push(
+      new stream.Transform({
+        transform(chunk, _encoding, callback) {
+          let content = String(chunk);
+          for (const [key, value] of Object.entries(replacements)) {
+            content = content.replace(new RegExp(key, "g"), value);
+          }
+          callback(undefined, content);
+        },
+      }),
+    );
+  }
+  if (useGzip) transforms.push(zlib.createGzip());
+  return transforms;
+}
+
 export async function respondWithFile(req, res, filePath, options = {}) {
   const { replacements, noCache } = options;
   const ext = path.extname(filePath);
@@ -109,19 +135,18 @@ export async function respondWithFile(req, res, filePath, options = {}) {
     "content-type": contentType ?? "application/octet-stream",
   };
 
-  const fh = await fs.promises.open(filePath, "r");
+  const stat = await fs.promises.stat(filePath);
+  if (res.destroyed) return;
 
   if (noCache) {
     headers["cache-control"] = "no-store, no-cache, must-revalidate";
     headers["pragma"] = "no-cache";
     headers["expires"] = "0";
   } else {
-    const stat = await fh.stat();
     const etag = `"${stat.mtimeMs.toString(36)}"`;
     headers["etag"] = etag;
     headers["cache-control"] = "public, max-age=86400";
     if (req.headers["if-none-match"] === etag) {
-      await fh.close();
       res.writeHead(304);
       res.end();
       return;
@@ -137,26 +162,14 @@ export async function respondWithFile(req, res, filePath, options = {}) {
   }
 
   res.writeHead(200, headers);
-  /** @type {import('stream').Readable} */
-  let pipeline = fh.createReadStream();
+  const transforms = buildTransforms(replacements, useGzip);
 
-  if (replacements) {
-    pipeline = pipeline.pipe(
-      new stream.Transform({
-        transform(chunk, _encoding, callback) {
-          let content = String(chunk);
-          for (const [key, value] of Object.entries(replacements)) {
-            content = content.replace(new RegExp(key, "g"), value);
-          }
-          callback(undefined, content);
-        },
-      }),
-    );
-  }
-
-  if (useGzip) {
-    pipeline = pipeline.pipe(zlib.createGzip());
-  }
-
-  pipeline.pipe(res);
+  stream.pipeline(
+    [fs.createReadStream(filePath), ...transforms, res],
+    (error) => {
+      if (error && error.code !== "ERR_STREAM_PREMATURE_CLOSE") {
+        logger.warn("static_file_failed", { filePath, error: error.message });
+      }
+    },
+  );
 }
