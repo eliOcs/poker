@@ -160,6 +160,18 @@ describe("ws-message-handler", () => {
     ]);
   });
 
+  it("rejects a pre-action from a player with no hand to play", () => {
+    const ctx = createHandlerContext();
+    ctx.game.seats[0] = Seat.occupied(ctx.player, 1_000);
+
+    ctx.handler(JSON.stringify({ action: "preAction", type: "checkFold" }));
+
+    assert.equal(seatView(ctx.game, 0).preAction, undefined);
+    assert.deepEqual(ctx.ws.sent, [
+      { error: { message: "no pre-action to set now" } },
+    ]);
+  });
+
   it("keeps social actions on their existing path", () => {
     const ctx = createHandlerContext();
     ctx.game.seats[0] = Seat.occupied(ctx.player, 1_000);

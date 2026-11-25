@@ -266,7 +266,11 @@ const GAME_TEST_CASES = {
             cards: ["Qh", "Jh"],
             lastAction: "Call $50",
             handRank: "Q High",
-            actions: [{ action: "emote" }, { action: "chat" }],
+            actions: [
+              { action: "preAction", callAmount: 0 },
+              { action: "emote" },
+              { action: "chat" },
+            ],
           }),
           createPlayer("Alice", {
             stack: 2975,
@@ -369,7 +373,11 @@ const GAME_TEST_CASES = {
             cards: ["As", "Qs"],
             handRank: "Pair of Aces",
             handName: "pair",
-            actions: [{ action: "emote" }, { action: "chat" }],
+            actions: [
+              { action: "preAction", callAmount: 0 },
+              { action: "emote" },
+              { action: "chat" },
+            ],
           }),
           createPlayer("Alice", {
             isActing: true,

@@ -185,7 +185,11 @@ export const SPECIAL_GAME_TEST_CASES = {
             cards: ["As", "Ks"],
             lastAction: "Call $100",
             handRank: "A High",
-            actions: [{ action: "emote" }, { action: "chat" }],
+            actions: [
+              { action: "preAction", callAmount: 0 },
+              { action: "emote" },
+              { action: "chat" },
+            ],
           }),
           createPlayer("Alice", {
             isActing: true,

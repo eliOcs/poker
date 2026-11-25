@@ -59,6 +59,7 @@ const TEST_CASES = [
   "game-sitting-out",
   "game-disconnected-player",
   "game-bots-table",
+  "game-bots-waiting",
 
   // Action panel states
   "action-all-in",

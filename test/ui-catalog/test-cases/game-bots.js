@@ -98,4 +98,34 @@ export const BOT_TABLE_TEST_CASES = {
         ],
       }),
     ),
+
+  "game-bots-waiting": () =>
+    botTableView(
+      createGame({
+        button: 3,
+        blinds: { ante: 0, small: 50, big: 100 },
+        board: { cards: ["Qs", "7d", "2c"] },
+        hand: {
+          phase: "flop",
+          collectedPot: 650,
+          currentBet: 0,
+          actingSeat: 2,
+        },
+        seats: [
+          createPlayer("You", {
+            isCurrentPlayer: true,
+            stack: 9700,
+            cards: ["Qh", "Qd"],
+            lastAction: "check",
+            actions: [{ action: "preAction", callAmount: 0 }],
+            handRank: "Three of a Kind, Queens",
+          }),
+          bot("Ada", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Chip", { stack: 9700, isActing: true }),
+          bot("Pixel", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Turing", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Volt", { folded: true, cards: [], lastAction: "fold" }),
+        ],
+      }),
+    ),
 };

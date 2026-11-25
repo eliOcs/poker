@@ -6,9 +6,45 @@ import {
   invalidateCallPreActions,
 } from "../../../src/backend/poker/pre-action.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
-import { createGameWithPlayers, seatView } from "./test-helpers.js";
+import {
+  createGameWithPlayers,
+  seatView,
+  setupPreflop,
+} from "./test-helpers.js";
 
 describe("pre-action", () => {
+  describe("offering", () => {
+    /** @param {import('../../../src/backend/poker/game.js').Game} game @param {number} seatIndex */
+    const offered = (game, seatIndex) =>
+      seatView(game, seatIndex).actions.find(
+        (action) => action.action === "preAction",
+      );
+
+    it("offers waiting players a pre-action priced at what calling costs now", () => {
+      const game = createGameWithPlayers();
+      setupPreflop(game);
+
+      assert.deepStrictEqual(
+        [0, 2, 4].map((seatIndex) => offered(game, seatIndex)),
+        [
+          undefined,
+          { action: "preAction", callAmount: 25 },
+          { action: "preAction", callAmount: 0 },
+        ],
+      );
+    });
+
+    it("offers none to a player out of the hand", () => {
+      const game = createGameWithPlayers();
+      setupPreflop(game);
+      const seat = game.seats[2];
+      assert.ok(seat && !seat.empty);
+      seat.folded = true;
+
+      assert.strictEqual(offered(game, 2), undefined);
+    });
+  });
+
   describe("clearPreAction", () => {
     it("clears pre-action from seat", () => {
       const seat = Seat.occupied({ id: "p1" }, 1000);

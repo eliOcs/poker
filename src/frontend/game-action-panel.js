@@ -36,19 +36,6 @@ function getRegisterLabel(host) {
 /**
  * @param {import('../backend/poker/player-view.js').PlayerView} game - The game state object
  * @param {number} seatIndex
- * @returns {boolean}
- */
-function isInHand(game, seatIndex) {
-  if (seatIndex === -1) return false;
-  const seat = game.seats[seatIndex];
-  if (!seat || seat.empty) return false;
-  if (seat.folded || seat.allIn || seat.sittingOut) return false;
-  return ["preflop", "flop", "turn", "river"].includes(game.hand.phase);
-}
-
-/**
- * @param {import('../backend/poker/player-view.js').PlayerView} game - The game state object
- * @param {number} seatIndex
  */
 function getPreActionProps(game, seatIndex) {
   const viewSeat = game.seats[seatIndex];
@@ -59,9 +46,6 @@ function getPreActionProps(game, seatIndex) {
     preAction: seat?.preAction,
     currentBet: hand.currentBet,
     myBet: seat?.bet ?? 0,
-    myStack: seat?.stack ?? 0,
-    isActing: hand.actingSeat === seatIndex,
-    inHand: isInHand(game, seatIndex),
   };
 }
 
@@ -99,9 +83,6 @@ export function renderActionPanel(
     .preAction=${pre.preAction}
     .currentBet=${pre.currentBet}
     .myBet=${pre.myBet}
-    .myStack=${pre.myStack}
-    .isActing=${pre.isActing}
-    .inHand=${pre.inHand}
     .connectionStatus=${host.connectionStatus}
     .actionPending=${host.actionPending}
     .isGuest=${isGuest(host)}

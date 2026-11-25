@@ -27,9 +27,6 @@ class ActionPanel extends LitElement {
       preAction: { type: Object },
       currentBet: { type: Number },
       myBet: { type: Number },
-      myStack: { type: Number },
-      isActing: { type: Boolean },
-      inHand: { type: Boolean },
       connectionStatus: { type: String },
       actionPending: { type: Boolean },
       isGuest: { type: Boolean },
@@ -56,9 +53,6 @@ class ActionPanel extends LitElement {
     this.preAction = undefined;
     this.currentBet = 0;
     this.myBet = 0;
-    this.myStack = 0;
-    this.isActing = false;
-    this.inHand = false;
     this.connectionStatus = "connected";
     this.actionPending = false;
     this.isGuest = false;

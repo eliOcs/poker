@@ -205,7 +205,7 @@ const STREET_HANDLERS = {
  */
 export function processGameFlow(game) {
   const phase = game.hand.phase;
-  if (!["preflop", "flop", "turn", "river"].includes(phase)) {
+  if (!Betting.isBettingPhase(phase)) {
     return;
   }
 

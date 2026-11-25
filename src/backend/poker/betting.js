@@ -150,6 +150,17 @@ export function getMinRaise(game) {
   return game.hand.currentBet + raiseSize;
 }
 
+/** @type {ReadonlySet<import('./game.js').Phase>} */
+const BETTING_PHASES = new Set(["preflop", "flop", "turn", "river"]);
+
+/**
+ * @param {import('./game.js').Phase} phase
+ * @returns {boolean}
+ */
+export function isBettingPhase(phase) {
+  return BETTING_PHASES.has(phase);
+}
+
 /**
  * Gets the amount needed to call for a specific seat
  * @param {Game} game

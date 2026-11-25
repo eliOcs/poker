@@ -151,6 +151,7 @@ export const ACTION_PANEL_TEST_CASES = {
             handRank: "A High",
             actions: [
               { action: "callClock" },
+              { action: "preAction", callAmount: 0 },
               { action: "emote" },
               { action: "chat" },
             ],
@@ -251,7 +252,11 @@ export const ACTION_PANEL_TEST_CASES = {
             cards: ["As", "Ks"],
             handRank: "A High",
             preAction: { type: "checkFold", amount: null },
-            actions: [{ action: "emote" }, { action: "chat" }],
+            actions: [
+              { action: "preAction", callAmount: 200 },
+              { action: "emote" },
+              { action: "chat" },
+            ],
           }),
           createPlayer("Alice", {
             stack: 2700,

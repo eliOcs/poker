@@ -382,9 +382,7 @@ function renderPreActionNoBet(panel, callClock) {
   `;
 }
 
-function renderPreActionWithBet(panel, callClock) {
-  const toCall = panel.currentBet - panel.myBet;
-  const callAmount = Math.min(toCall, panel.myStack);
+function renderPreActionWithBet(panel, callAmount, callClock) {
   const isFoldActive = panel.preAction?.type === "checkFold";
   const isCallActive =
     panel.preAction?.type === "callAmount" &&
@@ -425,12 +423,11 @@ function renderPreActionWithBet(panel, callClock) {
   `;
 }
 
-function renderPreActionButtons(panel, callClock) {
-  if (panel.isActing || !panel.inHand) return;
-  const toCall = panel.currentBet - panel.myBet;
-  return toCall === 0
+function renderPreActionButtons(panel, preAction, callClock) {
+  if (!preAction) return;
+  return preAction.callAmount === 0
     ? renderPreActionNoBet(panel, callClock)
-    : renderPreActionWithBet(panel, callClock);
+    : renderPreActionWithBet(panel, preAction.callAmount, callClock);
 }
 
 function renderWaitingActions(panel, actionMap) {
@@ -440,7 +437,11 @@ function renderWaitingActions(panel, actionMap) {
   if (simple) return html`${simple}${showButtons}${socialRow}`;
 
   const callClock = actionMap.callClock ? renderCallClockButton(panel) : "";
-  const preActions = renderPreActionButtons(panel, callClock);
+  const preActions = renderPreActionButtons(
+    panel,
+    actionMap.preAction,
+    callClock,
+  );
   const callClockOnlyRow =
     !preActions && actionMap.callClock
       ? html`<div class="action-row game-action-row">

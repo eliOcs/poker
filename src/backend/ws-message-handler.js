@@ -1,5 +1,6 @@
 import * as Player from "./poker/player.js";
 import * as PokerGame from "./poker/game.js";
+import { canSetPreAction } from "./poker/pre-action.js";
 import { createLog, emitLog, getSessionPlayerLogContext } from "./logger.js";
 import { applyGameAction } from "./websocket-handler.js";
 import { RateLimitError } from "./rate-limit.js";
@@ -109,8 +110,8 @@ function handlePreAction(game, user, action, args, broadcastGameState, gameId) {
     return;
   }
 
-  if (game.hand.actingSeat === seatIndex) {
-    throw new Error("cannot set pre-action on your turn");
+  if (!canSetPreAction(game, seat, seatIndex)) {
+    throw new Error("no pre-action to set now");
   }
 
   const preType = /** @type {'checkFold'|'callAmount'} */ (args.type);

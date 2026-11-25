@@ -2,6 +2,7 @@ import * as Betting from "./betting.js";
 import * as Seat from "./seat.js";
 import * as ActionClock from "./action-clock.js";
 import { canDealHand } from "./actions.js";
+import { canSetPreAction } from "./pre-action.js";
 import { hasTableTalk } from "./game.js";
 import * as TournamentTick from "./tournament-tick.js";
 import HandRankings from "./hand-rankings.js";
@@ -105,6 +106,12 @@ import { HIDDEN, getRank } from "./deck.js";
  */
 
 /**
+ * @typedef {object} ActionPreAction
+ * @property {'preAction'} action
+ * @property {Cents} callAmount - What calling would cost now; zero when checking is free
+ */
+
+/**
  * @typedef {object} ActionSitOut
  * @property {'sitOut'} action
  */
@@ -146,7 +153,7 @@ import { HIDDEN, getRank } from "./deck.js";
  */
 
 /**
- * @typedef {ActionSit|ActionBuyIn|ActionCheck|ActionCall|ActionBet|ActionRaise|ActionAllIn|ActionFold|ActionMuck|ActionShowCard1|ActionShowCard2|ActionShowBothCards|ActionStart|ActionSitOut|ActionSitIn|ActionCallClock|ActionRebuy|ActionLeave|ActionEmote|ActionShare|ActionChat} PlayerAction
+ * @typedef {ActionSit|ActionBuyIn|ActionCheck|ActionCall|ActionBet|ActionRaise|ActionAllIn|ActionFold|ActionMuck|ActionShowCard1|ActionShowCard2|ActionShowBothCards|ActionStart|ActionPreAction|ActionSitOut|ActionSitIn|ActionCallClock|ActionRebuy|ActionLeave|ActionEmote|ActionShare|ActionChat} PlayerAction
  */
 
 /**
@@ -707,7 +714,13 @@ function getEmptySeatActions(game, seatIndex, playerSeatIndex) {
   return [];
 }
 
-function getNotActingActions(game, seat, actions) {
+function getNotActingActions(game, seat, seatIndex, actions) {
+  if (canSetPreAction(game, seat, seatIndex)) {
+    actions.push({
+      action: "preAction",
+      callAmount: Betting.getCallAmount(game, seatIndex),
+    });
+  }
   if (needsCashBuyIn(seat, game)) {
     return actions.concat(
       getBuyInAction(game),
@@ -779,7 +792,7 @@ function getAvailableActions(game, seatIndex, playerSeatIndex) {
   }
 
   if (game.hand.actingSeat !== seatIndex) {
-    return getNotActingActions(game, seat, actions);
+    return getNotActingActions(game, seat, seatIndex, actions);
   }
 
   return actions.concat(getBettingActions(seat, game, seatIndex));

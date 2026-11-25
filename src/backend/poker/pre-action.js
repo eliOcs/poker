@@ -22,6 +22,22 @@ import * as Betting from "./betting.js";
  */
 
 /**
+ * @param {Game} game
+ * @param {OccupiedSeat} seat
+ * @param {number} seatIndex
+ * @returns {boolean}
+ */
+export function canSetPreAction(game, seat, seatIndex) {
+  return (
+    !seat.folded &&
+    !seat.allIn &&
+    !seat.sittingOut &&
+    game.hand.actingSeat !== seatIndex &&
+    Betting.isBettingPhase(game.hand.phase)
+  );
+}
+
+/**
  * Clears pre-action from a seat
  * @param {OccupiedSeat} seat
  */
