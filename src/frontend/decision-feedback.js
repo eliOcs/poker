@@ -1,19 +1,14 @@
 import { html } from "lit";
-import { ICONS } from "./icons.js";
 import { formatAmount } from "./currency.js";
+import { renderGrade, renderStrategyChart } from "./strategy-chart.js";
 
 /**
  * @typedef {import('../backend/decision-feedback.js').DecisionFeedback} DecisionFeedback
  * @typedef {import('../backend/decision-feedback.js').FeedbackChoice} FeedbackChoice
  * @typedef {import('../backend/poker/types.js').Cents} Cents
  * @typedef {import('../backend/poker/player-view.js').PlayerAction} PlayerAction
+ * @typedef {import('./strategy-chart.js').Legend} Legend
  */
-
-const GRADES = {
-  optimal: { label: "Optimal", icon: ICONS.check },
-  close: { label: "Close", icon: ICONS.minus },
-  suboptimal: { label: "Not optimal", icon: ICONS.close },
-};
 
 /**
  * @param {FeedbackChoice} choice
@@ -55,31 +50,28 @@ export function renderWaitingFeedback(panel) {
   return renderDecisionFeedback(panel.decisionFeedback, panel.displayBigBlind);
 }
 
+/** @type {Record<FeedbackChoice["action"], Legend>} */
+const LEGENDS = {
+  fold: "fold",
+  check: "call",
+  call: "call",
+  bet: "raise",
+  raise: "raise",
+};
+
 /**
  * @param {DecisionFeedback|undefined} feedback
  * @param {Cents} displayBigBlind
  */
 function renderDecisionFeedback(feedback, displayBigBlind) {
   if (!feedback) return "";
-  const grade = GRADES[feedback.grade];
+  const rows = feedback.strategy.map((choice, index) => ({
+    label: choiceLabel(choice, displayBigBlind),
+    frequency: Math.round(choice.frequency * 100),
+    legend: LEGENDS[choice.action],
+    chosen: index === feedback.chosen,
+  }));
   return html`<div class="decision-feedback" role="status">
-    <span class=${`decision-grade decision-grade--${feedback.grade}`}
-      >${grade.icon} ${grade.label}</span
-    >
-    <span class="decision-strategy">
-      <span>Solver:</span>
-      ${feedback.strategy.map(
-        (choice, index) =>
-          html`<span
-            class=${
-              index === feedback.chosen
-                ? "decision-choice decision-choice--chosen"
-                : "decision-choice"
-            }
-            >${choiceLabel(choice, displayBigBlind)}
-            ${Math.round(choice.frequency * 100)}%</span
-          >`,
-      )}
-    </span>
+    ${renderGrade(feedback.grade)} ${renderStrategyChart("Solver", rows)}
   </div>`;
 }

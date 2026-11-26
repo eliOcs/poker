@@ -192,8 +192,10 @@ export const BOT_TABLE_TEST_CASES = {
               grade: "suboptimal",
               strategy: [
                 { action: "fold", frequency: 0.02 },
-                { action: "call", frequency: 0.78 },
+                { action: "call", frequency: 0.61 },
                 { action: "raise", to: 750, frequency: 0.2 },
+                { action: "raise", to: 1500, frequency: 0.12 },
+                { action: "raise", to: 9920, frequency: 0.05 },
               ],
               chosen: 0,
             },

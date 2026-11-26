@@ -119,95 +119,9 @@
     color: var(--color-fg-white);
   }
 
-  .learn-grade {
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    gap: var(--space-sm);
-    color: var(--color-fg-white);
-  }
-
-  .learn-grade svg {
-    width: 24px;
-    height: 24px;
-    flex-shrink: 0;
-  }
-
-  .learn-grade--optimal svg {
-    color: var(--color-success);
-  }
-
-  .learn-grade--close svg {
-    color: var(--color-primary);
-  }
-
-  .learn-grade--suboptimal svg {
-    color: var(--color-error);
-  }
-
-  .learn-strategies {
-    display: flex;
-    justify-content: center;
-    gap: var(--space-lg);
-    margin-block: var(--space-md);
-    color: var(--color-fg-light);
-  }
-
-  .learn-strategy {
-    display: grid;
-    align-content: start;
-    justify-items: center;
-    gap: var(--space-md);
-    flex: 1;
-    min-width: 0;
-  }
-
-  .learn-strategy h3 {
-    margin: 0 0 var(--space-md);
-    font-size: var(--font-sm);
-    color: var(--color-fg-medium);
-  }
-
   .learn-range-details .learn-strategy {
     justify-items: start;
     margin-bottom: var(--space-md);
-  }
-
-  .learn-strategy-actions {
-    display: grid;
-    gap: var(--space-md);
-    font-size: var(--font-sm);
-    width: min(100%, calc(5ch + var(--space-md) + 100px));
-    list-style: none;
-    padding: 0;
-    margin: 0;
-  }
-
-  .learn-strategy-actions li {
-    display: grid;
-    grid-template-columns: 5ch minmax(0, 1fr);
-    align-items: center;
-    gap: var(--space-md);
-  }
-
-  .learn-frequency {
-    position: relative;
-    display: grid;
-    place-items: center;
-    min-height: 18px;
-    background: var(--color-bg-dark);
-    text-align: center;
-    color: var(--color-fg-white);
-  }
-
-  .learn-frequency i {
-    position: absolute;
-    inset: 0 auto 0 0;
-  }
-
-  .learn-frequency span {
-    position: relative;
-    text-shadow: 1px 1px var(--color-bg-dark);
   }
 
   .learn-range-legend {
@@ -247,18 +161,6 @@
     width: 14px;
     height: 14px;
     flex-shrink: 0;
-  }
-
-  .legend-fold {
-    background: var(--color-error);
-  }
-
-  .legend-call {
-    background: var(--color-success);
-  }
-
-  .legend-raise {
-    background: var(--color-accent);
   }
 
   .legend-unlikely {

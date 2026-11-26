@@ -1,10 +1,14 @@
 import { html } from "lit";
 import { renderModal } from "./modal.js";
-import { ICONS } from "./icons.js";
 import { formatAmount } from "./currency.js";
 import "./card.js";
 
 import { DEFAULT_LEARN_ACTIONS, LEARN_ACTIONS } from "./learn-actions.js";
+import {
+  renderFrequency,
+  renderGrade,
+  renderStrategyChart,
+} from "./strategy-chart.js";
 /**
  * @typedef {import('./learn.js').Learn} Learn
  * @typedef {import('../backend/learn-types.js').LearnScenario} LearnScenario
@@ -50,21 +54,7 @@ const HAND_ORDER = RANKS.flatMap((rank, row) =>
 export function renderLearnFeedback(view, scenario, result) {
   const actions = result.actions;
   const comparing = !result.distributionMatch || result.sizingMatch === false;
-  const labels = {
-    optimal: "Optimal",
-    close: "Close",
-    suboptimal: "Not optimal",
-  };
-  const icons = {
-    optimal: ICONS.check,
-    close: ICONS.minus,
-    suboptimal: ICONS.close,
-  };
-  return html` <div role="status">
-      <h2 class=${`learn-grade learn-grade--${result.grade}`}>
-        ${icons[result.grade]} ${labels[result.grade]}
-      </h2>
-    </div>
+  return html` <div role="status">${renderGrade(result.grade)}</div>
     <div class="learn-strategies">
       ${renderStrategy(
         "Recommended",
@@ -126,18 +116,6 @@ function rangeBackground(values, actions) {
   return `background: linear-gradient(to right, var(--color-error) ${fold}%, var(--color-success) ${fold}% ${fold + call}%, var(--color-accent) ${fold + call}%)`;
 }
 
-/** @param {import("../backend/learn-types.js").Percentage} frequency @param {LearnAction} action */
-function renderFrequency(frequency, action) {
-  return html`<span class="learn-frequency">
-    <i
-      class=${`legend-${LEARN_ACTIONS[action].legend}`}
-      style=${`width: ${frequency}%`}
-      aria-hidden="true"
-    ></i>
-    <span class="pixel-label">${frequency}%</span>
-  </span>`;
-}
-
 /**
  * @param {string} label
  * @param {Frequencies} frequencies
@@ -152,32 +130,19 @@ function renderStrategy(
   showTitle = true,
   actions = DEFAULT_LEARN_ACTIONS,
 ) {
-  return html`<section class="learn-strategy" aria-label=${label}>
-    ${showTitle ? html`<h3>${label}</h3>` : ""}
-    <ul class="learn-strategy-actions">
-      ${frequencies.map((frequency, index) =>
-        frequency > 0
-          ? html`<li>
-              <span class="pixel-label"
-                >${
-                  LEARN_ACTIONS[/** @type {LearnAction} */ (actions[index])]
-                    .label
-                }</span
-              >
-              ${renderFrequency(
-                frequency,
-                /** @type {LearnAction} */ (actions[index]),
-              )}
-            </li>`
-          : "",
-      )}
-    </ul>
-    ${
+  const rows = frequencies.flatMap((frequency, index) => {
+    if (frequency <= 0) return [];
+    const action = /** @type {LearnAction} */ (actions[index]);
+    const { label: actionLabel, legend } = LEARN_ACTIONS[action];
+    return [{ label: actionLabel, frequency, legend }];
+  });
+  return renderStrategyChart(label, rows, {
+    showTitle,
+    footer:
       (frequencies[actions.indexOf("raise")] ?? 0) > 0
         ? html`<p>Raise to ${raiseTo}</p>`
-        : ""
-    }
-  </section>`;
+        : "",
+  });
 }
 
 /** @param {Learn} view @param {LearnScenario} scenario @param {LearnEvaluation} result */
@@ -387,7 +352,7 @@ function renderRangeDetails(view, scenario, result) {
             ><span class="pixel-label">${LEARN_ACTIONS[action].label}</span>
             ${renderFrequency(
               /** @type {number} */ (result.rangeTotals[i]),
-              action,
+              LEARN_ACTIONS[action].legend,
             )}</span
           >`,
       )}
