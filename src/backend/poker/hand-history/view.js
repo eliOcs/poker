@@ -4,6 +4,7 @@ import {
 } from "./contributions.js";
 import { toCents } from "./io.js";
 import HandRankings from "../hand-rankings.js";
+import { toSeatNumber } from "../seat-index.js";
 
 /**
  * @typedef {import('../types.js').Cents} Cents
@@ -33,7 +34,7 @@ import HandRankings from "../hand-rankings.js";
 /**
  * @typedef {object} HandPlayer
  * @property {string} id
- * @property {number} seat
+ * @property {import('../seat-index.js').SeatIndex} seat
  * @property {string|null} name
  * @property {Cents} starting_stack
  */
@@ -57,7 +58,7 @@ import HandRankings from "../hand-rankings.js";
  * @property {string} game_type
  * @property {{ bet_type: string }} bet_limit
  * @property {number} table_size
- * @property {number} dealer_seat
+ * @property {import('../seat-index.js').SeatIndex} dealer_seat
  * @property {Cents} small_blind_amount
  * @property {Cents} big_blind_amount
  * @property {Cents} ante_amount
@@ -111,7 +112,7 @@ import HandRankings from "../hand-rankings.js";
  * @property {Cents} pot
  * @property {{ playerName?: string, handRank?: string, amount: Cents, isSplit: boolean }} [winnerMessage]
  * @property {string[]} [winningCards]
- * @property {number} button
+ * @property {import('../seat-index.js').SeatIndex} button
  */
 
 /**
@@ -316,8 +317,7 @@ function getWinnerInfoFromPots(hand, playerId) {
   const winnerId = /** @type {HandPot['player_wins'][number]} */ (
     mainPot.player_wins[0]
   ).player_id;
-  const winner = hand.players.find((p) => p.id === winnerId);
-  const winnerName = winner?.name ?? `Seat ${winner?.seat ?? "??"}`;
+  const winnerName = getWinnerDisplayName(hand.players, winnerId);
 
   return { winnerName, winnerId, totalPot, isWinner: winnerId === playerId };
 }
@@ -472,7 +472,7 @@ function buildWinnerWinningCardsMap(mainPot, playerCards, boardCards) {
 /**
  * Builds an occupied seat view
  * Expects player data with starting_stack already converted to cents
- * @param {{ id: string, seat: number, name: string|null, starting_stack: Cents }} player
+ * @param {HandPlayer} player
  * @param {Map<string, string[]>} playerCards
  * @param {Map<string, Cents>} winAmounts
  * @param {Map<string, Cents>} contributions
@@ -497,7 +497,7 @@ function buildOccupiedSeat(
   const startingStack = player.starting_stack;
   const netResult = winAmount - contributed;
   const endingStack = startingStack + netResult;
-  const playerName = player.name ?? `Seat ${player.seat}`;
+  const playerName = playerDisplayName(player);
   const displayName = playerName;
 
   const seat = {
@@ -551,13 +551,21 @@ function calculateTotalPot(hand) {
 }
 
 /**
- * @param {HandPlayer[]} players
+ * @param {Pick<HandPlayer, "seat" | "name">} player
+ * @returns {string}
+ */
+export function playerDisplayName(player) {
+  return player.name ?? `Seat ${toSeatNumber(player.seat)}`;
+}
+
+/**
+ * @param {Array<Pick<HandPlayer, "id" | "seat" | "name">>} players
  * @param {string} winnerId
  * @returns {string}
  */
 function getWinnerDisplayName(players, winnerId) {
   const winner = players.find((p) => p.id === winnerId);
-  return winner?.name ?? `Seat ${winner?.seat ?? "??"}`;
+  return winner ? playerDisplayName(winner) : "Seat ??";
 }
 
 /**
@@ -614,7 +622,7 @@ export function getHandView(hand, playerId) {
 
   const seats = [];
   for (let i = 0; i < hand.table_size; i++) {
-    const player = hand.players.find((p) => p.seat === i + 1);
+    const player = hand.players.find((p) => p.seat === i);
     if (!player) {
       seats.push({ empty: true });
     } else {

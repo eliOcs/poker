@@ -259,7 +259,8 @@ export class History extends LitElement {
 
   getPlayerName(playerId) {
     const player = this.hand?.players.find((p) => p.id === playerId);
-    return player?.name ?? `Seat ${player?.seat ?? "?"}`;
+    if (!player) return "Seat ?";
+    return player.name ?? `Seat ${player.seat + 1}`;
   }
 
   getCurrentHandSummary() {

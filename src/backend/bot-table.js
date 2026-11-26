@@ -4,6 +4,7 @@ import * as Actions from "./poker/actions.js";
 import * as Betting from "./poker/betting.js";
 import * as HandHistory from "./poker/hand-history/index.js";
 import { nextRandom } from "./poker/rng.js";
+import { seatIndex } from "./poker/seat-index.js";
 import { BOT_TABLE_STACK_BIG_BLINDS } from "./poker/game-constants.js";
 import { applyGameAction } from "./websocket-handler.js";
 import { createLog, emitLog } from "./logger.js";
@@ -85,7 +86,7 @@ export function createBotTable(learner) {
   game.seats = [learner, ...bots.map((bot) => ({ ...bot.player }))].map(
     (player) => ({ ...Seat.occupied(player, stack), totalBuyIn: stack }),
   );
-  game.button = Math.floor(nextRandom(game) * TABLE_SIZE);
+  game.button = seatIndex(Math.floor(nextRandom(game) * TABLE_SIZE));
   Actions.start(game);
   return game;
 }
@@ -115,7 +116,7 @@ export function buildEngineRequest(game, seatIndex) {
   return {
     button: game.button,
     stacks: game.seats.map((_, index) => {
-      const player = recorder.players.find((p) => p.seat === index + 1);
+      const player = recorder.players.find((p) => p.seat === index);
       if (!player) throw new Error(`seat ${index} is not in the hand`);
       return player.starting_stack;
     }),

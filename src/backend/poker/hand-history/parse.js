@@ -5,12 +5,19 @@ import {
   recordContributionAction,
 } from "./contributions.js";
 import { toCents } from "./io.js";
+import {
+  MIN_TABLE_SIZE,
+  parseSeatNumber,
+  parseTableSize,
+  toSeatNumber,
+} from "../seat-index.js";
 import { getReplayStreet } from "./replay.js";
 import * as Tournament from "../../../shared/tournament.js";
 
 /**
  * @typedef {import("../../id.js").Id} Id
  * @typedef {import("../types.js").Cents} Cents
+ * @typedef {import("../seat-index.js").SeatIndex} SeatIndex
  * @typedef {import("./contributions.js").ContributionActionTag} ContributionActionTag
  * @typedef {import("./index.js").OHHHand} OHHHand
  * @typedef {import("./index.js").OHHTournamentInfo} OHHTournamentInfo
@@ -21,8 +28,6 @@ import * as Tournament from "../../../shared/tournament.js";
  * @typedef {"SnG" | "MTT"} TournamentType
  */
 
-const MIN_TABLE_SIZE = 2;
-const MAX_TABLE_SIZE = 9;
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const VALID_GAME_TYPES = new Set(["Holdem", "Hold'em"]);
 const VALID_TOURNAMENT_TYPES = new Set(["SnG", "MTT"]);
@@ -192,13 +197,13 @@ function parseGameNumber(value, expectedGameId) {
 }
 
 /**
- * @typedef {{ id: Id, seat: number, name: string | null, starting_stack: Cents }} ParsedOHHPlayer
+ * @typedef {{ id: Id, seat: SeatIndex, name: string | null, starting_stack: Cents }} ParsedOHHPlayer
  */
 
 /**
  * @param {unknown} raw
  * @param {string} gameNumber
- * @param {number} tableSize
+ * @param {import("../seat-index.js").TableSize} tableSize
  * @returns {{ players: ParsedOHHPlayer[], playerIds: Set<Id> }}
  */
 function parseRecordedPlayers(raw, gameNumber, tableSize) {
@@ -213,9 +218,15 @@ function parseRecordedPlayers(raw, gameNumber, tableSize) {
       throw new Error(`duplicate player.id ${id} in ${gameNumber}`);
     }
     playerIds.add(id);
-    const seat = parseIntAtLeast(p.seat, 1, `player.seat in ${gameNumber}`);
-    if (seat > tableSize || seenSeats.has(seat)) {
-      throw new Error(`invalid player.seat ${seat} in ${gameNumber}`);
+    const seat = parseSeatNumber(
+      p.seat,
+      tableSize,
+      `player.seat in ${gameNumber}`,
+    );
+    if (seenSeats.has(seat)) {
+      throw new Error(
+        `invalid player.seat ${toSeatNumber(seat)} in ${gameNumber}`,
+      );
     }
     seenSeats.add(seat);
     return {
@@ -678,17 +689,14 @@ export function parseRecordedHand(raw, expectedGameId) {
     h.game_number,
     expectedGameId,
   );
-  const table_size = parseIntAtLeast(
+  const table_size = parseTableSize(
     h.table_size,
-    MIN_TABLE_SIZE,
     `table_size in ${game_number}`,
-    MAX_TABLE_SIZE,
   );
-  const dealer_seat = parseIntAtLeast(
+  const dealer_seat = parseSeatNumber(
     h.dealer_seat,
-    1,
-    `dealer_seat in ${game_number}`,
     table_size,
+    `dealer_seat in ${game_number}`,
   );
   const blinds = parseBlinds(h, game_number);
   const { players, playerIds } = parseRecordedPlayers(

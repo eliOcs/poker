@@ -1,6 +1,7 @@
 import * as Seat from "./seat.js";
 import * as Deck from "./deck.js";
 import * as Betting from "./betting.js";
+import { seatIndex } from "./seat-index.js";
 import { invalidateCallPreActions } from "./pre-action.js";
 import { snapToStep } from "../../shared/snap-to-step.js";
 import * as ActionClock from "./action-clock.js";
@@ -672,13 +673,11 @@ export function moveButton(game) {
   // Find next occupied seat that isn't sitting out
   while (next !== game.button) {
     const seat = /** @type {SeatType} */ (seats[next]);
-    if (!seat.empty && !seat.sittingOut) {
-      break;
-    }
+    if (!seat.empty && !seat.sittingOut) break;
     next = (next + 1) % seats.length;
   }
 
-  game.button = next;
+  game.button = seatIndex(next);
 }
 
 /**

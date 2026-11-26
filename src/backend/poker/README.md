@@ -91,7 +91,11 @@ format, one JSON object per hand appended to `<table-id>.ohh`. Tournament
 results use [Open Tournament Summary](https://ts-specs.handhistory.org/)
 (`tournament-summary.js`). Following the specs, amounts in these files are
 decimal dollars. `io.js` converts at the file boundary, and everything in
-memory is integer `Cents`.
+memory is integer `Cents`. Seats follow the same rule: the files number them
+from 1, as players do, while memory uses the 0-based `SeatIndex` of
+`game.seats`. Only the readers and writer of `.ohh` files (`io.js`, and
+`parse.js` for recovery) convert, so the rest of the code never adds or
+subtracts 1.
 
 `view.js` and `replay.js` build the history pages and step-by-step replays from
 stored hands. They apply the same privacy rule as live views, so history never

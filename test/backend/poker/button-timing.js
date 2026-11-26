@@ -95,7 +95,7 @@ describe("dealer button timing", () => {
     Game.startHand(game);
 
     assert.equal(spectatorView(game).button, 2);
-    assert.equal(HandHistory.getRecorder(game.id).dealerSeat, 3);
+    assert.equal(HandHistory.getRecorder(game.id).dealerSeat, 2);
   });
 
   it("excludes a player who leaves between hands", () => {

@@ -13,13 +13,13 @@ function createTestHand(overrides = {}) {
     game_type: "Holdem",
     bet_limit: { bet_type: "NL" },
     table_size: 6,
-    dealer_seat: 1,
+    dealer_seat: 0,
     small_blind_amount: 25,
     big_blind_amount: 50,
     ante_amount: 0,
     players: [
-      { id: "player1", seat: 1, name: "Alice", starting_stack: 1000 },
-      { id: "player2", seat: 2, name: "Bob", starting_stack: 1000 },
+      { id: "player1", seat: 0, name: "Alice", starting_stack: 1000 },
+      { id: "player2", seat: 1, name: "Bob", starting_stack: 1000 },
     ],
     rounds: [{ id: 0, street: "Preflop", actions: [] }],
     pots: [],
@@ -279,11 +279,11 @@ describe("hand-history-view", function () {
   });
 
   describe("getHandView", function () {
-    it("maps 1-indexed OHH seats to correct view positions", function () {
+    it("places each player at their seat index", function () {
       const hand = createTestHand({
         players: [
-          { id: "player1", seat: 1, name: "Alice", starting_stack: 1000 },
-          { id: "player2", seat: 3, name: "Bob", starting_stack: 500 },
+          { id: "player1", seat: 0, name: "Alice", starting_stack: 1000 },
+          { id: "player2", seat: 2, name: "Bob", starting_stack: 500 },
         ],
         rounds: [
           {
@@ -320,11 +320,27 @@ describe("hand-history-view", function () {
       assert.strictEqual(view.seats[2].stack, 50000);
     });
 
+    it("marks the dealer's seat as the button", function () {
+      const hand = createTestHand({
+        dealer_seat: 2,
+        players: [
+          { id: "player1", seat: 0, name: "Alice", starting_stack: 1000 },
+          { id: "player2", seat: 1, name: "Bob", starting_stack: 1000 },
+          { id: "player3", seat: 2, name: "Carol", starting_stack: 1000 },
+        ],
+      });
+
+      const filtered = HandHistory.filterHandForPlayer(hand, "player1");
+      const view = HandHistory.getHandView(filtered, "player1");
+
+      assert.strictEqual(view.seats[view.button].player.name, "Carol");
+    });
+
     it("handles null player names gracefully", function () {
       const hand = createTestHand({
         players: [
-          { id: "player1", seat: 1, name: null, starting_stack: 1000 },
-          { id: "player2", seat: 2, name: null, starting_stack: 500 },
+          { id: "player1", seat: 0, name: null, starting_stack: 1000 },
+          { id: "player2", seat: 1, name: null, starting_stack: 500 },
         ],
       });
 
@@ -350,13 +366,13 @@ describe("hand-history-view", function () {
         game_type: "Holdem",
         bet_limit: { bet_type: "NL" },
         table_size: 6,
-        dealer_seat: 1,
+        dealer_seat: 0,
         small_blind_amount: 25,
         big_blind_amount: 50,
         ante_amount: 0,
         players: [
-          { id: "player1", seat: 1, name: "Alice", starting_stack: 1000 },
-          { id: "player2", seat: 2, name: "Bob", starting_stack: 500 },
+          { id: "player1", seat: 0, name: "Alice", starting_stack: 1000 },
+          { id: "player2", seat: 1, name: "Bob", starting_stack: 500 },
         ],
         rounds: [
           {
@@ -403,9 +419,9 @@ describe("hand-history-view", function () {
       // (e.g. "Angel wins!") instead of indicating a split.
       const hand = createTestHand({
         players: [
-          { id: "player1", seat: 1, name: "Alice", starting_stack: 1000 },
-          { id: "player2", seat: 2, name: "Bob", starting_stack: 500 },
-          { id: "player3", seat: 3, name: "Carol", starting_stack: 500 },
+          { id: "player1", seat: 0, name: "Alice", starting_stack: 1000 },
+          { id: "player2", seat: 1, name: "Bob", starting_stack: 500 },
+          { id: "player3", seat: 2, name: "Carol", starting_stack: 500 },
         ],
         rounds: [{ id: 0, street: "Preflop", actions: [] }],
         pots: [
@@ -453,8 +469,8 @@ describe("hand-history-view", function () {
     it("returns isSplit=false with playerName for single winner", function () {
       const hand = createTestHand({
         players: [
-          { id: "player1", seat: 1, name: "Alice", starting_stack: 1000 },
-          { id: "player2", seat: 2, name: "Bob", starting_stack: 500 },
+          { id: "player1", seat: 0, name: "Alice", starting_stack: 1000 },
+          { id: "player2", seat: 1, name: "Bob", starting_stack: 500 },
         ],
         rounds: [{ id: 0, street: "Preflop", actions: [] }],
         pots: [

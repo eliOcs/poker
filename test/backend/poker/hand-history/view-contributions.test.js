@@ -11,13 +11,13 @@ function createCumulativeAllInHand() {
     game_type: "Holdem",
     bet_limit: { bet_type: "NL" },
     table_size: 6,
-    dealer_seat: 1,
+    dealer_seat: 0,
     small_blind_amount: 25,
     big_blind_amount: 50,
     ante_amount: 0,
     players: [
-      { id: "player1", seat: 1, name: "Sb", starting_stack: 4925 },
-      { id: "player2", seat: 2, name: "Bb", starting_stack: 5000 },
+      { id: "player1", seat: 0, name: "Sb", starting_stack: 4925 },
+      { id: "player2", seat: 1, name: "Bb", starting_stack: 5000 },
     ],
     rounds: [
       {

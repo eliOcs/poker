@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "assert";
-import { rm, readFile } from "node:fs/promises";
+import { rm, readFile, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import * as HandHistory from "../../../../src/backend/poker/hand-history/index.js";
 import { rewritePlayerIdInHandHistory } from "../../../../src/backend/poker/hand-history/io.js";
@@ -105,6 +105,67 @@ describe("hand-history-view", function () {
       assert.ok(parsed.ohh);
       assert.strictEqual(parsed.ohh.spec_version, "1.4.7");
       assert.strictEqual(parsed.ohh.site_name, "Pluton Poker");
+
+      restoreDataDir();
+    });
+
+    it("rejects a stored hand whose seats cannot be placed at its table", async function () {
+      testDataDir = await createTempDataDir();
+      process.env.DATA_DIR = testDataDir;
+      const hand = {
+        game_number: "badseats-1",
+        dealer_seat: 9,
+        players: [{ id: "p1", seat: 9, name: "Alice", starting_stack: 100 }],
+        rounds: [],
+        pots: [],
+      };
+      await writeFile(
+        `${testDataDir}/badseats.ohh`,
+        `${JSON.stringify({ ohh: hand })}\n\n`,
+      );
+
+      await assert.rejects(
+        HandHistory.getAllHands("badseats"),
+        /invalid table_size in badseats-1/,
+      );
+      await writeFile(
+        `${testDataDir}/badseats.ohh`,
+        `${JSON.stringify({ ohh: { ...hand, table_size: 6 } })}\n\n`,
+      );
+      await assert.rejects(
+        HandHistory.getAllHands("badseats"),
+        /invalid dealer_seat in badseats-1/,
+      );
+
+      restoreDataDir();
+    });
+
+    it("numbers seats from 1 in the file and from 0 once read back", async function () {
+      const { game } = createGameWithPlayers();
+      game.button = 1;
+
+      testDataDir = await createTempDataDir();
+      process.env.DATA_DIR = testDataDir;
+
+      game.handNumber++;
+      HandHistory.startHand(game);
+      await HandHistory.finalizeHand(game, []);
+
+      const content = await readFile(`${testDataDir}/${game.id}.ohh`, "utf8");
+      const { ohh } = JSON.parse(content);
+      assert.strictEqual(ohh.dealer_seat, 2);
+      assert.deepStrictEqual(
+        ohh.players.map((p) => p.seat),
+        [1, 2, 3],
+      );
+
+      HandHistory.clearCache();
+      const [hand] = await HandHistory.getAllHands(game.id);
+      assert.strictEqual(hand.dealer_seat, 1);
+      assert.deepStrictEqual(
+        hand.players.map((p) => p.seat),
+        [0, 1, 2],
+      );
 
       restoreDataDir();
     });

@@ -41,13 +41,13 @@ describe("player-profile history", function () {
       game_type: "Hold'em",
       bet_limit: { bet_type: "NL" },
       table_size: 6,
-      dealer_seat: 1,
+      dealer_seat: 0,
       small_blind_amount: 0.25,
       big_blind_amount: 0.5,
       ante_amount: 0,
       players: [
-        { id: "player1", seat: 1, name: "Elio", starting_stack: 50 },
-        { id: "player2", seat: 2, name: "Sara", starting_stack: 50 },
+        { id: "player1", seat: 0, name: "Elio", starting_stack: 50 },
+        { id: "player2", seat: 1, name: "Sara", starting_stack: 50 },
       ],
       rounds: [{ id: 1, street: "Preflop", actions: [] }],
       pots: [
@@ -200,8 +200,8 @@ describe("player-profile history", function () {
       [{ player_id: "player2", win_amount: 0.75, contributed_rake: 0 }],
     );
     hand4.players = [
-      { id: "player2", seat: 1, name: "Bob", starting_stack: 10 },
-      { id: "player3", seat: 2, name: "Carol", starting_stack: 10 },
+      { id: "player2", seat: 0, name: "Bob", starting_stack: 10 },
+      { id: "player3", seat: 1, name: "Carol", starting_stack: 10 },
     ];
     hand4.start_date_utc = "2026-03-04T12:00:00.000Z";
 
@@ -275,8 +275,8 @@ describe("player-profile history", function () {
       [{ player_id: "player1", win_amount: 1, contributed_rake: 0 }],
     );
     tableTwoHand.players = [
-      { id: "player1", seat: 1, name: "Alice", starting_stack: 10 },
-      { id: "player3", seat: 2, name: "Carol", starting_stack: 10 },
+      { id: "player1", seat: 0, name: "Alice", starting_stack: 10 },
+      { id: "player3", seat: 1, name: "Carol", starting_stack: 10 },
     ];
     tableTwoHand.tournament = true;
     tableTwoHand.tournament_info = {

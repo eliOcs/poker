@@ -2,6 +2,7 @@ import * as Id from "../id.js";
 import * as ActionClock from "./action-clock.js";
 import * as Deck from "./deck.js";
 import * as Seat from "./seat.js";
+import { FIRST_SEAT } from "./seat-index.js";
 import { initialRandomState } from "./rng.js";
 import * as Tournament from "../../shared/tournament.js";
 import { calculateTournamentSchedule } from "../tournament-schedule.js";
@@ -106,7 +107,7 @@ export { processGameFlow } from "./game-flow.js";
  * @typedef {object} GameBase
  * @property {import('../id.js').Id} id - Game unique identifier
  * @property {boolean} running - Whether game is running
- * @property {number} button - Dealer button position (seat index)
+ * @property {import('./seat-index.js').SeatIndex} button
  * @property {Blinds} blinds - Blind structure
  * @property {string|undefined} tableName - Human-readable table name for history/UX
  * @property {Seat[]} seats - Array of seats
@@ -203,7 +204,7 @@ export function create(options = {}) {
   const base = {
     id,
     running: true,
-    button: 0,
+    button: FIRST_SEAT,
     blinds,
     tableName,
     seats,

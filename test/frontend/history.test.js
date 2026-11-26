@@ -211,6 +211,22 @@ describe("phg-history", () => {
       expect(amountTexts.some((text) => text === "$150")).to.be.true;
     });
 
+    it("names an unnamed player by their seat, counted from 1", async () => {
+      const hand = {
+        ...mockOhhHand,
+        players: mockOhhHand.players.map((p) =>
+          p.id === "player2" ? { ...p, seat: 5, name: null } : p,
+        ),
+      };
+      setHandDetail(element, hand, createMockView(hand, "player1"));
+      await element.updateComplete;
+
+      const names = Array.from(element.querySelectorAll(".action-player")).map(
+        (el) => el.textContent.trim(),
+      );
+      expect(names).to.include("Seat 6");
+    });
+
     it("highlights current player with 'you' class", async () => {
       const youLabels = element.querySelectorAll(".action-player.you");
       expect(youLabels.length).to.be.greaterThan(0);

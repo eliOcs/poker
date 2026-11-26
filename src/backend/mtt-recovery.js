@@ -1,6 +1,7 @@
-import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync } from "node:fs";
 import {
   getDataDir,
+  readHandsFromFileSync,
   readTournamentSummarySync,
   toCents,
 } from "./poker/hand-history/io.js";
@@ -55,25 +56,10 @@ function readHandNumber(hand, tableId) {
 
 /**
  * @param {string} tableId
- * @returns {OHHHand[]}
- */
-function readTableHands(tableId) {
-  const filePath = `${getDataDir()}/${tableId}.ohh`;
-  if (!existsSync(filePath)) return [];
-
-  return readFileSync(filePath, "utf8")
-    .split("\n\n")
-    .filter(Boolean)
-    .map((line) => JSON.parse(line).ohh)
-    .filter(Boolean);
-}
-
-/**
- * @param {string} tableId
  * @returns {RecoveredTable|undefined}
  */
 function recoverTable(tableId) {
-  const hands = readTableHands(tableId);
+  const hands = readHandsFromFileSync(tableId);
   if (hands.length === 0) return;
 
   const lastHand = /** @type {OHHHand} */ (hands[hands.length - 1]);
@@ -102,7 +88,7 @@ function scanTournamentTables(tournamentId) {
     if (!file.endsWith(".ohh")) continue;
     const tableId = file.slice(0, -4);
     try {
-      const hands = readTableHands(tableId);
+      const hands = readHandsFromFileSync(tableId);
       if (
         hands.some(
           (hand) =>

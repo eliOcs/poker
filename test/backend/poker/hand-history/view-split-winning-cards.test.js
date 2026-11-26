@@ -12,13 +12,13 @@ describe("hand-history view split winning cards", function () {
       game_type: "Holdem",
       bet_limit: { bet_type: "NL" },
       table_size: 6,
-      dealer_seat: 1,
+      dealer_seat: 0,
       small_blind_amount: 25,
       big_blind_amount: 50,
       ante_amount: 0,
       players: [
-        { id: "player1", seat: 1, name: "Elio", starting_stack: 4650 },
-        { id: "player2", seat: 2, name: "Cañas", starting_stack: 5300 },
+        { id: "player1", seat: 0, name: "Elio", starting_stack: 4650 },
+        { id: "player2", seat: 1, name: "Cañas", starting_stack: 5300 },
       ],
       rounds: [
         {

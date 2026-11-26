@@ -17,13 +17,13 @@ export function createHand(gameId, handNumber, potAmount, actions, playerWins) {
     game_type: "Hold'em",
     bet_limit: { bet_type: "NL" },
     table_size: 6,
-    dealer_seat: 1,
+    dealer_seat: 0,
     small_blind_amount: 0.25,
     big_blind_amount: 0.5,
     ante_amount: 0,
     players: [
-      { id: "player1", seat: 1, name: "Alice", starting_stack: 10 },
-      { id: "player2", seat: 2, name: "Bob", starting_stack: 10 },
+      { id: "player1", seat: 0, name: "Alice", starting_stack: 10 },
+      { id: "player2", seat: 1, name: "Bob", starting_stack: 10 },
     ],
     rounds: [{ id: 1, street: "Preflop", actions }],
     pots: [

@@ -1,6 +1,11 @@
 /* eslint-disable no-restricted-syntax -- OHH/OTS files require explicit null for selected absent fields. */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
+import {
+  parseSeatNumber,
+  parseTableSize,
+  toSeatNumber,
+} from "../seat-index.js";
 
 /**
  * @typedef {import('../types.js').Cents} Cents
@@ -19,11 +24,11 @@ import { existsSync, readFileSync } from "node:fs";
  * @property {string} game_type
  * @property {{ bet_type: string }} bet_limit
  * @property {number} table_size
- * @property {number} dealer_seat
+ * @property {import('../seat-index.js').SeatNumber} dealer_seat
  * @property {number} small_blind_amount
  * @property {number} big_blind_amount
  * @property {number} ante_amount
- * @property {Array<{ id: string, seat: number, name: string|null, starting_stack: number }>} players
+ * @property {Array<{ id: string, seat: import('../seat-index.js').SeatNumber, name: string|null, starting_stack: number }>} players
  * @property {OHHHand['rounds']} rounds
  * @property {Array<{ number: number, amount: number, winning_hand: string|null, winning_cards: string[]|null, player_wins: Array<{ player_id: string, win_amount: number, contributed_rake: number }> }>} pots
  * @property {boolean} [tournament]
@@ -68,7 +73,34 @@ function normalizeFromFile(hand) {
     }
     return normalized;
   });
-  return { ...hand, pots };
+  return { ...hand, ...readSeats(hand), pots };
+}
+
+/**
+ * @param {OHHHandFile} hand
+ * @returns {Pick<OHHHand, "dealer_seat" | "players">}
+ */
+function readSeats(hand) {
+  const { game_number } = hand;
+  const table_size = parseTableSize(
+    hand.table_size,
+    `table_size in ${game_number}`,
+  );
+  return {
+    dealer_seat: parseSeatNumber(
+      hand.dealer_seat,
+      table_size,
+      `dealer_seat in ${game_number}`,
+    ),
+    players: hand.players.map((p) => ({
+      ...p,
+      seat: parseSeatNumber(
+        p.seat,
+        table_size,
+        `player.seat in ${game_number}`,
+      ),
+    })),
+  };
 }
 
 /**
@@ -81,7 +113,12 @@ function denormalizeForFile(hand) {
     ...pot,
     winning_cards: pot.winning_cards ?? null,
   }));
-  return { ...hand, pots };
+  return {
+    ...hand,
+    dealer_seat: toSeatNumber(hand.dealer_seat),
+    players: hand.players.map((p) => ({ ...p, seat: toSeatNumber(p.seat) })),
+    pots,
+  };
 }
 
 /**
@@ -124,10 +161,29 @@ export async function readHandsFromFile(gameId) {
     return [];
   }
 
-  const content = await readFile(filePath, "utf8");
-  const lines = content.split("\n\n").filter(Boolean);
+  return parseHandsFile(await readFile(filePath, "utf8"));
+}
 
-  return lines.map((line) => normalizeFromFile(JSON.parse(line).ohh));
+/**
+ * @param {Id} gameId
+ * @returns {OHHHand[]}
+ */
+export function readHandsFromFileSync(gameId) {
+  const filePath = `${getDataDir()}/${gameId}.ohh`;
+  if (!existsSync(filePath)) return [];
+
+  return parseHandsFile(readFileSync(filePath, "utf8"));
+}
+
+/**
+ * @param {string} content
+ * @returns {OHHHand[]}
+ */
+function parseHandsFile(content) {
+  return content
+    .split("\n\n")
+    .filter(Boolean)
+    .map((line) => normalizeFromFile(JSON.parse(line).ohh));
 }
 
 /**

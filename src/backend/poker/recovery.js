@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import * as Game from "./game.js";
 import * as Seat from "./seat.js";
 import * as Actions from "./actions.js";
+import { FIRST_SEAT, seatIndex } from "./seat-index.js";
 import { parseRecordedHand } from "./hand-history/parse.js";
 import { addSafeCents } from "./hand-history/contributions.js";
 import { getDataDir, readTournamentSummary } from "./hand-history/io.js";
@@ -195,12 +196,11 @@ function clearSeatIfReplaced(tracker, playerId, seatIndex) {
  * @param {Map<Id, Cents>} endingStacks
  */
 function upsertRecoveredSeat(tracker, player, endingStacks) {
-  const seatIndex = Math.max(0, (player.seat || 1) - 1);
   const startingStack = player.starting_stack;
   const playerId = player.id;
 
-  clearPreviousSeatIfMoved(tracker, playerId, seatIndex);
-  clearSeatIfReplaced(tracker, playerId, seatIndex);
+  clearPreviousSeatIfMoved(tracker, playerId, player.seat);
+  clearSeatIfReplaced(tracker, playerId, player.seat);
   ensureInitialStack(tracker, playerId, startingStack);
   incrementHandsPlayed(tracker, playerId);
 
@@ -214,8 +214,8 @@ function upsertRecoveredSeat(tracker, player, endingStacks) {
   if (playerName !== undefined) {
     recovered.name = playerName;
   }
-  tracker.seatsByIndex.set(seatIndex, recovered);
-  tracker.seatByPlayerId.set(playerId, seatIndex);
+  tracker.seatsByIndex.set(player.seat, recovered);
+  tracker.seatByPlayerId.set(playerId, player.seat);
 }
 
 /**
@@ -237,14 +237,13 @@ function buildRecoveredSeatStates(hands) {
 
 /**
  * @param {number} seatCount
- * @param {number} dealerSeat
- * @returns {number}
+ * @param {import('./seat-index.js').SeatIndex} dealerSeat
+ * @returns {import('./seat-index.js').SeatIndex}
  */
 function getRecordedButton(seatCount, dealerSeat) {
-  if (seatCount === 0) return 0;
+  if (seatCount === 0) return FIRST_SEAT;
 
-  const button = dealerSeat - 1;
-  return ((button % seatCount) + seatCount) % seatCount;
+  return seatIndex(dealerSeat % seatCount);
 }
 
 /**
@@ -502,7 +501,7 @@ function rebuildBotTable(gameId, hands, lastHand) {
       -net,
       `total buy-in for ${id}`,
     );
-    game.seats[seat - 1] = {
+    game.seats[seat] = {
       ...Seat.occupied(
         bot ? { ...bot.player } : { id, name: name ?? undefined },
         endingStack,

@@ -39,13 +39,13 @@ function createFoldWinHand(shown) {
     game_type: "Holdem",
     bet_limit: { bet_type: "NL" },
     table_size: 2,
-    dealer_seat: 1,
+    dealer_seat: 0,
     small_blind_amount: 0.25,
     big_blind_amount: 0.5,
     ante_amount: 0,
     players: [
-      { id: "winner", seat: 1, name: "Alice", starting_stack: 10 },
-      { id: "opponent", seat: 2, name: "Bob", starting_stack: 10 },
+      { id: "winner", seat: 0, name: "Alice", starting_stack: 10 },
+      { id: "opponent", seat: 1, name: "Bob", starting_stack: 10 },
     ],
     rounds: [{ id: 0, street: "Preflop", actions }],
     pots: [

@@ -2,6 +2,7 @@ import {
   incrementalContributionActions,
   cumulativeContributionActions,
 } from "./contributions.js";
+import { playerDisplayName } from "./view.js";
 
 /**
  * @typedef {import('./view.js').FilteredHand} FilteredHand
@@ -257,7 +258,7 @@ function applyAction(seats, playerId, action, amount, isAllIn, streetBets) {
  * @param {Card[]} boardCards
  * @param {ReplayStreet} street
  * @param {number} pot
- * @param {number} button
+ * @param {import('../seat-index.js').SeatIndex} button
  * @returns {HistoryView}
  */
 function snapshotView(seats, boardCards, street, pot, button) {
@@ -285,9 +286,7 @@ function snapshotView(seats, boardCards, street, pot, button) {
  */
 function createReplaySeats(hand, playerId, filteredHoleCards) {
   return Array.from({ length: hand.table_size }, (_, index) => {
-    const player = hand.players.find(
-      (candidate) => candidate.seat === index + 1,
-    );
+    const player = hand.players.find((candidate) => candidate.seat === index);
     if (!player) return { empty: true };
 
     const dealtCards = filteredHoleCards.get(player.id);
@@ -300,7 +299,7 @@ function createReplaySeats(hand, playerId, filteredHoleCards) {
       empty: false,
       player: {
         id: player.id,
-        name: player.name ?? `Seat ${player.seat}`,
+        name: playerDisplayName(player),
       },
       stack: player.starting_stack,
       bet: 0,

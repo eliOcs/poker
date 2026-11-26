@@ -2,6 +2,7 @@
 import HandRankings from "../hand-rankings.js";
 import { toDollars, writeHandToFile, addToCache } from "./io.js";
 import * as Tournament from "../../../shared/tournament.js";
+import { FIRST_SEAT, seatIndex } from "../seat-index.js";
 
 // Re-export from io.js (only non-currency-conversion functions)
 export { getHand, getAllHands, clearCache, getCacheSize } from "./io.js";
@@ -71,11 +72,11 @@ export { getHandReplay } from "./replay.js";
  * @property {string} [table_name]
  * @property {string} [table_handle]
  * @property {number} table_size
- * @property {number} dealer_seat
+ * @property {import('../seat-index.js').SeatIndex} dealer_seat
  * @property {number} small_blind_amount
  * @property {number} big_blind_amount
  * @property {number} ante_amount
- * @property {Array<{ id: string, seat: number, name: string|null, starting_stack: number }>} players
+ * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: number }>} players
  * @property {OHHRound[]} rounds
  * @property {Array<{ number: number, amount: number, winning_hand: string|null, winning_cards?: string[], player_wins: Array<{ player_id: string, win_amount: number, contributed_rake: number }> }>} pots
  * @property {boolean} [tournament] - True if this is a tournament hand
@@ -111,8 +112,8 @@ export { getHandReplay } from "./replay.js";
  * @property {string} [startTime]
  * @property {string} tableName
  * @property {string} tableHandle
- * @property {Array<{ id: string, seat: number, name: string|null, starting_stack: Cents }>} players
- * @property {number} dealerSeat
+ * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: Cents }>} players
+ * @property {import('../seat-index.js').SeatIndex} dealerSeat
  * @property {{ ante: Cents, small: Cents, big: Cents }} blinds
  * @property {Map<string, string[]>} boardByStreet
  * @property {TournamentRecordInfo} [tournament]
@@ -137,7 +138,7 @@ export function getRecorder(gameId) {
       tableName: gameId,
       tableHandle: gameId,
       players: [],
-      dealerSeat: 0,
+      dealerSeat: FIRST_SEAT,
       blinds: { ante: 0, small: 0, big: 0 },
       boardByStreet: new Map(),
     };
@@ -181,7 +182,7 @@ export function startHand(game) {
   recorder.startTime = new Date().toISOString();
   recorder.tableName = game.tableName ?? game.id;
   recorder.tableHandle = game.id;
-  recorder.dealerSeat = game.button + 1; // OHH uses 1-indexed seats
+  recorder.dealerSeat = game.button;
   recorder.blinds = { ...game.blinds };
   recorder.boardByStreet = new Map();
 
@@ -205,7 +206,7 @@ export function startHand(game) {
       if (!occupiedSeat.sittingOut || occupiedSeat.bet > 0) {
         recorder.players.push({
           id: occupiedSeat.player.id,
-          seat: i + 1, // OHH uses 1-indexed seats
+          seat: seatIndex(i),
           name: occupiedSeat.player.name ?? null,
           starting_stack: occupiedSeat.stack + occupiedSeat.bet, // Include any posted blinds
         });
