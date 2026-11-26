@@ -26,7 +26,9 @@ A few modules form the **runtime** that drives those rules:
 
 **Time is counted in ticks, not wall-clock time.** A tick is one second. Clocks
 and delays are tick counters, so `TIMER_SPEED` (used by e2e tests) speeds up
-every timer uniformly, and tests can advance time by calling `tick`.
+every timer uniformly, and tests can advance time by calling `tick`. The
+player view carries the tick's length (`tickMs`) so that the browser's own
+input guard scales along with it.
 
 **Each turn opens after a pause of half a tick.** When betting hands a player
 the turn, the turn is pending at first. The acting seat is highlighted, but

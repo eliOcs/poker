@@ -19,6 +19,7 @@ export function renderShowButtons(panel, actionMap) {
             class="button ${
               entry.key === "muck" ? "button--success" : "button--action"
             } button--full-width"
+            data-intent=${entry.key}
             @click=${() => panel.sendAction({ action: entry.key })}
           >
             <span class="show-action">

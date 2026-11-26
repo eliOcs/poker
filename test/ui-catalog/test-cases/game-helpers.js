@@ -85,6 +85,7 @@ export function createGame(overrides = {}) {
     countdown: null,
     winnerMessage: null,
     rankings: [],
+    tickMs: 1000,
     seats: emptyTableSeats(),
     ...overrides,
   };

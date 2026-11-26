@@ -8,6 +8,7 @@ import * as TournamentTick from "./tournament-tick.js";
 import HandRankings from "./hand-rankings.js";
 import * as Ranking from "./ranking.js";
 import { HIDDEN, getRank } from "./deck.js";
+import { TIMER_INTERVAL } from "./game-constants.js";
 
 /**
  * @typedef {import('./types.js').Cents} Cents
@@ -249,6 +250,7 @@ import { HIDDEN, getRank } from "./deck.js";
  * @property {number} handNumber
  * @property {Ranking.PlayerRanking[]} rankings
  * @property {TournamentView} [tournament] - Tournament state
+ * @property {number} tickMs - Wall-clock length of a tick, shorter under TIMER_SPEED
  */
 
 /**
@@ -928,6 +930,7 @@ export default function playerView(game, player) {
     winnerMessage: game.winnerMessage,
     rankings: Ranking.computeRankings(game),
     tournament,
+    tickMs: TIMER_INTERVAL,
     seats: game.seats.map((seat, index) => {
       if (seat.empty) {
         return {

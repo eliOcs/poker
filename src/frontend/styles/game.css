@@ -91,6 +91,20 @@
       gap: 4px;
     }
 
+    phg-action-panel .betting-row {
+      grid-template-columns: minmax(0, 1fr);
+
+      .button {
+        padding-block: var(--space-sm);
+      }
+
+      .stacked {
+        display: grid;
+        align-content: center;
+        min-height: 2lh;
+      }
+    }
+
     phg-action-panel .action-row:has(.show-action),
     phg-action-panel .social-action-row {
       grid-template-columns: repeat(2, minmax(0, 1fr));

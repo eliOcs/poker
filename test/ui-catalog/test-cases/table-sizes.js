@@ -40,7 +40,7 @@ function riverPlayer(index, hero, size) {
   });
 }
 
-function crowdedTable(size, showdown = false) {
+function crowdedGame(size, showdown = false) {
   const hero = Math.floor(size / 2);
   const seats = Array.from({ length: size }, (_, index) => {
     const seat = riverPlayer(index, hero, size);
@@ -74,32 +74,55 @@ function crowdedTable(size, showdown = false) {
         : null,
     };
   });
-  return gameView(
-    createGame({
-      button: size - 1,
-      board: { cards: ["Ah", "Kh", "Qh", "5c", "2d"] },
-      hand: {
-        phase: showdown ? "showdown" : "river",
-        collectedPot: size * 15000,
-        currentBet: showdown ? 0 : 12575,
-        actingSeat: showdown ? undefined : hero,
-        clockRemaining: showdown ? undefined : 18,
-      },
-      winnerMessage: showdown
-        ? {
-            playerName: "Player 1",
-            handRank: "Three Aces",
-            amount: size * 15000,
-          }
-        : null,
-      seats,
+  return createGame({
+    button: size - 1,
+    board: { cards: ["Ah", "Kh", "Qh", "5c", "2d"] },
+    hand: {
+      phase: showdown ? "showdown" : "river",
+      collectedPot: size * 15000,
+      currentBet: showdown ? 0 : 12575,
+      actingSeat: showdown ? undefined : hero,
+      clockRemaining: showdown ? undefined : 18,
+    },
+    winnerMessage: showdown
+      ? {
+          playerName: "Player 1",
+          handRank: "Three Aces",
+          amount: size * 15000,
+        }
+      : null,
+    seats,
+  });
+}
+
+function crowdedTable(size, showdown = false) {
+  return gameView(crowdedGame(size, showdown));
+}
+
+function waitingTable(size) {
+  const game = crowdedGame(size);
+  const hero = Math.floor(size / 2);
+  const next = hero + 1;
+  game.hand.actingSeat = next;
+  game.seats = game.seats.map((seat, index) => ({
+    ...seat,
+    isActing: index === next,
+    ...(index === hero && {
+      actions: [
+        { action: "callClock" },
+        { action: "preAction", callAmount: 75 },
+        { action: "emote" },
+        { action: "chat" },
+      ],
     }),
-  );
+  }));
+  return gameView(game);
 }
 
 export const TABLE_SIZE_TEST_CASES = {
   "table-heads-up": () => crowdedTable(2),
   "table-6max": () => crowdedTable(6),
+  "table-6max-waiting": () => waitingTable(6),
   "table-full-ring": () => crowdedTable(9),
   "table-heads-up-showdown": () => crowdedTable(2, true),
   "table-6max-showdown": () => crowdedTable(6, true),

@@ -6,6 +6,7 @@ export function renderRebuyDecision(panel) {
       <button
         type="button"
         class="button button--muted button--full-width"
+        data-intent="leave"
         @click=${() => panel.sendAction({ action: "leave" })}
       >
         Leave
@@ -13,6 +14,7 @@ export function renderRebuyDecision(panel) {
       <button
         type="button"
         class="button button--success button--full-width"
+        data-intent="rebuy"
         @click=${() => panel.sendAction({ action: "rebuy" })}
       >
         Rebuy

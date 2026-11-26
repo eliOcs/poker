@@ -98,6 +98,7 @@ export function createMockGameState(overrides = {}) {
       { ...mockEmptySeat, actions: [{ action: "sit", seat: 5 }] },
     ],
     rankings: [],
+    tickMs: 1000,
     ...overrides,
   };
   game.hand.totalPot =

@@ -1,6 +1,7 @@
 import { LitElement } from "lit";
 import { getChipDenomination } from "../shared/stakes.js";
 import { renderActionPanel } from "./action-panel-render.js";
+import { armChangedButtons } from "./action-panel-arming.js";
 import "./currency-slider.js";
 import "./card.js";
 
@@ -33,6 +34,7 @@ class ActionPanel extends LitElement {
       isGuest: { type: Boolean },
       requiresRegistration: { type: Boolean },
       registerLabel: { type: String },
+      tickMs: { type: Number },
     };
   }
 
@@ -60,8 +62,9 @@ class ActionPanel extends LitElement {
     this.isGuest = false;
     this.requiresRegistration = false;
     this.registerLabel = "";
+    this.tickMs = 1000;
     this._lastActionType = undefined;
-    this._lastActionTime = 0;
+    armChangedButtons(this);
   }
 
   get chipDenomination() {
@@ -70,8 +73,6 @@ class ActionPanel extends LitElement {
 
   updated(changedProperties) {
     if (changedProperties.has("actions")) {
-      // Reset throttle when actions change (new turn/round from server)
-      this._lastActionTime = 0;
       // Detect action type to reset betAmount when context changes
       const actionTypes = this.actions.map((a) => a.action);
       const currentType = actionTypes.includes("buyIn")
@@ -88,9 +89,6 @@ class ActionPanel extends LitElement {
   }
 
   sendAction(action) {
-    const now = Date.now();
-    if (now - this._lastActionTime < 100) return;
-    this._lastActionTime = now;
     this.dispatchEvent(
       new CustomEvent("game-action", {
         detail: action,

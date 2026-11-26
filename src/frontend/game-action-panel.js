@@ -75,6 +75,7 @@ export function renderActionPanel(
     .bigBlind=${host.game.blinds?.big ?? 1}
     .displayBigBlind=${host.displayBigBlind}
     .totalPot=${host.game.hand?.totalPot ?? 0}
+    .tickMs=${host.game.tickMs}
     .phase=${pre.phase}
     .seatedCount=${host.game.seats.filter((s) => !s.empty).length}
     .canSit=${canSit}

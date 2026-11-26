@@ -36,7 +36,7 @@
   outline-offset: 2px;
 }
 
-.button:disabled {
+.button:disabled:not(.button--held) {
   color: var(--color-fg-muted);
   cursor: not-allowed;
   background-color: var(--color-bg-disabled);
@@ -44,6 +44,20 @@
 
 .button:disabled:hover {
   filter: none;
+}
+
+.button--held {
+  cursor: default;
+}
+
+.button--arming {
+  animation: button-arming var(--button-arming-duration, 0s) ease-in both;
+}
+
+@keyframes button-arming {
+  from {
+    opacity: 0.35;
+  }
 }
 
 .button--primary {

@@ -97,6 +97,30 @@ clearance across sizes, orientations and history.
   never resize the table, so cards and buttons do not shift under the player's
   finger.
 
+## Accidental presses
+
+The panel changes while the player's finger is on its way: the turn opens,
+someone raises, the hand ends. Two rules keep a press from landing on a
+decision the player did not see.
+
+- **Decisions keep their place.** Fold, check or call, and bet or raise each
+  own a slot in the bottom row, and a pre-action sits in the slot of the
+  action it stands for. Social and clock buttons go above, where the bet
+  presets and slider appear on the player's turn, so a stray press there only
+  moves the amount. A slot with nothing to offer stays empty rather than
+  letting its neighbours widen. Stacked slots in short landscape keep one
+  height, so a label wrapping cannot move them. `action-layout.test.js` checks
+  that no waiting slot overlaps a different slot once the turn opens.
+- **New buttons arm after a moment.** Each button names its intent
+  (`data-intent`, such as `fold` or `call:200`). An intent that was not on
+  screen in the previous render is disabled for a fraction of a server tick
+  and fades in; a press that began before it armed is dropped too. An unchanged
+  intent stays live, so a pre-action Fold that becomes Fold is not delayed,
+  but a call whose amount changed is. While an action awaits the server, all
+  buttons are disabled without changing their look, instead of being replaced
+  by a status message. The guard is measured in ticks so that it shrinks with
+  every other timer under `TIMER_SPEED`.
+
 ## Avatars
 
 `<phg-avatar>` draws avatars on a canvas from a configuration and sprite

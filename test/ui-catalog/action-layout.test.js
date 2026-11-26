@@ -122,3 +122,80 @@ for (const [width, height] of [
     }
   });
 }
+
+const facingBet = {
+  waiting: [
+    { action: "callClock" },
+    { action: "preAction", callAmount: 75 },
+    ...social,
+  ],
+  acting: [
+    { action: "fold" },
+    { action: "call", amount: 75 },
+    { action: "raise", min: 12650, max: 123756, step: 25 },
+  ],
+};
+const checkable = {
+  waiting: [{ action: "preAction", callAmount: 0 }, ...social],
+  acting: [
+    { action: "check" },
+    { action: "bet", min: 50, max: 50000, step: 25 },
+  ],
+};
+
+/**
+ * @param {number[][]} waiting
+ * @param {number[][]} acting
+ */
+function landsOnAnotherSlot(waiting, acting) {
+  const overlaps = ([ax, ay, aw, ah], [bx, by, bw, bh]) =>
+    ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
+  return waiting.flatMap((from, i) =>
+    acting
+      .map((to, j) => (i !== j && overlaps(from, to) ? [i, j] : undefined))
+      .filter(Boolean),
+  );
+}
+
+for (const [width, height] of [
+  [320, 568],
+  [390, 844],
+  [844, 390],
+  [896, 414],
+  [1280, 720],
+  [2048, 1200],
+]) {
+  test(`betting slots stay put when the turn opens at ${width}x${height}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto("/test.html?test=table-full-ring");
+    await page.evaluate(() => document.fonts.ready);
+    for (const { waiting, acting } of [facingBet, checkable]) {
+      const slots = await page.locator("phg-action-panel").evaluate(
+        async (panel, states) => {
+          const bounds = () =>
+            [...panel.querySelectorAll(".betting-row > *")].map((slot) => {
+              const { x, y, width, height } = slot.getBoundingClientRect();
+              return [x, y, width, height].map(Math.round);
+            });
+          const measure = async (actions) => {
+            panel.actions = actions;
+            await panel.updateComplete;
+            await new Promise((resolve) =>
+              requestAnimationFrame(() => requestAnimationFrame(resolve)),
+            );
+            return bounds();
+          };
+          return {
+            waiting: await measure(states.waiting),
+            acting: await measure(states.acting),
+          };
+        },
+        { waiting, acting },
+      );
+      expect(slots.waiting).toHaveLength(3);
+      expect(landsOnAnotherSlot(slots.waiting, slots.acting)).toEqual([]);
+    }
+  });
+}
