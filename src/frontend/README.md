@@ -114,10 +114,10 @@ decision the player did not see.
 - **New buttons arm after a moment.** Each button names its intent
   (`data-intent`, such as `fold` or `call:200`). An intent that was not on
   screen in the previous render is disabled for a fraction of a server tick
-  and fades in; a press that began before it armed is dropped too. An unchanged
-  intent stays live, so a pre-action Fold that becomes Fold is not delayed,
-  but a call whose amount changed is. While an action awaits the server, all
-  buttons are disabled without changing their look, instead of being replaced
+  without changing its look; a press that began before it armed is dropped
+  too. An unchanged intent stays live, so a pre-action Fold that becomes Fold
+  is not delayed, but a call whose amount changed is. While an action awaits
+  the server, all buttons are disabled the same way, instead of being replaced
   by a status message. The guard is measured in ticks so that it shrinks with
   every other timer under `TIMER_SPEED`.
 

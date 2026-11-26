@@ -16,7 +16,6 @@ export function armChangedButtons(host) {
 
   function refresh() {
     const armingMs = ARMING_TICKS * host.tickMs;
-    host.style.setProperty("--button-arming-duration", `${armingMs}ms`);
     const now = performance.now();
     /** @type {Map<string, DOMHighResTimeStamp>} */
     const next = new Map();
@@ -25,11 +24,9 @@ export function armChangedButtons(host) {
       if (!intent) throw new Error("A button's data-intent is empty");
       const at = armedAt.get(intent) ?? (hasRendered ? now + armingMs : now);
       next.set(intent, at);
-      const arming = at > now;
-      const held = arming || host.actionPending;
+      const held = at > now || host.actionPending;
       /** @type {HTMLButtonElement} */ (button).disabled = held;
       button.classList.toggle("button--held", held);
-      button.classList.toggle("button--arming", arming);
     }
     armedAt = next;
     hasRendered = true;
