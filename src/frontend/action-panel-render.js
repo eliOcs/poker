@@ -481,7 +481,8 @@ function renderForActionMap(panel, actionMap) {
 }
 
 function renderWithoutActions(panel) {
-  if (panel.seatIndex === -1 && !panel.canSit) return renderWatching(panel);
+  if (panel.seatIndex === undefined && !panel.canSit)
+    return renderWatching(panel);
   if (panel.canSit || panel.seatedCount < 2)
     return renderWaitingForPlayers(panel);
   return html`<span class="waiting">Waiting for your turn...</span>`;

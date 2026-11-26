@@ -117,5 +117,16 @@ describe("disconnection handling", () => {
       assert.equal(spectatorView(tournamentGame).tournament.winner, null);
       assert.equal(ticksUntilNextHandIsDue(tournamentGame), 5);
     });
+
+    it("should name the last player with chips the winner even if they just disconnected", () => {
+      const tournamentGame = Game.createTournament();
+      tournamentGame.seats[0] = Seat.occupied({ id: "player1" }, 0);
+      tournamentGame.seats[1] = Seat.occupied({ id: "player2" }, 2000);
+      tournamentGame.seats[1].disconnected = true;
+
+      Game.autoStartNextHand(tournamentGame);
+
+      assert.equal(spectatorView(tournamentGame).tournament.winner, 1);
+    });
   });
 });

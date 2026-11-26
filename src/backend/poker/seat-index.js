@@ -22,6 +22,41 @@ export function seatIndex(index) {
 }
 
 export const FIRST_SEAT = seatIndex(0);
+
+/**
+ * The seat after `index`, wrapping round the table.
+ * @param {readonly unknown[]} seats
+ * @param {SeatIndex} index
+ * @returns {SeatIndex}
+ */
+export function nextSeatIndex(seats, index) {
+  if (index >= seats.length) {
+    throw new Error(`seat ${index} is not at a table of ${seats.length}`);
+  }
+  return /** @type {SeatIndex} */ ((index + 1) % seats.length);
+}
+
+/**
+ * The first seat from `start`, going round the table, that satisfies the
+ * predicate.
+ * @template T
+ * @param {readonly T[]} seats
+ * @param {(seat: T) => boolean} predicate
+ * @param {SeatIndex} [start]
+ * @returns {SeatIndex | undefined}
+ */
+export function findSeatIndex(seats, predicate, start = FIRST_SEAT) {
+  let current = start;
+  do {
+    const seat = seats[current];
+    if (seat === undefined) {
+      throw new Error(`seat ${current} is not at a table of ${seats.length}`);
+    }
+    if (predicate(seat)) return current;
+    current = nextSeatIndex(seats, current);
+  } while (current !== start);
+  return undefined;
+}
 export const MIN_TABLE_SIZE = 2;
 const MAX_TABLE_SIZE = 9;
 

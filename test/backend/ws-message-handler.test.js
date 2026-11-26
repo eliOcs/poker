@@ -73,7 +73,10 @@ describe("ws-message-handler", () => {
     ctx.handler(JSON.stringify({ action: "sit", seat: 0 }));
 
     assert.deepEqual(ctx.ws.sent, [{ error: { message: "no empty seats" } }]);
-    assert.equal(PokerGame.findPlayerSeatIndex(ctx.game, ctx.player), -1);
+    assert.equal(
+      PokerGame.findPlayerSeatIndex(ctx.game, ctx.player),
+      undefined,
+    );
   });
 
   it("responds to ping on tournament lobby connections", () => {

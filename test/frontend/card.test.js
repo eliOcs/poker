@@ -92,7 +92,6 @@ describe("phg-card", () => {
         phase: "river",
         collectedPot: 100,
         currentBet: 0,
-        actingSeat: -1,
       },
     });
     element.game = gameWithRanks;
@@ -120,7 +119,6 @@ describe("phg-card", () => {
         phase: "showdown",
         collectedPot: 0,
         currentBet: 0,
-        actingSeat: -1,
       },
       board: {
         cards: ["Ac", "Kd", "Qc", "Js", "Th"],

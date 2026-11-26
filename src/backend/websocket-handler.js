@@ -15,6 +15,7 @@ import { finalizePendingHandHistory } from "./poker/game-hand-lifecycle.js";
  * @typedef {import('./poker/seat.js').OccupiedSeat} OccupiedSeat
  * @typedef {import('./poker/game-hand-lifecycle.js').FinalizedHand} FinalizedHand
  * @typedef {import('./poker/game.js').BroadcastHandler} BroadcastHandler
+ * @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex
  */
 
 export const BETTING_ACTIONS = [
@@ -54,7 +55,7 @@ const PLAYER_ACTIONS = new Set([
  * @param {PlayerType} player
  * @param {string} action
  * @param {Record<string, unknown>} args
- * @param {number} seatIndex - the sender's seat, -1 when not seated
+ * @param {SeatIndex | undefined} seatIndex - the sender's seat, if seated
  */
 function getPlayerActionArgs(player, action, args, seatIndex) {
   if (!PLAYER_ACTIONS.has(action)) {
@@ -62,7 +63,7 @@ function getPlayerActionArgs(player, action, args, seatIndex) {
   }
   // Client joins always take the first available seat.
   if (action === "sit") return { player };
-  if (seatIndex === -1) {
+  if (seatIndex === undefined) {
     throw new Error("not seated at this table");
   }
   return { ...args, player, seat: seatIndex };
@@ -128,12 +129,12 @@ export function handlePostAction(action, game) {
  * Gets the player's seat data before an action
  * @param {Game} game
  * @param {PlayerType} player
- * @returns {{ seatIndex: number, seatBefore?: OccupiedSeat, betBefore: number, currentBetBefore: number }}
+ * @returns {{ seatIndex: SeatIndex | undefined, seatBefore?: OccupiedSeat, betBefore: number, currentBetBefore: number }}
  */
 export function getSeatStateBefore(game, player) {
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   const seatBefore =
-    seatIndex !== -1 &&
+    seatIndex !== undefined &&
     !(
       /** @type {import('./poker/seat.js').Seat} */ (game.seats[seatIndex])
         .empty
@@ -170,7 +171,11 @@ export function processPokerAction(game, player, action, args) {
   }
   const actionResult = PokerActions[action](game, actionArgs);
 
-  if (BETTING_ACTIONS.includes(action) && seatBefore) {
+  if (
+    BETTING_ACTIONS.includes(action) &&
+    seatIndex !== undefined &&
+    seatBefore
+  ) {
     const seatAfter = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
     recordBettingAction(
       game,

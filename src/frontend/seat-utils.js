@@ -47,14 +47,26 @@ export function getHoleCardState(card, choice, index) {
 }
 
 /**
+ * @param {{ empty?: boolean, isCurrentPlayer?: boolean }[]} seats
+ * @returns {import('../backend/poker/seat-index.js').SeatIndex | undefined}
+ */
+export function findOwnSeatIndex(seats) {
+  const index = seats.findIndex((seat) => !seat.empty && seat.isCurrentPlayer);
+  return index === -1
+    ? undefined
+    : /** @type {import('../backend/poker/seat-index.js').SeatIndex} */ (index);
+}
+
+/**
  * Each seat's turn in a round of the deal, which goes one card at a time
  * around the table starting left of the button.
  * @param {{ cards?: string[] }[]} seats
  * @param {number} button
- * @returns {{ turn: number, players: number }[]} turn is -1 for a seat dealt out
+ * @returns {{ turn: number | undefined, players: number }[]} turn is undefined for a seat dealt out
  */
 export function getDealTurns(seats, button) {
-  const turns = seats.map(() => -1);
+  /** @type {(number | undefined)[]} */
+  const turns = seats.map(() => undefined);
   let players = 0;
   for (let step = 1; step <= seats.length; step++) {
     const index = (button + step) % seats.length;

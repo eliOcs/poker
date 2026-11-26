@@ -82,7 +82,7 @@ function crowdedTable(size, showdown = false) {
         phase: showdown ? "showdown" : "river",
         collectedPot: size * 15000,
         currentBet: showdown ? 0 : 12575,
-        actingSeat: showdown ? -1 : hero,
+        actingSeat: showdown ? undefined : hero,
         clockRemaining: showdown ? undefined : 18,
       },
       winnerMessage: showdown

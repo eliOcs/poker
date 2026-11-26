@@ -39,7 +39,7 @@ function createApp(path = "/cash/testgame") {
  * @param {object} [overrides]
  */
 function gameView(overrides = {}) {
-  return { hand: { actingSeat: -1 }, seats: [], ...overrides };
+  return { hand: {}, seats: [], ...overrides };
 }
 
 /**

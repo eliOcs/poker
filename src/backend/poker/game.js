@@ -2,7 +2,7 @@ import * as Id from "../id.js";
 import * as ActionClock from "./action-clock.js";
 import * as Deck from "./deck.js";
 import * as Seat from "./seat.js";
-import { FIRST_SEAT } from "./seat-index.js";
+import { FIRST_SEAT, findSeatIndex } from "./seat-index.js";
 import { initialRandomState } from "./rng.js";
 import * as Tournament from "../../shared/tournament.js";
 import { calculateTournamentSchedule } from "../tournament-schedule.js";
@@ -47,7 +47,7 @@ export { processGameFlow } from "./game-flow.js";
 
 /**
  * @typedef {object} Turn
- * @property {number} seat
+ * @property {import('./seat-index.js').SeatIndex} seat
  * @property {boolean} open - False while the turn waits out the pause after the previous action
  */
 
@@ -56,7 +56,6 @@ export { processGameFlow } from "./game-flow.js";
  * @property {Phase} phase - Current phase of the hand
  * @property {Cents} collectedPot - Chips collected from betting rounds and antes
  * @property {Cents} currentBet - Highest bet in current round
- * @property {number} lastRaiser - Seat index of last raiser (-1 if none)
  * @property {Turn} [turn] - Whose turn it is, if anyone's
  * @property {Cents} lastRaiseSize - Size of the last raise (for min-raise calculation)
  */
@@ -159,7 +158,6 @@ export function createHand() {
     phase: "waiting",
     collectedPot: 0,
     currentBet: 0,
-    lastRaiser: -1,
     lastRaiseSize: 0,
   };
 }
@@ -385,10 +383,11 @@ export function hasTableTalk(game) {
 /**
  * @param {Game} game
  * @param {PlayerType} player
- * @returns {number} Seat index or -1 if not found
+ * @returns {import('./seat-index.js').SeatIndex | undefined} undefined if not seated
  */
 export function findPlayerSeatIndex(game, player) {
-  return game.seats.findIndex(
+  return findSeatIndex(
+    game.seats,
     (seat) => !seat.empty && seat.player.id === player.id,
   );
 }

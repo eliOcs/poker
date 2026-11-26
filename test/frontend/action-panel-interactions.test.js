@@ -126,7 +126,6 @@ describe("phg-action-panel", () => {
           phase: "waiting",
           collectedPot: 0,
           currentBet: 0,
-          actingSeat: -1,
         },
         seats: [
           {

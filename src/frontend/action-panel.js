@@ -39,7 +39,7 @@ class ActionPanel extends LitElement {
   constructor() {
     super();
     this.actions = [];
-    this.seatIndex = -1;
+    this.seatIndex = undefined;
     this.betAmount = 0;
     this.smallBlind = 1;
     this.bigBlind = 1;

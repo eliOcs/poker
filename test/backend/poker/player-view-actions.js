@@ -32,7 +32,6 @@ describe("Player View", function () {
         collectedPot: 10,
         currentBet: 0,
         turn: { seat: 1, open: true },
-        lastRaiser: -1,
         lastRaiseSize: 0,
       };
       g.actionClock.waitTicks = 60;
@@ -61,7 +60,6 @@ describe("Player View", function () {
         collectedPot: 10,
         currentBet: 0,
         turn: { seat: 1, open: true },
-        lastRaiser: -1,
         lastRaiseSize: 0,
       };
       g.actionClock.waitTicks = 60;
@@ -93,7 +91,6 @@ describe("Player View", function () {
         collectedPot: 10,
         currentBet: 0,
         turn: { seat: 1, open: true },
-        lastRaiser: -1,
         lastRaiseSize: 0,
       };
       g.actionClock.waitTicks = 10;
@@ -125,7 +122,6 @@ describe("Player View", function () {
         collectedPot: 10,
         currentBet: 0,
         turn: { seat: 1, open: true },
-        lastRaiser: -1,
         lastRaiseSize: 0,
       };
       g.actionClock.waitTicks = 60;
@@ -156,7 +152,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        lastRaiser: -1,
         lastRaiseSize: 0,
       };
       g.actionClock.waitTicks = 0;
@@ -232,7 +227,6 @@ describe("Player View", function () {
         collectedPot: 0,
         currentBet: 0,
         turn: { seat: 1, open: true },
-        lastRaiser: -1,
         lastRaiseSize: 0,
       };
       g.seats[0].cards = ["As", "Kh"];
@@ -290,7 +284,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        lastRaiser: -1,
         lastRaiseSize: 0,
       };
       g.seats[0].cards = ["As", "Kh"];
@@ -315,7 +308,6 @@ describe("Player View", function () {
         phase: "waiting",
         collectedPot: 0,
         currentBet: 0,
-        lastRaiser: -1,
         lastRaiseSize: 0,
       };
       g.seats[0].cards = ["As", "Kh"];

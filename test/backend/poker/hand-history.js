@@ -74,7 +74,6 @@ describe("hand-history", () => {
       game.seats[2].stack -= 2000;
       game.seats[2].totalInvested += 2000;
       game.hand.currentBet = 2000;
-      game.hand.lastRaiser = 2;
       HandHistory.recordAction(game.id, "player3", "bet", 2000, false);
 
       // Bob goes all-in (calls for less)

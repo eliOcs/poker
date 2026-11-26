@@ -3,6 +3,7 @@ import * as Pots from "./pots.js";
 import * as Seat from "./seat.js";
 import * as Betting from "./betting.js";
 import { MUCK_TIMEOUT_TICKS } from "./game-constants.js";
+import { findSeatIndex } from "./seat-index.js";
 
 /**
  * @typedef {import('./types.js').Cents} Cents
@@ -41,7 +42,7 @@ import { MUCK_TIMEOUT_TICKS } from "./game-constants.js";
 
 /**
  * @typedef {object} LastPlayerResult
- * @property {number} winner - Seat index of winner
+ * @property {import('./seat-index.js').SeatIndex} winner
  * @property {Cents} amount - Amount won
  */
 
@@ -257,21 +258,11 @@ export function* showdown(game) {
 /**
  * Awards pot to last remaining player (everyone else folded)
  * @param {Game} game
- * @returns {LastPlayerResult} - { winner: number, amount: number }
+ * @returns {LastPlayerResult | undefined} undefined if nobody is left in the hand
  */
 export function awardToLastPlayer(game) {
-  // Find the active player
-  let winner = -1;
-  for (let i = 0; i < game.seats.length; i++) {
-    if (Seat.isActive(/** @type {SeatType} */ (game.seats[i]))) {
-      winner = i;
-      break;
-    }
-  }
-
-  if (winner === -1) {
-    return { winner: -1, amount: 0 };
-  }
+  const winner = findSeatIndex(game.seats, Seat.isActive);
+  if (winner === undefined) return undefined;
 
   // Collect all bets into pot
   let totalPot = game.hand.collectedPot;

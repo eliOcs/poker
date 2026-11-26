@@ -1,4 +1,5 @@
 import * as Seat from "./poker/seat.js";
+import { findSeatIndex } from "./poker/seat-index.js";
 
 /**
  * @typedef {import('./poker/game.js').Game} Game
@@ -88,25 +89,16 @@ export function getRemainingEntrants(tournament, games) {
 /**
  * @param {Game} game
  * @param {ManagedTournament} tournament
- * @returns {number}
+ * @returns {import("./poker/seat-index.js").SeatIndex | undefined} undefined if the table is full
  */
 export function findAvailableSeat(game, tournament) {
-  for (let i = 0; i < game.seats.length; i += 1) {
-    const seat = game.seats[i];
-    if (!seat) continue;
-    if (seat.empty) {
-      return i;
-    }
-
-    const occupiedSeat = /** @type {import("./poker/seat.js").OccupiedSeat} */ (
-      seat
-    );
-    const entrant = tournament.entrants.get(occupiedSeat.player.id);
-    if (occupiedSeat.stack === 0 && entrant?.status === "eliminated") {
-      return i;
-    }
-  }
-  return -1;
+  return findSeatIndex(
+    game.seats,
+    (seat) =>
+      seat.empty ||
+      (seat.stack === 0 &&
+        tournament.entrants.get(seat.player.id)?.status === "eliminated"),
+  );
 }
 
 /**
@@ -174,7 +166,7 @@ export function movePlayer(
     sourceGame.seats[sourceSeatIndex]
   );
   const destinationSeatIndex = findAvailableSeat(destinationGame, tournament);
-  if (destinationSeatIndex === -1) {
+  if (destinationSeatIndex === undefined) {
     throw new Error("destination table has no available seat");
   }
 

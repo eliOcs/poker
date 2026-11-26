@@ -33,7 +33,7 @@ import {
 
 /**
  * @param {Game} game
- * @returns {{ handNumber: number, phase: string, collectedPot: number, actingSeat: number, currentBet: number }}
+ * @returns {{ handNumber: number, phase: string, collectedPot: number, actingSeat: import('./seat-index.js').SeatIndex | undefined, currentBet: number }}
  */
 export function gameStateSnapshot(game) {
   return {
@@ -296,7 +296,7 @@ export function startHand(game) {
   game.hand.currentBet = game.blinds.big;
   ActionClock.reset(game.actionClock);
   executePreActions(game);
-  return Betting.actingSeatIndex(game) === -1
+  return Betting.actingSeatIndex(game) === undefined
     ? processGameFlow(game)
     : undefined;
 }

@@ -1,11 +1,12 @@
 import * as Seat from "./seat.js";
-import { nextIndex, findIndex } from "./circular-array.js";
+import { findSeatIndex, nextSeatIndex } from "./seat-index.js";
 import { getChipDenomination } from "../../shared/stakes.js";
 
 /**
  * @typedef {import('./types.js').Cents} Cents
  * @typedef {import('./game.js').Game} Game
  * @typedef {import('./game.js').Phase} Phase
+ * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
  */
 
 /**
@@ -48,27 +49,39 @@ function countBlindEligiblePlayers(game) {
 }
 
 /**
+ * @param {SeatIndex | undefined} seat
+ * @param {string} blind
+ * @returns {SeatIndex}
+ */
+function requireBlindSeat(seat, blind) {
+  if (seat === undefined) throw new Error(`no seat can post the ${blind}`);
+  return seat;
+}
+
+/**
  * Gets the index of the small blind seat
  * @param {Game} game
- * @returns {number}
+ * @returns {SeatIndex}
  */
 export function getSmallBlindSeat(game) {
   const blindEligiblePlayers = countBlindEligiblePlayers(game);
   const predicate = getBlindPredicate(game);
 
   // Heads-up: button is small blind.
-  if (blindEligiblePlayers === 2) {
-    return findIndex(game.seats, predicate, game.button);
-  }
-
-  // Normal: first eligible player after button (includes sitting out in tournaments)
-  return findIndex(game.seats, predicate, nextIndex(game.seats, game.button));
+  const start =
+    blindEligiblePlayers === 2
+      ? game.button
+      : nextSeatIndex(game.seats, game.button);
+  return requireBlindSeat(
+    findSeatIndex(game.seats, predicate, start),
+    "small blind",
+  );
 }
 
 /**
  * Gets the index of the big blind seat
  * @param {Game} game
- * @returns {number}
+ * @returns {SeatIndex}
  */
 export function getBigBlindSeat(game) {
   const smallBlind = getSmallBlindSeat(game);
@@ -77,48 +90,43 @@ export function getBigBlindSeat(game) {
     blindEligiblePlayers === 2 && !game.tournament?.active
       ? Seat.isActive
       : getBlindPredicate(game);
-  return findIndex(game.seats, predicate, nextIndex(game.seats, smallBlind));
+  return requireBlindSeat(
+    findSeatIndex(game.seats, predicate, nextSeatIndex(game.seats, smallBlind)),
+    "big blind",
+  );
 }
 
 /**
  * Gets the first player to act in a betting round
  * @param {Game} game
  * @param {Phase} phase - 'preflop', 'flop', 'turn', or 'river'
- * @returns {number} - Seat index
+ * @returns {SeatIndex | undefined} undefined if no one can act
  */
 export function getFirstToAct(game, phase) {
-  if (phase === "preflop") {
-    // Preflop: first player after big blind
-    const bigBlind = getBigBlindSeat(game);
-    return findIndex(game.seats, Seat.canAct, nextIndex(game.seats, bigBlind));
-  }
-
-  // Postflop: first active player after button
-  return findIndex(game.seats, Seat.canAct, nextIndex(game.seats, game.button));
+  const lastBeforeFirst =
+    phase === "preflop" ? getBigBlindSeat(game) : game.button;
+  return findSeatIndex(
+    game.seats,
+    Seat.canAct,
+    nextSeatIndex(game.seats, lastBeforeFirst),
+  );
 }
 
 /**
  * Gets the next player to act after current
  * @param {Game} game
- * @returns {number} - Seat index, or -1 if no one can act
+ * @returns {SeatIndex | undefined} undefined if no one else can act
  */
 export function getNextToAct(game) {
-  if (actingSeatIndex(game) === -1) {
-    return -1;
-  }
+  const acting = actingSeatIndex(game);
+  if (acting === undefined) return undefined;
 
-  const next = findIndex(
+  const next = findSeatIndex(
     game.seats,
     Seat.canAct,
-    nextIndex(game.seats, actingSeatIndex(game)),
+    nextSeatIndex(game.seats, acting),
   );
-
-  // If we've come back to the same seat, no one else can act
-  if (next === actingSeatIndex(game)) {
-    return -1;
-  }
-
-  return next;
+  return next === acting ? undefined : next;
 }
 
 /**
@@ -152,19 +160,19 @@ export function getMinRaise(game) {
 
 /**
  * @param {Game} game
- * @param {number} seatIndex
+ * @param {SeatIndex | undefined} seatIndex - undefined when nobody is to act
  */
 export function setActingSeat(game, seatIndex) {
-  if (seatIndex === -1) delete game.hand.turn;
+  if (seatIndex === undefined) delete game.hand.turn;
   else game.hand.turn = { seat: seatIndex, open: false };
 }
 
 /**
  * @param {Game} game
- * @returns {number} the acting seat, or -1 if nobody is to act
+ * @returns {SeatIndex | undefined} undefined if nobody is to act
  */
 export function actingSeatIndex(game) {
-  return game.hand.turn?.seat ?? -1;
+  return game.hand.turn?.seat;
 }
 
 /** @param {Game} game */
@@ -252,27 +260,21 @@ export function startBettingRound(game, phase) {
   // With at most one player able to act, nobody can respond to a bet, so the
   // round is over unless that player still has a blind to call.
   if (countPlayersWhoCanAct(game) <= 1 && !hasBetToCall(game, firstActor)) {
-    setActingSeat(game, -1);
-    game.hand.lastRaiser = -1;
+    setActingSeat(game, undefined);
     return;
   }
 
   setActingSeat(game, firstActor);
-
-  // Set lastRaiser to first actor so round ends when action returns to them.
-  // For preflop, this gives BB their "option" to check or raise.
-  // For postflop, this ends the round after everyone checks.
-  game.hand.lastRaiser = firstActor;
 }
 
 /**
  * Whether a seat has put in less than someone else this round.
  * @param {Game} game
- * @param {number} seatIndex - Seat index, or -1 for none
+ * @param {SeatIndex | undefined} seatIndex
  * @returns {boolean}
  */
 function hasBetToCall(game, seatIndex) {
-  if (seatIndex === -1) return false;
+  if (seatIndex === undefined) return false;
   const { bet } = /** @type {import('./seat.js').OccupiedSeat} */ (
     game.seats[seatIndex]
   );
@@ -292,7 +294,6 @@ export function collectBets(game) {
     }
   }
   game.hand.currentBet = 0;
-  game.hand.lastRaiser = -1;
   game.hand.lastRaiseSize = 0;
 }
 
@@ -303,13 +304,13 @@ export function collectBets(game) {
 export function advanceAction(game) {
   // Check for immediate termination conditions
   if (countActivePlayers(game) <= 1) {
-    setActingSeat(game, -1);
+    setActingSeat(game, undefined);
     return;
   }
 
   // If no one can act anymore (all all-in or folded)
   if (countPlayersWhoCanAct(game) === 0) {
-    setActingSeat(game, -1);
+    setActingSeat(game, undefined);
     return;
   }
 
@@ -323,22 +324,9 @@ export function advanceAction(game) {
         (seat.lastAction !== undefined && seat.bet === game.hand.currentBet),
     )
   ) {
-    setActingSeat(game, -1);
+    setActingSeat(game, undefined);
     return;
   }
 
-  // Find next player to act
-  const next = getNextToAct(game);
-
-  // If lastRaiser can't act (folded or all-in), update it to the next player.
-  // This ensures the round will end when action returns to them.
-  // We do this AFTER the cycle check to avoid immediately ending the round.
-  const lastRaiserSeat = /** @type {import('./seat.js').Seat} */ (
-    game.seats[game.hand.lastRaiser]
-  );
-  if (game.hand.lastRaiser !== -1 && !Seat.canAct(lastRaiserSeat)) {
-    game.hand.lastRaiser = next;
-  }
-
-  setActingSeat(game, next);
+  setActingSeat(game, getNextToAct(game));
 }

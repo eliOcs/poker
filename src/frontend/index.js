@@ -8,7 +8,7 @@ import "./card.js";
 import "./board.js";
 import "./seat.js";
 import { visualSeat } from "./table-layout.js";
-import { getDealTurns } from "./seat-utils.js";
+import { findOwnSeatIndex, getDealTurns } from "./seat-utils.js";
 import "./action-panel.js";
 import "./modal.js";
 import "./ranking-panel.js";
@@ -186,7 +186,7 @@ export class Game extends LitElement {
   _getSitOutState() {
     if (!this.game) return;
     const { seatIndex } = this.getMySeatInfo();
-    if (seatIndex === -1) return;
+    if (seatIndex === undefined) return;
     const seat = this.game.seats[seatIndex];
     if (seat.sittingOut) return "sittingOut";
     if (seat.pendingSitOut) return "pendingSitOut";
@@ -195,7 +195,7 @@ export class Game extends LitElement {
 
   leaveTable() {
     const { seatIndex } = this.getMySeatInfo();
-    if (seatIndex === -1) return;
+    if (seatIndex === undefined) return;
     this.send({ action: "leave" });
   }
 
@@ -213,7 +213,7 @@ export class Game extends LitElement {
 
   toggleSitOut() {
     const { seatIndex } = this.getMySeatInfo();
-    if (seatIndex === -1) return;
+    if (seatIndex === undefined) return;
     const seat = this.game.seats[seatIndex];
 
     if (seat.pendingSitOut) {
@@ -253,12 +253,10 @@ export class Game extends LitElement {
   }
 
   getMySeatInfo() {
-    const seatIndex = this.game.seats.findIndex(
-      (s) => s.isCurrentPlayer && !s.empty,
-    );
-    if (seatIndex === -1) {
+    const seatIndex = findOwnSeatIndex(this.game.seats);
+    if (seatIndex === undefined) {
       return {
-        seatIndex: -1,
+        seatIndex,
         actions: [],
         bustedPosition: this.tournamentFinishPosition,
         isWinner: false,
@@ -348,7 +346,7 @@ export class Game extends LitElement {
     const { seatIndex } = this.getMySeatInfo();
     const prev = changedProperties.get("game")?.hand ?? {};
     const curr = this.game.hand ?? {};
-    if (seatIndex !== -1 && curr.actingSeat === seatIndex) {
+    if (seatIndex !== undefined && curr.actingSeat === seatIndex) {
       this._checkTurnAlerts(prev, curr);
     }
     this._flushPendingCollection();

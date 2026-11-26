@@ -21,8 +21,11 @@ export function runAll(gen) {
 export function autoFoldSittingOutActingPlayers(game) {
   let foldedAny = false;
 
-  while (Betting.actingSeatIndex(game) !== -1) {
-    const actingSeat = Betting.actingSeatIndex(game);
+  for (
+    let actingSeat = Betting.actingSeatIndex(game);
+    actingSeat !== undefined;
+    actingSeat = Betting.actingSeatIndex(game)
+  ) {
     const seat = /** @type {import('./seat.js').Seat} */ (
       game.seats[actingSeat]
     );
@@ -48,8 +51,11 @@ export function autoFoldSittingOutActingPlayers(game) {
  * @param {Game} game
  */
 export function executePreActions(game) {
-  while (Betting.actingSeatIndex(game) !== -1 && !Betting.isTurnPending(game)) {
-    const seatIndex = Betting.actingSeatIndex(game);
+  for (
+    let seatIndex = Betting.actingSeatIndex(game);
+    seatIndex !== undefined && !Betting.isTurnPending(game);
+    seatIndex = Betting.actingSeatIndex(game)
+  ) {
     const seat = /** @type {import('./seat.js').Seat} */ (
       game.seats[seatIndex]
     );

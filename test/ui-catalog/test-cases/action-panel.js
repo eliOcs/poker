@@ -220,7 +220,6 @@ export const ACTION_PANEL_TEST_CASES = {
           phase: "showdown",
           collectedPot: 0,
           currentBet: 0,
-          actingSeat: -1,
         },
         seats: [
           createPlayer("You", {
@@ -283,7 +282,6 @@ export const ACTION_PANEL_TEST_CASES = {
           phase: "showdown",
           collectedPot: 0,
           currentBet: 0,
-          actingSeat: -1,
         },
         seats: [
           createPlayer("You", {

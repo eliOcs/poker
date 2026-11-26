@@ -1,7 +1,7 @@
 import * as Seat from "./seat.js";
 import * as Deck from "./deck.js";
 import * as Betting from "./betting.js";
-import { seatIndex } from "./seat-index.js";
+import { findSeatIndex, seatIndex } from "./seat-index.js";
 import { invalidateCallPreActions } from "./pre-action.js";
 import { snapToStep } from "../../shared/snap-to-step.js";
 import * as ActionClock from "./action-clock.js";
@@ -98,8 +98,8 @@ export function start(game) {
  * @returns {number}
  */
 function resolveSeatForSit(game, requestedSeat) {
-  const seat = requestedSeat ?? game.seats.findIndex((seat) => seat.empty);
-  if (seat === -1) throw new Error("no empty seats");
+  const seat = requestedSeat ?? findSeatIndex(game.seats, (seat) => seat.empty);
+  if (seat === undefined) throw new Error("no empty seats");
   if (!Number.isInteger(seat) || seat < 0 || seat >= game.seats.length) {
     throw new Error("invalid seat");
   }
@@ -139,10 +139,11 @@ export function sit(game, { seat: requestedSeat, player }) {
   if (!(/** @type {SeatType} */ (game.seats[seat]).empty))
     throw new Error("seat is already occupied");
 
-  const playerSeat = game.seats.findIndex(
+  const playerSeat = findSeatIndex(
+    game.seats,
     (s) => !s.empty && s.player === player,
   );
-  if (playerSeat !== -1) {
+  if (playerSeat !== undefined) {
     game.seats[playerSeat] = Seat.empty();
   }
   // Cash game players start sitting out until they buy in.
@@ -257,7 +258,6 @@ export function bet(game, { seat, amount }) {
   seatObj.stack -= amount;
   seatObj.bet = amount;
   game.hand.currentBet = amount;
-  game.hand.lastRaiser = seat;
   game.hand.lastRaiseSize = amount;
 
   if (seatObj.stack === 0) {
@@ -322,7 +322,6 @@ export function raise(game, { seat, amount }) {
   seatObj.stack -= totalToAdd;
   seatObj.bet = amount;
   game.hand.currentBet = amount;
-  game.hand.lastRaiser = seat;
   game.hand.lastRaiseSize = raiseSize;
 
   if (seatObj.stack === 0) {
@@ -546,14 +545,13 @@ export function allIn(game, { seat }) {
   seatObj.allIn = true;
   seatObj.lastAction = "all-in";
 
-  // Only update current bet and raiser if this is a raise
+  // Only update the current bet if this is a raise
   if (newBet > game.hand.currentBet) {
     const raiseSize = newBet - game.hand.currentBet;
 
     // Only counts as a raise if it's at least a min-raise
     // (otherwise it's just a call/incomplete raise)
     if (raiseSize >= game.hand.lastRaiseSize) {
-      game.hand.lastRaiser = seat;
       game.hand.lastRaiseSize = raiseSize;
     }
 
@@ -574,8 +572,7 @@ function resetHandState(game, phase) {
   game.hand.phase = phase;
   game.hand.collectedPot = 0;
   game.hand.currentBet = 0;
-  game.hand.lastRaiser = -1;
-  Betting.setActingSeat(game, -1);
+  Betting.setActingSeat(game, undefined);
   game.hand.lastRaiseSize = 0;
 }
 
@@ -830,7 +827,7 @@ export function callClock(game, { seat }) {
     throw new Error("must be active in hand to call clock");
   }
 
-  if (Betting.actingSeatIndex(game) === -1) {
+  if (Betting.actingSeatIndex(game) === undefined) {
     throw new Error("no one is acting");
   }
 

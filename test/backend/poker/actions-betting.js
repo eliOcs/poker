@@ -417,7 +417,7 @@ describe("betting actions", () => {
 
       assert.equal(spectatorView(game).hand.actingSeat, 2);
       Actions.call(game, { seat: 2 });
-      assert.equal(spectatorView(game).hand.actingSeat, -1);
+      assert.equal(spectatorView(game).hand.actingSeat, undefined);
       assert.deepEqual(
         [0, 2, 4].map((seat) => seatView(game, seat).bet),
         [600, 600, 600],
@@ -432,7 +432,7 @@ describe("betting actions", () => {
 
       Actions.call(game, { seat: 2 });
 
-      assert.equal(spectatorView(game).hand.actingSeat, -1);
+      assert.equal(spectatorView(game).hand.actingSeat, undefined);
     });
   });
 });

@@ -17,6 +17,7 @@ import { snapToStep } from "../shared/snap-to-step.js";
  * @typedef {import('./poker/game.js').BroadcastHandler} BroadcastHandler
  * @typedef {import('./poker/seat.js').Player} Player
  * @typedef {import('./poker/seat.js').OccupiedSeat} OccupiedSeat
+ * @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex
  * @typedef {import('./bot-engine.js').BotEngine} BotEngine
  * @typedef {import('./bot-engine.js').EngineAction} EngineAction
  * @typedef {import('./bot-engine.js').EngineChoice} EngineChoice
@@ -223,7 +224,7 @@ export function createBotDriver({ engine, games, broadcast }) {
    */
   function decisionKey(game) {
     const recorder = HandHistory.getRecorder(game.id);
-    return `${game.handNumber}:${Betting.actingSeatIndex(game)}:${recorder.actions.length}`;
+    return `${game.handNumber}:${Betting.actingSeatIndex(game) ?? "none"}:${recorder.actions.length}`;
   }
 
   /**
@@ -363,16 +364,16 @@ export function createBotDriver({ engine, games, broadcast }) {
 
   /**
    * @param {Game} game
-   * @returns {OccupiedSeat|undefined}
+   * @returns {{ seat: OccupiedSeat, seatIndex: SeatIndex } | undefined}
    */
   function getActingSeat(game) {
     const seatIndex = Betting.actingSeatIndex(game);
-    if (seatIndex === -1 || Betting.isTurnPending(game)) return;
+    if (seatIndex === undefined || Betting.isTurnPending(game)) return;
     const seat = game.seats[seatIndex];
     if (!seat || seat.empty) {
       throw new Error(`seat ${seatIndex} is to act but has no player`);
     }
-    return seat;
+    return { seat, seatIndex };
   }
 
   return function driveBots(gameId) {
@@ -388,12 +389,12 @@ export function createBotDriver({ engine, games, broadcast }) {
       return;
     }
 
-    const seat = getActingSeat(game);
-    if (!seat) return;
+    const acting = getActingSeat(game);
+    if (!acting) return;
     const key = decisionKey(game);
     if (awaiting.get(game) === key) return;
     awaiting.set(game, key);
-    const seatIndex = Betting.actingSeatIndex(game);
+    const { seat, seatIndex } = acting;
     if (seat.player.bot) void decide(game, seatIndex, key);
     else void adviseLearner(game, seatIndex);
   };

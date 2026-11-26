@@ -2,6 +2,7 @@ import * as Actions from "./actions.js";
 import * as HandHistory from "./hand-history/index.js";
 import * as Seat from "./seat.js";
 import * as TournamentSummary from "./tournament-summary.js";
+import { findSeatIndex } from "./seat-index.js";
 
 /**
  * @typedef {import('./game.js').Game} Game
@@ -75,16 +76,18 @@ export function autoStartNextHand(game) {
     const handData = game.pendingHandHistory
       ? finalizePendingHandHistory(game)
       : undefined;
-    const winnerIndex = game.seats.findIndex(
-      (seat) => !seat.empty && seat.stack > 0 && !seat.sittingOut,
+    const winnerIndex = findSeatIndex(
+      game.seats,
+      (seat) => !seat.empty && seat.stack > 0,
     );
+    if (winnerIndex === undefined) throw new Error("no player has chips");
     game.tournament.winner = winnerIndex;
     game.running = false;
-    const winnerSeat = game.seats[winnerIndex];
-    if (winnerSeat && !winnerSeat.empty) {
-      winnerSeat.sittingOut = true;
-      winnerSeat.pendingSitOut = false;
-    }
+    const winnerSeat = /** @type {Seat.OccupiedSeat} */ (
+      game.seats[winnerIndex]
+    );
+    winnerSeat.sittingOut = true;
+    winnerSeat.pendingSitOut = false;
     TournamentSummary.finalizeTournament(game);
     return handData;
   }

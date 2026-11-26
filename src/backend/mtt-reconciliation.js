@@ -31,8 +31,9 @@ function areAllTablesReadyForRebalance(activeTables) {
 }
 
 /**
- * @param {Array<{ table: ManagedTable, game: Game, activePlayers: number }>} tables
- * @returns {Array<{ table: ManagedTable, game: Game, activePlayers: number }>}
+ * @template {{ table: ManagedTable, activePlayers: number }} T
+ * @param {T[]} tables
+ * @returns {T[]}
  */
 function sortBySmallestTable(tables) {
   return [...tables].sort((a, b) => {
@@ -95,7 +96,7 @@ function getReadyDestinationTable(tournament, destinationTables) {
       .filter(
         (entry) =>
           isTableReadyForRebalance(entry.game) &&
-          findAvailableSeat(entry.game, tournament) !== -1,
+          findAvailableSeat(entry.game, tournament) !== undefined,
       ),
   )[0];
 }
@@ -262,16 +263,15 @@ export function balanceWaitingTables(
 function seatWaitingEntrants(tournament, games, changedTables, playerMoves) {
   for (const entrant of getWaitingEntrants(tournament)) {
     const destination = sortBySmallestTable(
-      getOpenTables(tournament, games).filter(
-        (entry) =>
-          isTableReadyForRebalance(entry.game) &&
-          findAvailableSeat(entry.game, tournament) !== -1,
-      ),
+      getOpenTables(tournament, games).flatMap((entry) => {
+        if (!isTableReadyForRebalance(entry.game)) return [];
+        const seatIndex = findAvailableSeat(entry.game, tournament);
+        return seatIndex === undefined ? [] : [{ ...entry, seatIndex }];
+      }),
     )[0];
     if (!destination) return;
 
-    const seatIndex = findAvailableSeat(destination.game, tournament);
-    seatEntrantAtTable(destination.game, entrant, seatIndex);
+    seatEntrantAtTable(destination.game, entrant, destination.seatIndex);
     changedTables.add(destination.game.id);
     playerMoves.push({
       playerId: entrant.playerId,

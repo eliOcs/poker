@@ -7,6 +7,7 @@ import { followMissedReseat } from "./app-mtt-routing.js";
 import { formatCurrency } from "./currency.js";
 import * as Audio from "./audio.js";
 import { showToast } from "./app-toasts.js";
+import { findOwnSeatIndex } from "./seat-utils.js";
 
 const RESUME_SOCKET_HEALTH_TIMEOUT_MS = 1500;
 const ACTION_RESULT_TIMEOUT_MS = 3000;
@@ -184,9 +185,7 @@ function notifyTournamentLevelChange(app, game) {
 export function isOwnTurn(game) {
   const { actingSeat } = game.hand;
   return (
-    actingSeat !== -1 &&
-    actingSeat ===
-      game.seats.findIndex((seat) => !seat.empty && seat.isCurrentPlayer)
+    actingSeat !== undefined && actingSeat === findOwnSeatIndex(game.seats)
   );
 }
 

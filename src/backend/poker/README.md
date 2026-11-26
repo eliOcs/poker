@@ -62,7 +62,9 @@ defines the rule: the server rejects any amount it would change, and the
 client and the bots snap to it, so no side can produce an amount the other
 refuses.
 
-Seats form a ring; iteration wraps with modulo (`circular-array.js`).
+Seats form a ring; iteration wraps with modulo (`seat-index.js`). A seat that
+may not exist, such as the acting seat between turns, is `undefined`, never a
+sentinel index.
 
 ## Player views
 

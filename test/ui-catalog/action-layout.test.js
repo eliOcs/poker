@@ -34,7 +34,7 @@ const states = [
   { actions: [{ action: "sitIn" }, { action: "leave" }] },
   { actions: [{ action: "rebuy" }, { action: "leave" }] },
   { actions: social },
-  { actions: [], seatIndex: -1, seatedCount: 1, canSit: true },
+  { actions: [], seatIndex: undefined, seatedCount: 1, canSit: true },
   { actionPending: true },
   { connectionStatus: "connecting" },
   { bustedPosition: 3 },

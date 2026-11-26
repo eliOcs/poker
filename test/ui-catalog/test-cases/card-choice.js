@@ -59,7 +59,6 @@ export const CARD_CHOICE_TEST_CASES = {
           phase: "showdown",
           collectedPot: 0,
           currentBet: 0,
-          actingSeat: -1,
         },
         board: { cards: ["Ah", "Kd", "7c", "3s", "9h"] },
         winnerMessage: {

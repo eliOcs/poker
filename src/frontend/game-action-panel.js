@@ -35,10 +35,10 @@ function getRegisterLabel(host) {
 
 /**
  * @param {import('../backend/poker/player-view.js').PlayerView} game - The game state object
- * @param {number} seatIndex
+ * @param {number | undefined} seatIndex
  */
 function getPreActionProps(game, seatIndex) {
-  const viewSeat = game.seats[seatIndex];
+  const viewSeat = seatIndex === undefined ? undefined : game.seats[seatIndex];
   const seat = viewSeat && !viewSeat.empty ? viewSeat : undefined;
   const hand = game.hand;
   return {
@@ -53,7 +53,7 @@ function getPreActionProps(game, seatIndex) {
 /**
  * @param {import('./index.js').Game} host - The Game component instance
  * @param {Array} actions
- * @param {number} seatIndex
+ * @param {number | undefined} seatIndex - The viewer's seat, if seated
  * @param {boolean} canSit
  * @param {number|undefined} bustedPosition
  * @param {boolean} isWinner

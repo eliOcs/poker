@@ -125,15 +125,12 @@ function handleTournamentTick(game, result) {
  */
 function handleActingTick(game, result) {
   const actingSeat = Betting.actingSeatIndex(game);
-  const isActing = actingSeat !== -1;
+  if (actingSeat === undefined) return false;
 
-  if (isActing) {
-    ActionClock.tickWait(game.actionClock);
-    handleClockExpiry(game, actingSeat, result);
-    result.shouldBroadcast = true;
-  }
-
-  return isActing;
+  ActionClock.tickWait(game.actionClock);
+  handleClockExpiry(game, actingSeat, result);
+  result.shouldBroadcast = true;
+  return true;
 }
 
 /**
@@ -244,7 +241,7 @@ export function tick(game) {
  */
 export function shouldTickBeRunning(game) {
   const hasCountdown = typeof game.countdown === "number";
-  const hasActingPlayer = Betting.actingSeatIndex(game) !== -1;
+  const hasActingPlayer = Betting.actingSeatIndex(game) !== undefined;
   const isTournamentTicking = TournamentTick.shouldTournamentTick(game);
   const isRunningOut = game.runout?.active === true;
   const isCollectingBets = Boolean(game.collectingBets);

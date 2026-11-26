@@ -90,7 +90,6 @@ describe("websocket-handler", () => {
         phase: "river",
         collectedPot: 800,
         currentBet: 0,
-        lastRaiser: -1,
         turn: { seat: 0, open: true },
         lastRaiseSize: 0,
       };
@@ -498,7 +497,6 @@ describe("websocket-handler", () => {
         phase: "flop",
         collectedPot: 0,
         currentBet: 0,
-        lastRaiser: -1,
         turn: { seat: 1, open: true },
         lastRaiseSize: 0,
       };

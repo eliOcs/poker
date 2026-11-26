@@ -96,7 +96,7 @@ describe("blinds that take a whole stack", function () {
 
     assert.equal(
       spectatorView(game).hand.actingSeat,
-      -1,
+      undefined,
       "the big blind has no chips left, so the board should run out",
     );
   });
@@ -108,7 +108,7 @@ describe("blinds that take a whole stack", function () {
 
     assert.equal(
       spectatorView(game).hand.actingSeat,
-      -1,
+      undefined,
       "the small blind has no chips left and the big blind has nobody to bet against",
     );
   });

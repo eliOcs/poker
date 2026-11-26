@@ -106,7 +106,7 @@ describe("app-websocket reconnection and missing games", () => {
     try {
       connectToGame(app, app.path);
       const first = MockWebSocket.instances.at(-1);
-      const snapshot = { hand: { actingSeat: -1 }, seats: [], handNumber: 4 };
+      const snapshot = { hand: {}, seats: [], handNumber: 4 };
       first.simulateMessage(snapshot);
 
       first.simulateClose(1006);

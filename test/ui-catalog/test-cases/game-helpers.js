@@ -81,7 +81,7 @@ export function createGame(overrides = {}) {
     button: 0,
     blinds: { ante: 0, small: 25, big: 50 },
     board: { cards: [] },
-    hand: { phase: "waiting", collectedPot: 0, currentBet: 0, actingSeat: -1 },
+    hand: { phase: "waiting", collectedPot: 0, currentBet: 0 },
     countdown: null,
     winnerMessage: null,
     rankings: [],

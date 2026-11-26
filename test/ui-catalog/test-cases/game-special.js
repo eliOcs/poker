@@ -27,7 +27,6 @@ export const SPECIAL_GAME_TEST_CASES = {
           phase: "showdown",
           collectedPot: 0,
           currentBet: 0,
-          actingSeat: -1,
         },
         board: { cards: ["Ah", "Kh", "Qh", "5c", "2d"] },
         winnerMessage: {
@@ -65,7 +64,6 @@ export const SPECIAL_GAME_TEST_CASES = {
           phase: "showdown",
           collectedPot: 0,
           currentBet: 0,
-          actingSeat: -1,
         },
         board: { cards: ["Ah", "Ac", "Kd", "5c", "2d"] },
         winnerMessage: {
@@ -102,7 +100,6 @@ export const SPECIAL_GAME_TEST_CASES = {
           phase: "turn",
           collectedPot: 6000,
           currentBet: 0,
-          actingSeat: -1,
         },
         board: { cards: ["Js", "Ts", "9h", "2c"] },
         seats: [

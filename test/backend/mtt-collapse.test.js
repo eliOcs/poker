@@ -111,7 +111,7 @@ describe("mtt-manager table collapse", () => {
       ),
     );
     assert.equal(spectatorView(sourceTable).hand.phase, "waiting");
-    assert.equal(spectatorView(sourceTable).hand.actingSeat, -1);
+    assert.equal(spectatorView(sourceTable).hand.actingSeat, undefined);
     assert.throws(() => ticksUntilNextHandIsDue(sourceTable), /never came due/);
     assert.equal(countActivePlayers(sourceTable), 0);
     assert.ok(spectatorView(sourceTable).seats.every((seat) => seat.empty));

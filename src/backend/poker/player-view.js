@@ -3,7 +3,7 @@ import * as Seat from "./seat.js";
 import * as ActionClock from "./action-clock.js";
 import { canDealHand } from "./actions.js";
 import { canSetPreAction } from "./pre-action.js";
-import { hasTableTalk } from "./game.js";
+import { findPlayerSeatIndex, hasTableTalk } from "./game.js";
 import * as TournamentTick from "./tournament-tick.js";
 import HandRankings from "./hand-rankings.js";
 import * as Ranking from "./ranking.js";
@@ -17,6 +17,7 @@ import { HIDDEN, getRank } from "./deck.js";
  * @typedef {import('./deck.js').Card} Card
  * @typedef {import('./seat.js').Seat} SeatType
  * @typedef {import('./seat.js').Player} Player
+ * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
  */
 
 /**
@@ -204,7 +205,7 @@ import { HIDDEN, getRank } from "./deck.js";
  * @property {Cents} collectedPot - Chips collected from betting rounds and antes
  * @property {Cents} totalPot - Collected chips plus all current-round bets
  * @property {Cents} currentBet
- * @property {number} actingSeat
+ * @property {SeatIndex} [actingSeat] - Absent while nobody is to act
  * @property {number} actingTicks - Ticks the current player has been acting
  * @property {number} [clockRemaining] - Seconds remaining on clock
  * @property {boolean} collectingBets - Whether bets are being collected (animation cue)
@@ -251,22 +252,10 @@ import { HIDDEN, getRank } from "./deck.js";
  */
 
 /**
- * Finds the seat index for a player
- * @param {Game} game
- * @param {string} playerId
- * @returns {number} - Seat index or -1 if not found
- */
-function findPlayerSeat(game, playerId) {
-  return game.seats.findIndex(
-    (seat) => !seat.empty && seat.player.id === playerId,
-  );
-}
-
-/**
  * Determines if all cards should be shown for a seat
  * @param {SeatType} seat - The seat to check
  * @param {number} seatIndex - Index of this seat
- * @param {number} playerSeatIndex - Index of the viewing player's seat
+ * @param {SeatIndex | undefined} playerSeatIndex - The viewing player's seat, if seated
  * @param {Game} game - Game state
  * @returns {boolean}
  */
@@ -654,7 +643,7 @@ function getUnresolvedRebuyDecision(game, seatIndex) {
 /**
  * Checks if call clock action is available
  * @param {Game} game
- * @param {number} playerSeatIndex
+ * @param {SeatIndex | undefined} playerSeatIndex
  * @returns {boolean}
  */
 function canCallClock(game, playerSeatIndex) {
@@ -669,12 +658,13 @@ function canCallClock(game, playerSeatIndex) {
     );
   }
 
+  const actingSeat = Betting.actingSeatIndex(game);
+  if (playerSeatIndex === undefined || actingSeat === undefined) return false;
   const playerSeat = game.seats[playerSeatIndex];
   return (
     playerSeat !== undefined &&
     Seat.isActive(playerSeat) &&
-    Betting.actingSeatIndex(game) !== -1 &&
-    Betting.actingSeatIndex(game) !== playerSeatIndex &&
+    actingSeat !== playerSeatIndex &&
     ActionClock.canStart(game.actionClock)
   );
 }
@@ -705,11 +695,11 @@ function isTournamentSeatLocked(game) {
  * Gets available actions for a seat
  * @param {Game} game
  * @param {number} seatIndex
- * @param {number} playerSeatIndex
+ * @param {SeatIndex | undefined} playerSeatIndex
  * @returns {PlayerAction[]}
  */
 function getEmptySeatActions(game, seatIndex, playerSeatIndex) {
-  if (playerSeatIndex === -1 && isRegistrationOpen(game)) {
+  if (playerSeatIndex === undefined && isRegistrationOpen(game)) {
     return [{ action: "sit", seat: seatIndex }];
   }
   return [];
@@ -740,7 +730,7 @@ function getNotActingActions(game, seat, seatIndex, actions) {
 /**
  * @param {Game} game
  * @param {import('../mtt-rebuys.js').RebuyDecisionEntry} entry
- * @param {number} playerSeatIndex
+ * @param {SeatIndex | undefined} playerSeatIndex
  * @returns {PlayerAction[]}
  */
 function getPendingRebuyEntryActions(game, entry, playerSeatIndex) {
@@ -818,7 +808,7 @@ function getCardChoice(seat) {
  * Creates a view for an occupied seat
  * @param {import('./seat.js').OccupiedSeat} seat
  * @param {number} index
- * @param {number} playerSeatIndex
+ * @param {SeatIndex | undefined} playerSeatIndex
  * @param {Game} game
  * @returns {ViewSeatOccupied}
  */
@@ -909,7 +899,7 @@ function createTournamentView(game) {
  * @returns {PlayerView} - Filtered game state for this player
  */
 export default function playerView(game, player) {
-  const playerSeatIndex = findPlayerSeat(game, player.id);
+  const playerSeatIndex = findPlayerSeatIndex(game, player);
   const decisionClock = getUnresolvedRebuyDecision(game)?.clock;
   const actionClock = decisionClock ?? game.actionClock;
 

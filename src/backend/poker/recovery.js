@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import * as Game from "./game.js";
 import * as Seat from "./seat.js";
 import * as Actions from "./actions.js";
-import { FIRST_SEAT, seatIndex } from "./seat-index.js";
+import { FIRST_SEAT, findSeatIndex, seatIndex } from "./seat-index.js";
 import { parseRecordedHand } from "./hand-history/parse.js";
 import { addSafeCents } from "./hand-history/contributions.js";
 import { getDataDir, readTournamentSummary } from "./hand-history/io.js";
@@ -302,10 +302,11 @@ function getWinnerSeatIndex(game, summary) {
   )?.player_name;
 
   if (winnerName) {
-    const byId = game.seats.findIndex(
+    const byId = findSeatIndex(
+      game.seats,
       (seat) => !seat.empty && seat.player.id === winnerName,
     );
-    if (byId !== -1) return byId;
+    if (byId !== undefined) return byId;
   }
 
   const playersWithChips = game.seats.reduce((indices, seat, index) => {

@@ -70,12 +70,9 @@ function logHandEnded(game, winnerName, wonBy, amount) {
 function handleFoldWin(game) {
   const result = Showdown.awardToLastPlayer(game);
   const winnerSeat =
-    result.winner === -1
-      ? undefined
-      : /** @type {import('./seat.js').OccupiedSeat} */ (
-          game.seats[result.winner]
-        );
-  if (winnerSeat) {
+    result &&
+    /** @type {import('./seat.js').OccupiedSeat} */ (game.seats[result.winner]);
+  if (result && winnerSeat) {
     const winnerName = winnerSeat.player.name ?? `Seat ${result.winner + 1}`;
 
     game.winnerMessage = {
@@ -227,7 +224,7 @@ export function processGameFlow(game) {
     return handleFoldWin(game);
   }
 
-  if (Betting.actingSeatIndex(game) !== -1) {
+  if (Betting.actingSeatIndex(game) !== undefined) {
     return;
   }
 

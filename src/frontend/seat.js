@@ -298,7 +298,7 @@ class Seat extends LitElement {
    * @param {number} index
    */
   _dealDelay(index) {
-    if (!this.deal || this.deal.turn === -1) return nothing;
+    if (this.deal?.turn === undefined) return nothing;
     const turn = index * this.deal.players + this.deal.turn;
     return `--deal-delay: ${turn * DEAL_STEP_MS}ms`;
   }

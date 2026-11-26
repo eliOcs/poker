@@ -31,7 +31,6 @@ describe("Player View - Betting Actions", function () {
         collectedPot: 100,
         currentBet: 500, // Opponent bet $5
         turn: { seat: 0, open: true },
-        lastRaiser: 1,
         lastRaiseSize: 500,
       };
       g.seats[0].stack = 2000; // Player has $20 left
@@ -74,7 +73,6 @@ describe("Player View - Betting Actions", function () {
         collectedPot: 100,
         currentBet: 0, // No bet yet this round
         turn: { seat: 0, open: true },
-        lastRaiser: 0,
         lastRaiseSize: 0,
       };
       g.seats[0].stack = 2000; // Player has chips
@@ -115,7 +113,6 @@ describe("Player View - Betting Actions", function () {
         collectedPot: 100,
         currentBet: 500, // Opponent all-in bet
         turn: { seat: 0, open: true },
-        lastRaiser: 1,
         lastRaiseSize: 500,
       };
       g.seats[0].stack = 2000; // Player has $20 left
@@ -156,7 +153,6 @@ describe("Player View - Betting Actions", function () {
         collectedPot: 100,
         currentBet: 500,
         turn: { seat: 0, open: true },
-        lastRaiser: 1,
         lastRaiseSize: 500,
       };
       g.seats[0].stack = 2000; // Player has chips

@@ -51,7 +51,7 @@ function handleSocialAction(
   const player = Player.fromUser(user);
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   if (
-    seatIndex === -1 ||
+    seatIndex === undefined ||
     /** @type {import('./poker/seat.js').Seat} */ (game.seats[seatIndex]).empty
   ) {
     return;
@@ -94,7 +94,7 @@ function handlePreAction(game, user, action, args, broadcastGameState, gameId) {
   const player = Player.fromUser(user);
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   if (
-    seatIndex === -1 ||
+    seatIndex === undefined ||
     /** @type {import('./poker/seat.js').Seat} */ (game.seats[seatIndex]).empty
   ) {
     return;

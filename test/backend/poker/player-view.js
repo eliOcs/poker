@@ -488,7 +488,6 @@ describe("Player View", function () {
         collectedPot: 0,
         currentBet: 50, // Big blind amount
         turn: { seat: 0, open: true }, // UTG (button in 3-handed) to act
-        lastRaiser: 0,
         lastRaiseSize: 50,
       };
 
@@ -529,7 +528,6 @@ describe("Player View", function () {
         collectedPot: 0,
         currentBet: 50,
         turn: { seat: 1, open: true }, // BB to act (their option)
-        lastRaiser: 0,
         lastRaiseSize: 50,
       };
 
