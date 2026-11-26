@@ -5,7 +5,13 @@ import {
   renderProfileSignUpModal,
 } from "./app-sign-in-modal.js";
 import { DEFAULT_AVATAR } from "./avatar-maker-data.js";
-import { openAppModal, closeAppModal } from "./app-navigation.js";
+import {
+  cancelHeldTraversal,
+  closeAppModal,
+  continueHeldTraversal,
+  openAppModal,
+} from "./app-navigation.js";
+import { renderModal } from "./modal.js";
 import { isOwnTurn } from "./app-websocket.js";
 import { dismissToast } from "./app-toasts.js";
 
@@ -34,6 +40,44 @@ export function renderToastStack(app, awayFromTable) {
       dismissToast(app, event.detail);
     }}
   ></phg-toasts>`;
+}
+
+/**
+ * @param {any} app
+ */
+export function renderLeaveTableModal(app) {
+  /** @type {string|undefined} */
+  const destinationKey = app._heldTraversalKey;
+  if (destinationKey === undefined) return "";
+  const stay = () => {
+    cancelHeldTraversal(app);
+  };
+  return renderModal(
+    "Leave the table?",
+    stay,
+    html`<div class="leave-table-content">
+      <p>You are still playing at this table.</p>
+      <div class="buttons">
+        <button
+          type="button"
+          class="button button--danger"
+          @click=${() => {
+            void continueHeldTraversal(app, destinationKey);
+          }}
+        >
+          Leave
+        </button>
+        <button
+          type="button"
+          class="button button--action"
+          autofocus
+          @click=${stay}
+        >
+          Stay
+        </button>
+      </div>
+    </div>`,
+  );
 }
 
 /**

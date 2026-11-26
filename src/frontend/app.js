@@ -22,6 +22,7 @@ import {
 import {
   renderGameView,
   renderHistoryView,
+  renderLeaveTableModal,
   renderShellPageView,
   renderToastStack,
 } from "./app-render.js";
@@ -41,6 +42,7 @@ import { appProfileActions, syncProfileDraft } from "./app-profile-actions.js";
 import { getAppModal, navigateApp } from "./app-navigation.js";
 import { canonicalizeAvatar } from "../shared/avatar.js";
 import { showToast } from "./app-toasts.js";
+import { holdsActiveSeat } from "./seat-utils.js";
 
 class App extends LitElement {
   createRenderRoot() {
@@ -70,6 +72,7 @@ class App extends LitElement {
       _mttActionPending: { state: true },
       _playerProfileId: { state: true },
       _modal: { state: true },
+      _heldTraversalKey: { state: true },
       _settingsVolume: { state: true },
       _settingsVibration: { state: true },
       _settingsAmountDisplay: { state: true },
@@ -113,6 +116,10 @@ class App extends LitElement {
     this._playerProfileId = undefined;
     this._modal = getAppModal(window.location.href);
     this._modalHistoryEntry = history.state?.modalEntry === true;
+    /** @type {string|undefined} */
+    this._heldTraversalKey = undefined;
+    /** @type {string|undefined} */
+    this._confirmedTraversalKey = undefined;
     this._settingsVolume = 0.75;
     this._settingsVibration = true;
     this._settingsAmountDisplay = "default";
@@ -267,15 +274,16 @@ class App extends LitElement {
     }
   }
 
-  _getHomeRedirectPath() {
-    if (this.path !== "/") return;
+  /** @param {string} path */
+  _getHomeRedirectPath(path) {
+    if (path !== "/") return;
 
     const nextPath = this._activeGamePath ?? this.user?.activeGamePath;
     return nextPath && nextPath !== "/" ? nextPath : undefined;
   }
 
   _maybeRedirectHomeRoute() {
-    const nextPath = this._getHomeRedirectPath();
+    const nextPath = this._getHomeRedirectPath(this.path);
     if (!nextPath || nextPath === this.path) return false;
 
     navigateApp(this, nextPath, { replace: true });
@@ -463,32 +471,48 @@ class App extends LitElement {
     return this._renderShellPage(route);
   }
 
-  _getConnectionResourcePath(route) {
+  /**
+   * @param {string} path
+   * @returns {string|undefined}
+   */
+  _getConnectionPath(path) {
+    const resolvedPath = this._getHomeRedirectPath(path) ?? path;
+    const route = parseAppPath(resolvedPath);
     if (route.resourcePath) return route.resourcePath;
     // Leaving the table for its history or the avatar editor keeps the
     // player connected, so they stay present and hear about their turn.
     if (
       route.page === "avatar" ||
-      isHistoryRouteForTableId(this.path, this._activeGameId)
+      isHistoryRouteForTableId(resolvedPath, this._activeGameId)
     ) {
       return this._activeGamePath;
     }
     return undefined;
   }
 
+  /** @param {string} path */
+  _leavesActiveSeat(path) {
+    return (
+      !!this._activeGamePath &&
+      !!this.game &&
+      holdsActiveSeat(this.game.seats) &&
+      this._getConnectionPath(path) !== this._activeGamePath
+    );
+  }
+
   render() {
-    const currentPath = this._getHomeRedirectPath() ?? this.path;
+    const currentPath = this._getHomeRedirectPath(this.path) ?? this.path;
     const route = parseAppPath(currentPath);
 
     ws.manageConnection(
       this,
-      this.user ? this._getConnectionResourcePath(route) : undefined,
+      this.user ? this._getConnectionPath(this.path) : undefined,
     );
 
     const page = this._isSignInCallbackRoute()
       ? renderAuthStatus()
       : this._renderRoute(route);
-    return html`${renderToastStack(this, !route.liveRoute)}${page}`;
+    return html`${renderToastStack(this, !route.liveRoute)}${page}${renderLeaveTableModal(this)}`;
   }
 }
 

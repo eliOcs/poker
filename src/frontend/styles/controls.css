@@ -256,7 +256,7 @@
   );
 }
 
-:is(.settings-content, .sign-in-content) .buttons {
+:is(.settings-content, .sign-in-content, .leave-table-content) .buttons {
   display: flex;
   justify-content: center;
   gap: var(--space-md);
@@ -282,7 +282,8 @@
   min-width: min(420px, 100%);
 }
 
-.sign-in-intro {
+.sign-in-intro,
+.leave-table-content > p {
   margin: 0 0 var(--space-lg);
   color: var(--color-fg-medium);
   font-size: var(--font-sm);

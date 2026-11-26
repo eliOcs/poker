@@ -115,3 +115,36 @@ test("stays at the same bot table after a dropped and failed reconnect", async (
   await expect(player1.game.locator("phg-seat .bot-badge")).toHaveCount(5);
   await expect(page.locator("phg-play-bots")).toHaveCount(0);
 });
+
+/**
+ * Presses the browser's Back button. Playwright's `goBack` waits for the
+ * navigation, which never comes while the page holds the traversal.
+ * @param {import("@playwright/test").Page} page
+ */
+function pressBack(page) {
+  void page.goBack().catch(() => {});
+}
+
+test("asks before going back from a seat at the bot table", async ({
+  player1,
+}) => {
+  const page = player1.page;
+  await page.goto("/learn");
+  await page.getByRole("link", { name: "Take a seat" }).click();
+  await expect(page).toHaveURL(BOT_TABLE_URL);
+  await expect(player1.game.locator("phg-seat .bot-badge")).toHaveCount(5);
+  const tableUrl = page.url();
+  const dialog = page.getByRole("dialog", { name: "Leave the table?" });
+
+  pressBack(page);
+  await expect(dialog).toBeVisible();
+  await expect(page).toHaveURL(tableUrl);
+  await dialog.getByRole("button", { name: "Stay" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page).toHaveURL(tableUrl);
+
+  pressBack(page);
+  await dialog.getByRole("button", { name: "Leave" }).click();
+  await expect(page).toHaveURL(/\/learn$/);
+  await expect(dialog).toHaveCount(0);
+});

@@ -58,6 +58,20 @@ export function findOwnSeatIndex(seats) {
 }
 
 /**
+ * @param {import('../backend/poker/player-view.js').ViewSeat[]} seats
+ * @returns {boolean}
+ */
+export function holdsActiveSeat(seats) {
+  return seats.some(
+    (seat) =>
+      !seat.empty &&
+      seat.isCurrentPlayer &&
+      !seat.sittingOut &&
+      seat.bustedPosition === undefined,
+  );
+}
+
+/**
  * Each seat's turn in a round of the deal, which goes one card at a time
  * around the table starting left of the button.
  * @param {{ cards?: string[] }[]} seats

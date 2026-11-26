@@ -1,3 +1,5 @@
+import { showToast } from "./app-toasts.js";
+
 /**
  * @typedef {{ allowMttLobby?: boolean, modalEntry?: boolean }} AppNavigationState
  * @typedef {{ path: string, allowMttLobby?: boolean }} AppNavigationDetail
@@ -220,9 +222,58 @@ export function shouldInterceptNavigation(event) {
 
 /**
  * @param {any} app
+ * @param {NavigateEvent} event
+ * @returns {boolean} whether the traversal was held
+ */
+function holdTraversalLeavingSeat(app, event) {
+  // Browsers let a page cancel a traversal only after user activation, and
+  // never one that leaves the document.
+  if (event.navigationType !== "traverse" || !event.cancelable) return false;
+
+  const destinationKey = event.destination.key;
+  if (app._confirmedTraversalKey === destinationKey) {
+    app._confirmedTraversalKey = undefined;
+    return false;
+  }
+  if (!app._leavesActiveSeat(new URL(event.destination.url).pathname)) {
+    return false;
+  }
+
+  event.preventDefault();
+  app._heldTraversalKey = destinationKey;
+  return true;
+}
+
+/**
+ * @param {any} app
+ * @param {string} destinationKey
+ */
+export async function continueHeldTraversal(app, destinationKey) {
+  app._heldTraversalKey = undefined;
+  app._confirmedTraversalKey = destinationKey;
+  const { committed, finished } = navigation.traverseTo(destinationKey);
+  try {
+    await Promise.all([committed, finished]);
+  } catch {
+    app._confirmedTraversalKey = undefined;
+    showToast(app, { message: "Unable to leave the table", variant: "error" });
+  }
+}
+
+/**
+ * @param {any} app
+ */
+export function cancelHeldTraversal(app) {
+  app._heldTraversalKey = undefined;
+}
+
+/**
+ * @param {any} app
  * @param {any} event
  */
 export function interceptNavigation(app, event) {
+  if (holdTraversalLeavingSeat(app, event)) return;
+
   const destinationUrl = new URL(event.destination.url);
   if (consumeHandledNavigation(routeUrl(destinationUrl))) {
     if (event.canIntercept) {

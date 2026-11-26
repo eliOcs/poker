@@ -51,6 +51,13 @@ properties.
   matchers shared with the backend (`src/shared/routes.js`).
   `app-navigation.js` uses the Navigation API where it is available and falls
   back to the History API.
+- **Leaving a seat by Back or Forward asks first.** A swipe on a phone is
+  easy to make by accident, so a traversal that would close the connection
+  to a game the player is in is cancelled and a dialog offers to stay or
+  leave. Only the Navigation API can cancel a traversal, and browsers allow
+  it only after user activation and within the document; elsewhere the
+  traversal goes through. Links and buttons that leave are deliberate and
+  are not held.
 - **App-level modals** (settings, sign-in, sign-up) live in the URL as
   `?modal=…`. The Back button closes them naturally, and the avatar editor can
   return to the settings draft it came from.
