@@ -1,4 +1,5 @@
 import { fixture, expect, html, oneEvent } from "@open-wc/testing";
+import { setViewport } from "@web/test-runner-commands";
 import "../../src/frontend/app-shell.js";
 
 describe("phg-app-shell", () => {
@@ -223,6 +224,53 @@ describe("phg-app-shell", () => {
 
     const event = await oneEvent(element, "open-settings");
     expect(event).to.exist;
+  });
+
+  describe("on a narrow screen", () => {
+    let originalViewport;
+
+    beforeEach(async () => {
+      originalViewport = {
+        width: window.innerWidth,
+        height: window.innerHeight,
+      };
+      await setViewport({ width: 400, height: 800 });
+    });
+
+    afterEach(async () => {
+      await setViewport(originalViewport);
+    });
+
+    it("closes the drawer after navigating to another page", async () => {
+      const element = await fixture(
+        html`<phg-app-shell path="/"></phg-app-shell>`,
+      );
+      const drawer = element.querySelector("phg-navigation-drawer");
+      element.querySelector(".drawer-toggle").click();
+      await element.updateComplete;
+      await drawer.updateComplete;
+      expect(drawer.hasAttribute("open")).to.equal(true);
+
+      element.path = "/mtt";
+      await element.updateComplete;
+      await drawer.updateComplete;
+
+      expect(drawer.hasAttribute("open")).to.equal(false);
+    });
+  });
+
+  it("keeps the drawer open after navigating on a wide screen", async () => {
+    const element = await fixture(
+      html`<phg-app-shell path="/"></phg-app-shell>`,
+    );
+
+    const drawer = element.querySelector("phg-navigation-drawer");
+
+    element.path = "/mtt";
+    await element.updateComplete;
+    await drawer.updateComplete;
+
+    expect(drawer.hasAttribute("open")).to.equal(true);
   });
 
   it("can replace the shell drawer with a custom navigation renderer", async () => {

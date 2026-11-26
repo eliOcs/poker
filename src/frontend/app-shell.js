@@ -41,6 +41,10 @@ class AppShell extends LitElement {
     this._mql?.removeEventListener("change", this._onMediaChange);
   }
 
+  willUpdate(changedProperties) {
+    if (changedProperties.has("path")) this._closeMobileDrawer();
+  }
+
   toggleDrawer() {
     this.drawerOpen = !this.drawerOpen;
   }
