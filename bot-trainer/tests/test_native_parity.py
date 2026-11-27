@@ -3,8 +3,9 @@
 import numpy as np
 import pytest
 
-from deepcfr.games.cards import evaluate_7cards_batch
-from deepcfr.native import eval_7cards_native, run_native_traversals
+from deepcfr.features import NLHE_FEATURE_DIM, POSTFLOP_EXTRA_OFFSET
+from deepcfr.games.cards import CardId, compute_hand_strength_pct, evaluate_7cards_batch
+from deepcfr.native import eval_7cards_native, hand_strength_pct_native, run_native_traversals
 
 
 def test_native_7card_evaluator_matches_python_hand_ordering_and_ties() -> None:
@@ -19,6 +20,18 @@ def test_native_7card_evaluator_matches_python_hand_ordering_and_ties() -> None:
     assert np.array_equal(np.sign(np.diff(py_sorted)), np.sign(np.diff(c_sorted)))
 
 
+def test_native_hand_strength_pct_matches_python() -> None:
+    rng = np.random.default_rng(1234)
+    for vis in (3, 4, 5):
+        for _ in range(30):
+            draw = rng.choice(52, size=2 + vis, replace=False).tolist()
+            hole = (CardId(draw[0]), CardId(draw[1]))
+            board = [CardId(c) for c in draw[2:]]
+            py_hs = compute_hand_strength_pct(hole, board)
+            c_hs = hand_strength_pct_native(hole, board)
+            assert abs(py_hs - c_hs) < 1e-6, f"HS mismatch on vis={vis}: py={py_hs} vs c={c_hs}"
+
+
 def test_native_traversal_batch_satisfies_cfr_invariants() -> None:
     def uniform_infer(_feats: np.ndarray, masks: np.ndarray) -> np.ndarray:
         mf = masks.astype(np.float32)
@@ -31,11 +44,16 @@ def test_native_traversal_batch_satisfies_cfr_invariants() -> None:
         stack_mode="variable",
         seed=42,
     )
+    assert af.shape[1] == NLHE_FEATURE_DIM and sf.shape[1] == NLHE_FEATURE_DIM
     assert af.shape[0] == counts["adv_samples"] > 0
     assert sf.shape[0] == counts["strat_samples"] > 0
     assert np.isfinite(af).all() and np.isfinite(ar).all()
     assert np.isfinite(sf).all() and np.isfinite(sp).all()
     assert bool(am.any(axis=1).all()) and bool(sm.any(axis=1).all())
+
+    extra = af[:, POSTFLOP_EXTRA_OFFSET:NLHE_FEATURE_DIM]
+    assert float(extra.min()) >= 0.0 and float(extra.max()) <= 1.0
+    assert float(extra[:, 0].max()) > 0.5
 
     uniform_p = am.astype(np.float32) / am.sum(axis=1, keepdims=True)
     expected_regret = np.where(am, uniform_p * ar, 0.0).sum(axis=1)

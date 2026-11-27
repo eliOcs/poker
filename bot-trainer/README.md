@@ -40,21 +40,21 @@ uv sync --extra dev
 
 ### Exporting & Deploying to Production
 
-Export the Strategy Network from any `.pt` checkpoint to the compact `.dcp` binary format (~6–16 MB float32 depending on width/depth) served directly by Pluton Poker's zero-dependency Node.js engine (`src/backend/deepcfr/serve.js`):
+Export the Strategy Network from a compatible `.pt` checkpoint to the compact `.dcp` binary format (~6–16 MB float32 depending on width/depth) served directly by Pluton Poker's zero-dependency Node.js engine (`src/backend/deepcfr/serve.js`). Checkpoints and `.dcp` blueprints must match the current encoder feature layout; earlier checkpoints trained against an older feature layout are rejected at load time.
 
 ```bash
 # 1. Export strategy weights
 .venv/bin/deepcfr export \
-  --checkpoint runs/v4_512x6_800/ckpt_iter_0500.pt \
-  --out runs/v4_512x6_800/deepcfr-v4.dcp
+  --checkpoint runs/v5_512x6_600/ckpt_iter_0500.pt \
+  --out runs/v5_512x6_600/deepcfr-v5.dcp
 
 # 2. Test locally with the pure Node.js server
 BOT_ENGINE_PATH=./src/backend/deepcfr/serve.js \
-BOT_BLUEPRINT_PATH=./bot-trainer/runs/v4_512x6_800/deepcfr-v4.dcp \
+BOT_BLUEPRINT_PATH=./bot-trainer/runs/v5_512x6_600/deepcfr-v5.dcp \
 npm start
 
 # 3. Upload to production EBS volume and deploy
-npm run upload:blueprint -- bot-trainer/runs/v4_512x6_800/deepcfr-v4.dcp
+npm run upload:blueprint -- bot-trainer/runs/v5_512x6_600/deepcfr-v5.dcp
 ```
 
 During training, you can also serve `.pt` checkpoints directly without exporting via `BOT_ENGINE_PATH="./bot-trainer/bin/deepcfr-serve"`.
@@ -62,9 +62,14 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 ## Design Decisions
 
 - **No card bucketing, variable stacks native.** Canonical suit-isomorphic card
-  embeddings plus lossless hand/board structure, stack/SPR, and continuous
-  betting-history features let a single neural network generalize across
-  arbitrary stack depths and exact human bet sizes without a shadow tree.
+  embeddings plus lossless hand/board structure (including exact postflop
+  showdown strength percentiles and board-danger/blocker indicators), stack/SPR,
+  and continuous betting-history features let a single neural network generalize
+  across arbitrary stack depths and exact human bet sizes without a shadow tree.
+- **Rao-Blackwellized all-in payoffs.** When all remaining players are all-in
+  before the river, the native traversal averages showdown outcomes over unseen
+  board runouts (exact enumeration on the turn, multi-runout sampling earlier)
+  to reduce advantage variance without biasing equilibrium regrets.
 - **GPU-CFR for verification, Deep CFR for 6-max.** Compiling finite games into
   static depth-level GPU arrays with CUDA Graph Replay verifies exact Nash
   convergence on Leduc Hold'em; full 6-max NLHE uses batched external-sampling

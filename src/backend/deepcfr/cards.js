@@ -117,115 +117,134 @@ export function parseCard(text) {
   return card;
 }
 
+const SCRATCH_SUIT_MASKS = new Int32Array(4);
+const SCRATCH_RANK_COUNTS = new Int32Array(13);
+const SCRATCH_USED = new Uint8Array(52);
+const SCRATCH_REM = new Int32Array(52);
+const SCRATCH_GROUPS = new Int32Array(8);
+
+/**
+ * @param {Int32Array} suitMasks
+ */
+function flushAndAllMask(suitMasks) {
+  const s0 = intAt(suitMasks, 0);
+  const s1 = intAt(suitMasks, 1);
+  const s2 = intAt(suitMasks, 2);
+  const s3 = intAt(suitMasks, 3);
+  const fl = Math.max(
+    intAt(FLUSH_SCORE, s0),
+    intAt(FLUSH_SCORE, s1),
+    intAt(FLUSH_SCORE, s2),
+    intAt(FLUSH_SCORE, s3),
+  );
+  return { fl, allMask: s0 | s1 | s2 | s3 };
+}
+
+/**
+ * @param {Int32Array} groups
+ * @param {number} start
+ * @param {number} end
+ * @param {number} rank
+ */
+function putFirstEmptyGroupSlot(groups, start, end, rank) {
+  for (let i = start; i < end; i += 1) {
+    if (intAt(groups, i) < 0) {
+      groups[i] = rank;
+      return;
+    }
+  }
+}
+
 /**
  * @param {Int32Array} rankCounts
- * @param {number} excludeA
- * @param {number} excludeB
+ * @param {Int32Array} groups
  */
-function highestRemainingRank(rankCounts, excludeA, excludeB) {
+function fillRankGroups(rankCounts, groups) {
+  groups.fill(-1);
   for (let r = 12; r >= 0; r -= 1) {
-    if (r !== excludeA && r !== excludeB && intAt(rankCounts, r) > 0) return r;
+    const cnt = intAt(rankCounts, r);
+    if (cnt === 1) putFirstEmptyGroupSlot(groups, 5, 8, r);
+    else if (cnt === 2) putFirstEmptyGroupSlot(groups, 3, 5, r);
+    else if (cnt === 3) putFirstEmptyGroupSlot(groups, 1, 3, r);
+    else if (cnt === 4) putFirstEmptyGroupSlot(groups, 0, 1, r);
+  }
+}
+
+/**
+ * @param {number} mask
+ */
+function highestBitRank(mask) {
+  for (let r = 12; r >= 0; r -= 1) {
+    if (((mask >> r) & 1) !== 0) return r;
   }
   return 0;
 }
 
-/** @param {Int32Array} rankCounts */
-function groupRanksByCount(rankCounts) {
-  /** @type {number[]} */
-  const quads = [];
-  /** @type {number[]} */
-  const trips = [];
-  /** @type {number[]} */
-  const pairs = [];
-  /** @type {number[]} */
-  const singles = [];
-  for (let r = 12; r >= 0; r -= 1) {
-    const cnt = intAt(rankCounts, r);
-    if (cnt === 4) quads.push(r);
-    else if (cnt === 3) trips.push(r);
-    else if (cnt === 2) pairs.push(r);
-    else if (cnt === 1) singles.push(r);
-  }
-  return { quads, trips, pairs, singles };
-}
-
-/** @param {readonly CardId[]} cards */
-function collectCardMasks(cards) {
-  const suitMasks = new Int32Array(4);
-  const rankCounts = new Int32Array(13);
-  for (const card of cards) {
-    const r = card >> 2;
-    const su = card & 3;
-    suitMasks[su] = intAt(suitMasks, su) | (1 << r);
-    rankCounts[r] = intAt(rankCounts, r) + 1;
-  }
-  let flushBest = 0;
-  let allMask = 0;
-  for (let su = 0; su < 4; su += 1) {
-    const mask = intAt(suitMasks, su);
-    allMask |= mask;
-    flushBest = Math.max(flushBest, intAt(FLUSH_SCORE, mask));
-  }
-  return { rankCounts, allMask, flushBest };
-}
-
 /**
- * @param {number[]} pairs
- * @param {number[]} singles
- * @param {Int32Array} rankCounts
+ * @param {number} allMask
+ * @param {Int32Array} groups
  */
-function scorePairCategories(pairs, singles, rankCounts) {
-  let score = 0;
-  const p0 = pairs[0];
-  if (p0 !== undefined) {
-    const s0 = singles[0] ?? 0;
-    const s1 = singles[1] ?? 0;
-    const s2 = singles[2] ?? 0;
-    score =
-      (CAT_ONE_PAIR << 20) | (p0 << 16) | (s0 << 12) | (s1 << 8) | (s2 << 4);
-  }
-  const p1 = pairs[1];
-  if (p0 !== undefined && p1 !== undefined) {
-    const k1 = highestRemainingRank(rankCounts, p0, p1);
+function scorePairAndTripsFromGroups(allMask, groups) {
+  let score = (CAT_HIGH_CARD << 20) | intAt(TOP5_PACKED, allMask);
+  const pair1 = intAt(groups, 3);
+  const pair2 = intAt(groups, 4);
+  const trip1 = intAt(groups, 1);
+  const s1 = Math.max(intAt(groups, 5), 0);
+  const s2 = Math.max(intAt(groups, 6), 0);
+  const s3 = Math.max(intAt(groups, 7), 0);
+
+  if (pair1 >= 0) {
     score = Math.max(
       score,
-      (CAT_TWO_PAIR << 20) | (p0 << 16) | (p1 << 12) | (k1 << 8),
+      (CAT_ONE_PAIR << 20) | (pair1 << 16) | (s1 << 12) | (s2 << 8) | (s3 << 4),
+    );
+  }
+  if (pair2 >= 0) {
+    const k1 = highestBitRank(allMask & ~((1 << pair1) | (1 << pair2)));
+    score = Math.max(
+      score,
+      (CAT_TWO_PAIR << 20) | (pair1 << 16) | (pair2 << 12) | (k1 << 8),
+    );
+  }
+  if (trip1 >= 0) {
+    score = Math.max(
+      score,
+      (CAT_THREE_OF_A_KIND << 20) | (trip1 << 16) | (s1 << 12) | (s2 << 8),
     );
   }
   return score;
 }
 
 /**
- * @param {number[]} quads
- * @param {number[]} trips
- * @param {number[]} pairs
- * @param {number[]} singles
+ * @param {Int32Array} suitMasks
  * @param {Int32Array} rankCounts
  */
-function scoreHighCategories(quads, trips, pairs, singles, rankCounts) {
-  let score = 0;
-  const t0 = trips[0];
-  if (t0 !== undefined) {
-    const k1 = singles[0] ?? 0;
-    const k2 = singles[1] ?? 0;
-    score = (CAT_THREE_OF_A_KIND << 20) | (t0 << 16) | (k1 << 12) | (k2 << 8);
-    const fullHousePair = Math.max(trips[1] ?? -1, pairs[0] ?? -1);
-    if (fullHousePair >= 0) {
-      score = Math.max(
-        score,
-        (CAT_FULL_HOUSE << 20) | (t0 << 16) | (fullHousePair << 12),
-      );
-    }
-  }
-  const q0 = quads[0];
-  if (q0 !== undefined) {
-    const k1 = highestRemainingRank(rankCounts, q0, -1);
+function evalFromScratchMasks(suitMasks, rankCounts) {
+  const { fl, allMask } = flushAndAllMask(suitMasks);
+  fillRankGroups(rankCounts, SCRATCH_GROUPS);
+  let score = scorePairAndTripsFromGroups(allMask, SCRATCH_GROUPS);
+
+  const st = intAt(STRAIGHT_HIGH, allMask);
+  if (st > 0) score = Math.max(score, (CAT_STRAIGHT << 20) | (st << 16));
+  if (fl > score) score = fl;
+
+  const trip1 = intAt(SCRATCH_GROUPS, 1);
+  const fhPair = Math.max(intAt(SCRATCH_GROUPS, 2), intAt(SCRATCH_GROUPS, 3));
+  if (trip1 >= 0 && fhPair >= 0) {
     score = Math.max(
       score,
-      (CAT_FOUR_OF_A_KIND << 20) | (q0 << 16) | (k1 << 12),
+      (CAT_FULL_HOUSE << 20) | (trip1 << 16) | (fhPair << 12),
     );
   }
-  return score;
+  const quadR = intAt(SCRATCH_GROUPS, 0);
+  if (quadR >= 0) {
+    const k1 = highestBitRank(allMask & ~(1 << quadR));
+    score = Math.max(
+      score,
+      (CAT_FOUR_OF_A_KIND << 20) | (quadR << 16) | (k1 << 12),
+    );
+  }
+  return fl > score ? fl : score;
 }
 
 /**
@@ -236,18 +255,85 @@ export function evaluateHand5to7(cards) {
   if (cards.length < 5 || cards.length > 7) {
     throw new Error(`Need 5..7 cards, got ${cards.length}`);
   }
-  const { rankCounts, allMask, flushBest } = collectCardMasks(cards);
-  const { quads, trips, pairs, singles } = groupRanksByCount(rankCounts);
-  const st = intAt(STRAIGHT_HIGH, allMask);
-  const straightScore = st > 0 ? (CAT_STRAIGHT << 20) | (st << 16) : 0;
+  SCRATCH_SUIT_MASKS.fill(0);
+  SCRATCH_RANK_COUNTS.fill(0);
+  for (const card of cards) {
+    const r = card >> 2;
+    const su = card & 3;
+    SCRATCH_SUIT_MASKS[su] = intAt(SCRATCH_SUIT_MASKS, su) | (1 << r);
+    SCRATCH_RANK_COUNTS[r] = intAt(SCRATCH_RANK_COUNTS, r) + 1;
+  }
+  return evalFromScratchMasks(SCRATCH_SUIT_MASKS, SCRATCH_RANK_COUNTS);
+}
 
-  return Math.max(
-    (CAT_HIGH_CARD << 20) | intAt(TOP5_PACKED, allMask),
-    scorePairCategories(pairs, singles, rankCounts),
-    scoreHighCategories(quads, trips, pairs, singles, rankCounts),
-    straightScore,
-    flushBest,
-  );
+/**
+ * @param {readonly [CardId, CardId]} hole
+ * @param {readonly CardId[]} visBoard
+ */
+function initHandStrengthScratch(hole, visBoard) {
+  SCRATCH_SUIT_MASKS.fill(0);
+  SCRATCH_RANK_COUNTS.fill(0);
+  SCRATCH_USED.fill(0);
+  SCRATCH_USED[hole[0]] = 1;
+  SCRATCH_USED[hole[1]] = 1;
+  for (const card of visBoard) {
+    SCRATCH_USED[card] = 1;
+    const su = card & 3;
+    const r = card >> 2;
+    SCRATCH_SUIT_MASKS[su] = intAt(SCRATCH_SUIT_MASKS, su) | (1 << r);
+    SCRATCH_RANK_COUNTS[r] = intAt(SCRATCH_RANK_COUNTS, r) + 1;
+  }
+  let nRem = 0;
+  for (let c = 0; c < 52; c += 1) {
+    if (SCRATCH_USED[c] === 0) {
+      SCRATCH_REM[nRem] = c;
+      nRem += 1;
+    }
+  }
+  return nRem;
+}
+
+/**
+ * @param {readonly [CardId, CardId]} hole
+ * @param {readonly CardId[]} visBoard
+ * @param {number} heroScore
+ * @returns {number}
+ */
+export function computeHandStrengthPct(hole, visBoard, heroScore) {
+  if (visBoard.length < 3 || visBoard.length > 5) {
+    throw new Error(
+      `Expected 3, 4, or 5 visible board cards, got ${visBoard.length}`,
+    );
+  }
+  const nRem = initHandStrengthScratch(hole, visBoard);
+  let wins = 0;
+  let ties = 0;
+  let total = 0;
+  for (let i = 0; i < nRem; i += 1) {
+    const a = intAt(SCRATCH_REM, i);
+    const ra = a >> 2;
+    const sa = a & 3;
+    const prevSa = intAt(SCRATCH_SUIT_MASKS, sa);
+    SCRATCH_SUIT_MASKS[sa] = prevSa | (1 << ra);
+    SCRATCH_RANK_COUNTS[ra] = intAt(SCRATCH_RANK_COUNTS, ra) + 1;
+    for (let j = i + 1; j < nRem; j += 1) {
+      const b = intAt(SCRATCH_REM, j);
+      const rb = b >> 2;
+      const sb = b & 3;
+      const prevSb = intAt(SCRATCH_SUIT_MASKS, sb);
+      SCRATCH_SUIT_MASKS[sb] = prevSb | (1 << rb);
+      SCRATCH_RANK_COUNTS[rb] = intAt(SCRATCH_RANK_COUNTS, rb) + 1;
+      const opp = evalFromScratchMasks(SCRATCH_SUIT_MASKS, SCRATCH_RANK_COUNTS);
+      if (heroScore > opp) wins += 1;
+      else if (heroScore === opp) ties += 1;
+      total += 1;
+      SCRATCH_SUIT_MASKS[sb] = prevSb;
+      SCRATCH_RANK_COUNTS[rb] = intAt(SCRATCH_RANK_COUNTS, rb) - 1;
+    }
+    SCRATCH_SUIT_MASKS[sa] = prevSa;
+    SCRATCH_RANK_COUNTS[ra] = intAt(SCRATCH_RANK_COUNTS, ra) - 1;
+  }
+  return (wins + 0.5 * ties) / total;
 }
 
 /**

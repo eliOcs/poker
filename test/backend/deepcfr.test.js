@@ -5,6 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createBotEngine } from "../../src/backend/bot-engine.js";
+import { NLHE_FEATURE_DIM } from "../../src/backend/deepcfr/features.js";
 import {
   decideRequest,
   loadPolicyModel,
@@ -52,7 +53,7 @@ function writeSyntheticDcp(
     headBias,
   } = {},
 ) {
-  const featureDim = 206;
+  const featureDim = NLHE_FEATURE_DIM;
   const numActions = 8;
   const cardOut = cardEmbedDim * 2;
   /** @type {Array<{ name: string, shape: number[] }>} */

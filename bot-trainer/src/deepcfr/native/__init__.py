@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import ctypes
 import subprocess
+from collections.abc import Sequence
 from pathlib import Path
 from typing import Callable
 
@@ -11,7 +12,8 @@ import numpy as np
 
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
-from deepcfr.games.nlhe6max import StackMode
+from deepcfr.games.cards import CardId
+from deepcfr.games.nlhe6max import BIG_BLIND, StackMode
 
 _DIR = Path(__file__).resolve().parent
 _SRC = _DIR / "fast_trav.cpp"
@@ -59,6 +61,14 @@ def get_native_lib() -> ctypes.CDLL:
         ctypes.POINTER(ctypes.c_int32),
     ]
     lib.eval_7cards_c.restype = None
+
+    lib.hand_strength_pct_c.argtypes = [
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.POINTER(ctypes.c_int32),
+        ctypes.c_int32,
+    ]
+    lib.hand_strength_pct_c.restype = ctypes.c_float
 
     lib.run_traversals_c.argtypes = [
         ctypes.c_int32,
@@ -114,7 +124,30 @@ def eval_7cards_native(cards: np.ndarray) -> np.ndarray:
     return out
 
 
+def hand_strength_pct_native(hole: tuple[CardId, CardId], vis_board: Sequence[CardId]) -> float:
+    vis = len(vis_board)
+    if vis not in (3, 4, 5):
+        raise ValueError(f"Expected 3, 4, or 5 visible board cards, got {vis}")
+    c0, c1 = int(hole[0]), int(hole[1])
+    board_ints = [int(b) for b in vis_board]
+    if not (0 <= c0 < 52 and 0 <= c1 < 52) or any(not (0 <= b < 52) for b in board_ints):
+        raise ValueError("card IDs must be in range 0..51")
+    if len({c0, c1, *board_ints}) != 2 + vis:
+        raise ValueError("hole and board cards must be distinct")
+    lib = get_native_lib()
+    b_arr = np.ascontiguousarray(board_ints, dtype=np.int32)
+    return float(
+        lib.hand_strength_pct_c(
+            c0,
+            c1,
+            b_arr.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
+            int(vis),
+        )
+    )
+
+
 _MAX_INT32 = (1 << 31) - 1
+_MAX_STACK_BB = float(_MAX_INT32 // (16 * BIG_BLIND))
 _STACK_MODE_TO_INT: dict[StackMode, int] = {"fixed": 0, "variable": 1}
 
 
@@ -140,8 +173,15 @@ def run_native_traversals(
         raise ValueError(f"batch_size must be in 1..{_MAX_INT32}, got {batch_size}")
     if not (1 <= max_nodes_per_hand <= _MAX_INT32):
         raise ValueError(f"max_nodes_per_hand must be in 1..{_MAX_INT32}, got {max_nodes_per_hand}")
-    if not (np.isfinite(min_stack_bb) and np.isfinite(max_stack_bb) and 0.0 < min_stack_bb <= max_stack_bb):
-        raise ValueError(f"Expected 0 < min_stack_bb <= max_stack_bb, got {min_stack_bb}..{max_stack_bb}")
+    if not (
+        np.isfinite(min_stack_bb)
+        and np.isfinite(max_stack_bb)
+        and 0.0 < min_stack_bb <= max_stack_bb <= _MAX_STACK_BB
+    ):
+        raise ValueError(
+            f"Expected 0 < min_stack_bb <= max_stack_bb <= {_MAX_STACK_BB:.0f}, "
+            f"got {min_stack_bb}..{max_stack_bb}"
+        )
     lib = get_native_lib()
 
     callback_error: list[BaseException] = []

@@ -105,8 +105,25 @@ def evaluate_7cards_batch(cards: np.ndarray) -> np.ndarray:
     Returns:
         int32 array of shape [...] where strictly larger score = stronger hand.
     """
+    if cards.shape[-1] != 7:
+        raise ValueError(f"Expected last dimension 7, got {cards.shape}")
+    return evaluate_5to7_batch(cards)
+
+
+def evaluate_5to7_batch(cards: np.ndarray) -> np.ndarray:
+    """Vectorized exact 5-, 6-, or 7-card Texas Hold'em hand evaluator.
+
+    Args:
+        cards: int array of shape [..., K] with K in {5, 6, 7} and card indices in 0..51.
+
+    Returns:
+        int32 array of shape [...] where strictly larger score = stronger hand.
+    """
+    k = cards.shape[-1]
+    if not (5 <= k <= 7):
+        raise ValueError(f"Need 5..7 cards, got {k}")
     orig_shape = cards.shape[:-1]
-    c = np.asarray(cards, dtype=np.int32).reshape(-1, 7)
+    c = np.asarray(cards, dtype=np.int32).reshape(-1, k)
     n = c.shape[0]
     if n == 0:
         return np.empty(orig_shape, dtype=np.int32)
@@ -122,7 +139,6 @@ def evaluate_7cards_batch(cards: np.ndarray) -> np.ndarray:
         )
 
     flush_scores = _FLUSH_SCORE[suit_masks].max(axis=1)
-
     all_mask = (
         suit_masks[:, 0] | suit_masks[:, 1] | suit_masks[:, 2] | suit_masks[:, 3]
     )
@@ -220,6 +236,43 @@ def evaluate_7cards_batch(cards: np.ndarray) -> np.ndarray:
     score = np.maximum(score, flush_scores)
 
     return score.reshape(orig_shape)
+
+
+_PAIR_TRI_CACHE: dict[int, tuple[np.ndarray, np.ndarray]] = {}
+
+
+def _pair_indices(n: int) -> tuple[np.ndarray, np.ndarray]:
+    cached = _PAIR_TRI_CACHE.get(n)
+    if cached is None:
+        cached = np.triu_indices(n, k=1)
+        _PAIR_TRI_CACHE[n] = cached
+    return cached
+
+
+def compute_hand_strength_pct(
+    hole: tuple[CardId, CardId],
+    vis_board: Sequence[CardId],
+    *,
+    hero_score: int | None = None,
+) -> float:
+    """Exact showdown percentile vs all unseen 2-card opponent hands on `vis_board`."""
+    vis = len(vis_board)
+    if vis not in (3, 4, 5):
+        raise ValueError(f"Expected 3, 4, or 5 visible board cards, got {vis}")
+    used = {int(hole[0]), int(hole[1]), *(int(c) for c in vis_board)}
+    rem = np.array([c for c in range(52) if c not in used], dtype=np.int32)
+    i_idx, j_idx = _pair_indices(len(rem))
+    num_opp = len(i_idx)
+    hands = np.empty((num_opp, 2 + vis), dtype=np.int32)
+    hands[:, 0] = rem[i_idx]
+    hands[:, 1] = rem[j_idx]
+    for b_idx, bc in enumerate(vis_board):
+        hands[:, 2 + b_idx] = int(bc)
+    opp_scores = evaluate_5to7_batch(hands)
+    hs = evaluate_hand_5to7([hole[0], hole[1], *vis_board]) if hero_score is None else hero_score
+    wins = int((hs > opp_scores).sum())
+    ties = int((hs == opp_scores).sum())
+    return (wins + 0.5 * ties) / float(num_opp)
 
 
 def evaluate_hand_5to7(cards: Sequence[CardId] | np.ndarray) -> int:

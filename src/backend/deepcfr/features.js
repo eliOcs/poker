@@ -3,6 +3,7 @@ import {
   CAT_ONE_PAIR,
   CAT_STRAIGHT_FLUSH,
   canonicalizeCards,
+  computeHandStrengthPct,
   evaluateHand5to7,
 } from "./cards.js";
 import {
@@ -32,7 +33,22 @@ const SCALAR_OFFSET = 42;
 const SEAT_OFFSET = 54;
 const LEGAL_ACTION_OFFSET = 78;
 const HISTORY_OFFSET = 94;
-export const NLHE_FEATURE_DIM = HISTORY_OFFSET + HIST_SLOTS * HIST_FEAT_DIM;
+const POSTFLOP_EXTRA_OFFSET = HISTORY_OFFSET + HIST_SLOTS * HIST_FEAT_DIM;
+const POSTFLOP_EXTRA_DIM = 9;
+export const NLHE_FEATURE_DIM = POSTFLOP_EXTRA_OFFSET + POSTFLOP_EXTRA_DIM;
+
+const STRAIGHT_WINDOWS = [
+  0b11111 << 8,
+  0b11111 << 7,
+  0b11111 << 6,
+  0b11111 << 5,
+  0b11111 << 4,
+  0b11111 << 3,
+  0b11111 << 2,
+  0b11111 << 1,
+  0b11111,
+  (1 << 12) | 0b1111,
+];
 
 const LOG_SCALE = 5.0;
 const MADE_HAND_CAT_OFFSET = 7;
@@ -159,6 +175,121 @@ function writeBoardTextureFeatures(out, hi, lo, visBoard) {
   out[HAND_BOARD_OFFSET + 24] = maxBoardRank / 12.0;
 }
 
+/** @param {number} bits */
+function popcount13(bits) {
+  let x = bits;
+  let count = 0;
+  while (x !== 0) {
+    x &= x - 1;
+    count += 1;
+  }
+  return count;
+}
+
+/** @param {number} rankMask */
+function maxStraightWindowRanks(rankMask) {
+  let best = 0;
+  for (const w of STRAIGHT_WINDOWS) {
+    best = Math.max(best, popcount13(rankMask & w));
+  }
+  return best;
+}
+
+/**
+ * @param {readonly CardId[]} visBoard
+ * @param {number} suit
+ */
+function highestUnseenCardOfSuit(visBoard, suit) {
+  for (let r = 12; r >= 0; r -= 1) {
+    const cid = (r << 2) | suit;
+    if (!visBoard.includes(/** @type {CardId} */ (cid))) return cid;
+  }
+  throw new Error(`Board exhausted all 13 ranks of suit ${suit}`);
+}
+
+/**
+ * @param {readonly [CardId, CardId]} hole
+ * @param {readonly CardId[]} visBoard
+ * @param {Int32Array} suitCounts
+ * @param {number} maxSuitMult
+ */
+function computeFlushSuitBlocker(hole, visBoard, suitCounts, maxSuitMult) {
+  if (maxSuitMult < 3) return 0.0;
+  let flushSuit = 0;
+  for (let su = 1; su < 4; su += 1) {
+    if (intAt(suitCounts, su) > intAt(suitCounts, flushSuit)) flushSuit = su;
+  }
+  const nutCard = highestUnseenCardOfSuit(visBoard, flushSuit);
+  if (hole[0] === nutCard || hole[1] === nutCard) return 1.0;
+  if ((hole[0] & 3) === flushSuit || (hole[1] & 3) === flushSuit) return 0.5;
+  return 0.0;
+}
+
+/**
+ * @param {readonly [CardId, CardId]} hole
+ * @param {readonly CardId[]} visBoard
+ */
+function hasNutFlushDraw(hole, visBoard) {
+  const s0 = hole[0] & 3;
+  const s1 = hole[1] & 3;
+  const allSuitCounts = new Int32Array(4);
+  allSuitCounts[s0] = intAt(allSuitCounts, s0) + 1;
+  allSuitCounts[s1] = intAt(allSuitCounts, s1) + 1;
+  for (const card of visBoard) {
+    const su = card & 3;
+    allSuitCounts[su] = intAt(allSuitCounts, su) + 1;
+  }
+  for (let su = 0; su < 4; su += 1) {
+    if (intAt(allSuitCounts, su) === 4 && (s0 === su || s1 === su)) {
+      const nutCard = highestUnseenCardOfSuit(visBoard, su);
+      if (hole[0] === nutCard || hole[1] === nutCard) return 1.0;
+    }
+  }
+  return 0.0;
+}
+
+/**
+ * @param {Float32Array} out
+ * @param {readonly [CardId, CardId]} hole
+ * @param {readonly CardId[]} visBoard
+ * @param {number} score
+ */
+function writePostflopExtraFeatures(out, hole, visBoard, score) {
+  const suitCounts = new Int32Array(4);
+  let boardRankMask = 0;
+  let maxSuitMult = 0;
+  for (const card of visBoard) {
+    boardRankMask |= 1 << (card >> 2);
+    const su = card & 3;
+    const sc = intAt(suitCounts, su) + 1;
+    suitCounts[su] = sc;
+    maxSuitMult = Math.max(maxSuitMult, sc);
+  }
+  const maxWin = maxStraightWindowRanks(boardRankMask);
+
+  out[POSTFLOP_EXTRA_OFFSET + 0] = computeHandStrengthPct(
+    hole,
+    visBoard,
+    score,
+  );
+  out[POSTFLOP_EXTRA_OFFSET + 1] = ((score >> 16) & 0xf) / 12.0;
+  out[POSTFLOP_EXTRA_OFFSET + 2] = ((score >> 12) & 0xf) / 12.0;
+  out[POSTFLOP_EXTRA_OFFSET + 3] = Number(maxSuitMult >= 4);
+  out[POSTFLOP_EXTRA_OFFSET + 4] = Number(maxWin >= 3);
+  out[POSTFLOP_EXTRA_OFFSET + 5] = Number(maxWin >= 4);
+  out[POSTFLOP_EXTRA_OFFSET + 6] = computeFlushSuitBlocker(
+    hole,
+    visBoard,
+    suitCounts,
+    maxSuitMult,
+  );
+  if (visBoard.length === 5) {
+    out[POSTFLOP_EXTRA_OFFSET + 8] = Number(
+      score === evaluateHand5to7(visBoard),
+    );
+  }
+}
+
 /**
  * @param {Float32Array} out
  * @param {readonly [CardId, CardId]} hole
@@ -169,7 +300,8 @@ function writeBoardTextureFeatures(out, hi, lo, visBoard) {
  */
 function writePostflopFeatures(out, hole, hi, lo, visBoard, street) {
   const allCards = [hole[0], hole[1], ...visBoard];
-  const cat = evaluateHand5to7(allCards) >> 20;
+  const score = evaluateHand5to7(allCards);
+  const cat = score >> 20;
   if (cat < CAT_HIGH_CARD || cat > CAT_STRAIGHT_FLUSH) {
     throw new Error(`Invalid hand category from evaluator: ${cat}`);
   }
@@ -180,8 +312,10 @@ function writePostflopFeatures(out, hole, hi, lo, visBoard, street) {
       hasFlushDraw(allCards, hole[0] & 3, hole[1] & 3),
     );
     out[HAND_BOARD_OFFSET + 17] = normalizedStraightDrawOuts(allCards);
+    out[POSTFLOP_EXTRA_OFFSET + 7] = hasNutFlushDraw(hole, visBoard);
   }
   writeBoardTextureFeatures(out, hi, lo, visBoard);
+  writePostflopExtraFeatures(out, hole, visBoard, score);
 }
 
 /**

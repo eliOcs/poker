@@ -58,11 +58,11 @@ class NLHETrainConfig:
     adv_buffer_capacity: int = 1_500_000
     strat_buffer_capacity: int = 1_500_000
     stack_mode: StackMode = "variable"
-    min_stack_bb: float = 20.0
-    max_stack_bb: float = 200.0
+    min_stack_bb: float = 15.0
+    max_stack_bb: float = 400.0
     max_nodes_per_hand: int = 160
     adv_weight_power: float = 1.0
-    strat_weight_power: float = 2.5
+    strat_weight_power: float = 2.0
     weighted_reservoir: bool = True
     stratified_reservoir: bool = True
     normalize_advantages: bool = True

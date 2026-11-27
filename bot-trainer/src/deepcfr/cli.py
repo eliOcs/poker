@@ -24,6 +24,7 @@ from deepcfr.evaluator import (
     parse_opponent_pool_name,
 )
 from deepcfr.export import export_policy_dcp
+from deepcfr.games.nlhe6max import BIG_BLIND
 from deepcfr.gpu_cfr import GpuCfrSolver, compile_leduc, compute_exploitability
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
 from deepcfr.serve import run_serve_loop
@@ -82,6 +83,10 @@ def _validate_weight_power_for_iters(name: str, power: float, iterations: int) -
 def _cmd_train(args: argparse.Namespace) -> None:
     _validate_weight_power_for_iters("adv-weight-power", args.adv_weight_power, args.iters)
     _validate_weight_power_for_iters("strat-weight-power", args.strat_weight_power, args.iters)
+    if args.min_stack_bb > args.max_stack_bb:
+        raise ValueError(
+            f"--min-stack-bb ({args.min_stack_bb}) must be <= --max-stack-bb ({args.max_stack_bb})"
+        )
     cfg = NLHETrainConfig(
         iterations=args.iters,
         traversals_per_iter=args.traversals,
@@ -95,6 +100,8 @@ def _cmd_train(args: argparse.Namespace) -> None:
         lr=args.lr,
         min_lr_ratio=args.min_lr_ratio,
         stack_mode=args.stack_mode,
+        min_stack_bb=args.min_stack_bb,
+        max_stack_bb=args.max_stack_bb,
         adv_buffer_capacity=args.buf_cap,
         strat_buffer_capacity=args.buf_cap,
         max_nodes_per_hand=args.max_nodes,
@@ -297,6 +304,16 @@ def _cmd_vs_engine(args: argparse.Namespace) -> None:
 
 
 _MAX_INT32 = (1 << 31) - 1
+_MAX_STACK_BB = float(_MAX_INT32 // (16 * BIG_BLIND))
+
+
+def _stack_bb_float(raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value) or value <= 0.0 or value > _MAX_STACK_BB:
+        raise argparse.ArgumentTypeError(
+            f"must be a finite number in (0, {_MAX_STACK_BB:.0f}], got {raw}"
+        )
+    return value
 
 
 def _positive_int(raw: str) -> int:
@@ -384,10 +401,12 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--lr", type=_positive_float, default=1e-3)
     p_tr.add_argument("--min-lr-ratio", type=_unit_interval_float, default=0.01)
     p_tr.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
+    p_tr.add_argument("--min-stack-bb", type=_stack_bb_float, default=15.0)
+    p_tr.add_argument("--max-stack-bb", type=_stack_bb_float, default=400.0)
     p_tr.add_argument("--buf-cap", type=_positive_int, default=3_600_000, help="Reservoir buffer capacity")
     p_tr.add_argument("--max-nodes", type=_positive_int, default=384, help="Max external-sampling nodes per hand")
     p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.0)
-    p_tr.add_argument("--strat-weight-power", type=_non_negative_float, default=2.5)
+    p_tr.add_argument("--strat-weight-power", type=_non_negative_float, default=2.0)
     p_tr.add_argument("--no-weighted-reservoir", action="store_true", help="Use uniform Vitter R reservoir")
     p_tr.add_argument("--no-stratified-reservoir", action="store_true", help="Disable per-street stratified reservoirs")
     p_tr.add_argument("--no-normalize-adv", action="store_true", help="Disable pot+stack infoset regret scaling")

@@ -14,6 +14,7 @@ from deepcfr.games.cards import (
     CAT_STRAIGHT_FLUSH,
     CardId,
     canonicalize_cards_batch,
+    compute_hand_strength_pct,
     evaluate_hand_5to7,
 )
 from deepcfr.games.nlhe6max import (
@@ -38,7 +39,9 @@ SCALAR_OFFSET = 42
 SEAT_OFFSET = 54
 LEGAL_ACTION_OFFSET = 78
 HISTORY_OFFSET = 94
-NLHE_FEATURE_DIM = HISTORY_OFFSET + (HIST_SLOTS * HIST_FEAT_DIM)
+POSTFLOP_EXTRA_OFFSET = HISTORY_OFFSET + (HIST_SLOTS * HIST_FEAT_DIM)
+POSTFLOP_EXTRA_DIM = 9
+NLHE_FEATURE_DIM = POSTFLOP_EXTRA_OFFSET + POSTFLOP_EXTRA_DIM
 
 _LOG_SCALE = 5.0
 
@@ -76,9 +79,84 @@ def _normalized_straight_draw_outs(all_cards: list[CardId]) -> float:
 
 
 _MADE_HAND_CAT_OFFSET = 7
+_STRAIGHT_WINDOWS: tuple[int, ...] = tuple(
+    [sum(1 << (hi - k) for k in range(5)) for hi in range(12, 3, -1)]
+    + [(1 << 12) | 0b1111]
+)
 
 
-def _hand_board_features(hole: tuple[CardId, CardId], board: tuple[CardId, ...], street: Street) -> list[float]:
+def _max_straight_window_ranks(rank_mask: int) -> int:
+    return max((rank_mask & w).bit_count() for w in _STRAIGHT_WINDOWS)
+
+
+def _highest_unseen_rank_of_suit(vis_board: tuple[CardId, ...], suit: int) -> int:
+    board_set = set(vis_board)
+    for r in range(12, -1, -1):
+        if (r * 4 + suit) not in board_set:
+            return r
+    raise ValueError(f"Board exhausted all 13 ranks of suit {suit}")
+
+
+def _has_nut_flush_draw(hole: tuple[CardId, CardId], vis_board: tuple[CardId, ...]) -> bool:
+    c0, c1 = hole
+    s0, s1 = c0 % 4, c1 % 4
+    all_sc = [0, 0, 0, 0]
+    for c in (c0, c1, *vis_board):
+        all_sc[c % 4] += 1
+    for su in range(4):
+        if all_sc[su] == 4 and (s0 == su or s1 == su):
+            nut_card = _highest_unseen_rank_of_suit(vis_board, su) * 4 + su
+            if c0 == nut_card or c1 == nut_card:
+                return True
+    return False
+
+
+def _postflop_extra_features(
+    hole: tuple[CardId, CardId],
+    vis_board: tuple[CardId, ...],
+    score: int,
+    has_nut_fd: bool,
+) -> list[float]:
+    extra = [0.0] * POSTFLOP_EXTRA_DIM
+    c0, c1 = hole
+    s0, s1 = c0 % 4, c1 % 4
+
+    extra[0] = compute_hand_strength_pct(hole, vis_board, hero_score=score)
+    extra[1] = ((score >> 16) & 0xF) / 12.0
+    extra[2] = ((score >> 12) & 0xF) / 12.0
+
+    b_sc = [0, 0, 0, 0]
+    b_rank_mask = 0
+    for bc in vis_board:
+        b_sc[bc % 4] += 1
+        b_rank_mask |= 1 << (bc // 4)
+
+    max_suit = max(b_sc)
+    max_win = _max_straight_window_ranks(b_rank_mask)
+    extra[3] = 1.0 if max_suit >= 4 else 0.0
+    extra[4] = 1.0 if max_win >= 3 else 0.0
+    extra[5] = 1.0 if max_win >= 4 else 0.0
+
+    if max_suit >= 3:
+        flush_suit = max(range(4), key=lambda su: b_sc[su])
+        nut_card = _highest_unseen_rank_of_suit(vis_board, flush_suit) * 4 + flush_suit
+        if c0 == nut_card or c1 == nut_card:
+            extra[6] = 1.0
+        elif s0 == flush_suit or s1 == flush_suit:
+            extra[6] = 0.5
+
+    extra[7] = 1.0 if has_nut_fd else 0.0
+
+    if len(vis_board) == 5:
+        board_score = evaluate_hand_5to7(vis_board)
+        extra[8] = 1.0 if score == board_score else 0.0
+
+    return extra
+
+
+def _hand_board_features(
+    hole: tuple[CardId, CardId], board: tuple[CardId, ...], street: Street
+) -> tuple[list[float], list[float]]:
     feats = [0.0] * 25
     c0, c1 = hole
     r0, s0 = c0 // 4, c0 % 4
@@ -101,7 +179,7 @@ def _hand_board_features(hole: tuple[CardId, CardId], board: tuple[CardId, ...],
     if vis_count == 0:
         cat = CAT_ONE_PAIR if hi == lo else CAT_HIGH_CARD
         feats[_MADE_HAND_CAT_OFFSET + cat] = 1.0
-        return feats
+        return feats, [0.0] * POSTFLOP_EXTRA_DIM
 
     all_cards = [c0, c1, *vis_board]
     score = evaluate_hand_5to7(all_cards)
@@ -114,9 +192,11 @@ def _hand_board_features(hole: tuple[CardId, CardId], board: tuple[CardId, ...],
     b_suits = [c % 4 for c in vis_board]
     max_b_rank = max(b_ranks)
 
+    has_nut_fd = False
     if street in (1, 2):
         feats[16] = 1.0 if _has_flush_draw(all_cards, {s0, s1}) else 0.0
         feats[17] = _normalized_straight_draw_outs(all_cards)
+        has_nut_fd = _has_nut_flush_draw(hole, vis_board)
 
     has_top_pair = (hi == max_b_rank or lo == max_b_rank)
     is_overpair = (hi == lo and hi > max_b_rank)
@@ -141,7 +221,8 @@ def _hand_board_features(hole: tuple[CardId, CardId], board: tuple[CardId, ...],
     feats[22] = 1.0 if board_flush_possible else 0.0
     feats[23] = 1.0 if board_two_tone else 0.0
     feats[24] = max_b_rank / 12.0
-    return feats
+    extra = _postflop_extra_features(hole, vis_board, score, has_nut_fd)
+    return feats, extra
 
 
 def encode_state(
@@ -163,7 +244,9 @@ def encode_state(
     canon = canonicalize_cards_batch(hole_arr, board_arr, st_arr)[0]
     out[CARD_OFFSET:HAND_BOARD_OFFSET] = canon.astype(np.float32)
 
-    out[HAND_BOARD_OFFSET:STREET_OFFSET] = _hand_board_features(state.hole[hero], state.board, state.street)
+    hb_feats, extra_feats = _hand_board_features(state.hole[hero], state.board, state.street)
+    out[HAND_BOARD_OFFSET:STREET_OFFSET] = hb_feats
+    out[POSTFLOP_EXTRA_OFFSET:NLHE_FEATURE_DIM] = extra_feats
 
     out[STREET_OFFSET + state.street] = 1.0
 
