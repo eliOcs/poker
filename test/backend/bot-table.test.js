@@ -339,6 +339,35 @@ describe("bot table", () => {
     assert.strictEqual(learner.decisionFeedback?.grade, "suboptimal");
   });
 
+  it("waits for the learner however long they take to act", async (t) => {
+    game = dealtTable();
+    const { drive, waitFor } = drivenTable(
+      t,
+      async () => ({ strategy: [{ type: "call", p: 1 }], source: "blueprint" }),
+      game,
+    );
+    drive(game.id);
+    await waitFor(() => {
+      const learner = game && seatView(game, 0);
+      return Boolean(
+        learner &&
+        !learner.empty &&
+        learner.actions.some((action) => action.action === "fold"),
+      );
+    });
+
+    for (let second = 0; second < 10 * 60; second += 1) {
+      t.mock.timers.tick(1000);
+      await settleEngineAnswers();
+    }
+
+    const learner = seatView(game, 0);
+    assert.ok(!learner.empty);
+    assert.strictEqual(learner.folded, false);
+    assert.strictEqual(spectatorView(game).hand.actingSeat, 0);
+    assert.ok(learner.actions.some((action) => action.action === "fold"));
+  });
+
   it("logs each decision with all a replay needs", async (t) => {
     const consoleLog = t.mock.method(console, "log", () => {});
     game = dealtTable();
