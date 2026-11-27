@@ -8,7 +8,7 @@
  *
  * @typedef {object} DecisionFeedback
  * @property {DecisionGrade} grade
- * @property {FeedbackChoice[]} strategy - The engine's choices it makes at all, and the learner's even if it never does
+ * @property {FeedbackChoice[]} strategy - Up to the three most probable engine choices, plus the learner's choice if outside them
  * @property {number} chosen - Index in `strategy` of the learner's action
  *
  * @typedef {"unopened"|"matched"|"facingBet"} DecisionSpot - Whether anyone has bet this street, and whether the learner owes chips to it
@@ -18,6 +18,7 @@
 const CORRECT_FREQUENCY = 0.25;
 const CLOSE_FREQUENCY = 0.05;
 const SAME_SIZE_RATIO = 1.25;
+const MAX_SHOWN_PLAYS = 3;
 
 /**
  * @param {DecisionSpot} spot
@@ -65,6 +66,22 @@ function findChoice(strategy, action) {
 
 /**
  * @param {EngineChoice[]} strategy
+ * @param {number} limit
+ * @returns {Set<number>}
+ */
+function topChoiceIndices(strategy, limit) {
+  return new Set(
+    strategy
+      .map((choice, index) => ({ p: choice.p, index }))
+      .filter(({ p }) => p > 0)
+      .sort((a, b) => b.p - a.p || a.index - b.index)
+      .slice(0, limit)
+      .map(({ index }) => index),
+  );
+}
+
+/**
+ * @param {EngineChoice[]} strategy
  * @param {EngineAction} action
  * @param {DecisionSpot} spot
  * @returns {DecisionFeedback}
@@ -85,9 +102,11 @@ export function gradeDecision(strategy, action, spot) {
     grade = "close";
   }
 
+  const topIndices = topChoiceIndices(strategy, MAX_SHOWN_PLAYS);
+
   /** @type {{ choice: FeedbackChoice, isChosen: boolean }[]} */
   const shown = strategy.flatMap((choice, i) =>
-    choice.p > 0 || i === index
+    topIndices.has(i) || i === index
       ? [
           {
             choice: { ...describe(choice, spot), frequency: choice.p / total },

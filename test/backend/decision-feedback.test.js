@@ -70,4 +70,52 @@ describe("decision feedback", () => {
       chosen: 2,
     });
   });
+
+  it("shows only the three most probable solver plays when the learner picks one of them", () => {
+    const multiSizeStrategy = [
+      { type: "call", p: 0.27 },
+      { type: "raise", to: 214, p: 0.09 },
+      { type: "raise", to: 325, p: 0.28 },
+      { type: "raise", to: 488, p: 0.15 },
+      { type: "raise", to: 650, p: 0.13 },
+      { type: "raise", to: 975, p: 0.08 },
+    ];
+
+    assert.deepStrictEqual(
+      gradeDecision(multiSizeStrategy, { type: "raise", to: 325 }, "unopened"),
+      {
+        grade: "optimal",
+        strategy: [
+          { action: "check", frequency: 0.27 },
+          { action: "bet", to: 325, frequency: 0.28 },
+          { action: "bet", to: 488, frequency: 0.15 },
+        ],
+        chosen: 1,
+      },
+    );
+  });
+
+  it("keeps the learner's play alongside the three most probable solver plays when outside the top three", () => {
+    const multiSizeStrategy = [
+      { type: "fold", p: 0.02 },
+      { type: "call", p: 0.61 },
+      { type: "raise", to: 750, p: 0.2 },
+      { type: "raise", to: 1500, p: 0.12 },
+      { type: "raise", to: 9920, p: 0.05 },
+    ];
+
+    assert.deepStrictEqual(
+      gradeDecision(multiSizeStrategy, { type: "fold" }, FACING_OPEN),
+      {
+        grade: "suboptimal",
+        strategy: [
+          { action: "fold", frequency: 0.02 },
+          { action: "call", frequency: 0.61 },
+          { action: "raise", to: 750, frequency: 0.2 },
+          { action: "raise", to: 1500, frequency: 0.12 },
+        ],
+        chosen: 0,
+      },
+    );
+  });
 });
