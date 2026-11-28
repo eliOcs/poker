@@ -243,10 +243,15 @@ describe("Node Deep CFR inference engine", () => {
       id: 9,
       button: 0,
       stacks: [10000, 10000, 10000, 10000, 10000, 10000],
-      seat: 3,
+      seat: 1,
       hole: ["4s", "9c"],
       board: [],
-      actions: [],
+      actions: [
+        { type: "fold" },
+        { type: "fold" },
+        { type: "fold" },
+        { type: "fold" },
+      ],
     });
 
     const types = resp.strategy.map((c) => c.type);

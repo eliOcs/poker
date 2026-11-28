@@ -32,7 +32,8 @@ def test_native_hand_strength_pct_matches_python() -> None:
             assert abs(py_hs - c_hs) < 1e-6, f"HS mismatch on vis={vis}: py={py_hs} vs c={c_hs}"
 
 
-def test_native_traversal_batch_satisfies_cfr_invariants() -> None:
+@pytest.mark.parametrize("chance_branches", [1, 2])
+def test_native_traversal_batch_satisfies_cfr_invariants(chance_branches: int) -> None:
     def uniform_infer(_feats: np.ndarray, masks: np.ndarray) -> np.ndarray:
         mf = masks.astype(np.float32)
         return mf / np.maximum(mf.sum(axis=1, keepdims=True), 1.0)
@@ -42,6 +43,7 @@ def test_native_traversal_batch_satisfies_cfr_invariants() -> None:
         num_traversals=256,
         batch_size=128,
         stack_mode="variable",
+        chance_branches=chance_branches,
         seed=42,
     )
     assert af.shape[1] == NLHE_FEATURE_DIM and sf.shape[1] == NLHE_FEATURE_DIM

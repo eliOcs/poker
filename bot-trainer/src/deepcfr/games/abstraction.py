@@ -114,24 +114,33 @@ def compute_legal_actions(
     big_blind: int,
     raises_this_street: int,
     can_reopen: bool,
+    allow_open_limp: bool = True,
 ) -> LegalActionSet:
     """Compute legal abstract actions with required concrete raise-to amounts (in chips)."""
     actions: list[LegalAction] = []
 
     to_call = max(0, current_bet - seat_bet)
     all_in_to = seat_bet + seat_stack
+    can_raise = can_seat_raise(can_reopen, seat_stack, current_bet, seat_bet) and (
+        raises_this_street < MAX_RAISES_PER_STREET
+    )
 
     if can_seat_fold(current_bet, seat_bet):
         actions.append(LegalFold())
-    actions.append(LegalCheckCall())
+    forbid_limp = (
+        not allow_open_limp
+        and street == 0
+        and raises_this_street == 0
+        and to_call > 0
+        and can_raise
+    )
+    if not forbid_limp:
+        actions.append(LegalCheckCall())
 
-    if not can_seat_raise(can_reopen, seat_stack, current_bet, seat_bet):
+    if not can_raise:
         return LegalActionSet(tuple(actions))
 
     min_raise_to = min_raise_to_amount(current_bet, last_raise_size, big_blind)
-
-    if raises_this_street >= MAX_RAISES_PER_STREET:
-        return LegalActionSet(tuple(actions))
 
     if all_in_to <= min_raise_to:
         actions.append(LegalRaise(action_id=ACT_ALL_IN, raise_to=all_in_to))
@@ -143,23 +152,19 @@ def compute_legal_actions(
     if street == 0:
         if raises_this_street == 0:
             candidates[ACT_RAISE_SMALL] = int(round(2.5 * big_blind))
-            candidates[ACT_RAISE_MED] = int(round(3.0 * big_blind))
-            candidates[ACT_RAISE_LARGE] = int(round(4.0 * big_blind))
             candidates[ACT_RAISE_POT] = current_bet + pot_after_call
         elif raises_this_street == 1:
             candidates[ACT_RAISE_SMALL] = int(round(3.0 * current_bet))
-            candidates[ACT_RAISE_MED] = int(round(4.0 * current_bet))
-            candidates[ACT_RAISE_LARGE] = int(round(5.0 * current_bet))
-            candidates[ACT_RAISE_POT] = current_bet + pot_after_call
+            candidates[ACT_RAISE_LARGE] = int(round(4.2 * current_bet))
         else:
-            candidates[ACT_RAISE_SMALL] = int(round(2.2 * current_bet))
-            candidates[ACT_RAISE_MED] = int(round(2.8 * current_bet))
-            candidates[ACT_RAISE_LARGE] = int(round(3.5 * current_bet))
-    else:
+            candidates[ACT_RAISE_SMALL] = int(round(2.4 * current_bet))
+    elif street == 1:
         candidates[ACT_RAISE_SMALL] = current_bet + int(round(0.33 * pot_after_call))
-        candidates[ACT_RAISE_MED] = current_bet + int(round(0.50 * pot_after_call))
         candidates[ACT_RAISE_LARGE] = current_bet + int(round(0.75 * pot_after_call))
-        candidates[ACT_RAISE_POT] = current_bet + pot_after_call
+        candidates[ACT_RAISE_OVERBET] = current_bet + int(round(1.50 * pot_after_call))
+    else:
+        candidates[ACT_RAISE_MED] = current_bet + int(round(0.40 * pot_after_call))
+        candidates[ACT_RAISE_POT] = current_bet + int(round(0.85 * pot_after_call))
         candidates[ACT_RAISE_OVERBET] = current_bet + int(round(1.50 * pot_after_call))
 
     accepted_amounts: list[int] = []

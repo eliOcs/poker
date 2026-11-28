@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import time
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Callable, Literal
 
@@ -41,6 +41,67 @@ _POLICY_MODE_SPECS: dict[PolicyMode, _PolicyModeSpec] = {
 }
 
 
+@dataclass(frozen=True, slots=True)
+class NativeTraversal:
+    chance_branches: Literal[1, 2] = 2
+    open_limp_pct: int = 30
+
+    def __post_init__(self) -> None:
+        if not (0 <= self.open_limp_pct <= 100):
+            raise ValueError(f"open_limp_pct must be in 0..100, got {self.open_limp_pct}")
+
+
+@dataclass(frozen=True, slots=True)
+class PythonTraversal:
+    pass
+
+
+TraversalBackend = NativeTraversal | PythonTraversal
+
+
+@dataclass(frozen=True, slots=True)
+class StandardCheckpoints:
+    out_dir: str
+    save_every: int = 10
+
+    def __post_init__(self) -> None:
+        if not self.out_dir.strip():
+            raise ValueError("out_dir must be a non-empty path")
+        if self.save_every <= 0:
+            raise ValueError(f"save_every must be positive, got {self.save_every}")
+
+
+@dataclass(frozen=True, slots=True)
+class DistilledCheckpoints:
+    out_dir: str
+    save_every: int = 10
+    snapshot_every: int = 20
+    max_snapshots: int = 24
+
+    def __post_init__(self) -> None:
+        if not self.out_dir.strip():
+            raise ValueError("out_dir must be a non-empty path")
+        if self.save_every <= 0:
+            raise ValueError(f"save_every must be positive, got {self.save_every}")
+        if self.snapshot_every <= 0:
+            raise ValueError(f"snapshot_every must be positive, got {self.snapshot_every}")
+        if self.max_snapshots < 2:
+            raise ValueError(f"max_snapshots must be >= 2, got {self.max_snapshots}")
+
+
+@dataclass(frozen=True, slots=True)
+class UniformReservoir:
+    checkpoints: StandardCheckpoints | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class StratifiedReservoir:
+    checkpoints: StandardCheckpoints | DistilledCheckpoints | None = None
+
+
+StoragePlan = UniformReservoir | StratifiedReservoir
+
+
 @dataclass
 class NLHETrainConfig:
     iterations: int = 30
@@ -61,25 +122,25 @@ class NLHETrainConfig:
     min_stack_bb: float = 15.0
     max_stack_bb: float = 400.0
     max_nodes_per_hand: int = 160
+    traversal: TraversalBackend = field(default_factory=NativeTraversal)
+    storage: StoragePlan = field(default_factory=StratifiedReservoir)
+    resume_from: str | None = None
+    resume_warm_passes: int = 6
     adv_weight_power: float = 1.0
     strat_weight_power: float = 2.0
     weighted_reservoir: bool = True
-    stratified_reservoir: bool = True
     normalize_advantages: bool = True
     use_amp: bool = True
-    use_native: bool = True
     warm_start_adv: bool = False
     warm_start_lr_scale: float = 0.5
     seed: int = 42
     device: str = "cuda" if torch.cuda.is_available() else "cpu"
     use_cuda_graph: bool = True
-    checkpoint_dir: str | None = None
-    save_every: int = 10
 
 
 _FEATURE_LOG_SCALE = 5.0
-_STRAT_BUCKET_CAP_RATIOS = (0.11, 0.19, 0.25, 0.24, 0.21)
-_STRAT_BUCKET_SAMPLE_WEIGHTS = (0.125, 0.125, 0.25, 0.25, 0.25)
+_STRAT_BUCKET_CAP_RATIOS = (0.14, 0.22, 0.23, 0.21, 0.20)
+_STRAT_BUCKET_SAMPLE_WEIGHTS = (0.15, 0.20, 0.22, 0.22, 0.21)
 
 
 def nlhe_infoset_bucket(feats: torch.Tensor) -> torch.Tensor:
@@ -102,9 +163,11 @@ def _split_bucket_capacities(total_capacity: int) -> tuple[int, ...]:
 
 
 def compute_infoset_regret_scale(feats_np: np.ndarray) -> np.ndarray:
-    pot_bb = np.expm1(feats_np[:, SCALAR_OFFSET + 0].astype(np.float64) * _FEATURE_LOG_SCALE)
+    pot_bb = np.maximum(
+        np.expm1(feats_np[:, SCALAR_OFFSET + 0].astype(np.float64) * _FEATURE_LOG_SCALE), 1.5
+    )
     eff_bb = np.expm1(feats_np[:, SCALAR_OFFSET + 4].astype(np.float64) * _FEATURE_LOG_SCALE)
-    scale = np.maximum(pot_bb, 1.5) + 0.15 * eff_bb
+    scale = pot_bb + 0.5 * np.sqrt(pot_bb * eff_bb)
     if not np.isfinite(scale).all() or bool((scale <= 0.0).any()):
         raise ValueError("Computed non-positive or non-finite infoset regret scale")
     return scale.astype(np.float32)
@@ -115,6 +178,98 @@ class _TrainedStrategy:
     iteration: int
     loss: float
     elapsed_sec: float
+
+
+class _DistilledBufferView:
+    """Read-only view pairing a StratifiedReservoirBuffer's infosets with distilled SD-CFR targets."""
+
+    def __init__(
+        self,
+        source: StratifiedReservoirBuffer,
+        distilled_targets: tuple[torch.Tensor, ...],
+    ) -> None:
+        self._source = source
+        self._targets = distilled_targets
+        self.feature_dim = source.feature_dim
+        self.num_actions = source.num_actions
+        self.device = source.device
+
+    @property
+    def size(self) -> int:
+        return self._source.size
+
+    def all_samples_have_legal_action(self) -> bool:
+        return self._source.all_samples_have_legal_action()
+
+    @torch.no_grad()
+    def sample_into(
+        self,
+        batch_size: int,
+        out_features: torch.Tensor,
+        out_mask: torch.Tensor,
+        out_targets: torch.Tensor,
+        out_weights: torch.Tensor,
+    ) -> None:
+        alloc = self._source._allocate_counts(batch_size)
+        off = 0
+        for b_idx, cnt in alloc:
+            end = off + cnt
+            bucket = self._source.buckets[b_idx]
+            idx = torch.randint(0, bucket.size, (cnt,), device=self.device)
+            out_features[off:end].copy_(bucket.features.index_select(0, idx))
+            out_mask[off:end].copy_(bucket.legal_mask.index_select(0, idx))
+            out_targets[off:end].copy_(self._targets[b_idx].index_select(0, idx))
+            out_weights[off:end].fill_(1.0)
+            off = end
+
+    @torch.no_grad()
+    def sample(
+        self, batch_size: int
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+        out_f = torch.empty((batch_size, self.feature_dim), dtype=torch.float32, device=self.device)
+        out_m = torch.empty((batch_size, self.num_actions), dtype=torch.bool, device=self.device)
+        out_t = torch.empty((batch_size, self.num_actions), dtype=torch.float32, device=self.device)
+        out_w = torch.empty((batch_size,), dtype=torch.float32, device=self.device)
+        self.sample_into(batch_size, out_f, out_m, out_t, out_w)
+        return out_f, out_m, out_t, out_w
+
+
+@torch.no_grad()
+def _compute_sdcfr_distill_targets(
+    strat_buffer: StratifiedReservoirBuffer,
+    snapshots: list[tuple[float, dict[str, torch.Tensor]]],
+    make_net: Callable[[], NLHEDeepCFRNet],
+    device: torch.device,
+    use_amp: bool,
+    chunk_size: int = 16_384,
+) -> tuple[torch.Tensor, ...]:
+    amp_bf16 = device.type == "cuda" and use_amp and torch.cuda.is_bf16_supported()
+    w_sum = sum(w for w, _ in snapshots)
+    accum = tuple(
+        torch.zeros((b.size, strat_buffer.num_actions), dtype=torch.float32, device=device)
+        for b in strat_buffer.buckets
+    )
+    eval_net = make_net()
+    eval_net.eval()
+    for w, sd in snapshots:
+        eval_net.load_state_dict(sd)
+        for b_idx, bucket in enumerate(strat_buffer.buckets):
+            n = bucket.size
+            if n == 0:
+                continue
+            dst = accum[b_idx]
+            for start in range(0, n, chunk_size):
+                end = min(start + chunk_size, n)
+                x = bucket.features[start:end].to(torch.float32)
+                m = bucket.legal_mask[start:end]
+                if amp_bf16:
+                    with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+                        out = eval_net(x)
+                    probs = regret_matching(out.to(torch.float32), m)
+                else:
+                    probs = regret_matching(eval_net(x), m)
+                dst[start:end].add_(probs, alpha=w / w_sum)
+    return accum
 
 
 @dataclass(frozen=True, slots=True)
@@ -542,6 +697,22 @@ def train_deep_cfr_nlhe(
     on_iter: callable | None = None,
 ) -> tuple[DeepCFRPolicy, dict]:
     """Train a 6-max variable-stack NLHE Deep CFR bot on GPU."""
+    checkpoints = cfg.storage.checkpoints
+    distill_cfg = checkpoints if isinstance(checkpoints, DistilledCheckpoints) else None
+    sdcfr_snapshot_iters: frozenset[int] = frozenset()
+    if distill_cfg is not None:
+        sdcfr_snapshot_iters = frozenset(
+            it
+            for it in range(1, cfg.iterations + 1)
+            if it % distill_cfg.snapshot_every == 0 or it == cfg.iterations
+        )
+        if len(sdcfr_snapshot_iters) < 2:
+            raise ValueError(
+                f"SD-CFR distillation requires at least 2 snapshots across {cfg.iterations} iterations "
+                f"(snapshot_every={distill_cfg.snapshot_every} yields {len(sdcfr_snapshot_iters)})"
+            )
+    if cfg.resume_from is not None and not cfg.resume_from.strip():
+        raise ValueError("resume_from must be a non-empty checkpoint path")
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     dev = torch.device(cfg.device)
@@ -550,7 +721,7 @@ def train_deep_cfr_nlhe(
     feat_dtype = torch.float16 if dev.type == "cuda" else torch.float32
 
     def make_buffer(capacity: int) -> ReservoirBuffer | StratifiedReservoirBuffer:
-        if cfg.stratified_reservoir:
+        if isinstance(cfg.storage, StratifiedReservoir):
             return StratifiedReservoirBuffer(
                 _split_bucket_capacities(capacity),
                 _STRAT_BUCKET_SAMPLE_WEIGHTS,
@@ -590,14 +761,18 @@ def train_deep_cfr_nlhe(
     total_traversals = 0
     iter_logs: list[dict] = []
     last_strat: _TrainedStrategy | None = None
+    adv_snapshots: list[tuple[float, dict[str, torch.Tensor]]] = []
 
-    for it in range(1, cfg.iterations + 1):
-        t0 = time.perf_counter()
-        if cfg.use_native:
+    def run_traversals() -> tuple[
+        tuple[np.ndarray, np.ndarray, np.ndarray],
+        tuple[np.ndarray, np.ndarray, np.ndarray],
+        dict[str, int],
+    ]:
+        if isinstance(cfg.traversal, NativeTraversal):
             from deepcfr.native import run_native_traversals
 
             iter_seed = int(rng.integers(0, 2**63 - 1))
-            adv_data, strat_data, counts = run_native_traversals(
+            return run_native_traversals(
                 lambda f_np, m_np: _infer_regret_probs(adv_net, f_np, m_np, dev),
                 num_traversals=cfg.traversals_per_iter,
                 batch_size=cfg.traversal_batch_size,
@@ -605,20 +780,65 @@ def train_deep_cfr_nlhe(
                 min_stack_bb=cfg.min_stack_bb,
                 max_stack_bb=cfg.max_stack_bb,
                 max_nodes_per_hand=cfg.max_nodes_per_hand,
+                chance_branches=cfg.traversal.chance_branches,
+                open_limp_pct=cfg.traversal.open_limp_pct,
                 seed=iter_seed,
             )
-        else:
-            adv_data, strat_data, counts = run_batched_external_traversals(
-                adv_net,
-                num_traversals=cfg.traversals_per_iter,
-                batch_size=cfg.traversal_batch_size,
-                rng=rng,
-                device=dev,
-                stack_mode=cfg.stack_mode,
-                min_stack_bb=cfg.min_stack_bb,
-                max_stack_bb=cfg.max_stack_bb,
-                max_nodes_per_hand=cfg.max_nodes_per_hand,
+        return run_batched_external_traversals(
+            adv_net,
+            num_traversals=cfg.traversals_per_iter,
+            batch_size=cfg.traversal_batch_size,
+            rng=rng,
+            device=dev,
+            stack_mode=cfg.stack_mode,
+            min_stack_bb=cfg.min_stack_bb,
+            max_stack_bb=cfg.max_stack_bb,
+            max_nodes_per_hand=cfg.max_nodes_per_hand,
+        )
+
+    if cfg.resume_from is not None:
+        resume_adv, resume_meta = load_policy(cfg.resume_from, device=dev, mode="advantage")
+        resume_strat, _ = load_policy(cfg.resume_from, device=dev, mode="strategy")
+        if (
+            resume_meta.hidden_dim != cfg.hidden_dim
+            or resume_meta.card_embed_dim != cfg.card_embed_dim
+            or resume_meta.num_blocks != cfg.num_blocks
+        ):
+            raise ValueError(
+                f"resume checkpoint arch ({resume_meta.hidden_dim}x{resume_meta.num_blocks}, "
+                f"card={resume_meta.card_embed_dim}) does not match config "
+                f"({cfg.hidden_dim}x{cfg.num_blocks}, card={cfg.card_embed_dim})"
             )
+        adv_net.load_state_dict(resume_adv.model.state_dict())
+        strat_net.load_state_dict(resume_strat.model.state_dict())
+        del resume_adv, resume_strat
+
+        for _wp in range(cfg.resume_warm_passes):
+            adv_data, strat_data, counts = run_traversals()
+            total_nodes += counts["nodes_visited"]
+            total_traversals += cfg.traversals_per_iter
+            if adv_data[0].shape[0] > 0:
+                adv_regrets = adv_data[2]
+                if cfg.normalize_advantages:
+                    scale = compute_infoset_regret_scale(adv_data[0])
+                    adv_regrets = adv_regrets / scale[:, None]
+                adv_buffer.add_batch(
+                    torch.from_numpy(adv_data[0]),
+                    torch.from_numpy(adv_data[1]),
+                    torch.from_numpy(adv_regrets),
+                    torch.ones((adv_data[0].shape[0],), dtype=torch.float32),
+                )
+            if strat_data[0].shape[0] > 0:
+                strat_buffer.add_batch(
+                    torch.from_numpy(strat_data[0]),
+                    torch.from_numpy(strat_data[1]),
+                    torch.from_numpy(strat_data[2]),
+                    torch.ones((strat_data[0].shape[0],), dtype=torch.float32),
+                )
+
+    for it in range(1, cfg.iterations + 1):
+        t0 = time.perf_counter()
+        adv_data, strat_data, counts = run_traversals()
         t_trav = time.perf_counter() - t0
         total_nodes += counts["nodes_visited"]
         total_traversals += cfg.traversals_per_iter
@@ -664,6 +884,12 @@ def train_deep_cfr_nlhe(
         )
         t_train = time.perf_counter() - t1
 
+        if distill_cfg is not None and it in sdcfr_snapshot_iters:
+            cpu_sd = {k: v.detach().cpu().clone() for k, v in adv_net.state_dict().items()}
+            adv_snapshots.append((strat_w, cpu_sd))
+            if len(adv_snapshots) > distill_cfg.max_snapshots:
+                adv_snapshots.pop(0)
+
         log = {
             "iter": it,
             "trav_sec": t_trav,
@@ -679,7 +905,7 @@ def train_deep_cfr_nlhe(
         if on_iter is not None:
             on_iter(log)
 
-        if cfg.checkpoint_dir and (it % cfg.save_every == 0 or it == cfg.iterations):
+        if checkpoints is not None and (it % checkpoints.save_every == 0 or it == cfg.iterations):
             t_ck = time.perf_counter()
             strat_net = make_net()
             strat_loss = train_network(
@@ -700,9 +926,9 @@ def train_deep_cfr_nlhe(
                 elapsed_sec=time.perf_counter() - t_ck,
             )
             log["strat_loss"] = strat_loss
-            ckpt_path = Path(cfg.checkpoint_dir) / f"ckpt_iter_{it:04d}.pt"
+            ckpt_dir = Path(checkpoints.out_dir)
             save_checkpoint(
-                ckpt_path,
+                ckpt_dir / f"ckpt_iter_{it:04d}.pt",
                 strategy_net=strat_net,
                 advantage_net=adv_net,
                 config=cfg,
@@ -710,13 +936,43 @@ def train_deep_cfr_nlhe(
                 metrics={"last_log": log},
             )
             save_checkpoint(
-                Path(cfg.checkpoint_dir) / "latest.pt",
+                ckpt_dir / "latest.pt",
                 strategy_net=strat_net,
                 advantage_net=adv_net,
                 config=cfg,
                 iteration=it,
                 metrics={"last_log": log},
             )
+            if distill_cfg is not None and len(adv_snapshots) >= 2:
+                if not isinstance(strat_buffer, StratifiedReservoirBuffer):
+                    raise TypeError("SD-CFR distillation requires a StratifiedReservoirBuffer")
+                distill_targets = _compute_sdcfr_distill_targets(
+                    strat_buffer, adv_snapshots, make_net, dev, cfg.use_amp
+                )
+                distill_view = _DistilledBufferView(strat_buffer, distill_targets)
+                sdcfr_net = make_net()
+                sdcfr_loss = train_network(
+                    sdcfr_net,
+                    distill_view,
+                    steps=cfg.strat_train_steps,
+                    batch_size=min(cfg.batch_size, max(64, distill_view.size)),
+                    lr=cfg.lr,
+                    min_lr_ratio=cfg.min_lr_ratio,
+                    weight_decay=cfg.weight_decay,
+                    loss_mode="strategy",
+                    use_cuda_graph=cfg.use_cuda_graph,
+                    use_amp=cfg.use_amp,
+                )
+                log["sdcfr_loss"] = sdcfr_loss
+                save_checkpoint(
+                    ckpt_dir / f"ckpt_iter_{it:04d}_sdcfr.pt",
+                    strategy_net=sdcfr_net,
+                    advantage_net=adv_net,
+                    config=cfg,
+                    iteration=it,
+                    metrics={"last_log": log},
+                )
+                del distill_targets, distill_view, sdcfr_net
 
     if last_strat is not None and last_strat.iteration == cfg.iterations:
         final_strat_loss = last_strat.loss

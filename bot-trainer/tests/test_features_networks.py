@@ -11,6 +11,8 @@ from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.trainer_nlhe import (
     NLHETrainConfig,
+    StandardCheckpoints,
+    StratifiedReservoir,
     load_policy,
     train_deep_cfr_nlhe,
 )
@@ -54,8 +56,9 @@ def test_trained_checkpoint_reloads_and_produces_normalized_legal_probabilities(
         num_blocks=2,
         adv_buffer_capacity=10_000,
         strat_buffer_capacity=10_000,
-        checkpoint_dir=str(tmp_path),
-        save_every=2,
+        storage=StratifiedReservoir(
+            checkpoints=StandardCheckpoints(out_dir=str(tmp_path), save_every=2)
+        ),
         device=device,
         use_cuda_graph=(device == "cuda"),
     )

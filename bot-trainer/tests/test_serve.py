@@ -119,10 +119,10 @@ def test_serve_prunes_low_probability_softmax_tails_and_renormalizes() -> None:
             "id": 9,
             "button": 0,
             "stacks": [10000] * 6,
-            "seat": 3,
+            "seat": 1,
             "hole": ["4s", "9c"],
             "board": [],
-            "actions": [],
+            "actions": [{"type": "fold"}] * 4,
         },
     )
     assert [c["type"] for c in resp["strategy"]] == ["fold", "call"]

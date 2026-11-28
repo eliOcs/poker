@@ -109,6 +109,26 @@ class TerminalPhase:
 HandPhase = ActivePhase | TerminalPhase
 
 
+@dataclass(frozen=True, slots=True)
+class NoAggressor:
+    pass
+
+
+@dataclass(frozen=True, slots=True)
+class PostflopOnlyAggressor:
+    last: int
+
+
+@dataclass(frozen=True, slots=True)
+class WithPreflopAggressor:
+    preflop: int
+    last: int
+
+
+AggressorState = NoAggressor | PostflopOnlyAggressor | WithPreflopAggressor
+NO_AGGRESSOR = NoAggressor()
+
+
 @dataclass(slots=True)
 class ActionRecord:
     seat: int
@@ -139,6 +159,9 @@ class NLHEState:
     raises_this_street: int
     phase: HandPhase
     history: list[ActionRecord]
+    sb_seat: int
+    aggressors: AggressorState = NO_AGGRESSOR
+    has_preflop_call: bool = False
 
     @property
     def is_terminal(self) -> bool:
@@ -187,6 +210,9 @@ class NLHEState:
             raises_this_street=self.raises_this_street,
             phase=cloned_phase,
             history=self.history.copy(),
+            sb_seat=self.sb_seat,
+            aggressors=self.aggressors,
+            has_preflop_call=self.has_preflop_call,
         )
 
     def can_reopen(self, seat: int) -> bool:
@@ -210,6 +236,7 @@ class NLHEState:
             big_blind=self.big_blind,
             raises_this_street=self.raises_this_street,
             can_reopen=self.can_reopen(s),
+            allow_open_limp=self.has_preflop_call or (s == self.sb_seat),
         )
 
 
@@ -350,6 +377,8 @@ def deal_hand(
         raises_this_street=0,
         phase=phase,
         history=[],
+        sb_seat=sb_seat,
+        has_preflop_call=False,
     )
 
 
@@ -547,6 +576,14 @@ def validate_concrete_action_for_state(state: NLHEState, action: ConcreteAction)
         raise ValueError(f"seat {actor} cannot fold when facing no bet")
 
 
+def _record_raise_aggressor(aggressors: AggressorState, street: Street, seat: int) -> AggressorState:
+    if street == 0:
+        return WithPreflopAggressor(preflop=seat, last=seat)
+    if isinstance(aggressors, WithPreflopAggressor):
+        return WithPreflopAggressor(preflop=aggressors.preflop, last=seat)
+    return PostflopOnlyAggressor(last=seat)
+
+
 def apply_concrete_action(
     state: NLHEState,
     action: ConcreteAction,
@@ -579,6 +616,8 @@ def apply_concrete_action(
         st.street_bets[s] += paid
         st.total_bets[s] += paid
         st.pot += paid
+        if st.street == 0:
+            st.has_preflop_call = True
         st.has_acted[s] = True
         st.acted_at_bet[s] = st.current_bet
         st.history.append(
@@ -607,6 +646,7 @@ def apply_concrete_action(
                 st.last_raise_size = inc
             st.current_bet = actual_to
             st.raises_this_street += 1
+            st.aggressors = _record_raise_aggressor(st.aggressors, st.street, s)
         st.has_acted[s] = True
         st.acted_at_bet[s] = st.current_bet
         st.history.append(

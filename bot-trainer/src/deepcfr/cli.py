@@ -29,7 +29,19 @@ from deepcfr.gpu_cfr import GpuCfrSolver, compile_leduc, compute_exploitability
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
 from deepcfr.serve import run_serve_loop
 from deepcfr.trainer_leduc import LeducDeepCFRConfig, train_deep_cfr_leduc
-from deepcfr.trainer_nlhe import NLHETrainConfig, load_policy, train_deep_cfr_nlhe
+from deepcfr.trainer_nlhe import (
+    DistilledCheckpoints,
+    NLHETrainConfig,
+    NativeTraversal,
+    PythonTraversal,
+    StandardCheckpoints,
+    StoragePlan,
+    StratifiedReservoir,
+    TraversalBackend,
+    UniformReservoir,
+    load_policy,
+    train_deep_cfr_nlhe,
+)
 
 
 def _cmd_leduc_verify(args: argparse.Namespace) -> None:
@@ -87,6 +99,43 @@ def _cmd_train(args: argparse.Namespace) -> None:
         raise ValueError(
             f"--min-stack-bb ({args.min_stack_bb}) must be <= --max-stack-bb ({args.max_stack_bb})"
         )
+    traversal: TraversalBackend
+    if args.no_native:
+        if args.chance_branches is not None or args.open_limp_pct is not None:
+            raise ValueError("--chance-branches and --open-limp-pct require native traversal")
+        traversal = PythonTraversal()
+    else:
+        traversal = NativeTraversal(
+            chance_branches=2 if args.chance_branches is None else args.chance_branches,
+            open_limp_pct=30 if args.open_limp_pct is None else args.open_limp_pct,
+        )
+    storage: StoragePlan
+    if args.sdcfr_snapshot_every > 0:
+        if args.no_stratified_reservoir:
+            raise ValueError("--sdcfr-snapshot-every requires stratified reservoirs")
+        if not args.out_dir:
+            raise ValueError("--sdcfr-snapshot-every requires --out-dir")
+        storage = StratifiedReservoir(
+            checkpoints=DistilledCheckpoints(
+                out_dir=args.out_dir,
+                save_every=args.save_every,
+                snapshot_every=args.sdcfr_snapshot_every,
+                max_snapshots=args.sdcfr_max_snapshots,
+            )
+        )
+    else:
+        checkpoints = (
+            StandardCheckpoints(out_dir=args.out_dir, save_every=args.save_every)
+            if args.out_dir
+            else None
+        )
+        storage = (
+            UniformReservoir(checkpoints=checkpoints)
+            if args.no_stratified_reservoir
+            else StratifiedReservoir(checkpoints=checkpoints)
+        )
+    if args.resume_from is not None and not args.resume_from.strip():
+        raise ValueError("--resume-from must be a non-empty checkpoint path")
     cfg = NLHETrainConfig(
         iterations=args.iters,
         traversals_per_iter=args.traversals,
@@ -105,19 +154,19 @@ def _cmd_train(args: argparse.Namespace) -> None:
         adv_buffer_capacity=args.buf_cap,
         strat_buffer_capacity=args.buf_cap,
         max_nodes_per_hand=args.max_nodes,
+        traversal=traversal,
+        storage=storage,
+        resume_from=args.resume_from,
+        resume_warm_passes=args.resume_warm_passes,
         adv_weight_power=args.adv_weight_power,
         strat_weight_power=args.strat_weight_power,
         weighted_reservoir=not args.no_weighted_reservoir,
-        stratified_reservoir=not args.no_stratified_reservoir,
         normalize_advantages=not args.no_normalize_adv,
         use_amp=not args.no_amp,
-        use_native=not args.no_native,
         warm_start_adv=args.warm_start_adv,
         seed=args.seed,
         device=args.device,
         use_cuda_graph=not args.no_cuda_graph,
-        checkpoint_dir=args.out_dir,
-        save_every=args.save_every,
     )
 
     def on_iter(log: dict) -> None:
@@ -330,6 +379,13 @@ def _non_negative_int(raw: str) -> int:
     return value
 
 
+def _percent_int(raw: str) -> int:
+    value = int(raw)
+    if not (0 <= value <= 100):
+        raise argparse.ArgumentTypeError(f"must be an integer in 0..100, got {raw}")
+    return value
+
+
 def _positive_float(raw: str) -> float:
     value = float(raw)
     if not math.isfinite(value) or value <= 0.0:
@@ -405,6 +461,10 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--max-stack-bb", type=_stack_bb_float, default=400.0)
     p_tr.add_argument("--buf-cap", type=_positive_int, default=3_600_000, help="Reservoir buffer capacity")
     p_tr.add_argument("--max-nodes", type=_positive_int, default=384, help="Max external-sampling nodes per hand")
+    p_tr.add_argument("--chance-branches", type=int, choices=[1, 2], default=None, help="Flop boards averaged per preflop->flop transition (native default: 2)")
+    p_tr.add_argument("--open-limp-pct", type=_percent_int, default=None, help="Percent of deals allowing non-SB open-limps during training (native default: 30)")
+    p_tr.add_argument("--resume-from", default=None, help="Optional checkpoint .pt to warm-seed continuation training")
+    p_tr.add_argument("--resume-warm-passes", type=_non_negative_int, default=6, help="Warm-fill traversal passes when resuming")
     p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.0)
     p_tr.add_argument("--strat-weight-power", type=_non_negative_float, default=2.0)
     p_tr.add_argument("--no-weighted-reservoir", action="store_true", help="Use uniform Vitter R reservoir")
@@ -418,6 +478,8 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--device", default=default_dev)
     p_tr.add_argument("--out-dir", default="runs/default")
     p_tr.add_argument("--save-every", type=_positive_int, default=10)
+    p_tr.add_argument("--sdcfr-snapshot-every", type=_non_negative_int, default=0)
+    p_tr.add_argument("--sdcfr-max-snapshots", type=_positive_int, default=24)
     p_tr.set_defaults(func=_cmd_train)
 
     p_ev = sub.add_parser("eval", help="Evaluate trained checkpoint vs recreational bots, LBR & Acevedo MPT")

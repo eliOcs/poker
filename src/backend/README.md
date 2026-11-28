@@ -200,8 +200,7 @@ remains compatible as a benchmark baseline):
 
 - **Production Node.js server (`src/backend/deepcfr/serve.js`):** loads a
   compact `.dcp` strategy export (`deepcfr export`) directly in Node with
-  `Float32Array` weights (~7 MB RAM, ~1 ms/decision, zero Python or native
-  dependencies).
+  `Float32Array` weights (zero Python or native dependencies).
 - **Training PyTorch server ([`bot-trainer/`](../../bot-trainer/README.md)):**
   serves `.pt` checkpoints directly during training and evaluation.
 

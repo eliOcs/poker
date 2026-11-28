@@ -24,10 +24,13 @@ from deepcfr.games.nlhe6max import (
     FoldedSeat,
     NLHEState,
     NUM_SEATS,
+    NoAggressor,
     RaiseRecord,
     Street,
     VISIBLE_BOARD_CARDS,
+    WithPreflopAggressor,
 )
+from deepcfr.games.preflop_equity import PREFLOP_EQUITY_6MAX, PREFLOP_EQUITY_HU, preflop_hand_index
 
 HIST_SLOTS = 16
 HIST_FEAT_DIM = 7
@@ -41,7 +44,9 @@ LEGAL_ACTION_OFFSET = 78
 HISTORY_OFFSET = 94
 POSTFLOP_EXTRA_OFFSET = HISTORY_OFFSET + (HIST_SLOTS * HIST_FEAT_DIM)
 POSTFLOP_EXTRA_DIM = 9
-NLHE_FEATURE_DIM = POSTFLOP_EXTRA_OFFSET + POSTFLOP_EXTRA_DIM
+V6_EXTRA_OFFSET = POSTFLOP_EXTRA_OFFSET + POSTFLOP_EXTRA_DIM
+V6_EXTRA_DIM = 5
+NLHE_FEATURE_DIM = V6_EXTRA_OFFSET + V6_EXTRA_DIM
 
 _LOG_SCALE = 5.0
 
@@ -246,7 +251,7 @@ def encode_state(
 
     hb_feats, extra_feats = _hand_board_features(state.hole[hero], state.board, state.street)
     out[HAND_BOARD_OFFSET:STREET_OFFSET] = hb_feats
-    out[POSTFLOP_EXTRA_OFFSET:NLHE_FEATURE_DIM] = extra_feats
+    out[POSTFLOP_EXTRA_OFFSET:V6_EXTRA_OFFSET] = extra_feats
 
     out[STREET_OFFSET + state.street] = 1.0
 
@@ -292,6 +297,23 @@ def encode_state(
     if live_opps:
         behind = sum(1 for i in live_opps if postflop_order(i) < hero_ord)
         out[SCALAR_OFFSET + 11] = behind / float(len(live_opps))
+
+    pf_idx = preflop_hand_index(state.hole[hero])
+    out[V6_EXTRA_OFFSET + 0] = (
+        float(out[POSTFLOP_EXTRA_OFFSET + 0]) ** len(live_opps) if state.street > 0 else 0.0
+    )
+    out[V6_EXTRA_OFFSET + 1] = PREFLOP_EQUITY_HU[pf_idx]
+    out[V6_EXTRA_OFFSET + 2] = PREFLOP_EQUITY_6MAX[pf_idx]
+    out[V6_EXTRA_OFFSET + 3] = (
+        1.0
+        if isinstance(state.aggressors, WithPreflopAggressor) and state.aggressors.preflop == hero
+        else 0.0
+    )
+    out[V6_EXTRA_OFFSET + 4] = (
+        1.0
+        if not isinstance(state.aggressors, NoAggressor) and state.aggressors.last == hero
+        else 0.0
+    )
 
     for k in range(NUM_SEATS):
         if k < n:

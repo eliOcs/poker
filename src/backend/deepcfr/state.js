@@ -18,6 +18,7 @@
  * @typedef {{ seat: SeatIndex, street: Street, action: RecordedAction, stackAfterBb: number }} ActionRecord
  * @typedef {{ kind: "active", stack: Cents } | { kind: "allIn" } | { kind: "folded", stack: Cents }} SeatState
  * @typedef {{ kind: "active", actingSeat: SeatIndex } | { kind: "terminal" }} HandPhase
+ * @typedef {{ kind: "none" } | { kind: "postflopOnly", last: SeatIndex } | { kind: "withPreflop", preflop: SeatIndex, last: SeatIndex }} AggressorState
  * @typedef {object} NLHEState
  * @property {6} numSeats
  * @property {SeatIndex} button
@@ -38,6 +39,9 @@
  * @property {number} raisesThisStreet
  * @property {HandPhase} phase
  * @property {ActionRecord[]} history
+ * @property {AggressorState} aggressors
+ * @property {SeatIndex} sbSeat
+ * @property {boolean} hasPreflopCall
  */
 
 export const NUM_SEATS = 6;
@@ -184,31 +188,35 @@ function buildRaiseCandidates(
   if (street === 0) {
     if (raisesThisStreet === 0) {
       candidates.set(ACT_RAISE_SMALL, roundHalfEven(2.5 * bigBlind));
-      candidates.set(ACT_RAISE_MED, roundHalfEven(3.0 * bigBlind));
-      candidates.set(ACT_RAISE_LARGE, roundHalfEven(4.0 * bigBlind));
       candidates.set(ACT_RAISE_POT, currentBet + potAfterCall);
     } else if (raisesThisStreet === 1) {
       candidates.set(ACT_RAISE_SMALL, roundHalfEven(3.0 * currentBet));
-      candidates.set(ACT_RAISE_MED, roundHalfEven(4.0 * currentBet));
-      candidates.set(ACT_RAISE_LARGE, roundHalfEven(5.0 * currentBet));
-      candidates.set(ACT_RAISE_POT, currentBet + potAfterCall);
+      candidates.set(ACT_RAISE_LARGE, roundHalfEven(4.2 * currentBet));
     } else {
-      candidates.set(ACT_RAISE_SMALL, roundHalfEven(2.2 * currentBet));
-      candidates.set(ACT_RAISE_MED, roundHalfEven(2.8 * currentBet));
-      candidates.set(ACT_RAISE_LARGE, roundHalfEven(3.5 * currentBet));
+      candidates.set(ACT_RAISE_SMALL, roundHalfEven(2.4 * currentBet));
     }
     return candidates;
   }
+  if (street === 1) {
+    candidates.set(
+      ACT_RAISE_SMALL,
+      currentBet + roundHalfEven(0.33 * potAfterCall),
+    );
+    candidates.set(
+      ACT_RAISE_LARGE,
+      currentBet + roundHalfEven(0.75 * potAfterCall),
+    );
+    candidates.set(
+      ACT_RAISE_OVERBET,
+      currentBet + roundHalfEven(1.5 * potAfterCall),
+    );
+    return candidates;
+  }
+  candidates.set(ACT_RAISE_MED, currentBet + roundHalfEven(0.4 * potAfterCall));
   candidates.set(
-    ACT_RAISE_SMALL,
-    currentBet + roundHalfEven(0.33 * potAfterCall),
+    ACT_RAISE_POT,
+    currentBet + roundHalfEven(0.85 * potAfterCall),
   );
-  candidates.set(ACT_RAISE_MED, currentBet + roundHalfEven(0.5 * potAfterCall));
-  candidates.set(
-    ACT_RAISE_LARGE,
-    currentBet + roundHalfEven(0.75 * potAfterCall),
-  );
-  candidates.set(ACT_RAISE_POT, currentBet + potAfterCall);
   candidates.set(
     ACT_RAISE_OVERBET,
     currentBet + roundHalfEven(1.5 * potAfterCall),
@@ -266,6 +274,23 @@ function computeLegalRaises(state, stack, seatBet, toCall, allInTo) {
 
 /**
  * @param {NLHEState} state
+ * @param {SeatIndex} s
+ * @param {Cents} toCall
+ * @param {boolean} canRaise
+ */
+function isOpenLimpForbidden(state, s, toCall, canRaise) {
+  return (
+    state.street === 0 &&
+    state.raisesThisStreet === 0 &&
+    toCall > 0 &&
+    !state.hasPreflopCall &&
+    s !== state.sbSeat &&
+    canRaise
+  );
+}
+
+/**
+ * @param {NLHEState} state
  * @returns {LegalAction[]}
  */
 export function computeLegalActions(state) {
@@ -276,22 +301,24 @@ export function computeLegalActions(state) {
   const toCall = Math.max(0, state.currentBet - seatBet);
   const allInTo = seatBet + stack;
 
-  /** @type {LegalAction[]} */
-  const actions = [];
-  if (canSeatFold(state.currentBet, seatBet)) {
-    actions.push({ kind: "fold", actionId: ACT_FOLD });
-  }
-  actions.push({ kind: "checkCall", actionId: ACT_CHECK_CALL });
-
-  if (
+  const canRaise =
     canSeatRaise(
       canReopenBetting(state, s),
       stack,
       state.currentBet,
       seatBet,
-    ) &&
-    state.raisesThisStreet < MAX_RAISES_PER_STREET
-  ) {
+    ) && state.raisesThisStreet < MAX_RAISES_PER_STREET;
+
+  /** @type {LegalAction[]} */
+  const actions = [];
+  if (canSeatFold(state.currentBet, seatBet)) {
+    actions.push({ kind: "fold", actionId: ACT_FOLD });
+  }
+  if (!isOpenLimpForbidden(state, s, toCall, canRaise)) {
+    actions.push({ kind: "checkCall", actionId: ACT_CHECK_CALL });
+  }
+
+  if (canRaise) {
     actions.push(...computeLegalRaises(state, stack, seatBet, toCall, allInTo));
   }
   return actions;
@@ -398,6 +425,7 @@ function applyCall(state, s, activeSeat) {
   state.streetBets[s] = prevBet + paid;
   state.totalBets[s] += paid;
   state.pot += paid;
+  if (state.street === 0) state.hasPreflopCall = true;
   state.history.push({
     seat: s,
     street: state.street,
@@ -408,6 +436,20 @@ function applyCall(state, s, activeSeat) {
     },
     stackAfterBb: seatStack(nextSeat) / bb,
   });
+}
+
+/**
+ * @param {AggressorState} aggressors
+ * @param {Street} street
+ * @param {SeatIndex} seat
+ * @returns {AggressorState}
+ */
+function recordRaiseAggressor(aggressors, street, seat) {
+  if (street === 0) return { kind: "withPreflop", preflop: seat, last: seat };
+  if (aggressors.kind === "withPreflop") {
+    return { kind: "withPreflop", preflop: aggressors.preflop, last: seat };
+  }
+  return { kind: "postflopOnly", last: seat };
 }
 
 /**
@@ -453,6 +495,7 @@ function applyRaise(state, s, activeSeat, targetTo) {
     if (inc >= state.lastRaiseSize) state.lastRaiseSize = inc;
     state.currentBet = targetTo;
     state.raisesThisStreet += 1;
+    state.aggressors = recordRaiseAggressor(state.aggressors, state.street, s);
   }
   state.history.push({
     seat: s,
@@ -614,5 +657,8 @@ export function dealInitialState(button, stacks, hole, board) {
     raisesThisStreet: 0,
     phase: resolveOpeningPhase(seats, streetBets, bbSeat),
     history: [],
+    aggressors: { kind: "none" },
+    sbSeat,
+    hasPreflopCall: false,
   };
 }

@@ -40,21 +40,21 @@ uv sync --extra dev
 
 ### Exporting & Deploying to Production
 
-Export the Strategy Network from a compatible `.pt` checkpoint to the compact `.dcp` binary format (~6–16 MB float32 depending on width/depth) served directly by Pluton Poker's zero-dependency Node.js engine (`src/backend/deepcfr/serve.js`). Checkpoints and `.dcp` blueprints must match the current encoder feature layout; earlier checkpoints trained against an older feature layout are rejected at load time.
+Export the Strategy Network from a compatible `.pt` checkpoint to the compact `.dcp` binary format (~6–19 MB float32 depending on width/depth) served directly by Pluton Poker's zero-dependency Node.js engine (`src/backend/deepcfr/serve.js`). Checkpoints and `.dcp` blueprints must match the current encoder feature layout; earlier checkpoints trained against an older feature layout are rejected at load time.
 
 ```bash
 # 1. Export strategy weights
 .venv/bin/deepcfr export \
-  --checkpoint runs/v5_512x6_600/ckpt_iter_0500.pt \
-  --out runs/v5_512x6_600/deepcfr-v5.dcp
+  --checkpoint runs/v6_512x8_500/ckpt_iter_0500.pt \
+  --out runs/v6_512x8_500/deepcfr-v6.dcp
 
 # 2. Test locally with the pure Node.js server
 BOT_ENGINE_PATH=./src/backend/deepcfr/serve.js \
-BOT_BLUEPRINT_PATH=./bot-trainer/runs/v5_512x6_600/deepcfr-v5.dcp \
+BOT_BLUEPRINT_PATH=./bot-trainer/runs/v6_512x8_500/deepcfr-v6.dcp \
 npm start
 
 # 3. Upload to production EBS volume and deploy
-npm run upload:blueprint -- bot-trainer/runs/v5_512x6_600/deepcfr-v5.dcp
+npm run upload:blueprint -- bot-trainer/runs/v6_512x8_500/deepcfr-v6.dcp
 ```
 
 During training, you can also serve `.pt` checkpoints directly without exporting via `BOT_ENGINE_PATH="./bot-trainer/bin/deepcfr-serve"`.
@@ -62,24 +62,39 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 ## Design Decisions
 
 - **No card bucketing, variable stacks native.** Canonical suit-isomorphic card
-  embeddings plus lossless hand/board structure (including exact postflop
-  showdown strength percentiles and board-danger/blocker indicators), stack/SPR,
-  and continuous betting-history features let a single neural network generalize
-  across arbitrary stack depths and exact human bet sizes without a shadow tree.
-- **Rao-Blackwellized all-in payoffs.** When all remaining players are all-in
-  before the river, the native traversal averages showdown outcomes over unseen
-  board runouts (exact enumeration on the turn, multi-runout sampling earlier)
-  to reduce advantage variance without biasing equilibrium regrets.
+  embeddings plus lossless hand/board structure (including exact 169-hand HU and
+  6-max preflop equities, postflop showdown strength percentiles, multiway
+  strength scaling, board-danger/blocker indicators, and preflop/last aggressor
+  flags), stack/SPR, and continuous betting-history features let a single neural
+  network generalize across arbitrary stack depths and exact human bet sizes
+  without a shadow tree.
+- **Pluribus-style compact 3-size action tree & no non-SB open-limping.**
+  Keeping 2–3 distinct raise sizes per street (plus all-in) cuts branching
+  factor in half compared to 5-size trees while preserving small, medium/large,
+  and overbet leverage. Disallowing open-limps from non-SB seats (while keeping
+  SB limping and over-limping vs a limper legal) removes the zero-rake
+  open-limp equilibrium trap, speeds traversal, and dramatically improves
+  preflop GTO alignment and big-blind defense. Training supports a configurable
+  mix of open-limp deals (`--open-limp-pct`) so the model stays in-distribution
+  against limping opponents.
+- **Rao-Blackwellized all-in payoffs & Dual-Board `Chance-2x` preflop→flop averaging.**
+  All-in runouts before the river average showdown outcomes over unseen boards
+  (exact on the turn, multi-runout sampling earlier). Preflop→flop transitions
+  branch across two independent flop boards (`--chance-branches 2`) and average
+  their counterfactual values, cutting preflop regret variance while reusing
+  each deal across all six traverser seats for amortized evaluation and
+  antithetic cross-seat variance reduction.
 - **GPU-CFR for verification, Deep CFR for 6-max.** Compiling finite games into
   static depth-level GPU arrays with CUDA Graph Replay verifies exact Nash
   convergence on Leduc Hold'em; full 6-max NLHE uses batched external-sampling
-  Deep CFR with GPU-resident reservoir buffers and CUDA-graphed BF16/fused-AdamW
-  cosine-LR updates (with fresh advantage network initialization each iteration,
-  verified on Leduc to outperform warm-starting).
+  Deep CFR with GPU-resident reservoir buffers, configurable iteration weighting,
+  optional SD-CFR snapshot distillation (`--sdcfr-snapshot-every`), and
+  CUDA-graphed BF16/fused-AdamW cosine-LR updates (with fresh advantage network
+  initialization each iteration, verified on Leduc to outperform warm-starting).
 - **Scale-invariant advantage normalization & stratified weighted reservoirs.**
   Dividing regrets by a deterministic pot-and-effective-stack infoset scale is
-  unbiased and exact under regret matching while equalizing gradient variance
-  across streets and 20–200 BB stack depths. Infoset-stratified Horvitz-Thompson
+  unbiased and exact under regret matching while preventing deep-stack preflop
+  gradients from vanishing across 15–400 BB stacks. Infoset-stratified Horvitz-Thompson
   weighted reservoirs give rare preflop spots dedicated capacity and minibatch
   share while evicting noisy early iterations proportionally to cumulative
   weight.
@@ -89,16 +104,16 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 - **Native C++ traversal with batched GPU inference.** Pure Python tree stepping
   and feature encoding left the GPU idle; compiling the identical state machine
   and encoder into a C++17/OpenMP shared library drives large BF16 GPU waves at
-  >1M nodes/sec while keeping the Python implementation as a differential test
+  ~1M nodes/sec while keeping the Python implementation as a differential test
   reference. The Python, C++, and production JavaScript (`src/backend/deepcfr/`)
   encoders share the same feature layout contract, verified by cross-runtime
   parity tests so exported `.dcp` models serve identically in Node.js without
   Python or PyTorch.
 - **Measurement discipline.** Every training run is evaluated with duplicate
   deals against scripted recreational archetypes, a multiway LBR probe,
-  Acevedo's 6-max preflop charts, GPU-batched checkpoint-vs-checkpoint matches
-  (`deepcfr vs-ckpt`), and direct head-to-head matches against `noregrets` over
-  the shared Pluton JSON-lines protocol.
+  Acevedo's 6-max preflop charts, GPU-batched concrete-action checkpoint-vs-checkpoint
+  matches, and direct head-to-head matches over the shared Pluton JSON-lines
+  protocol.
 
 ## Measured Benchmarks (RTX 3060 Ti 8 GB + Ryzen 5 7600)
 
@@ -133,7 +148,23 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 | **H2H vs `native_v2` (100 BB, 12k hands)** | — | — | **`+67 ± 421`** (1v5) / **`-590 ± 425`** (5v1) |
 | **H2H vs `noregrets` (100 BB, 3.6k hands)** | — | `+675` / `-599` | **`+220 ± 794`** (1v5) / **`-757 ± 831`** (5v1) |
 
-### 4. Next Scaling Steps
+### 4. 6-Max NLHE `v6_512x8_500` vs Live `v5_500`
 
-1. **Real-time turn/river subgame refinement:** Adding a lightweight value head or depth-limited search in Node.js for late-street spots.
-2. **Longer training runs:** Scaling to `600–800` iterations with `512x6` (`14.9 MB`, `~3 ms/decision` in Node.js) for tighter multiway postflop convergence.
+`v6_512x8_500` trained for `500` iterations × `42,840` traversals (`21.42M` traversals, `~42.8M` flop-board rollouts via Dual-Board `Chance-2x`, `5.97B` nodes, `5h 15m` on RTX 3060 Ti, `512×8` ResNet, `220` features, Pluribus 3-size + no-open-limp tree, `t²/t²` weighting, `15–400 BB`, `strat_loss = 0.3462`):
+
+| Metric | Live `v5_500` (`512×6`, 8% prune) | **`v6_512x8_500`** (`512×8`, 12% prune) |
+| --- | --- | --- |
+| Served artifact size / Node.js latency | `15.31 MB` / `2.98 ms/dec` | **`18.97 MB` / `3.61 ms/dec`** |
+| Acevedo 100 BB `mean_L1` / `top1` / `jam` | `0.596` / `69.0%` / `0.54%` | **`0.312` (-48%) / `84.8%` (+15.8 pp) / `0.07%`** |
+| `LJ` / `BTN` Acevedo `top1` | `87.3%` / `23.5%` | **`97.6%` / `93.7%`** (`BTN VPIP 42.3%` vs `43.5%`) |
+| `BB vs BTN 2.5x` defend (`77/K9s/J9s/98s`) | `40/44/17/27%` | **`100/100/86/89%`** |
+| Concrete H2H Fixed 100 BB (36k hands) | baseline | **`+59.6 ± 89.6 mbb/h`** (`1v5 +24.5`, `5v1 +94.7`) |
+| Concrete H2H Variable 20–200 BB (36k hands) | baseline | **`+34.4 ± 75.7 mbb/h`** (`1v5 +15.3`, `5v1 +53.6`) |
+| Paired vs `station` (6k hands) | `+2,110.8 mbb/h` | **`+3,821.7 mbb/h`** (`+1,711`) |
+
+### 5. Promising Follow-ups
+
+1. **Fresh full-scale training with `--open-limp-pct 20`:** Training `v6_500` with 0% non-SB open-limps left `BB` out-of-distribution when opponents open-limped from LJ/HJ/CO/BTN (`v5_500` traps `AA/AK/77` on ~50% of hands, costing `-1,594 mbb/h` in `BB`). An 80-iter mixed-limp continuation (`--open-limp-pct 30`) recovered `+429 mbb/h` in `BB` vs `v5_500`, `+452 mbb/h` in `BB` vs `tag_rec`, and boosted `mixed` (`+329`), `station` (`+3,642`), and `maniac` (`+330`), while proving fresh training from iter 1 beats warm-restarting (`+93.7 ± 88.8 mbb/h`). Running a fresh 500–600 iter `v6.1` with `--open-limp-pct 20` (inference still forbids non-SB open-limps) is the highest-leverage next training run.
+2. **Deeper/wider late-street capacity & Turn→River `Chance-2x`:** Extending `Chance-2x` board averaging to Turn→River transitions (or training a dedicated postflop/river value head) to further reduce late-street regret variance on deep `200–400 BB` stacks.
+3. **Lightweight inference-time river subgame refinement:** Adding fast depth-limited river search in Node.js (budgeted `< 15 ms/decision`) using the blueprint strategy as prior for high-leverage river pots.
+4. **Separate `BB_VS_RFI` reservoir stratification bucket:** Splitting `PF-Raised` into `BB_VS_RFI` vs `3bet/4bet` buckets to push `BB_VS_BTN_OPEN` and `BB_VS_LJ_OPEN` VPIP even closer to Acevedo GTO (`56.9%` / `28.7%`).

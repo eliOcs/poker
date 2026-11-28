@@ -6,6 +6,7 @@ import {
   computeHandStrengthPct,
   evaluateHand5to7,
 } from "./cards.js";
+import { lookupPreflopEquities } from "./preflop-equity.js";
 import {
   NUM_SEATS,
   SEAT_INDICES,
@@ -35,7 +36,9 @@ const LEGAL_ACTION_OFFSET = 78;
 const HISTORY_OFFSET = 94;
 const POSTFLOP_EXTRA_OFFSET = HISTORY_OFFSET + HIST_SLOTS * HIST_FEAT_DIM;
 const POSTFLOP_EXTRA_DIM = 9;
-export const NLHE_FEATURE_DIM = POSTFLOP_EXTRA_OFFSET + POSTFLOP_EXTRA_DIM;
+const V6_EXTRA_OFFSET = POSTFLOP_EXTRA_OFFSET + POSTFLOP_EXTRA_DIM;
+const V6_EXTRA_DIM = 5;
+export const NLHE_FEATURE_DIM = V6_EXTRA_OFFSET + V6_EXTRA_DIM;
 
 const STRAIGHT_WINDOWS = [
   0b11111 << 8,
@@ -61,6 +64,18 @@ function intAt(arr, idx) {
   const value = arr[idx];
   if (value === undefined) {
     throw new RangeError(`Int32Array index ${idx} out of bounds`);
+  }
+  return value;
+}
+
+/**
+ * @param {Float32Array} arr
+ * @param {number} idx
+ */
+function floatAt(arr, idx) {
+  const value = arr[idx];
+  if (value === undefined) {
+    throw new RangeError(`Float32Array index ${idx} out of bounds`);
   }
   return value;
 }
@@ -375,6 +390,19 @@ function writeScalarFeatures(out, state, hero) {
   out[SCALAR_OFFSET + 9] = summary.canActCount / NUM_SEATS;
   out[SCALAR_OFFSET + 10] = Number(toCall > 0);
   out[SCALAR_OFFSET + 11] = summary.behindOpps / summary.liveOpps;
+
+  const { hu, sixMax } = lookupPreflopEquities(state.hole[hero]);
+  const hs = floatAt(out, POSTFLOP_EXTRA_OFFSET + 0);
+  out[V6_EXTRA_OFFSET + 0] = state.street > 0 ? hs ** summary.liveOpps : 0.0;
+  out[V6_EXTRA_OFFSET + 1] = hu;
+  out[V6_EXTRA_OFFSET + 2] = sixMax;
+  out[V6_EXTRA_OFFSET + 3] = Number(
+    state.aggressors.kind === "withPreflop" &&
+      state.aggressors.preflop === hero,
+  );
+  out[V6_EXTRA_OFFSET + 4] = Number(
+    state.aggressors.kind !== "none" && state.aggressors.last === hero,
+  );
 }
 
 /**

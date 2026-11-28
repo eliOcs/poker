@@ -195,7 +195,14 @@ def _pick_first_legal(mask: list[bool], preferred: tuple[AbstractActionId, ...])
     for a in preferred:
         if mask[a]:
             return a
-    return ACT_CHECK_CALL
+    for a in ABSTRACT_ACTION_IDS:
+        if mask[a]:
+            return a
+    raise ValueError("No legal actions available in mask")
+
+
+def _call_or_open(mask: list[bool]) -> AbstractActionId:
+    return _pick_first_legal(mask, (ACT_CHECK_CALL, ACT_RAISE_SMALL, ACT_RAISE_POT, ACT_ALL_IN, ACT_FOLD))
 
 
 class _DecisionCtx:
@@ -241,16 +248,16 @@ def _act_station(ctx: _DecisionCtx) -> AbstractActionId:
         return ACT_CHECK_CALL
     if ctx.r < 0.05 and ctx.mask[ACT_FOLD]:
         return ACT_FOLD
-    return ACT_CHECK_CALL
+    return _call_or_open(ctx.mask)
 
 
 def _act_nit_preflop(ctx: _DecisionCtx) -> AbstractActionId:
     strength = _preflop_strength_score(ctx.st.hole[ctx.seat])
     if strength >= 0.78:
         return _pick_first_legal(ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_CHECK_CALL))
-    if strength >= 0.62 and ctx.to_call <= 3 * ctx.st.big_blind:
+    if strength >= 0.62 and ctx.to_call <= 3 * ctx.st.big_blind and ctx.mask[ACT_CHECK_CALL]:
         return ACT_CHECK_CALL
-    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+    return ACT_FOLD if ctx.mask[ACT_FOLD] else _call_or_open(ctx.mask)
 
 
 def _act_nit_postflop(ctx: _DecisionCtx) -> AbstractActionId:
@@ -267,8 +274,8 @@ def _act_maniac_preflop(ctx: _DecisionCtx) -> AbstractActionId:
     if strength >= 0.35 or ctx.r < 0.45:
         if ctx.r < 0.65:
             return _pick_first_legal(ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_RAISE_MED, ACT_ALL_IN))
-        return ACT_CHECK_CALL
-    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+        return _call_or_open(ctx.mask)
+    return ACT_FOLD if ctx.mask[ACT_FOLD] else _call_or_open(ctx.mask)
 
 
 def _act_maniac_postflop(ctx: _DecisionCtx) -> AbstractActionId:
@@ -291,9 +298,9 @@ def _act_tag_rec_preflop(ctx: _DecisionCtx) -> AbstractActionId:
             return _pick_first_legal(ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_CHECK_CALL))
         if ctx.to_call == 0:
             return ACT_CHECK_CALL
-        if eff_s >= 0.54 and ctx.to_call <= st.big_blind:
+        if eff_s >= 0.54 and ctx.to_call <= st.big_blind and ctx.mask[ACT_CHECK_CALL]:
             return ACT_CHECK_CALL
-        return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+        return ACT_FOLD if ctx.mask[ACT_FOLD] else _call_or_open(ctx.mask)
     if st.raises_this_street == 1:
         if strength >= 0.80:
             return _pick_first_legal(ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_ALL_IN, ACT_CHECK_CALL))

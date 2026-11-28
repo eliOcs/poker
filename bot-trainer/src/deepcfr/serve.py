@@ -88,7 +88,7 @@ class DecisionResponseDict(TypedDict):
 
 
 MAX_JS_SAFE_INT = (1 << 53) - 1
-PROB_CUTOFF = 0.08
+PROB_CUTOFF = 0.12
 
 
 def _require_strict_int(value: object, name: str) -> int:
