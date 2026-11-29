@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <optional>
 #include <variant>
 #include <vector>
 
@@ -477,17 +478,40 @@ struct ActionRec {
 
 constexpr int MAX_BOARDS = 2;
 
+struct DealSizing {
+  float pf_open_small_bb = 2.5f;
+  float pf_open_pot_mult = 1.0f;
+  float pf_3bet_small_mult = 3.0f;
+  float pf_3bet_large_mult = 4.2f;
+  float pf_4bet_small_mult = 2.4f;
+  float flop_frac[3] = {0.33f, 0.75f, 1.50f};
+  float turn_frac[3] = {0.40f, 0.85f, 1.50f};
+  float river_frac[3] = {0.40f, 0.85f, 1.50f};
+};
+
+struct RiverRunout {
+  int32_t card = 0;
+  int32_t hand_ranks[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
+  int32_t board_score = 0;
+  float hs[NUM_SEATS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+};
+
+struct BoardRunouts {
+  RiverRunout primary{};
+  std::optional<RiverRunout> alternate;
+};
+
 struct DealData {
   int32_t hole[NUM_SEATS][2];
   int32_t board[MAX_BOARDS][5];
   int32_t rem_deck[MAX_BOARDS][40];
-  int32_t hand_ranks[MAX_BOARDS][NUM_SEATS];
-  int32_t board_river_score[MAX_BOARDS];
-  float hs[MAX_BOARDS][NUM_SEATS][3];
+  float hs_flop_turn[MAX_BOARDS][NUM_SEATS][2];
+  BoardRunouts rivers[MAX_BOARDS];
   int32_t initial_stacks[NUM_SEATS];
   int32_t button;
   uint64_t seed;
   bool allow_non_sb_open_limp;
+  DealSizing sizing;
 };
 
 struct ActivePhase {
@@ -567,6 +591,7 @@ inline AggressorState record_raise_aggressor(const AggressorState& aggressors, S
 struct HandState {
   int32_t deal_idx;
   uint8_t board_idx = 0;
+  RiverRunout river{};
   SeatState seats[NUM_SEATS] = {
     FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0},
     FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0},
@@ -706,7 +731,7 @@ void resolve_showdown_with_ranks(
 
 inline void finish_hand(HandState& st, const DealData& deal) {
   int32_t chip_payoffs[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
-  resolve_showdown_with_ranks(st, deal.button, deal.hand_ranks[st.board_idx], chip_payoffs);
+  resolve_showdown_with_ranks(st, deal.button, st.river.hand_ranks, chip_payoffs);
   TerminalPhase term{};
   for (int i = 0; i < NUM_SEATS; ++i) {
     term.payoffs_bb[i] = static_cast<float>(chip_payoffs[i]) / static_cast<float>(BIG_BLIND);
@@ -806,7 +831,7 @@ inline void advance_street(HandState& st, const DealData& deal) {
 }
 
 void compute_legal_actions(
-    const HandState& st, uint8_t mask[NUM_ACTIONS], int32_t amounts[NUM_ACTIONS]) {
+    const HandState& st, const DealData& deal, uint8_t mask[NUM_ACTIONS], int32_t amounts[NUM_ACTIONS]) {
   std::memset(mask, 0, NUM_ACTIONS);
   std::memset(amounts, 0, sizeof(int32_t) * NUM_ACTIONS);
   if (is_terminal(st)) return;
@@ -841,35 +866,37 @@ void compute_legal_actions(
   int pot_after_call = st.pot + to_call;
   int cand[NUM_ACTIONS];
   bool has_cand[NUM_ACTIONS] = {false, false, false, false, false, false, false, false};
+  const DealSizing& sz = deal.sizing;
 
   if (st.street == Street::Preflop) {
     if (st.raises_this_street == 0) {
-      cand[ACT_RAISE_SMALL] = static_cast<int>(std::llrint(2.5 * BIG_BLIND));
+      cand[ACT_RAISE_SMALL] = static_cast<int>(std::llrint(sz.pf_open_small_bb * BIG_BLIND));
       has_cand[ACT_RAISE_SMALL] = true;
-      cand[ACT_RAISE_POT] = st.current_bet + pot_after_call;
+      cand[ACT_RAISE_POT] = st.current_bet + static_cast<int>(std::llrint(sz.pf_open_pot_mult * pot_after_call));
       has_cand[ACT_RAISE_POT] = true;
     } else if (st.raises_this_street == 1) {
-      cand[ACT_RAISE_SMALL] = static_cast<int>(std::llrint(3.0 * st.current_bet));
+      cand[ACT_RAISE_SMALL] = static_cast<int>(std::llrint(sz.pf_3bet_small_mult * st.current_bet));
       has_cand[ACT_RAISE_SMALL] = true;
-      cand[ACT_RAISE_LARGE] = static_cast<int>(std::llrint(4.2 * st.current_bet));
+      cand[ACT_RAISE_LARGE] = static_cast<int>(std::llrint(sz.pf_3bet_large_mult * st.current_bet));
       has_cand[ACT_RAISE_LARGE] = true;
     } else {
-      cand[ACT_RAISE_SMALL] = static_cast<int>(std::llrint(2.4 * st.current_bet));
+      cand[ACT_RAISE_SMALL] = static_cast<int>(std::llrint(sz.pf_4bet_small_mult * st.current_bet));
       has_cand[ACT_RAISE_SMALL] = true;
     }
   } else if (st.street == Street::Flop) {
-    cand[ACT_RAISE_SMALL] = st.current_bet + static_cast<int>(std::llrint(0.33 * pot_after_call));
+    cand[ACT_RAISE_SMALL] = st.current_bet + static_cast<int>(std::llrint(sz.flop_frac[0] * pot_after_call));
     has_cand[ACT_RAISE_SMALL] = true;
-    cand[ACT_RAISE_LARGE] = st.current_bet + static_cast<int>(std::llrint(0.75 * pot_after_call));
+    cand[ACT_RAISE_LARGE] = st.current_bet + static_cast<int>(std::llrint(sz.flop_frac[1] * pot_after_call));
     has_cand[ACT_RAISE_LARGE] = true;
-    cand[ACT_RAISE_OVERBET] = st.current_bet + static_cast<int>(std::llrint(1.50 * pot_after_call));
+    cand[ACT_RAISE_OVERBET] = st.current_bet + static_cast<int>(std::llrint(sz.flop_frac[2] * pot_after_call));
     has_cand[ACT_RAISE_OVERBET] = true;
   } else {
-    cand[ACT_RAISE_MED] = st.current_bet + static_cast<int>(std::llrint(0.40 * pot_after_call));
+    const float* fr = (st.street == Street::Turn) ? sz.turn_frac : sz.river_frac;
+    cand[ACT_RAISE_MED] = st.current_bet + static_cast<int>(std::llrint(fr[0] * pot_after_call));
     has_cand[ACT_RAISE_MED] = true;
-    cand[ACT_RAISE_POT] = st.current_bet + static_cast<int>(std::llrint(0.85 * pot_after_call));
+    cand[ACT_RAISE_POT] = st.current_bet + static_cast<int>(std::llrint(fr[1] * pot_after_call));
     has_cand[ACT_RAISE_POT] = true;
-    cand[ACT_RAISE_OVERBET] = st.current_bet + static_cast<int>(std::llrint(1.50 * pot_after_call));
+    cand[ACT_RAISE_OVERBET] = st.current_bet + static_cast<int>(std::llrint(fr[2] * pot_after_call));
     has_cand[ACT_RAISE_OVERBET] = true;
   }
 
@@ -1005,6 +1032,7 @@ void encode_state_vec(
   int32_t raw_c[7];
   int c0 = deal.hole[hero][0], c1 = deal.hole[hero][1];
   const int32_t* cur_board = deal.board[st.board_idx];
+  const RiverRunout& river = st.river;
   raw_c[0] = std::max(c0, c1);
   raw_c[1] = std::min(c0, c1);
   if (st.street != Street::Preflop) {
@@ -1017,7 +1045,7 @@ void encode_state_vec(
     raw_c[2] = raw_c[3] = raw_c[4] = ABSENT_CARD;
   }
   raw_c[5] = (st.street == Street::Turn || st.street == Street::River) ? cur_board[3] : ABSENT_CARD;
-  raw_c[6] = (st.street == Street::River) ? cur_board[4] : ABSENT_CARD;
+  raw_c[6] = (st.street == Street::River) ? river.card : ABSENT_CARD;
 
   int suit_map[4] = {-1, -1, -1, -1};
   int next_s = 0;
@@ -1058,7 +1086,7 @@ void encode_state_vec(
     int b_rank_mask = 0;
     uint8_t on_board[52] = {0};
     for (int i = 0; i < vis; ++i) {
-      int bc = cur_board[i];
+      int bc = (i == 4) ? river.card : cur_board[i];
       all_c[2 + i] = bc;
       int br = bc >> 2;
       if (br > max_b_rank) max_b_rank = br;
@@ -1121,8 +1149,9 @@ void encode_state_vec(
     out[30] = (max_suit == 2) ? 1.0f : 0.0f;
     out[31] = max_b_rank / 12.0f;
 
-    int st_idx = (st.street == Street::Flop) ? 0 : (st.street == Street::Turn ? 1 : 2);
-    out[POSTFLOP_EXTRA_OFFSET + 0] = deal.hs[st.board_idx][hero][st_idx];
+    out[POSTFLOP_EXTRA_OFFSET + 0] = (st.street == Street::River)
+        ? river.hs[hero]
+        : deal.hs_flop_turn[st.board_idx][hero][st.street == Street::Flop ? 0 : 1];
     out[POSTFLOP_EXTRA_OFFSET + 1] = ((sc >> 16) & 0xF) / 12.0f;
     out[POSTFLOP_EXTRA_OFFSET + 2] = ((sc >> 12) & 0xF) / 12.0f;
 
@@ -1145,7 +1174,7 @@ void encode_state_vec(
     }
 
     if (vis == 5) {
-      out[POSTFLOP_EXTRA_OFFSET + 8] = (sc == deal.board_river_score[st.board_idx]) ? 1.0f : 0.0f;
+      out[POSTFLOP_EXTRA_OFFSET + 8] = (sc == river.board_score) ? 1.0f : 0.0f;
     }
   }
 
@@ -1245,6 +1274,7 @@ void encode_state_vec(
 void init_root_state(HandState& st, const DealData& deal, int deal_idx) {
   st = HandState{};
   st.deal_idx = deal_idx;
+  st.river = deal.rivers[0].primary;
   for (int i = 0; i < NUM_SEATS; ++i) {
     if (deal.initial_stacks[i] < 0) std::abort();
     st.seats[i] = (deal.initial_stacks[i] == 0)
@@ -1362,25 +1392,37 @@ enum class StackMode : int32_t {
   Variable = 1,
 };
 
-void populate_deal_board(DealData& d, int b_idx, const int32_t rem40[40]) {
+void populate_river_runout(
+    const int32_t hole[NUM_SEATS][2],
+    const int32_t board4[4],
+    int32_t river_card,
+    RiverRunout& out) {
+  int32_t b5[5] = {board4[0], board4[1], board4[2], board4[3], river_card};
+  out.card = river_card;
+  for (int s = 0; s < NUM_SEATS; ++s) {
+    int32_t c7[7] = {hole[s][0], hole[s][1], b5[0], b5[1], b5[2], b5[3], b5[4]};
+    out.hand_ranks[s] = eval_hand_5to7(c7, 7);
+  }
+  out.board_score = eval_hand_5to7(b5, 5);
+  compute_board_hs_all_seats(hole, b5, 5, out.hs);
+}
+
+void populate_deal_board(DealData& d, int b_idx, const int32_t rem40[40], uint8_t num_rivers) {
   for (int b = 0; b < 5; ++b) d.board[b_idx][b] = rem40[b];
   for (int r_i = 0; r_i < 40; ++r_i) d.rem_deck[b_idx][r_i] = rem40[r_i];
-  for (int s = 0; s < NUM_SEATS; ++s) {
-    int32_t c7[7] = {
-      d.hole[s][0], d.hole[s][1],
-      d.board[b_idx][0], d.board[b_idx][1], d.board[b_idx][2],
-      d.board[b_idx][3], d.board[b_idx][4]
-    };
-    d.hand_ranks[b_idx][s] = eval_hand_5to7(c7, 7);
-  }
-  d.board_river_score[b_idx] = eval_hand_5to7(d.board[b_idx], 5);
   float hs_tmp[NUM_SEATS];
   compute_board_hs_all_seats(d.hole, d.board[b_idx], 3, hs_tmp);
-  for (int s = 0; s < NUM_SEATS; ++s) d.hs[b_idx][s][0] = hs_tmp[s];
+  for (int s = 0; s < NUM_SEATS; ++s) d.hs_flop_turn[b_idx][s][0] = hs_tmp[s];
   compute_board_hs_all_seats(d.hole, d.board[b_idx], 4, hs_tmp);
-  for (int s = 0; s < NUM_SEATS; ++s) d.hs[b_idx][s][1] = hs_tmp[s];
-  compute_board_hs_all_seats(d.hole, d.board[b_idx], 5, hs_tmp);
-  for (int s = 0; s < NUM_SEATS; ++s) d.hs[b_idx][s][2] = hs_tmp[s];
+  for (int s = 0; s < NUM_SEATS; ++s) d.hs_flop_turn[b_idx][s][1] = hs_tmp[s];
+  populate_river_runout(d.hole, d.board[b_idx], rem40[4], d.rivers[b_idx].primary);
+  if (num_rivers > 1) {
+    RiverRunout alt{};
+    populate_river_runout(d.hole, d.board[b_idx], rem40[5], alt);
+    d.rivers[b_idx].alternate = alt;
+  } else {
+    d.rivers[b_idx].alternate.reset();
+  }
 }
 
 void deal_and_evaluate_batch(
@@ -1388,39 +1430,44 @@ void deal_and_evaluate_batch(
     int32_t num_deals,
     int32_t deal_offset,
     int32_t chance_branches,
+    int32_t turn_chance_branches,
     int32_t open_limp_pct,
+    int32_t sizing_jitter_pct,
     uint64_t seed,
     StackMode stack_mode,
     double log_min,
     double log_max) {
+  const uint8_t num_rivers = static_cast<uint8_t>(turn_chance_branches);
 #pragma omp parallel for schedule(static)
   for (int32_t i = 0; i < num_deals; ++i) {
     uint64_t deal_seed = seed ^ (static_cast<uint64_t>(deal_offset + i + 1) * 0x9e3779b97f4a7c15ULL);
     Xoshiro256PlusPlus rng(deal_seed);
     int deck[52];
     for (int c = 0; c < 52; ++c) deck[c] = c;
-    for (int k = 0; k < 17; ++k) {
+    for (int k = 0; k < 18; ++k) {
       int j = k + rng.next_int(52 - k);
       std::swap(deck[k], deck[j]);
     }
     DealData& d = deals[i];
     d.seed = deal_seed;
-    d.allow_non_sb_open_limp = ((deal_offset + i) % 100) < open_limp_pct;
+    int pct_bucket = (deal_offset + i) % 100;
+    d.allow_non_sb_open_limp = pct_bucket < open_limp_pct;
+    d.sizing = DealSizing{};
     for (int s = 0; s < NUM_SEATS; ++s) {
       d.hole[s][0] = deck[s * 2];
       d.hole[s][1] = deck[s * 2 + 1];
     }
     int32_t rem0[40];
     for (int r_i = 0; r_i < 40; ++r_i) rem0[r_i] = deck[12 + r_i];
-    populate_deal_board(d, 0, rem0);
+    populate_deal_board(d, 0, rem0, num_rivers);
     for (int b_idx = 1; b_idx < chance_branches; ++b_idx) {
       int32_t rem_alt[40];
       for (int r_i = 0; r_i < 40; ++r_i) rem_alt[r_i] = deck[12 + r_i];
-      for (int k = 0; k < 5; ++k) {
+      for (int k = 0; k < 6; ++k) {
         int j = k + rng.next_int(40 - k);
         std::swap(rem_alt[k], rem_alt[j]);
       }
-      populate_deal_board(d, b_idx, rem_alt);
+      populate_deal_board(d, b_idx, rem_alt, num_rivers);
     }
     d.button = rng.next_int(NUM_SEATS);
     if (stack_mode == StackMode::Fixed) {
@@ -1440,24 +1487,58 @@ void deal_and_evaluate_batch(
         }
       }
     }
+    if (pct_bucket < sizing_jitter_pct) {
+      auto log_unif = [&](double lo, double hi) -> float {
+        return static_cast<float>(std::exp(std::log(lo) + rng.next_f64() * (std::log(hi) - std::log(lo))));
+      };
+      d.sizing.pf_open_small_bb = static_cast<float>(2.0 + rng.next_f64() * 0.8);
+      d.sizing.pf_open_pot_mult = log_unif(0.9, 2.2);
+      d.sizing.pf_3bet_small_mult = log_unif(2.0, 3.2);
+      d.sizing.pf_3bet_large_mult = log_unif(3.6, 5.5);
+      d.sizing.pf_4bet_small_mult = log_unif(2.0, 2.8);
+      for (int st_i = 0; st_i < 3; ++st_i) {
+        float* fr = (st_i == 0) ? d.sizing.flop_frac : (st_i == 1 ? d.sizing.turn_frac : d.sizing.river_frac);
+        fr[0] = log_unif(0.08, 0.42);
+        fr[1] = log_unif(0.50, 1.10);
+        fr[2] = log_unif(1.25, 2.50);
+      }
+    }
   }
 }
 
-inline bool should_split_flop(
+enum class ChanceSplitKind : uint8_t {
+  None = 0,
+  Flop = 1,
+  River = 2,
+};
+
+inline ChanceSplitKind chance_split_kind(
     const HandState& parent_st,
     const HandState& child_st,
+    const DealData& deal,
     int32_t chance_branches,
     int32_t hand_nodes,
     int32_t max_nodes_per_hand) {
-  return chance_branches > 1 &&
-         parent_st.street == Street::Preflop &&
-         !is_terminal(child_st) &&
-         child_st.street == Street::Flop &&
-         hand_nodes < max_nodes_per_hand;
+  if (is_terminal(child_st) || hand_nodes >= max_nodes_per_hand) {
+    return ChanceSplitKind::None;
+  }
+  if (chance_branches > 1 &&
+      parent_st.street == Street::Preflop &&
+      child_st.street == Street::Flop) {
+    return ChanceSplitKind::Flop;
+  }
+  if (deal.rivers[child_st.board_idx].alternate.has_value() &&
+      parent_st.street == Street::Turn &&
+      child_st.street == Street::River) {
+    return ChanceSplitKind::River;
+  }
+  return ChanceSplitKind::None;
 }
 
 inline void spawn_chance_children(
     int32_t chance_nid,
+    ChanceSplitKind kind,
+    const DealData& deal,
     std::vector<TreeNode>& nodes,
     std::vector<int32_t>& next_frontier,
     std::vector<int32_t>& hand_node_counts) {
@@ -1472,7 +1553,13 @@ inline void spawn_chance_children(
     bnode.value = 0.0f;
     bnode.expansion = Unexpanded{};
     bnode.state = base_st;
-    bnode.state.board_idx = static_cast<uint8_t>(b);
+    if (kind == ChanceSplitKind::Flop) {
+      bnode.state.board_idx = static_cast<uint8_t>(b);
+      bnode.state.river = deal.rivers[b].primary;
+    } else {
+      const BoardRunouts& br = deal.rivers[base_st.board_idx];
+      bnode.state.river = (b == 0) ? br.primary : br.alternate.value();
+    }
     int32_t bid = static_cast<int32_t>(nodes.size());
     nodes.push_back(bnode);
     next_frontier.push_back(bid);
@@ -1523,8 +1610,9 @@ bool expand_wave_frontier(
       uint8_t* m_ptr = wave_masks.data() + static_cast<size_t>(k) * NUM_ACTIONS;
       int32_t* a_ptr = wave_amounts.data() + static_cast<size_t>(k) * NUM_ACTIONS;
       float* f_ptr = wave_feats.data() + static_cast<size_t>(k) * FEATURE_DIM;
-      compute_legal_actions(tn.state, m_ptr, a_ptr);
-      encode_state_vec(tn.state, deals[tn.state.deal_idx], m_ptr, a_ptr, f_ptr);
+      const DealData& d = deals[tn.state.deal_idx];
+      compute_legal_actions(tn.state, d, m_ptr, a_ptr);
+      encode_state_vec(tn.state, d, m_ptr, a_ptr, f_ptr);
     }
 
     if (infer_cb(n_act, wave_feats.data(), wave_masks.data(), wave_probs.data()) != 0) {
@@ -1552,6 +1640,7 @@ bool expand_wave_frontier(
         int8_t c_cnt = 0;
         int8_t c_acts[NUM_ACTIONS];
         int32_t pending_chance[NUM_ACTIONS];
+        ChanceSplitKind pending_kind[NUM_ACTIONS];
         int n_pending = 0;
 
         for (AbstractAction act : ALL_ABSTRACT_ACTIONS) {
@@ -1566,10 +1655,13 @@ bool expand_wave_frontier(
           apply_abstract_action(child.state, deals[parent_st.deal_idx], act, a_ptr);
           int32_t cid = static_cast<int32_t>(nodes.size());
           nodes.push_back(child);
-          bool split_flop = should_split_flop(
-              parent_st, child.state, chance_branches, hand_node_counts[h_idx], max_nodes_per_hand);
-          if (split_flop) {
-            pending_chance[n_pending++] = cid;
+          ChanceSplitKind split_k = chance_split_kind(
+              parent_st, child.state, deals[parent_st.deal_idx], chance_branches,
+              hand_node_counts[h_idx], max_nodes_per_hand);
+          if (split_k != ChanceSplitKind::None) {
+            pending_chance[n_pending] = cid;
+            pending_kind[n_pending] = split_k;
+            n_pending++;
           } else {
             next_frontier.push_back(cid);
           }
@@ -1588,7 +1680,9 @@ bool expand_wave_frontier(
         nodes[nid].expansion = te;
 
         for (int j = 0; j < n_pending; ++j) {
-          spawn_chance_children(pending_chance[j], nodes, next_frontier, hand_node_counts);
+          spawn_chance_children(
+              pending_chance[j], pending_kind[j], deals[parent_st.deal_idx],
+              nodes, next_frontier, hand_node_counts);
         }
       } else {
         if (!is_trav) {
@@ -1611,10 +1705,12 @@ bool expand_wave_frontier(
         int32_t cid = static_cast<int32_t>(nodes.size());
         nodes.push_back(child);
         nodes[nid].expansion = SampledExpansion{cid};
-        bool split_flop = should_split_flop(
-            parent_st, child.state, chance_branches, hand_node_counts[h_idx], max_nodes_per_hand);
-        if (split_flop) {
-          spawn_chance_children(cid, nodes, next_frontier, hand_node_counts);
+        ChanceSplitKind split_k = chance_split_kind(
+            parent_st, child.state, deals[parent_st.deal_idx], chance_branches,
+            hand_node_counts[h_idx], max_nodes_per_hand);
+        if (split_k != ChanceSplitKind::None) {
+          spawn_chance_children(
+              cid, split_k, deals[parent_st.deal_idx], nodes, next_frontier, hand_node_counts);
         } else {
           next_frontier.push_back(cid);
         }
@@ -1698,13 +1794,17 @@ void* run_traversals_c(
     float max_stack_bb,
     int32_t max_nodes_per_hand,
     int32_t chance_branches,
+    int32_t turn_chance_branches,
     int32_t open_limp_pct,
+    int32_t sizing_jitter_pct,
     uint64_t seed,
     InferCallback infer_cb) {
   constexpr float MAX_STACK_BB = static_cast<float>(INT32_MAX / (16 * BIG_BLIND));
   if (num_traversals < 0 || batch_size <= 0 || max_nodes_per_hand <= 0 ||
       chance_branches < 1 || chance_branches > MAX_BOARDS ||
+      turn_chance_branches < 1 || turn_chance_branches > MAX_BOARDS ||
       open_limp_pct < 0 || open_limp_pct > 100 ||
+      sizing_jitter_pct < 0 || sizing_jitter_pct > 100 ||
       (stack_mode != 0 && stack_mode != 1) || infer_cb == nullptr ||
       !std::isfinite(min_stack_bb) || !std::isfinite(max_stack_bb) ||
       min_stack_bb <= 0.0f || min_stack_bb > max_stack_bb || max_stack_bb > MAX_STACK_BB) {
@@ -1744,7 +1844,9 @@ void* run_traversals_c(
     hand_node_counts.assign(cur_b, 1);
     trav_feats_store.clear();
 
-    deal_and_evaluate_batch(deals, num_deals, deal_offset, chance_branches, open_limp_pct, seed, mode, log_min, log_max);
+    deal_and_evaluate_batch(
+        deals, num_deals, deal_offset, chance_branches, turn_chance_branches, open_limp_pct,
+        sizing_jitter_pct, seed, mode, log_min, log_max);
     deal_offset += num_deals;
 
     nodes.resize(cur_b);

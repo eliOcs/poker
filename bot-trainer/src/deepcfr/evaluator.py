@@ -15,7 +15,7 @@ from __future__ import annotations
 
 import math
 from dataclasses import dataclass
-from typing import Callable, Literal, Protocol, Sequence
+from typing import Callable, Literal, Protocol, Sequence, TypeVar
 
 import numpy as np
 
@@ -369,17 +369,22 @@ class EvalResult:
     stack_mode: StackMode
 
 
-def _run_duplicate_6max_eval(
-    *,
-    hero_agent: Agent,
-    opp_pool: Sequence[Agent],
-    opponent_name: str,
-    num_deals: int,
-    stack_mode: StackMode,
-    rng: np.random.Generator,
-) -> EvalResult:
-    base_deals = sample_random_hands(rng, num_deals, num_seats=NUM_SEATS, stack_mode=stack_mode)
+_ActT = TypeVar("_ActT")
 
+
+class BatchActor(Protocol[_ActT]):
+    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[_ActT]: ...
+
+
+def run_duplicate_6max_games(
+    *,
+    base_deals: Sequence[NLHEState],
+    hero_agent: BatchActor[_ActT],
+    opp_pool: Sequence[BatchActor[_ActT]],
+    apply_action: Callable[[NLHEState, _ActT], None],
+    rng: np.random.Generator,
+) -> np.ndarray:
+    num_deals = len(base_deals)
     active_games: list[tuple[int, int, NLHEState]] = []
     for d_idx, base in enumerate(base_deals):
         for hero_seat in range(NUM_SEATS):
@@ -417,7 +422,7 @@ def _run_duplicate_6max_eval(
         if not still_active:
             break
 
-        chosen_actions: list[AbstractActionId | None] = [None] * len(still_active)
+        chosen_actions: list[_ActT | None] = [None] * len(still_active)
         if hero_states:
             h_acts = hero_agent.act_batch(hero_states, rng)
             for pos, act in zip(hero_batch_idx, h_acts, strict=True):
@@ -433,10 +438,30 @@ def _run_duplicate_6max_eval(
             act = chosen_actions[pos]
             if act is None:
                 raise RuntimeError(f"missing action for active game slot {pos}")
-            apply_abstract_action(st, act, in_place=True)
+            apply_action(st, act)
 
         active_games = still_active
 
+    return deal_net_bb
+
+
+def _run_duplicate_6max_eval(
+    *,
+    hero_agent: Agent,
+    opp_pool: Sequence[Agent],
+    opponent_name: str,
+    num_deals: int,
+    stack_mode: StackMode,
+    rng: np.random.Generator,
+) -> EvalResult:
+    base_deals = sample_random_hands(rng, num_deals, num_seats=NUM_SEATS, stack_mode=stack_mode)
+    deal_net_bb = run_duplicate_6max_games(
+        base_deals=base_deals,
+        hero_agent=hero_agent,
+        opp_pool=opp_pool,
+        apply_action=lambda st, act: apply_abstract_action(st, act, in_place=True),
+        rng=rng,
+    )
     per_deal_mean_bb = deal_net_bb.mean(axis=1)
     mean_mbb = float(per_deal_mean_bb.mean() * 1000.0)
     std_mbb = float(per_deal_mean_bb.std(ddof=1) * 1000.0) if num_deals > 1 else 0.0

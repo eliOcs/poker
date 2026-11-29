@@ -24,8 +24,15 @@ from deepcfr.evaluator import (
     parse_opponent_pool_name,
 )
 from deepcfr.export import export_policy_dcp
-from deepcfr.games.nlhe6max import BIG_BLIND
+from deepcfr.games.nlhe6max import BIG_BLIND, StackMode
 from deepcfr.gpu_cfr import GpuCfrSolver, compile_leduc, compute_exploitability
+from deepcfr.offtree_eval import (
+    NeuralConcreteAgent,
+    OffTreePoolName,
+    evaluate_concrete_h2h,
+    evaluate_offtree_pool,
+    parse_offtree_pool_name,
+)
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
 from deepcfr.serve import run_serve_loop
 from deepcfr.trainer_leduc import LeducDeepCFRConfig, train_deep_cfr_leduc
@@ -101,15 +108,28 @@ def _cmd_train(args: argparse.Namespace) -> None:
         )
     traversal: TraversalBackend
     if args.no_native:
-        if args.chance_branches is not None or args.open_limp_pct is not None:
-            raise ValueError("--chance-branches and --open-limp-pct require native traversal")
+        if (
+            args.chance_branches is not None
+            or args.turn_chance_branches != 1
+            or args.open_limp_pct is not None
+            or args.sizing_jitter_pct > 0
+        ):
+            raise ValueError(
+                "--chance-branches, --turn-chance-branches, --open-limp-pct, "
+                "and --sizing-jitter-pct require native traversal"
+            )
         traversal = PythonTraversal()
     else:
         traversal = NativeTraversal(
             chance_branches=2 if args.chance_branches is None else args.chance_branches,
-            open_limp_pct=30 if args.open_limp_pct is None else args.open_limp_pct,
+            turn_chance_branches=args.turn_chance_branches,
+            open_limp_pct=20 if args.open_limp_pct is None else args.open_limp_pct,
+            sizing_jitter_pct=args.sizing_jitter_pct,
         )
     storage: StoragePlan
+    if args.no_stratified_reservoir and args.reservoir_strat is not None:
+        raise ValueError("--reservoir-strat cannot be combined with --no-stratified-reservoir")
+    strat_profile = "v6" if args.reservoir_strat is None else args.reservoir_strat
     if args.sdcfr_snapshot_every > 0:
         if args.no_stratified_reservoir:
             raise ValueError("--sdcfr-snapshot-every requires stratified reservoirs")
@@ -121,7 +141,8 @@ def _cmd_train(args: argparse.Namespace) -> None:
                 save_every=args.save_every,
                 snapshot_every=args.sdcfr_snapshot_every,
                 max_snapshots=args.sdcfr_max_snapshots,
-            )
+            ),
+            profile=strat_profile,
         )
     else:
         checkpoints = (
@@ -132,7 +153,7 @@ def _cmd_train(args: argparse.Namespace) -> None:
         storage = (
             UniformReservoir(checkpoints=checkpoints)
             if args.no_stratified_reservoir
-            else StratifiedReservoir(checkpoints=checkpoints)
+            else StratifiedReservoir(checkpoints=checkpoints, profile=strat_profile)
         )
     if args.resume_from is not None and not args.resume_from.strip():
         raise ValueError("--resume-from must be a non-empty checkpoint path")
@@ -238,6 +259,150 @@ def _cmd_eval(args: argparse.Namespace) -> None:
                     f"    {s.chart_key:16s}: L1={s.mean_l1:.3f} | top1={s.top1_agreement*100:5.1f}% | "
                     f"VPIP bot={s.bot_vpip*100:4.1f}% vs ref={s.ref_vpip*100:4.1f}% | jam={s.bot_allin_freq*100:4.1f}%"
                 )
+
+
+def _cmd_eval_offtree(args: argparse.Namespace) -> None:
+    if args.min_stack_bb < 2.0 or args.min_stack_bb > args.max_stack_bb:
+        raise ValueError(
+            f"Expected 2.0 <= --min-stack-bb <= --max-stack-bb, got {args.min_stack_bb}..{args.max_stack_bb}"
+        )
+    policy, meta = load_policy(args.blueprint, device=args.device, mode=args.mode)
+    hero = NeuralConcreteAgent(policy, prob_cutoff=args.prob_cutoff)
+    print(
+        f"Concrete off-tree eval: {args.blueprint} (iter={meta.iteration}, mode={args.mode}, "
+        f"cutoff={args.prob_cutoff:.2f}, device={args.device})"
+    )
+
+    report: dict[str, object] = {
+        "blueprint": str(args.blueprint),
+        "iteration": meta.iteration,
+        "prob_cutoff": args.prob_cutoff,
+        "pools": {},
+        "h2h": {},
+    }
+
+    pools_out: dict[str, dict[str, float | int | str]] = {}
+    for pool in args.pools:
+        res = evaluate_offtree_pool(
+            hero,
+            pool,
+            num_deals=args.deals,
+            stack_mode=args.stack_mode,
+            min_stack_bb=args.min_stack_bb,
+            max_stack_bb=args.max_stack_bb,
+            seed=args.seed,
+        )
+        print(
+            f"  vs {res.opponent_name:17s} ({res.hands_played:5d} hands, {res.stack_desc}): "
+            f"{res.mbb_per_hand:+8.1f} +/- {res.ci95_mbb:6.1f} mbb/h | BB={res.bb_seat_mbb:+8.1f}"
+        )
+        pools_out[pool] = {
+            "hands": res.hands_played,
+            "mbb": res.mbb_per_hand,
+            "ci95": res.ci95_mbb,
+            "bb_mbb": res.bb_seat_mbb,
+            "stack_desc": res.stack_desc,
+        }
+
+    if args.short_stack_deals > 0:
+        res_short = evaluate_offtree_pool(
+            hero,
+            "home_game_mix",
+            num_deals=args.short_stack_deals,
+            stack_mode="variable",
+            min_stack_bb=5.0,
+            max_stack_bb=15.0,
+            seed=args.seed + 555,
+        )
+        print(
+            f"  vs home_game_mix     ({res_short.hands_played:5d} hands, {res_short.stack_desc}): "
+            f"{res_short.mbb_per_hand:+8.1f} +/- {res_short.ci95_mbb:6.1f} mbb/h | BB={res_short.bb_seat_mbb:+8.1f}"
+        )
+        pools_out["home_game_short_5_15"] = {
+            "hands": res_short.hands_played,
+            "mbb": res_short.mbb_per_hand,
+            "ci95": res_short.ci95_mbb,
+            "bb_mbb": res_short.bb_seat_mbb,
+            "stack_desc": res_short.stack_desc,
+        }
+    report["pools"] = pools_out
+
+    if args.baseline:
+        base_pol, base_meta = load_policy(args.baseline, device=args.device, mode="strategy")
+        base_agent = NeuralConcreteAgent(base_pol, prob_cutoff=args.prob_cutoff)
+        print(f"  Concrete H2H vs {args.baseline} (iter={base_meta.iteration}):")
+        h2h_out: dict[str, dict[str, float | int]] = {}
+        h2h_specs: list[tuple[str, StackMode, float, float, int]] = [
+            ("fixed_100bb", "fixed", 20.0, 200.0, args.h2h_deals),
+            ("var_20_200bb", "variable", 20.0, 200.0, args.h2h_deals),
+            ("short_5_15bb", "variable", 5.0, 15.0, args.short_stack_deals),
+        ]
+        for idx, (label, sm, smin, smax, n_deals) in enumerate(h2h_specs):
+            if n_deals <= 0:
+                continue
+            r1, r2, avg_mbb, avg_ci = evaluate_concrete_h2h(
+                hero,
+                base_agent,
+                opponent_name=label,
+                num_deals=n_deals,
+                stack_mode=sm,
+                min_stack_bb=smin,
+                max_stack_bb=smax,
+                seed=args.seed + 3000 * (idx + 1),
+            )
+            print(
+                f"    {label:14s} ({r1.hands_played + r2.hands_played:5d} hands): "
+                f"avg={avg_mbb:+7.1f} +/- {avg_ci:5.1f} mbb/h "
+                f"(1v5={r1.mbb_per_hand:+7.1f}, 5v1={r2.mbb_per_hand:+7.1f}, BB_1v5={r1.bb_seat_mbb:+7.1f})"
+            )
+            h2h_out[label] = {
+                "hands": r1.hands_played + r2.hands_played,
+                "avg_mbb": avg_mbb,
+                "avg_ci95": avg_ci,
+                "mbb_1v5": r1.mbb_per_hand,
+                "mbb_5v1": r2.mbb_per_hand,
+                "bb_1v5": r1.bb_seat_mbb,
+            }
+        report["h2h"] = h2h_out
+
+    if args.ranges_json:
+        ranges_path = Path(args.ranges_json)
+        if not ranges_path.exists():
+            raise FileNotFoundError(f"ranges JSON not found: {ranges_path}")
+        rep = evaluate_acevedo_preflop(policy.predict_batch, ranges_path)
+        print(
+            f"  Acevedo MPT 100bb preflop ({len(rep.spots)} spots): "
+            f"mean_L1={rep.overall_l1:.3f} | top1={rep.overall_top1*100:.1f}% | "
+            f"allin_freq={rep.overall_allin_freq*100:.2f}%"
+        )
+        spot_map = {
+            s.chart_key: {
+                "l1": s.mean_l1,
+                "top1": s.top1_agreement,
+                "bot_vpip": s.bot_vpip,
+                "ref_vpip": s.ref_vpip,
+                "jam": s.bot_allin_freq,
+            }
+            for s in rep.spots
+        }
+        report["acevedo"] = {
+            "mean_l1": rep.overall_l1,
+            "top1": rep.overall_top1,
+            "allin_freq": rep.overall_allin_freq,
+            "spots": spot_map,
+        }
+        if args.verbose:
+            for s in rep.spots:
+                print(
+                    f"    {s.chart_key:16s}: L1={s.mean_l1:.3f} | top1={s.top1_agreement*100:5.1f}% | "
+                    f"VPIP bot={s.bot_vpip*100:4.1f}% vs ref={s.ref_vpip*100:4.1f}% | jam={s.bot_allin_freq*100:4.1f}%"
+                )
+
+    if args.out_json:
+        out_p = Path(args.out_json)
+        out_p.parent.mkdir(parents=True, exist_ok=True)
+        out_p.write_text(json.dumps(report, indent=2))
+        print(f"Saved JSON report to {out_p}")
 
 
 def _cmd_serve(args: argparse.Namespace) -> None:
@@ -430,6 +595,26 @@ def _parse_opponents_arg(raw: str) -> list[OpponentPoolName]:
     return opponents
 
 
+def _parse_offtree_pools_arg(raw: str) -> list[OffTreePoolName]:
+    pools: list[OffTreePoolName] = []
+    for item in raw.split(","):
+        name = item.strip()
+        if not name:
+            continue
+        try:
+            pools.append(parse_offtree_pool_name(name))
+        except ValueError as exc:
+            raise argparse.ArgumentTypeError(str(exc)) from exc
+    return pools
+
+
+def _prob_cutoff_float(raw: str) -> float:
+    value = float(raw)
+    if not math.isfinite(value) or value < 0.0 or value > 1.0:
+        raise argparse.ArgumentTypeError(f"must be a finite number in [0, 1], got {raw}")
+    return value
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="deepcfr", description="GPU Deep CFR & GPU-CFR Poker AI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -462,7 +647,10 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--buf-cap", type=_positive_int, default=3_600_000, help="Reservoir buffer capacity")
     p_tr.add_argument("--max-nodes", type=_positive_int, default=384, help="Max external-sampling nodes per hand")
     p_tr.add_argument("--chance-branches", type=int, choices=[1, 2], default=None, help="Flop boards averaged per preflop->flop transition (native default: 2)")
-    p_tr.add_argument("--open-limp-pct", type=_percent_int, default=None, help="Percent of deals allowing non-SB open-limps during training (native default: 30)")
+    p_tr.add_argument("--turn-chance-branches", type=int, choices=[1, 2], default=1, help="River cards averaged per turn->river transition (native default: 1)")
+    p_tr.add_argument("--open-limp-pct", type=_percent_int, default=None, help="Percent of deals allowing non-SB open-limps during training (native default: 20)")
+    p_tr.add_argument("--sizing-jitter-pct", type=_percent_int, default=0, help="Percent of deals using continuous off-tree bet-size jitter")
+    p_tr.add_argument("--reservoir-strat", choices=["v6", "v7"], default=None, help="Stratified reservoir bucketing profile (default: v6=5-bucket; v7=7-bucket w/ BB_VS_RFI & 3bet+)")
     p_tr.add_argument("--resume-from", default=None, help="Optional checkpoint .pt to warm-seed continuation training")
     p_tr.add_argument("--resume-warm-passes", type=_non_negative_int, default=6, help="Warm-fill traversal passes when resuming")
     p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.0)
@@ -498,6 +686,29 @@ def main(argv: list[str] | None = None) -> None:
     p_ev.add_argument("--device", default=default_dev)
     p_ev.add_argument("--verbose", action="store_true")
     p_ev.set_defaults(func=_cmd_eval)
+
+    p_eo = sub.add_parser("eval-offtree", help="GPU-batched concrete off-tree, short-stack, and H2H evaluation")
+    p_eo.add_argument("--blueprint", required=True)
+    p_eo.add_argument(
+        "--pools",
+        type=_parse_offtree_pools_arg,
+        default="limp_trapper,offtree_preflop,offtree_postflop,donk_multiway,concrete_station,home_game_mix",
+    )
+    p_eo.add_argument("--deals", type=_positive_int, default=500)
+    p_eo.add_argument("--short-stack-deals", type=_non_negative_int, default=500)
+    p_eo.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
+    p_eo.add_argument("--min-stack-bb", type=_stack_bb_float, default=20.0)
+    p_eo.add_argument("--max-stack-bb", type=_stack_bb_float, default=200.0)
+    p_eo.add_argument("--baseline", default=None, help="Optional baseline checkpoint for concrete H2H")
+    p_eo.add_argument("--h2h-deals", type=_non_negative_int, default=1000)
+    p_eo.add_argument("--prob-cutoff", type=_prob_cutoff_float, default=0.12)
+    p_eo.add_argument("--mode", choices=["strategy", "advantage"], default="strategy")
+    p_eo.add_argument("--ranges-json", default="../src/backend/learn-ranges.json")
+    p_eo.add_argument("--seed", type=_non_negative_int, default=123)
+    p_eo.add_argument("--device", default=default_dev)
+    p_eo.add_argument("--out-json", default=None)
+    p_eo.add_argument("--verbose", action="store_true")
+    p_eo.set_defaults(func=_cmd_eval_offtree)
 
     p_sv = sub.add_parser("serve", help="Run stateless JSON-lines bot server for Pluton Poker")
     p_sv.add_argument("--blueprint", required=True)

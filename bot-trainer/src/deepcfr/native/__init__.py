@@ -79,6 +79,8 @@ def get_native_lib() -> ctypes.CDLL:
         ctypes.c_int32,
         ctypes.c_int32,
         ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.c_int32,
         ctypes.c_uint64,
         _INFER_CB_TYPE,
     ]
@@ -163,7 +165,9 @@ def run_native_traversals(
     max_stack_bb: float = 200.0,
     max_nodes_per_hand: int = 160,
     chance_branches: Literal[1, 2] = 2,
+    turn_chance_branches: Literal[1, 2] = 1,
     open_limp_pct: int = 0,
+    sizing_jitter_pct: int = 0,
     seed: int = 42,
 ) -> tuple[
     tuple[np.ndarray, np.ndarray, np.ndarray],
@@ -179,6 +183,8 @@ def run_native_traversals(
         raise ValueError(f"max_nodes_per_hand must be in 1..{_MAX_INT32}, got {max_nodes_per_hand}")
     if not (0 <= open_limp_pct <= 100):
         raise ValueError(f"open_limp_pct must be in 0..100, got {open_limp_pct}")
+    if not (0 <= sizing_jitter_pct <= 100):
+        raise ValueError(f"sizing_jitter_pct must be in 0..100, got {sizing_jitter_pct}")
     if not (
         np.isfinite(min_stack_bb)
         and np.isfinite(max_stack_bb)
@@ -222,7 +228,9 @@ def run_native_traversals(
         float(max_stack_bb),
         int(max_nodes_per_hand),
         int(chance_branches),
+        int(turn_chance_branches),
         int(open_limp_pct),
+        int(sizing_jitter_pct),
         int(seed) & 0xFFFFFFFFFFFFFFFF,
         cb,
     )

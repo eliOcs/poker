@@ -394,8 +394,22 @@ def sample_random_hands(
 ) -> list[NLHEState]:
     if not (np.isfinite(fixed_stack_bb) and fixed_stack_bb > 0.0):
         raise ValueError(f"fixed_stack_bb must be finite and positive, got {fixed_stack_bb}")
-    if not (np.isfinite(min_stack_bb) and np.isfinite(max_stack_bb) and 0.0 < min_stack_bb <= max_stack_bb):
-        raise ValueError(f"Expected 0 < min_stack_bb <= max_stack_bb, got {min_stack_bb}..{max_stack_bb}")
+    if not (
+        np.isfinite(min_stack_bb)
+        and np.isfinite(max_stack_bb)
+        and 2.0 <= min_stack_bb <= max_stack_bb
+    ):
+        raise ValueError(f"Expected 2.0 <= min_stack_bb <= max_stack_bb, got {min_stack_bb}..{max_stack_bb}")
+    min_chips = int(np.ceil(min_stack_bb * BIG_BLIND))
+    max_chips = int(np.floor(max_stack_bb * BIG_BLIND))
+    if min_chips > max_chips:
+        raise ValueError(f"Stack range {min_stack_bb}..{max_stack_bb} bb contains no whole chip amount")
+
+    def _snap_chip(depth_bb: float) -> int:
+        raw = int(round(depth_bb * BIG_BLIND / 50.0) * 50)
+        if min_chips <= raw <= max_chips:
+            return raw
+        return max(min_chips, min(max_chips, int(round(depth_bb * BIG_BLIND))))
     cards_needed = num_seats * 2 + 5
     decks = np.empty((count, cards_needed), dtype=np.int32)
     for i in range(count):
@@ -417,15 +431,14 @@ def sample_random_hands(
             st = [int(round(fixed_stack_bb * BIG_BLIND))] * num_seats
         else:
             r = float(rng.random())
-            if r < 0.30:
+            if min_stack_bb <= 100.0 <= max_stack_bb and r < 0.30:
                 st = [int(round(100.0 * BIG_BLIND))] * num_seats
             elif r < 0.50:
                 depth_bb = float(np.exp(rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb))))
-                chip = max(2 * BIG_BLIND, int(round(depth_bb * BIG_BLIND / 50.0) * 50))
-                st = [chip] * num_seats
+                st = [_snap_chip(depth_bb)] * num_seats
             else:
                 depths = np.exp(rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb), size=num_seats))
-                st = [max(2 * BIG_BLIND, int(round(float(d) * BIG_BLIND / 50.0) * 50)) for d in depths]
+                st = [_snap_chip(float(d)) for d in depths]
 
         hole_list = [
             (CardId(int(holes_arr[i, s, 0])), CardId(int(holes_arr[i, s, 1])))

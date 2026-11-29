@@ -11,7 +11,7 @@ import numpy as np
 import torch
 
 from deepcfr.evaluator import sample_abstract_actions
-from deepcfr.features import NLHE_FEATURE_DIM, SCALAR_OFFSET, STREET_OFFSET, encode_states_batch
+from deepcfr.features import NLHE_FEATURE_DIM, POSITION_OFFSET, SCALAR_OFFSET, STREET_OFFSET, encode_states_batch
 from deepcfr.games.abstraction import AbstractActionId, LegalActionSet, NUM_ACTIONS
 from deepcfr.games.nlhe6max import (
     BIG_BLIND,
@@ -44,11 +44,15 @@ _POLICY_MODE_SPECS: dict[PolicyMode, _PolicyModeSpec] = {
 @dataclass(frozen=True, slots=True)
 class NativeTraversal:
     chance_branches: Literal[1, 2] = 2
-    open_limp_pct: int = 30
+    turn_chance_branches: Literal[1, 2] = 1
+    open_limp_pct: int = 20
+    sizing_jitter_pct: int = 30
 
     def __post_init__(self) -> None:
         if not (0 <= self.open_limp_pct <= 100):
             raise ValueError(f"open_limp_pct must be in 0..100, got {self.open_limp_pct}")
+        if not (0 <= self.sizing_jitter_pct <= 100):
+            raise ValueError(f"sizing_jitter_pct must be in 0..100, got {self.sizing_jitter_pct}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -94,9 +98,13 @@ class UniformReservoir:
     checkpoints: StandardCheckpoints | None = None
 
 
+ReservoirStratProfile = Literal["v6", "v7"]
+
+
 @dataclass(frozen=True, slots=True)
 class StratifiedReservoir:
     checkpoints: StandardCheckpoints | DistilledCheckpoints | None = None
+    profile: ReservoirStratProfile = "v6"
 
 
 StoragePlan = UniformReservoir | StratifiedReservoir
@@ -142,6 +150,9 @@ _FEATURE_LOG_SCALE = 5.0
 _STRAT_BUCKET_CAP_RATIOS = (0.14, 0.22, 0.23, 0.21, 0.20)
 _STRAT_BUCKET_SAMPLE_WEIGHTS = (0.15, 0.20, 0.22, 0.22, 0.21)
 
+_V7_STRAT_BUCKET_CAP_RATIOS = (0.12, 0.10, 0.10, 0.08, 0.21, 0.20, 0.19)
+_V7_STRAT_BUCKET_SAMPLE_WEIGHTS = (0.12, 0.10, 0.10, 0.08, 0.21, 0.20, 0.19)
+
 
 def nlhe_infoset_bucket(feats: torch.Tensor) -> torch.Tensor:
     streets = feats[:, STREET_OFFSET : STREET_OFFSET + 4].argmax(dim=-1)
@@ -149,16 +160,36 @@ def nlhe_infoset_bucket(feats: torch.Tensor) -> torch.Tensor:
     return torch.where(streets == 0, is_preflop_raised.to(torch.long), streets + 1)
 
 
-def _split_bucket_capacities(total_capacity: int) -> tuple[int, ...]:
-    num_buckets = len(_STRAT_BUCKET_CAP_RATIOS)
+def nlhe_infoset_bucket_v7(feats: torch.Tensor) -> torch.Tensor:
+    """7-bucket stratification splitting PF-Raised into BB_VS_RFI, Other_VS_RFI, and 3bet+."""
+    streets = feats[:, STREET_OFFSET : STREET_OFFSET + 4].argmax(dim=-1)
+    raises_norm = feats[:, SCALAR_OFFSET + 7]
+    is_bb = feats[:, POSITION_OFFSET + 2] > 0.5
+    pf_bucket = torch.where(
+        raises_norm <= 0.125,
+        torch.zeros_like(streets),
+        torch.where(
+            raises_norm <= 0.375,
+            torch.where(is_bb, torch.full_like(streets, 1), torch.full_like(streets, 2)),
+            torch.full_like(streets, 3),
+        ),
+    )
+    return torch.where(streets == 0, pf_bucket, streets + 3)
+
+
+def _split_bucket_capacities(
+    total_capacity: int,
+    ratios: tuple[float, ...] = _STRAT_BUCKET_CAP_RATIOS,
+) -> tuple[int, ...]:
+    num_buckets = len(ratios)
     if total_capacity < num_buckets:
         raise ValueError(f"stratified reservoir requires capacity >= {num_buckets}, got {total_capacity}")
-    caps = [max(1, int(round(total_capacity * r))) for r in _STRAT_BUCKET_CAP_RATIOS]
+    caps = [max(1, int(round(total_capacity * r))) for r in ratios]
     while sum(caps) > total_capacity:
         largest = max(range(num_buckets), key=lambda i: caps[i])
         caps[largest] -= 1
     while sum(caps) < total_capacity:
-        caps[2] += 1
+        caps[num_buckets // 2] += 1
     return tuple(caps)
 
 
@@ -570,8 +601,9 @@ class DeepCFRPolicy:
         self.model.eval()
 
     @torch.no_grad()
-    def predict_batch(self, states: list[NLHEState]) -> np.ndarray:
-        legals = [st.legal_actions() for st in states]
+    def predict_batch_with_legals(
+        self, states: list[NLHEState], legals: list[LegalActionSet]
+    ) -> np.ndarray:
         masks = [legal.mask() for legal in legals]
         feats_np = encode_states_batch(states, legals)
         x = torch.from_numpy(feats_np).to(device=self.device, dtype=torch.float32)
@@ -580,9 +612,14 @@ class DeepCFRPolicy:
         probs = _POLICY_MODE_SPECS[self.mode].to_probs(out, m_t)
         return probs.cpu().numpy()
 
+    @torch.no_grad()
+    def predict_batch(self, states: list[NLHEState]) -> np.ndarray:
+        legals = [st.legal_actions() for st in states]
+        return self.predict_batch_with_legals(states, legals)
+
     def predict_one(self, state: NLHEState) -> tuple[np.ndarray, LegalActionSet]:
         legal = state.legal_actions()
-        probs = self.predict_batch([state])[0]
+        probs = self.predict_batch_with_legals([state], [legal])[0]
         return probs, legal
 
 
@@ -722,10 +759,18 @@ def train_deep_cfr_nlhe(
 
     def make_buffer(capacity: int) -> ReservoirBuffer | StratifiedReservoirBuffer:
         if isinstance(cfg.storage, StratifiedReservoir):
+            if cfg.storage.profile == "v7":
+                ratios = _V7_STRAT_BUCKET_CAP_RATIOS
+                weights = _V7_STRAT_BUCKET_SAMPLE_WEIGHTS
+                bucket_fn = nlhe_infoset_bucket_v7
+            else:
+                ratios = _STRAT_BUCKET_CAP_RATIOS
+                weights = _STRAT_BUCKET_SAMPLE_WEIGHTS
+                bucket_fn = nlhe_infoset_bucket
             return StratifiedReservoirBuffer(
-                _split_bucket_capacities(capacity),
-                _STRAT_BUCKET_SAMPLE_WEIGHTS,
-                nlhe_infoset_bucket,
+                _split_bucket_capacities(capacity, ratios),
+                weights,
+                bucket_fn,
                 NLHE_FEATURE_DIM,
                 NUM_ACTIONS,
                 device=dev,
@@ -781,7 +826,9 @@ def train_deep_cfr_nlhe(
                 max_stack_bb=cfg.max_stack_bb,
                 max_nodes_per_hand=cfg.max_nodes_per_hand,
                 chance_branches=cfg.traversal.chance_branches,
+                turn_chance_branches=cfg.traversal.turn_chance_branches,
                 open_limp_pct=cfg.traversal.open_limp_pct,
+                sizing_jitter_pct=cfg.traversal.sizing_jitter_pct,
                 seed=iter_seed,
             )
         return run_batched_external_traversals(

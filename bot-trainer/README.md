@@ -75,15 +75,17 @@ During training, you can also serve `.pt` checkpoints directly without exporting
   SB limping and over-limping vs a limper legal) removes the zero-rake
   open-limp equilibrium trap, speeds traversal, and dramatically improves
   preflop GTO alignment and big-blind defense. Training supports a configurable
-  mix of open-limp deals (`--open-limp-pct`) so the model stays in-distribution
-  against limping opponents.
-- **Rao-Blackwellized all-in payoffs & Dual-Board `Chance-2x` preflop→flop averaging.**
+  mix of open-limp deals (`--open-limp-pct`) and deal-level continuous bet-size
+  jitter (`--sizing-jitter-pct`) so the model stays in-distribution against
+  limping and off-tree human sizings without bloating the inference tree.
+- **Rao-Blackwellized all-in payoffs & `Chance-2x` board averaging.**
   All-in runouts before the river average showdown outcomes over unseen boards
   (exact on the turn, multi-runout sampling earlier). Preflop→flop transitions
-  branch across two independent flop boards (`--chance-branches 2`) and average
-  their counterfactual values, cutting preflop regret variance while reusing
-  each deal across all six traverser seats for amortized evaluation and
-  antithetic cross-seat variance reduction.
+  (`--chance-branches 2`) and turn→river transitions (`--turn-chance-branches 2`)
+  branch across two independent board runouts and average their counterfactual
+  values, cutting regret variance while reusing each deal across all six
+  traverser seats for amortized evaluation and antithetic cross-seat variance
+  reduction.
 - **GPU-CFR for verification, Deep CFR for 6-max.** Compiling finite games into
   static depth-level GPU arrays with CUDA Graph Replay verifies exact Nash
   convergence on Leduc Hold'em; full 6-max NLHE uses batched external-sampling
@@ -94,10 +96,11 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 - **Scale-invariant advantage normalization & stratified weighted reservoirs.**
   Dividing regrets by a deterministic pot-and-effective-stack infoset scale is
   unbiased and exact under regret matching while preventing deep-stack preflop
-  gradients from vanishing across 15–400 BB stacks. Infoset-stratified Horvitz-Thompson
-  weighted reservoirs give rare preflop spots dedicated capacity and minibatch
-  share while evicting noisy early iterations proportionally to cumulative
-  weight.
+  gradients from vanishing across 15–400 BB stacks. Infoset-stratified
+  Horvitz-Thompson weighted reservoirs (`--reservoir-strat v6|v7`) give rare
+  preflop spots (including dedicated `BB_VS_RFI` and `3bet+` buckets in `v7`)
+  protected capacity and minibatch share while evicting noisy early iterations
+  proportionally to cumulative weight.
 - **Inference-time tail pruning.** Neural softmax strategy heads carry low-probability
   noise tails on dominated actions; both the Python and Node.js servers prune
   sub-threshold tail actions and renormalize surviving legal choices in lockstep.
@@ -110,8 +113,9 @@ During training, you can also serve `.pt` checkpoints directly without exporting
   parity tests so exported `.dcp` models serve identically in Node.js without
   Python or PyTorch.
 - **Measurement discipline.** Every training run is evaluated with duplicate
-  deals against scripted recreational archetypes, a multiway LBR probe,
-  Acevedo's 6-max preflop charts, GPU-batched concrete-action checkpoint-vs-checkpoint
+  deals against scripted recreational archetypes, unrestricted concrete-action
+  off-tree home-game pools (`eval-offtree`), a multiway LBR probe, Acevedo's
+  6-max preflop charts, GPU-batched concrete-action checkpoint-vs-checkpoint
   matches, and direct head-to-head matches over the shared Pluton JSON-lines
   protocol.
 
