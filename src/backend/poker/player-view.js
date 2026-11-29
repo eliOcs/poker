@@ -6,6 +6,7 @@ import { canSetPreAction } from "./pre-action.js";
 import { findPlayerSeatIndex, hasTableTalk } from "./game.js";
 import * as TournamentTick from "./tournament-tick.js";
 import HandRankings from "./hand-rankings.js";
+import { riverOdds } from "./river-odds.js";
 import * as Ranking from "./ranking.js";
 import { HIDDEN, getRank } from "./deck.js";
 import { TIMER_INTERVAL } from "./game-constants.js";
@@ -165,7 +166,7 @@ import { TIMER_INTERVAL } from "./game-constants.js";
  */
 
 /**
- * @typedef {object} ViewSeatOccupied
+ * @typedef {object} ViewSeatOccupiedBase
  * @property {false} empty
  * @property {Player} player
  * @property {Cents} stack
@@ -176,7 +177,6 @@ import { TIMER_INTERVAL } from "./game-constants.js";
  * @property {boolean} disconnected
  * @property {(Card|HiddenCard)[]} cards
  * @property {PlayerAction[]} actions
- * @property {boolean} isCurrentPlayer
  * @property {boolean} isActing
  * @property {string} [lastAction]
  * @property {Cents} [handResult]
@@ -184,10 +184,21 @@ import { TIMER_INTERVAL } from "./game-constants.js";
  * @property {import('./hand-rankings.js').HandName} [handName] - Hand category of handRank
  * @property {Card[]} [winningCards] - The 5 cards forming the winning hand (only for winners)
  * @property {number} [bustedPosition] - Tournament finishing position
- * @property {import('./pre-action.js').PreAction} [preAction] - Pre-selected action (own seat only)
- * @property {boolean} [pendingSitOut] - Whether player has pending sit-out (own seat only)
- * @property {CardChoiceView} [cardChoice] - The player's show-or-muck choice (own seat only)
- * @property {import('../decision-feedback.js').DecisionFeedback} [decisionFeedback] - How the learner's last action compares with the bot engine's strategy (own seat only)
+ */
+
+/**
+ * What only the viewer sees about their own seat.
+ * @typedef {object} OwnSeatDetails
+ * @property {true} isCurrentPlayer
+ * @property {import('./pre-action.js').PreAction} [preAction] - Pre-selected action
+ * @property {boolean} [pendingSitOut] - Whether player has pending sit-out
+ * @property {CardChoiceView} [cardChoice] - The player's show-or-muck choice
+ * @property {import('../decision-feedback.js').DecisionFeedback} [decisionFeedback] - How the learner's last action compares with the bot engine's strategy
+ * @property {import('./river-odds.js').RiverOdds} [riverOdds] - The learner's chance of each final hand at the river (bot tables only)
+ */
+
+/**
+ * @typedef {ViewSeatOccupiedBase & (OwnSeatDetails | { isCurrentPlayer: false })} ViewSeatOccupied
  */
 
 /**
@@ -807,6 +818,17 @@ function getCardChoice(seat) {
 }
 
 /**
+ * @param {import('./seat.js').OccupiedSeat} seat
+ * @param {Game} game
+ * @returns {import('./river-odds.js').RiverOdds|undefined}
+ */
+function learnerRiverOdds(seat, game) {
+  const [first, second] = seat.cards;
+  if (game.kind !== "bots" || seat.folded || !first || !second) return;
+  return riverOdds([first, second], game.board.cards);
+}
+
+/**
  * Creates a view for an occupied seat
  * @param {import('./seat.js').OccupiedSeat} seat
  * @param {number} index
@@ -830,7 +852,8 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
       ? evaluateVisibleHand(seat.cards, game.board.cards)
       : undefined;
 
-  return {
+  /** @type {ViewSeatOccupiedBase} */
+  const view = {
     empty: false,
     player: seat.player,
     stack: seat.stack,
@@ -841,7 +864,6 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
     disconnected: seat.disconnected,
     cards: getCardsForView(seat, revealAllCards, isOwnSeat),
     actions: getAvailableActions(game, index, playerSeatIndex),
-    isCurrentPlayer: index === playerSeatIndex,
     isActing: index === Betting.actingSeatIndex(game) || isRebuyDecisionPending,
     // A player facing a raise is deciding again, so their earlier action in
     // the round no longer describes them.
@@ -852,14 +874,16 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
     handName: hand?.name,
     winningCards: seat.winningCards,
     bustedPosition: seat.bustedPosition,
-    ...(isOwnSeat
-      ? {
-          preAction: seat.preAction,
-          pendingSitOut: seat.pendingSitOut,
-          cardChoice: getCardChoice(seat),
-          decisionFeedback: seat.decisionFeedback,
-        }
-      : {}),
+  };
+  if (!isOwnSeat) return { ...view, isCurrentPlayer: false };
+  return {
+    ...view,
+    isCurrentPlayer: true,
+    preAction: seat.preAction,
+    pendingSitOut: seat.pendingSitOut,
+    cardChoice: getCardChoice(seat),
+    decisionFeedback: seat.decisionFeedback,
+    riverOdds: learnerRiverOdds(seat, game),
   };
 }
 

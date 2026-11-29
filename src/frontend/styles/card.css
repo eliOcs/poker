@@ -73,6 +73,15 @@
     color: var(--color-bg-dark);
   }
 
+  .card.unknown {
+    color: var(--color-fg-muted);
+  }
+
+  .card.undealt {
+    border-style: dashed;
+    border-color: var(--color-fg-muted);
+  }
+
   .card.back {
     background-color: var(--color-accent);
     background-image:

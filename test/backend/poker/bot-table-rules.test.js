@@ -4,6 +4,7 @@ import * as Actions from "../../../src/backend/poker/actions.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import playerView from "../../../src/backend/poker/player-view.js";
 import { createBotTable } from "../../../src/backend/bot-table.js";
+import { seatIndex } from "../../../src/backend/poker/seat-index.js";
 
 const LEARNER = { id: "learner1", name: "Alex" };
 
@@ -79,4 +80,39 @@ describe("bot table rules", () => {
       { action: "sitIn", cost: 0 },
     ]);
   });
+
+  it("shows the learner the odds of each final hand, and only for their own cards", () => {
+    const game = createBotTable(LEARNER);
+    occupiedSeat(game, seatIndex(0)).cards = ["As", "Ks"];
+    occupiedSeat(game, seatIndex(1)).cards = ["Qh", "Qd"];
+    game.board.cards = ["Qs", "7d", "2s"];
+
+    const [learnerSeat, botSeat] = playerView(game, LEARNER).seats;
+
+    assert.ok(learnerSeat && !learnerSeat.empty && learnerSeat.isCurrentPlayer);
+    assert.ok(learnerSeat.riverOdds?.flush);
+    assert.ok(botSeat && !botSeat.empty && !("riverOdds" in botSeat));
+  });
+
+  it("stops showing the odds once the learner folds", () => {
+    const game = createBotTable(LEARNER);
+    const learner = occupiedSeat(game, seatIndex(0));
+    learner.cards = ["As", "Ks"];
+    learner.folded = true;
+
+    const seat = playerView(game, LEARNER).seats[0];
+
+    assert.ok(seat && !seat.empty && seat.isCurrentPlayer);
+    assert.strictEqual(seat.riverOdds, undefined);
+  });
 });
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {import("../../../src/backend/poker/seat-index.js").SeatIndex} index
+ */
+function occupiedSeat(game, index) {
+  const seat = game.seats[index];
+  assert.ok(seat && !seat.empty);
+  return seat;
+}

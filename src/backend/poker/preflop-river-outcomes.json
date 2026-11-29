@@ -1,0 +1,7048 @@
+{
+  "22": {
+    "straight flush": {
+      "runouts": 212,
+      "example": "6s! 5s! 4s! 3s! 2s"
+    },
+    "flush": {
+      "runouts": 41562,
+      "example": "2s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 840456,
+      "example": "K? K? 2s 2h ?"
+    },
+    "straight": {
+      "runouts": 25816,
+      "example": "6? 5? 4? 3? 2s"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "2s 2h 2? A? A?"
+    },
+    "pair": {
+      "runouts": 762300,
+      "example": "2s 2h ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 249458,
+      "example": "2s 2h 2? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "2s 2h 2? 2? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "33": {
+    "straight flush": {
+      "runouts": 300,
+      "example": "7s! 6s! 5s! 4s! 3s"
+    },
+    "flush": {
+      "runouts": 41474,
+      "example": "3s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 838944,
+      "example": "K? K? 3s 3h ?"
+    },
+    "straight": {
+      "runouts": 33774,
+      "example": "7? 6? 5? 4? 3s"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "3s 3h 3? A? A?"
+    },
+    "pair": {
+      "runouts": 756360,
+      "example": "3s 3h ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 248952,
+      "example": "3s 3h 3? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "3s 3h 3? 3? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "44": {
+    "straight flush": {
+      "runouts": 388,
+      "example": "8s! 7s! 6s! 5s! 4s"
+    },
+    "flush": {
+      "runouts": 41386,
+      "example": "4s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 837432,
+      "example": "K? K? 4s 4h ?"
+    },
+    "straight": {
+      "runouts": 41732,
+      "example": "8? 7? 6? 5? 4s"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "4s 4h 4? A? A?"
+    },
+    "pair": {
+      "runouts": 750420,
+      "example": "4s 4h ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 248446,
+      "example": "4s 4h 4? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "4s 4h 4? 4? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "55": {
+    "straight flush": {
+      "runouts": 476,
+      "example": "9s! 8s! 7s! 6s! 5s"
+    },
+    "flush": {
+      "runouts": 41298,
+      "example": "5s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 835920,
+      "example": "K? K? 5s 5h ?"
+    },
+    "straight": {
+      "runouts": 49690,
+      "example": "9? 8? 7? 6? 5s"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "5s 5h 5? A? A?"
+    },
+    "pair": {
+      "runouts": 744480,
+      "example": "5s 5h ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 247940,
+      "example": "5s 5h 5? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "5s 5h 5? 5? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "66": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Ts! 9s! 8s! 7s! 6s"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "6s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 835920,
+      "example": "A? A? 6s 6h ?"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "6s 6h 6? A? A?"
+    },
+    "straight": {
+      "runouts": 48700,
+      "example": "T? 9? 8? 7? 6s"
+    },
+    "pair": {
+      "runouts": 745470,
+      "example": "6s 6h ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 247940,
+      "example": "6s 6h 6? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "6s 6h 6? 6? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "77": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Js! Ts! 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "7s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 835920,
+      "example": "A? A? 7s 7h ?"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "7s 7h 7? A? A?"
+    },
+    "straight": {
+      "runouts": 48700,
+      "example": "J? T? 9? 8? 7s"
+    },
+    "pair": {
+      "runouts": 745470,
+      "example": "7s 7h ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 247940,
+      "example": "7s 7h 7? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "7s 7h 7? 7? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "88": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "8s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 835920,
+      "example": "A? A? 8s 8h ?"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "8s 8h 8? A? A?"
+    },
+    "straight": {
+      "runouts": 48700,
+      "example": "Q? J? T? 9? 8s"
+    },
+    "pair": {
+      "runouts": 745470,
+      "example": "8s 8h ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 247940,
+      "example": "8s 8h 8? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "8s 8h 8? 8? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "99": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Kh! Qh! Jh! Th! 9h"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "9s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 835920,
+      "example": "A? A? 9s 9h ?"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "9s 9h 9? A? A?"
+    },
+    "straight": {
+      "runouts": 48700,
+      "example": "K? Q? J? T? 9s"
+    },
+    "pair": {
+      "runouts": 745470,
+      "example": "9s 9h ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 247940,
+      "example": "9s 9h 9? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "9s 9h 9? 9? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "AA": {
+    "straight flush": {
+      "runouts": 122,
+      "example": "5s! 4s! 3s! 2s! As"
+    },
+    "flush": {
+      "runouts": 41562,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 840456,
+      "example": "As Ah K? K? ?"
+    },
+    "straight": {
+      "runouts": 25816,
+      "example": "As K? Q? J? T?"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "As Ah A? K? K?"
+    },
+    "pair": {
+      "runouts": 762300,
+      "example": "As Ah ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 249458,
+      "example": "As Ah A? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "As Ah A? A? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "AKs": {
+    "straight flush": {
+      "runouts": 78,
+      "example": "5s! 4s! 3s! 2s! As"
+    },
+    "flush": {
+      "runouts": 138296,
+      "example": "As Ks ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As Ks Qs! Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "As A? Ks K? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? Ks K?"
+    },
+    "straight": {
+      "runouts": 65508,
+      "example": "As Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 916776,
+      "example": "As A? Ks ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "As A? A? Ks ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? Ks"
+    },
+    "high card": {
+      "runouts": 386130,
+      "example": "As Ks ? ? ?"
+    }
+  },
+  "AKo": {
+    "straight flush": {
+      "runouts": 122,
+      "example": "Kh Qh! Jh! Th! 9h!"
+    },
+    "flush": {
+      "runouts": 41562,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "As A? Kh K? ?"
+    },
+    "straight": {
+      "runouts": 69954,
+      "example": "As Kh Q? J? T?"
+    },
+    "pair": {
+      "runouts": 965568,
+      "example": "As A? Kh ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "As A? A? Kh ?"
+    },
+    "high card": {
+      "runouts": 417780,
+      "example": "As Kh ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? Kh K?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? Kh"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "AQs": {
+    "straight flush": {
+      "runouts": 122,
+      "example": "Qs Js! Ts! 9s! 8s!"
+    },
+    "flush": {
+      "runouts": 138252,
+      "example": "As Qs ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As Ks! Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "As A? Qs Q? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? Qs Q?"
+    },
+    "straight": {
+      "runouts": 72939,
+      "example": "As K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 913920,
+      "example": "As A? Qs ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "As A? A? Qs ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? Qs"
+    },
+    "high card": {
+      "runouts": 381555,
+      "example": "As Qs ? ? ?"
+    }
+  },
+  "AQo": {
+    "straight flush": {
+      "runouts": 166,
+      "example": "Kh! Qh Jh! Th! 9h!"
+    },
+    "flush": {
+      "runouts": 41518,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "As A? Qh Q? ?"
+    },
+    "straight": {
+      "runouts": 77912,
+      "example": "As K? Qh J? T?"
+    },
+    "pair": {
+      "runouts": 962560,
+      "example": "As A? Qh ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "As A? A? Qh ?"
+    },
+    "high card": {
+      "runouts": 412830,
+      "example": "As Qh ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? Qh Q?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? Qh"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "AJs": {
+    "straight flush": {
+      "runouts": 166,
+      "example": "Qs! Js Ts! 9s! 8s!"
+    },
+    "flush": {
+      "runouts": 138208,
+      "example": "As Js ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As Ks! Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "As A? Js J? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? Js J?"
+    },
+    "straight": {
+      "runouts": 80370,
+      "example": "As K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 911064,
+      "example": "As A? Js ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "As A? A? Js ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? Js"
+    },
+    "high card": {
+      "runouts": 376980,
+      "example": "As Js ? ? ?"
+    }
+  },
+  "AJo": {
+    "straight flush": {
+      "runouts": 210,
+      "example": "Kh! Qh! Jh Th! 9h!"
+    },
+    "flush": {
+      "runouts": 41474,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "As A? Jh J? ?"
+    },
+    "straight": {
+      "runouts": 85870,
+      "example": "As K? Q? Jh T?"
+    },
+    "pair": {
+      "runouts": 959552,
+      "example": "As A? Jh ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "As A? A? Jh ?"
+    },
+    "high card": {
+      "runouts": 407880,
+      "example": "As Jh ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? Jh J?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? Jh"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "ATs": {
+    "straight flush": {
+      "runouts": 210,
+      "example": "Qs! Js! Ts 9s! 8s!"
+    },
+    "flush": {
+      "runouts": 138164,
+      "example": "As Ts ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As Ks! Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "As A? Ts T? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? Ts T?"
+    },
+    "straight": {
+      "runouts": 87801,
+      "example": "As K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 908208,
+      "example": "As A? Ts ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "As A? A? Ts ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? Ts"
+    },
+    "high card": {
+      "runouts": 372405,
+      "example": "As Ts ? ? ?"
+    }
+  },
+  "ATo": {
+    "straight flush": {
+      "runouts": 254,
+      "example": "Kh! Qh! Jh! Th 9h!"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "As A? Th T? ?"
+    },
+    "straight": {
+      "runouts": 93828,
+      "example": "As K? Q? J? Th"
+    },
+    "pair": {
+      "runouts": 956544,
+      "example": "As A? Th ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "As A? A? Th ?"
+    },
+    "high card": {
+      "runouts": 402930,
+      "example": "As Th ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? Th T?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? Th"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A9s": {
+    "straight flush": {
+      "runouts": 254,
+      "example": "Qs! Js! Ts! 9s 8s!"
+    },
+    "flush": {
+      "runouts": 139155,
+      "example": "As 9s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "As A? 9s 9? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? 9s 9?"
+    },
+    "straight": {
+      "runouts": 52821,
+      "example": "As K? Q? J? T?"
+    },
+    "pair": {
+      "runouts": 925344,
+      "example": "As A? 9s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "As A? A? 9s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 9s"
+    },
+    "high card": {
+      "runouts": 387045,
+      "example": "As 9s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A9o": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Kh! Qh! Jh! Th! 9h"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "As A? 9h 9? ?"
+    },
+    "straight": {
+      "runouts": 56658,
+      "example": "As K? Q? J? T?"
+    },
+    "pair": {
+      "runouts": 974592,
+      "example": "As A? 9h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "As A? A? 9h ?"
+    },
+    "high card": {
+      "runouts": 418770,
+      "example": "As 9h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? 9h 9?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 9h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A8s": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 139111,
+      "example": "As 8s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "As A? 8s 8? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? 8s 8?"
+    },
+    "straight": {
+      "runouts": 60252,
+      "example": "As K? Q? J? T?"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "As A? 8s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "As A? A? 8s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 8s"
+    },
+    "high card": {
+      "runouts": 382470,
+      "example": "As 8s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A8o": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Qh! Jh! Th! 9h! 8h"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "As A? 8h 8? ?"
+    },
+    "straight": {
+      "runouts": 64616,
+      "example": "As K? Q? J? T?"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "As A? 8h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "As A? A? 8h ?"
+    },
+    "high card": {
+      "runouts": 413820,
+      "example": "As 8h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? 8h 8?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 8h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A7s": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Js! Ts! 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 139111,
+      "example": "As 7s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "As A? 7s 7? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? 7s 7?"
+    },
+    "straight": {
+      "runouts": 60252,
+      "example": "As K? Q? J? T?"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "As A? 7s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "As A? A? 7s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 7s"
+    },
+    "high card": {
+      "runouts": 382470,
+      "example": "As 7s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A7o": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Jh! Th! 9h! 8h! 7h"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "As A? 7h 7? ?"
+    },
+    "straight": {
+      "runouts": 64616,
+      "example": "As K? Q? J? T?"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "As A? 7h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "As A? A? 7h ?"
+    },
+    "high card": {
+      "runouts": 413820,
+      "example": "As 7h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? 7h 7?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 7h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A6s": {
+    "straight flush": {
+      "runouts": 254,
+      "example": "Ts! 9s! 8s! 7s! 6s"
+    },
+    "flush": {
+      "runouts": 139155,
+      "example": "As 6s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "As A? 6s 6? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? 6s 6?"
+    },
+    "straight": {
+      "runouts": 52821,
+      "example": "As K? Q? J? T?"
+    },
+    "pair": {
+      "runouts": 925344,
+      "example": "As A? 6s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "As A? A? 6s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 6s"
+    },
+    "high card": {
+      "runouts": 387045,
+      "example": "As 6s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A6o": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Th! 9h! 8h! 7h! 6h"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "As A? 6h 6? ?"
+    },
+    "straight": {
+      "runouts": 56658,
+      "example": "As K? Q? J? T?"
+    },
+    "pair": {
+      "runouts": 974592,
+      "example": "As A? 6h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "As A? A? 6h ?"
+    },
+    "high card": {
+      "runouts": 418770,
+      "example": "As 6h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "As A? A? 6h 6?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 6h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A5s": {
+    "straight flush": {
+      "runouts": 1245,
+      "example": "5s 4s! 3s! 2s! As"
+    },
+    "flush": {
+      "runouts": 138164,
+      "example": "As 5s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "As A? 5s 5? ?"
+    },
+    "straight": {
+      "runouts": 87801,
+      "example": "5s 4? 3? 2? As"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "5s 5? 5? As A?"
+    },
+    "pair": {
+      "runouts": 908208,
+      "example": "As A? 5s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "As A? A? 5s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 5s"
+    },
+    "high card": {
+      "runouts": 372405,
+      "example": "As 5s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A5o": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "9h! 8h! 7h! 6h! 5h"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "straight": {
+      "runouts": 93828,
+      "example": "5h 4? 3? 2? As"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "As A? 5h 5? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "5h 5? 5? As A?"
+    },
+    "pair": {
+      "runouts": 956544,
+      "example": "As A? 5h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "As A? A? 5h ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 5h"
+    },
+    "high card": {
+      "runouts": 402930,
+      "example": "As 5h ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A4s": {
+    "straight flush": {
+      "runouts": 1201,
+      "example": "5s! 4s 3s! 2s! As"
+    },
+    "flush": {
+      "runouts": 138208,
+      "example": "As 4s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "As A? 4s 4? ?"
+    },
+    "straight": {
+      "runouts": 80370,
+      "example": "5? 4s 3? 2? As"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "4s 4? 4? As A?"
+    },
+    "pair": {
+      "runouts": 911064,
+      "example": "As A? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "As A? A? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 4s"
+    },
+    "high card": {
+      "runouts": 376980,
+      "example": "As 4s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A4o": {
+    "straight flush": {
+      "runouts": 255,
+      "example": "8h! 7h! 6h! 5h! 4h"
+    },
+    "flush": {
+      "runouts": 41474,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "As A? 4h 4? ?"
+    },
+    "straight": {
+      "runouts": 85870,
+      "example": "5? 4h 3? 2? As"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "4h 4? 4? As A?"
+    },
+    "pair": {
+      "runouts": 959552,
+      "example": "As A? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "As A? A? 4h ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 4h"
+    },
+    "high card": {
+      "runouts": 407880,
+      "example": "As 4h ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A3s": {
+    "straight flush": {
+      "runouts": 1157,
+      "example": "5s! 4s! 3s 2s! As"
+    },
+    "flush": {
+      "runouts": 138252,
+      "example": "As 3s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "As A? 3s 3? ?"
+    },
+    "straight": {
+      "runouts": 72939,
+      "example": "5? 4? 3s 2? As"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "3s 3? 3? As A?"
+    },
+    "pair": {
+      "runouts": 913920,
+      "example": "As A? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "As A? A? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 3s"
+    },
+    "high card": {
+      "runouts": 381555,
+      "example": "As ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A3o": {
+    "straight flush": {
+      "runouts": 211,
+      "example": "7h! 6h! 5h! 4h! 3h"
+    },
+    "flush": {
+      "runouts": 41518,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "As A? 3h 3? ?"
+    },
+    "straight": {
+      "runouts": 77912,
+      "example": "5? 4? 3h 2? As"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "3h 3? 3? As A?"
+    },
+    "pair": {
+      "runouts": 962560,
+      "example": "As A? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "As A? A? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 3h"
+    },
+    "high card": {
+      "runouts": 412830,
+      "example": "As ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A2s": {
+    "straight flush": {
+      "runouts": 1113,
+      "example": "5s! 4s! 3s! 2s As"
+    },
+    "flush": {
+      "runouts": 138296,
+      "example": "As 2s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "As A? 2s 2? ?"
+    },
+    "straight": {
+      "runouts": 65508,
+      "example": "5? 4? 3? 2s As"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "2s 2? 2? As A?"
+    },
+    "pair": {
+      "runouts": 916776,
+      "example": "As A? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "As A? A? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 2s"
+    },
+    "high card": {
+      "runouts": 386130,
+      "example": "As ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    }
+  },
+  "A2o": {
+    "straight flush": {
+      "runouts": 167,
+      "example": "6h! 5h! 4h! 3h! 2h"
+    },
+    "flush": {
+      "runouts": 41562,
+      "example": "As ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "As A? 2h 2? ?"
+    },
+    "straight": {
+      "runouts": 69954,
+      "example": "5? 4? 3? 2h As"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "2h 2? 2? As A?"
+    },
+    "pair": {
+      "runouts": 965568,
+      "example": "As A? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "As A? A? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "As A? A? A? 2h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As Ks! Qs! Js! Ts!"
+    },
+    "high card": {
+      "runouts": 417780,
+      "example": "As ? ? ? ?"
+    }
+  },
+  "KK": {
+    "straight flush": {
+      "runouts": 122,
+      "example": "Kh Qh! Jh! Th! 9h!"
+    },
+    "flush": {
+      "runouts": 41562,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 840456,
+      "example": "A? A? Ks Kh ?"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "Ks Kh K? Q? Q?"
+    },
+    "straight": {
+      "runouts": 25816,
+      "example": "A? Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 762300,
+      "example": "Ks Kh ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 249458,
+      "example": "Ks Kh K? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "Ks Kh K? K? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks Qs! Js! Ts!"
+    }
+  },
+  "KQs": {
+    "straight flush": {
+      "runouts": 1068,
+      "example": "Ks Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 137306,
+      "example": "Ks Qs ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As! Ks Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "Ks K? Qs Q? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? Qs Q?"
+    },
+    "pair": {
+      "runouts": 899640,
+      "example": "Ks K? Qs ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "Ks K? K? Qs ?"
+    },
+    "straight": {
+      "runouts": 99573,
+      "example": "A? Ks Qs J? T?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? Qs"
+    },
+    "high card": {
+      "runouts": 372405,
+      "example": "Ks Qs ? ? ?"
+    }
+  },
+  "KQo": {
+    "straight flush": {
+      "runouts": 166,
+      "example": "Kh! Qh Jh! Th! 9h!"
+    },
+    "flush": {
+      "runouts": 41518,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "Ks K? Qh Q? ?"
+    },
+    "pair": {
+      "runouts": 947520,
+      "example": "Ks K? Qh ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "Ks K? K? Qh ?"
+    },
+    "straight": {
+      "runouts": 106134,
+      "example": "A? Ks Qh J? T?"
+    },
+    "high card": {
+      "runouts": 402930,
+      "example": "Ks Qh ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? Qh Q?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? Qh"
+    }
+  },
+  "KJs": {
+    "straight flush": {
+      "runouts": 1112,
+      "example": "Ks Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 137262,
+      "example": "Ks Js ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As! Ks Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "Ks K? Js J? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? Js J?"
+    },
+    "pair": {
+      "runouts": 896784,
+      "example": "Ks K? Js ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "Ks K? K? Js ?"
+    },
+    "straight": {
+      "runouts": 107004,
+      "example": "A? Ks Q? Js T?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? Js"
+    },
+    "high card": {
+      "runouts": 367830,
+      "example": "Ks Js ? ? ?"
+    }
+  },
+  "KJo": {
+    "straight flush": {
+      "runouts": 210,
+      "example": "Kh! Qh! Jh Th! 9h!"
+    },
+    "flush": {
+      "runouts": 41474,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "Ks K? Jh J? ?"
+    },
+    "pair": {
+      "runouts": 944512,
+      "example": "Ks K? Jh ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "Ks K? K? Jh ?"
+    },
+    "straight": {
+      "runouts": 114092,
+      "example": "A? Ks Q? Jh T?"
+    },
+    "high card": {
+      "runouts": 397980,
+      "example": "Ks Jh ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? Jh J?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? Jh"
+    }
+  },
+  "KTs": {
+    "straight flush": {
+      "runouts": 1156,
+      "example": "Ks Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 137218,
+      "example": "Ks Ts ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As! Ks Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "Ks K? Ts T? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? Ts T?"
+    },
+    "pair": {
+      "runouts": 893928,
+      "example": "Ks K? Ts ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "Ks K? K? Ts ?"
+    },
+    "straight": {
+      "runouts": 114435,
+      "example": "A? Ks Q? J? Ts"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? Ts"
+    },
+    "high card": {
+      "runouts": 363255,
+      "example": "Ks Ts ? ? ?"
+    }
+  },
+  "KTo": {
+    "straight flush": {
+      "runouts": 254,
+      "example": "Kh! Qh! Jh! Th 9h!"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "Ks K? Th T? ?"
+    },
+    "pair": {
+      "runouts": 941504,
+      "example": "Ks K? Th ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "Ks K? K? Th ?"
+    },
+    "straight": {
+      "runouts": 122050,
+      "example": "A? Ks Q? J? Th"
+    },
+    "high card": {
+      "runouts": 393030,
+      "example": "Ks Th ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? Th T?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? Th"
+    }
+  },
+  "K9s": {
+    "straight flush": {
+      "runouts": 1200,
+      "example": "Ks Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 138209,
+      "example": "Ks 9s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "Ks K? 9s 9? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 9s 9?"
+    },
+    "pair": {
+      "runouts": 911064,
+      "example": "Ks K? 9s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "Ks K? K? 9s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 9s"
+    },
+    "straight": {
+      "runouts": 79455,
+      "example": "Ks Q? J? T? 9s"
+    },
+    "high card": {
+      "runouts": 377895,
+      "example": "Ks 9s ? ? ?"
+    }
+  },
+  "K9o": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Kh! Qh! Jh! Th! 9h"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "Ks K? 9h 9? ?"
+    },
+    "pair": {
+      "runouts": 959552,
+      "example": "Ks K? 9h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "Ks K? K? 9h ?"
+    },
+    "straight": {
+      "runouts": 84880,
+      "example": "Ks Q? J? T? 9h"
+    },
+    "high card": {
+      "runouts": 408870,
+      "example": "Ks 9h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 9h 9?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 9h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    }
+  },
+  "K8s": {
+    "straight flush": {
+      "runouts": 254,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139155,
+      "example": "Ks 8s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ks K? 8s 8? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 8s 8?"
+    },
+    "pair": {
+      "runouts": 925344,
+      "example": "Ks K? 8s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ks K? K? 8s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 8s"
+    },
+    "straight": {
+      "runouts": 52821,
+      "example": "A? Ks Q? J? T?"
+    },
+    "high card": {
+      "runouts": 387045,
+      "example": "Ks 8s ? ? ?"
+    }
+  },
+  "K8o": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ks K? 8h 8? ?"
+    },
+    "pair": {
+      "runouts": 974592,
+      "example": "Ks K? 8h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ks K? K? 8h ?"
+    },
+    "straight": {
+      "runouts": 56658,
+      "example": "A? Ks Q? J? T?"
+    },
+    "high card": {
+      "runouts": 418770,
+      "example": "Ks 8h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 8h 8?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 8h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    }
+  },
+  "K7s": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139111,
+      "example": "Ks 7s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ks K? 7s 7? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 7s 7?"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "Ks K? 7s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ks K? K? 7s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 7s"
+    },
+    "straight": {
+      "runouts": 60252,
+      "example": "A? Ks Q? J? T?"
+    },
+    "high card": {
+      "runouts": 382470,
+      "example": "Ks 7s ? ? ?"
+    }
+  },
+  "K7o": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ks K? 7h 7? ?"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "Ks K? 7h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ks K? K? 7h ?"
+    },
+    "straight": {
+      "runouts": 64616,
+      "example": "A? Ks Q? J? T?"
+    },
+    "high card": {
+      "runouts": 413820,
+      "example": "Ks 7h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 7h 7?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 7h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    }
+  },
+  "K6s": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139111,
+      "example": "Ks 6s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ks K? 6s 6? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 6s 6?"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "Ks K? 6s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ks K? K? 6s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 6s"
+    },
+    "straight": {
+      "runouts": 60252,
+      "example": "A? Ks Q? J? T?"
+    },
+    "high card": {
+      "runouts": 382470,
+      "example": "Ks 6s ? ? ?"
+    }
+  },
+  "K6o": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ks K? 6h 6? ?"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "Ks K? 6h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ks K? K? 6h ?"
+    },
+    "straight": {
+      "runouts": 64616,
+      "example": "A? Ks Q? J? T?"
+    },
+    "high card": {
+      "runouts": 413820,
+      "example": "Ks 6h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 6h 6?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 6h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    }
+  },
+  "K5s": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139110,
+      "example": "Ks 5s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ks K? 5s 5? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 5s 5?"
+    },
+    "straight": {
+      "runouts": 61167,
+      "example": "A? Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "Ks K? 5s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ks K? K? 5s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 5s"
+    },
+    "high card": {
+      "runouts": 381555,
+      "example": "Ks 5s ? ? ?"
+    }
+  },
+  "K5o": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ks K? 5h 5? ?"
+    },
+    "straight": {
+      "runouts": 65606,
+      "example": "A? Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "Ks K? 5h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ks K? K? 5h ?"
+    },
+    "high card": {
+      "runouts": 412830,
+      "example": "Ks 5h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ks K? K? 5h 5?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 5h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    }
+  },
+  "K4s": {
+    "straight flush": {
+      "runouts": 255,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139154,
+      "example": "Ks 4s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ks K? 4s 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "4s 4? 4? Ks K?"
+    },
+    "straight": {
+      "runouts": 53736,
+      "example": "A? Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 925344,
+      "example": "Ks K? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ks K? K? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 4s"
+    },
+    "high card": {
+      "runouts": 386130,
+      "example": "Ks 4s ? ? ?"
+    }
+  },
+  "K4o": {
+    "straight flush": {
+      "runouts": 255,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41474,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ks K? 4h 4? ?"
+    },
+    "straight": {
+      "runouts": 57648,
+      "example": "A? Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 974592,
+      "example": "Ks K? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ks K? K? 4h ?"
+    },
+    "high card": {
+      "runouts": 417780,
+      "example": "Ks 4h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "4h 4? 4? Ks K?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 4h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    }
+  },
+  "K3s": {
+    "straight flush": {
+      "runouts": 211,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139198,
+      "example": "Ks 3s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ks K? 3s 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "3s 3? 3? Ks K?"
+    },
+    "straight": {
+      "runouts": 46305,
+      "example": "A? Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 928200,
+      "example": "Ks K? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ks K? K? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 3s"
+    },
+    "high card": {
+      "runouts": 390705,
+      "example": "Ks ? ? ? ?"
+    }
+  },
+  "K3o": {
+    "straight flush": {
+      "runouts": 211,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41518,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ks K? 3h 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "3h 3? 3? Ks K?"
+    },
+    "straight": {
+      "runouts": 49690,
+      "example": "A? Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 977600,
+      "example": "Ks K? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ks K? K? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 3h"
+    },
+    "high card": {
+      "runouts": 422730,
+      "example": "Ks ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    }
+  },
+  "K2s": {
+    "straight flush": {
+      "runouts": 167,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139242,
+      "example": "Ks 2s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ks K? 2s 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "2s 2? 2? Ks K?"
+    },
+    "straight": {
+      "runouts": 38874,
+      "example": "A? Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 931056,
+      "example": "Ks K? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ks K? K? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 2s"
+    },
+    "high card": {
+      "runouts": 395280,
+      "example": "Ks ? ? ? ?"
+    }
+  },
+  "K2o": {
+    "straight flush": {
+      "runouts": 167,
+      "example": "Ks Qs! Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41562,
+      "example": "Ks ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ks K? 2h 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "2h 2? 2? Ks K?"
+    },
+    "straight": {
+      "runouts": 41732,
+      "example": "A? Ks Q? J? T?"
+    },
+    "pair": {
+      "runouts": 980608,
+      "example": "Ks K? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ks K? K? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ks K? K? K? 2h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks Qs! Js! Ts!"
+    },
+    "high card": {
+      "runouts": 427680,
+      "example": "Ks ? ? ? ?"
+    }
+  },
+  "QQ": {
+    "straight flush": {
+      "runouts": 210,
+      "example": "Kh! Qh Jh! Th! 9h!"
+    },
+    "flush": {
+      "runouts": 41474,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 838944,
+      "example": "A? A? Qs Qh ?"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "Qs Qh Q? J? J?"
+    },
+    "straight": {
+      "runouts": 33774,
+      "example": "A? K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 756360,
+      "example": "Qs Qh ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 248952,
+      "example": "Qs Qh Q? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "Qs Qh Q? Q? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks! Qs Js! Ts!"
+    }
+  },
+  "QJs": {
+    "straight flush": {
+      "runouts": 2102,
+      "example": "Ks! Qs Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 136272,
+      "example": "Qs Js ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As! Ks! Qs Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "Qs Q? Js J? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? Js J?"
+    },
+    "pair": {
+      "runouts": 879648,
+      "example": "Qs Q? Js ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "Qs Q? Q? Js ?"
+    },
+    "straight": {
+      "runouts": 141069,
+      "example": "A? K? Qs Js T?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? Js"
+    },
+    "high card": {
+      "runouts": 354105,
+      "example": "Qs Js ? ? ?"
+    }
+  },
+  "QJo": {
+    "straight flush": {
+      "runouts": 254,
+      "example": "Kh! Qh! Jh Th! 9h!"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "Qs Q? Jh J? ?"
+    },
+    "pair": {
+      "runouts": 926464,
+      "example": "Qs Q? Jh ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "Qs Q? Q? Jh ?"
+    },
+    "straight": {
+      "runouts": 150272,
+      "example": "A? K? Qs Jh T?"
+    },
+    "high card": {
+      "runouts": 383130,
+      "example": "Qs Jh ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? Jh J?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? Jh"
+    }
+  },
+  "QTs": {
+    "straight flush": {
+      "runouts": 2146,
+      "example": "Ks! Qs Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 136228,
+      "example": "Qs Ts ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As! Ks! Qs Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "Qs Q? Ts T? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? Ts T?"
+    },
+    "pair": {
+      "runouts": 876792,
+      "example": "Qs Q? Ts ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "Qs Q? Q? Ts ?"
+    },
+    "straight": {
+      "runouts": 148500,
+      "example": "A? K? Qs J? Ts"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? Ts"
+    },
+    "high card": {
+      "runouts": 349530,
+      "example": "Qs Ts ? ? ?"
+    }
+  },
+  "QTo": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Kh! Qh! Jh! Th 9h!"
+    },
+    "flush": {
+      "runouts": 41386,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "Qs Q? Th T? ?"
+    },
+    "pair": {
+      "runouts": 923456,
+      "example": "Qs Q? Th ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "Qs Q? Q? Th ?"
+    },
+    "straight": {
+      "runouts": 158230,
+      "example": "A? K? Qs J? Th"
+    },
+    "high card": {
+      "runouts": 378180,
+      "example": "Qs Th ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? Th T?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? Th"
+    }
+  },
+  "Q9s": {
+    "straight flush": {
+      "runouts": 2190,
+      "example": "Ks! Qs Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 137219,
+      "example": "Qs 9s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "Qs Q? 9s 9? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 9s 9?"
+    },
+    "pair": {
+      "runouts": 893928,
+      "example": "Qs Q? 9s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "Qs Q? Q? 9s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 9s"
+    },
+    "straight": {
+      "runouts": 113520,
+      "example": "K? Qs J? T? 9s"
+    },
+    "high card": {
+      "runouts": 364170,
+      "example": "Qs 9s ? ? ?"
+    }
+  },
+  "Q9o": {
+    "straight flush": {
+      "runouts": 342,
+      "example": "Kh! Qh! Jh! Th! 9h"
+    },
+    "flush": {
+      "runouts": 41387,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "Qs Q? 9h 9? ?"
+    },
+    "pair": {
+      "runouts": 941504,
+      "example": "Qs Q? 9h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "Qs Q? Q? 9h ?"
+    },
+    "straight": {
+      "runouts": 121060,
+      "example": "K? Qs J? T? 9h"
+    },
+    "high card": {
+      "runouts": 394020,
+      "example": "Qs 9h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 9h 9?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 9h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    }
+  },
+  "Q8s": {
+    "straight flush": {
+      "runouts": 1244,
+      "example": "Qs Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 138165,
+      "example": "Qs 8s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "Qs Q? 8s 8? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 8s 8?"
+    },
+    "pair": {
+      "runouts": 908208,
+      "example": "Qs Q? 8s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "Qs Q? Q? 8s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 8s"
+    },
+    "straight": {
+      "runouts": 86886,
+      "example": "Qs J? T? 9? 8s"
+    },
+    "high card": {
+      "runouts": 373320,
+      "example": "Qs 8s ? ? ?"
+    }
+  },
+  "Q8o": {
+    "straight flush": {
+      "runouts": 342,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41387,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "Qs Q? 8h 8? ?"
+    },
+    "pair": {
+      "runouts": 956544,
+      "example": "Qs Q? 8h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "Qs Q? Q? 8h ?"
+    },
+    "straight": {
+      "runouts": 92838,
+      "example": "Qs J? T? 9? 8h"
+    },
+    "high card": {
+      "runouts": 403920,
+      "example": "Qs 8h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 8h 8?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 8h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    }
+  },
+  "Q7s": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139111,
+      "example": "Qs 7s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Qs Q? 7s 7? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 7s 7?"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "Qs Q? 7s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Qs Q? Q? 7s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 7s"
+    },
+    "straight": {
+      "runouts": 60252,
+      "example": "A? K? Qs J? T?"
+    },
+    "high card": {
+      "runouts": 382470,
+      "example": "Qs 7s ? ? ?"
+    }
+  },
+  "Q7o": {
+    "straight flush": {
+      "runouts": 342,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41387,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Qs Q? 7h 7? ?"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "Qs Q? 7h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Qs Q? Q? 7h ?"
+    },
+    "straight": {
+      "runouts": 64616,
+      "example": "A? K? Qs J? T?"
+    },
+    "high card": {
+      "runouts": 413820,
+      "example": "Qs 7h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 7h 7?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 7h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    }
+  },
+  "Q6s": {
+    "straight flush": {
+      "runouts": 342,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139067,
+      "example": "Qs 6s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Qs Q? 6s 6? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 6s 6?"
+    },
+    "pair": {
+      "runouts": 919632,
+      "example": "Qs Q? 6s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Qs Q? Q? 6s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 6s"
+    },
+    "straight": {
+      "runouts": 67683,
+      "example": "A? K? Qs J? T?"
+    },
+    "high card": {
+      "runouts": 377895,
+      "example": "Qs 6s ? ? ?"
+    }
+  },
+  "Q6o": {
+    "straight flush": {
+      "runouts": 342,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41387,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Qs Q? 6h 6? ?"
+    },
+    "pair": {
+      "runouts": 968576,
+      "example": "Qs Q? 6h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Qs Q? Q? 6h ?"
+    },
+    "straight": {
+      "runouts": 72574,
+      "example": "A? K? Qs J? T?"
+    },
+    "high card": {
+      "runouts": 408870,
+      "example": "Qs 6h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 6h 6?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 6h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    }
+  },
+  "Q5s": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139066,
+      "example": "Qs 5s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Qs Q? 5s 5? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 5s 5?"
+    },
+    "straight": {
+      "runouts": 68598,
+      "example": "A? K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 919632,
+      "example": "Qs Q? 5s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Qs Q? Q? 5s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 5s"
+    },
+    "high card": {
+      "runouts": 376980,
+      "example": "Qs 5s ? ? ?"
+    }
+  },
+  "Q5o": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41386,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Qs Q? 5h 5? ?"
+    },
+    "straight": {
+      "runouts": 73564,
+      "example": "A? K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 968576,
+      "example": "Qs Q? 5h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Qs Q? Q? 5h ?"
+    },
+    "high card": {
+      "runouts": 407880,
+      "example": "Qs 5h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 5h 5?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 5h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    }
+  },
+  "Q4s": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139110,
+      "example": "Qs 4s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Qs Q? 4s 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 4s 4?"
+    },
+    "straight": {
+      "runouts": 61167,
+      "example": "A? K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "Qs Q? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Qs Q? Q? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 4s"
+    },
+    "high card": {
+      "runouts": 381555,
+      "example": "Qs 4s ? ? ?"
+    }
+  },
+  "Q4o": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Qs Q? 4h 4? ?"
+    },
+    "straight": {
+      "runouts": 65606,
+      "example": "A? K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "Qs Q? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Qs Q? Q? 4h ?"
+    },
+    "high card": {
+      "runouts": 412830,
+      "example": "Qs 4h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Qs Q? Q? 4h 4?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 4h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    }
+  },
+  "Q3s": {
+    "straight flush": {
+      "runouts": 255,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139154,
+      "example": "Qs 3s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Qs Q? 3s 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "3s 3? 3? Qs Q?"
+    },
+    "straight": {
+      "runouts": 53736,
+      "example": "A? K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 925344,
+      "example": "Qs Q? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Qs Q? Q? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 3s"
+    },
+    "high card": {
+      "runouts": 386130,
+      "example": "Qs ? ? ? ?"
+    }
+  },
+  "Q3o": {
+    "straight flush": {
+      "runouts": 255,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41474,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Qs Q? 3h 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "3h 3? 3? Qs Q?"
+    },
+    "straight": {
+      "runouts": 57648,
+      "example": "A? K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 974592,
+      "example": "Qs Q? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Qs Q? Q? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 3h"
+    },
+    "high card": {
+      "runouts": 417780,
+      "example": "Qs ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    }
+  },
+  "Q2s": {
+    "straight flush": {
+      "runouts": 211,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139198,
+      "example": "Qs 2s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Qs Q? 2s 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "2s 2? 2? Qs Q?"
+    },
+    "straight": {
+      "runouts": 46305,
+      "example": "A? K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 928200,
+      "example": "Qs Q? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Qs Q? Q? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 2s"
+    },
+    "high card": {
+      "runouts": 390705,
+      "example": "Qs ? ? ? ?"
+    }
+  },
+  "Q2o": {
+    "straight flush": {
+      "runouts": 211,
+      "example": "Ks! Qs Js! Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41518,
+      "example": "Qs ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Qs Q? 2h 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "2h 2? 2? Qs Q?"
+    },
+    "straight": {
+      "runouts": 49690,
+      "example": "A? K? Qs J? T?"
+    },
+    "pair": {
+      "runouts": 977600,
+      "example": "Qs Q? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Qs Q? Q? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Qs Q? Q? Q? 2h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs Js! Ts!"
+    },
+    "high card": {
+      "runouts": 422730,
+      "example": "Qs ? ? ? ?"
+    }
+  },
+  "JJ": {
+    "straight flush": {
+      "runouts": 298,
+      "example": "Kh! Qh! Jh Th! 9h!"
+    },
+    "flush": {
+      "runouts": 41386,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 837432,
+      "example": "A? A? Js Jh ?"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "Js Jh J? T? T?"
+    },
+    "straight": {
+      "runouts": 41732,
+      "example": "A? K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 750420,
+      "example": "Js Jh ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 248446,
+      "example": "Js Jh J? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "Js Jh J? J? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks! Qs! Js Ts!"
+    }
+  },
+  "JTs": {
+    "straight flush": {
+      "runouts": 3136,
+      "example": "Ks! Qs! Js Ts 9s!"
+    },
+    "flush": {
+      "runouts": 135238,
+      "example": "Js Ts ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 1084,
+      "example": "As! Ks! Qs! Js Ts"
+    },
+    "2 pair": {
+      "runouts": 461163,
+      "example": "Js J? Ts T? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? Ts T?"
+    },
+    "pair": {
+      "runouts": 859656,
+      "example": "Js J? Ts ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90321,
+      "example": "Js J? J? Ts ?"
+    },
+    "straight": {
+      "runouts": 182565,
+      "example": "A? K? Q? Js Ts"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? Ts"
+    },
+    "high card": {
+      "runouts": 335805,
+      "example": "Js Ts ? ? ?"
+    }
+  },
+  "JTo": {
+    "straight flush": {
+      "runouts": 342,
+      "example": "Kh! Qh! Jh! Th 9h!"
+    },
+    "flush": {
+      "runouts": 41342,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471950,
+      "example": "Js J? Th T? ?"
+    },
+    "pair": {
+      "runouts": 905408,
+      "example": "Js J? Th ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92092,
+      "example": "Js J? J? Th ?"
+    },
+    "straight": {
+      "runouts": 194410,
+      "example": "A? K? Q? Js Th"
+    },
+    "high card": {
+      "runouts": 363330,
+      "example": "Js Th ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? Th T?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? Th"
+    }
+  },
+  "J9s": {
+    "straight flush": {
+      "runouts": 3180,
+      "example": "Ks! Qs! Js Ts! 9s"
+    },
+    "flush": {
+      "runouts": 136229,
+      "example": "Js 9s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "Js J? 9s 9? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 9s 9?"
+    },
+    "pair": {
+      "runouts": 876792,
+      "example": "Js J? 9s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "Js J? J? 9s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 9s"
+    },
+    "straight": {
+      "runouts": 147585,
+      "example": "K? Q? Js T? 9s"
+    },
+    "high card": {
+      "runouts": 350445,
+      "example": "Js 9s ? ? ?"
+    }
+  },
+  "J9o": {
+    "straight flush": {
+      "runouts": 386,
+      "example": "Kh! Qh! Jh! Th! 9h"
+    },
+    "flush": {
+      "runouts": 41343,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "Js J? 9h 9? ?"
+    },
+    "pair": {
+      "runouts": 923456,
+      "example": "Js J? 9h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "Js J? J? 9h ?"
+    },
+    "straight": {
+      "runouts": 157240,
+      "example": "K? Q? Js T? 9h"
+    },
+    "high card": {
+      "runouts": 379170,
+      "example": "Js 9h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 9h 9?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 9h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    }
+  },
+  "J8s": {
+    "straight flush": {
+      "runouts": 2234,
+      "example": "Qs! Js Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 137175,
+      "example": "Js 8s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "Js J? 8s 8? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 8s 8?"
+    },
+    "pair": {
+      "runouts": 891072,
+      "example": "Js J? 8s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "Js J? J? 8s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 8s"
+    },
+    "straight": {
+      "runouts": 120951,
+      "example": "Q? Js T? 9? 8s"
+    },
+    "high card": {
+      "runouts": 359595,
+      "example": "Js 8s ? ? ?"
+    }
+  },
+  "J8o": {
+    "straight flush": {
+      "runouts": 386,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41343,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "Js J? 8h 8? ?"
+    },
+    "pair": {
+      "runouts": 938496,
+      "example": "Js J? 8h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "Js J? J? 8h ?"
+    },
+    "straight": {
+      "runouts": 129018,
+      "example": "Q? Js T? 9? 8h"
+    },
+    "high card": {
+      "runouts": 389070,
+      "example": "Js 8h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 8h 8?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 8h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    }
+  },
+  "J7s": {
+    "straight flush": {
+      "runouts": 1288,
+      "example": "Js Ts! 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 138121,
+      "example": "Js 7s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "Js J? 7s 7? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 7s 7?"
+    },
+    "pair": {
+      "runouts": 905352,
+      "example": "Js J? 7s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "Js J? J? 7s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 7s"
+    },
+    "straight": {
+      "runouts": 94317,
+      "example": "Js T? 9? 8? 7s"
+    },
+    "high card": {
+      "runouts": 368745,
+      "example": "Js 7s ? ? ?"
+    }
+  },
+  "J7o": {
+    "straight flush": {
+      "runouts": 386,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41343,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "Js J? 7h 7? ?"
+    },
+    "pair": {
+      "runouts": 953536,
+      "example": "Js J? 7h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "Js J? J? 7h ?"
+    },
+    "straight": {
+      "runouts": 100796,
+      "example": "Js T? 9? 8? 7h"
+    },
+    "high card": {
+      "runouts": 398970,
+      "example": "Js 7h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 7h 7?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 7h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    }
+  },
+  "J6s": {
+    "straight flush": {
+      "runouts": 342,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139067,
+      "example": "Js 6s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Js J? 6s 6? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 6s 6?"
+    },
+    "pair": {
+      "runouts": 919632,
+      "example": "Js J? 6s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Js J? J? 6s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 6s"
+    },
+    "straight": {
+      "runouts": 67683,
+      "example": "A? K? Q? Js T?"
+    },
+    "high card": {
+      "runouts": 377895,
+      "example": "Js 6s ? ? ?"
+    }
+  },
+  "J6o": {
+    "straight flush": {
+      "runouts": 386,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41343,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Js J? 6h 6? ?"
+    },
+    "pair": {
+      "runouts": 968576,
+      "example": "Js J? 6h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Js J? J? 6h ?"
+    },
+    "straight": {
+      "runouts": 72574,
+      "example": "A? K? Q? Js T?"
+    },
+    "high card": {
+      "runouts": 408870,
+      "example": "Js 6h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 6h 6?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 6h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    }
+  },
+  "J5s": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139022,
+      "example": "Js 5s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Js J? 5s 5? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 5s 5?"
+    },
+    "straight": {
+      "runouts": 76029,
+      "example": "A? K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 916776,
+      "example": "Js J? 5s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Js J? J? 5s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 5s"
+    },
+    "high card": {
+      "runouts": 372405,
+      "example": "Js 5s ? ? ?"
+    }
+  },
+  "J5o": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41342,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Js J? 5h 5? ?"
+    },
+    "straight": {
+      "runouts": 81522,
+      "example": "A? K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 965568,
+      "example": "Js J? 5h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Js J? J? 5h ?"
+    },
+    "high card": {
+      "runouts": 402930,
+      "example": "Js 5h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 5h 5?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 5h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    }
+  },
+  "J4s": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139066,
+      "example": "Js 4s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Js J? 4s 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 4s 4?"
+    },
+    "straight": {
+      "runouts": 68598,
+      "example": "A? K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 919632,
+      "example": "Js J? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Js J? J? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 4s"
+    },
+    "high card": {
+      "runouts": 376980,
+      "example": "Js 4s ? ? ?"
+    }
+  },
+  "J4o": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41386,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Js J? 4h 4? ?"
+    },
+    "straight": {
+      "runouts": 73564,
+      "example": "A? K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 968576,
+      "example": "Js J? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Js J? J? 4h ?"
+    },
+    "high card": {
+      "runouts": 407880,
+      "example": "Js 4h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 4h 4?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 4h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    }
+  },
+  "J3s": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139110,
+      "example": "Js 3s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Js J? 3s 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 3s 3?"
+    },
+    "straight": {
+      "runouts": 61167,
+      "example": "A? K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "Js J? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Js J? J? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 3s"
+    },
+    "high card": {
+      "runouts": 381555,
+      "example": "Js ? ? ? ?"
+    }
+  },
+  "J3o": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Js J? 3h 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Js J? J? 3h 3?"
+    },
+    "straight": {
+      "runouts": 65606,
+      "example": "A? K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "Js J? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Js J? J? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 3h"
+    },
+    "high card": {
+      "runouts": 412830,
+      "example": "Js ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    }
+  },
+  "J2s": {
+    "straight flush": {
+      "runouts": 255,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 139154,
+      "example": "Js 2s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Js J? 2s 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "2s 2? 2? Js J?"
+    },
+    "straight": {
+      "runouts": 53736,
+      "example": "A? K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 925344,
+      "example": "Js J? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Js J? J? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 2s"
+    },
+    "high card": {
+      "runouts": 386130,
+      "example": "Js ? ? ? ?"
+    }
+  },
+  "J2o": {
+    "straight flush": {
+      "runouts": 255,
+      "example": "Ks! Qs! Js Ts! 9s!"
+    },
+    "flush": {
+      "runouts": 41474,
+      "example": "Js ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Js J? 2h 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "2h 2? 2? Js J?"
+    },
+    "straight": {
+      "runouts": 57648,
+      "example": "A? K? Q? Js T?"
+    },
+    "pair": {
+      "runouts": 974592,
+      "example": "Js J? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Js J? J? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Js J? J? J? 2h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js Ts!"
+    },
+    "high card": {
+      "runouts": 417780,
+      "example": "Js ? ? ? ?"
+    }
+  },
+  "TT": {
+    "straight flush": {
+      "runouts": 386,
+      "example": "Kh! Qh! Jh! Th 9h!"
+    },
+    "flush": {
+      "runouts": 41298,
+      "example": "Ts ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 835920,
+      "example": "A? A? Ts Th ?"
+    },
+    "full house": {
+      "runouts": 181104,
+      "example": "Ts Th T? 9? 9?"
+    },
+    "straight": {
+      "runouts": 49690,
+      "example": "A? K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 744480,
+      "example": "Ts Th ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 247940,
+      "example": "Ts Th T? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 17848,
+      "example": "Ts Th T? T? ?"
+    },
+    "royal flush": {
+      "runouts": 94,
+      "example": "As! Ks! Qs! Js! Ts"
+    }
+  },
+  "T9s": {
+    "straight flush": {
+      "runouts": 4170,
+      "example": "Ks! Qs! Js! Ts 9s"
+    },
+    "flush": {
+      "runouts": 135239,
+      "example": "Ts 9s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 461163,
+      "example": "Ts T? 9s 9? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 9s 9?"
+    },
+    "pair": {
+      "runouts": 859656,
+      "example": "Ts T? 9s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90321,
+      "example": "Ts T? T? 9s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 9s"
+    },
+    "straight": {
+      "runouts": 181650,
+      "example": "K? Q? J? Ts 9s"
+    },
+    "high card": {
+      "runouts": 336720,
+      "example": "Ts 9s ? ? ?"
+    }
+  },
+  "T9o": {
+    "straight flush": {
+      "runouts": 430,
+      "example": "Kh! Qh! Jh! Th! 9h"
+    },
+    "flush": {
+      "runouts": 41299,
+      "example": "9h ?h ?h ?h ?h"
+    },
+    "2 pair": {
+      "runouts": 471950,
+      "example": "Ts T? 9h 9? ?"
+    },
+    "pair": {
+      "runouts": 905408,
+      "example": "Ts T? 9h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92092,
+      "example": "Ts T? T? 9h ?"
+    },
+    "straight": {
+      "runouts": 193420,
+      "example": "K? Q? J? Ts 9h"
+    },
+    "high card": {
+      "runouts": 364320,
+      "example": "Ts 9h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 9h 9?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 9h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    }
+  },
+  "T8s": {
+    "straight flush": {
+      "runouts": 3224,
+      "example": "Qs! Js! Ts 9s! 8s"
+    },
+    "flush": {
+      "runouts": 136185,
+      "example": "Ts 8s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "Ts T? 8s 8? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 8s 8?"
+    },
+    "pair": {
+      "runouts": 873936,
+      "example": "Ts T? 8s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "Ts T? T? 8s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 8s"
+    },
+    "straight": {
+      "runouts": 155016,
+      "example": "Q? J? Ts 9? 8s"
+    },
+    "high card": {
+      "runouts": 345870,
+      "example": "Ts 8s ? ? ?"
+    }
+  },
+  "T8o": {
+    "straight flush": {
+      "runouts": 430,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 41299,
+      "example": "Ts ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "Ts T? 8h 8? ?"
+    },
+    "pair": {
+      "runouts": 920448,
+      "example": "Ts T? 8h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "Ts T? T? 8h ?"
+    },
+    "straight": {
+      "runouts": 165198,
+      "example": "Q? J? Ts 9? 8h"
+    },
+    "high card": {
+      "runouts": 374220,
+      "example": "Ts 8h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 8h 8?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 8h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    }
+  },
+  "T7s": {
+    "straight flush": {
+      "runouts": 2278,
+      "example": "Js! Ts 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 137131,
+      "example": "Ts 7s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "Ts T? 7s 7? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 7s 7?"
+    },
+    "pair": {
+      "runouts": 888216,
+      "example": "Ts T? 7s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "Ts T? T? 7s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 7s"
+    },
+    "straight": {
+      "runouts": 128382,
+      "example": "J? Ts 9? 8? 7s"
+    },
+    "high card": {
+      "runouts": 355020,
+      "example": "Ts 7s ? ? ?"
+    }
+  },
+  "T7o": {
+    "straight flush": {
+      "runouts": 430,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 41299,
+      "example": "Ts ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "Ts T? 7h 7? ?"
+    },
+    "pair": {
+      "runouts": 935488,
+      "example": "Ts T? 7h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "Ts T? T? 7h ?"
+    },
+    "straight": {
+      "runouts": 136976,
+      "example": "J? Ts 9? 8? 7h"
+    },
+    "high card": {
+      "runouts": 384120,
+      "example": "Ts 7h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 7h 7?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 7h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    }
+  },
+  "T6s": {
+    "straight flush": {
+      "runouts": 1332,
+      "example": "Ts 9s! 8s! 7s! 6s"
+    },
+    "flush": {
+      "runouts": 138077,
+      "example": "Ts 6s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "Ts T? 6s 6? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 6s 6?"
+    },
+    "pair": {
+      "runouts": 902496,
+      "example": "Ts T? 6s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "Ts T? T? 6s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 6s"
+    },
+    "straight": {
+      "runouts": 101748,
+      "example": "Ts 9? 8? 7? 6s"
+    },
+    "high card": {
+      "runouts": 364170,
+      "example": "Ts 6s ? ? ?"
+    }
+  },
+  "T6o": {
+    "straight flush": {
+      "runouts": 430,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 41299,
+      "example": "Ts ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "Ts T? 6h 6? ?"
+    },
+    "pair": {
+      "runouts": 950528,
+      "example": "Ts T? 6h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "Ts T? T? 6h ?"
+    },
+    "straight": {
+      "runouts": 108754,
+      "example": "Ts 9? 8? 7? 6h"
+    },
+    "high card": {
+      "runouts": 394020,
+      "example": "Ts 6h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 6h 6?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 6h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    }
+  },
+  "T5s": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 139022,
+      "example": "Ts 5s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ts T? 5s 5? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 5s 5?"
+    },
+    "straight": {
+      "runouts": 76029,
+      "example": "A? K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 916776,
+      "example": "Ts T? 5s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ts T? T? 5s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 5s"
+    },
+    "high card": {
+      "runouts": 372405,
+      "example": "Ts 5s ? ? ?"
+    }
+  },
+  "T5o": {
+    "straight flush": {
+      "runouts": 431,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 41298,
+      "example": "Ts ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ts T? 5h 5? ?"
+    },
+    "straight": {
+      "runouts": 81522,
+      "example": "A? K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 965568,
+      "example": "Ts T? 5h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ts T? T? 5h ?"
+    },
+    "high card": {
+      "runouts": 402930,
+      "example": "Ts 5h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 5h 5?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 5h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    }
+  },
+  "T4s": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 139022,
+      "example": "Ts 4s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ts T? 4s 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 4s 4?"
+    },
+    "straight": {
+      "runouts": 76029,
+      "example": "A? K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 916776,
+      "example": "Ts T? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ts T? T? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 4s"
+    },
+    "high card": {
+      "runouts": 372405,
+      "example": "Ts 4s ? ? ?"
+    }
+  },
+  "T4o": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 41342,
+      "example": "Ts ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ts T? 4h 4? ?"
+    },
+    "straight": {
+      "runouts": 81522,
+      "example": "A? K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 965568,
+      "example": "Ts T? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ts T? T? 4h ?"
+    },
+    "high card": {
+      "runouts": 402930,
+      "example": "Ts 4h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 4h 4?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 4h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    }
+  },
+  "T3s": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 139066,
+      "example": "Ts 3s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ts T? 3s 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 3s 3?"
+    },
+    "straight": {
+      "runouts": 68598,
+      "example": "A? K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 919632,
+      "example": "Ts T? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ts T? T? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 3s"
+    },
+    "high card": {
+      "runouts": 376980,
+      "example": "Ts ? ? ? ?"
+    }
+  },
+  "T3o": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 41386,
+      "example": "Ts ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ts T? 3h 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 3h 3?"
+    },
+    "straight": {
+      "runouts": 73564,
+      "example": "A? K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 968576,
+      "example": "Ts T? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ts T? T? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 3h"
+    },
+    "high card": {
+      "runouts": 407880,
+      "example": "Ts ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    }
+  },
+  "T2s": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 139110,
+      "example": "Ts 2s ?s ?s ?s"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "Ts T? 2s 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 2s 2?"
+    },
+    "straight": {
+      "runouts": 61167,
+      "example": "A? K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "Ts T? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "Ts T? T? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 2s"
+    },
+    "high card": {
+      "runouts": 381555,
+      "example": "Ts ? ? ? ?"
+    }
+  },
+  "T2o": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "Ks! Qs! Js! Ts 9s!"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "Ts ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "Ts T? 2h 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "Ts T? T? 2h 2?"
+    },
+    "straight": {
+      "runouts": 65606,
+      "example": "A? K? Q? J? Ts"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "Ts T? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "Ts T? T? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "Ts T? T? T? 2h"
+    },
+    "royal flush": {
+      "runouts": 49,
+      "example": "As! Ks! Qs! Js! Ts"
+    },
+    "high card": {
+      "runouts": 412830,
+      "example": "Ts ? ? ? ?"
+    }
+  },
+  "98s": {
+    "straight flush": {
+      "runouts": 4214,
+      "example": "Qs! Js! Ts! 9s 8s"
+    },
+    "flush": {
+      "runouts": 135240,
+      "example": "9s 8s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 461163,
+      "example": "9s 9? 8s 8? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 8s 8?"
+    },
+    "pair": {
+      "runouts": 859656,
+      "example": "9s 9? 8s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90321,
+      "example": "9s 9? 9? 8s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 8s"
+    },
+    "straight": {
+      "runouts": 180735,
+      "example": "Q? J? T? 9s 8s"
+    },
+    "high card": {
+      "runouts": 337635,
+      "example": "9s 8s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "98o": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "9s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471950,
+      "example": "9s 9? 8h 8? ?"
+    },
+    "pair": {
+      "runouts": 905408,
+      "example": "9s 9? 8h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92092,
+      "example": "9s 9? 9? 8h ?"
+    },
+    "straight": {
+      "runouts": 192430,
+      "example": "Q? J? T? 9s 8h"
+    },
+    "high card": {
+      "runouts": 365310,
+      "example": "9s 8h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 8h 8?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 8h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "97s": {
+    "straight flush": {
+      "runouts": 3268,
+      "example": "Js! Ts! 9s 8s! 7s"
+    },
+    "flush": {
+      "runouts": 136186,
+      "example": "9s 7s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "9s 9? 7s 7? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 7s 7?"
+    },
+    "pair": {
+      "runouts": 873936,
+      "example": "9s 9? 7s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "9s 9? 9? 7s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 7s"
+    },
+    "straight": {
+      "runouts": 154101,
+      "example": "J? T? 9s 8? 7s"
+    },
+    "high card": {
+      "runouts": 346785,
+      "example": "9s 7s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "97o": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "9s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "9s 9? 7h 7? ?"
+    },
+    "pair": {
+      "runouts": 920448,
+      "example": "9s 9? 7h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "9s 9? 9? 7h ?"
+    },
+    "straight": {
+      "runouts": 164208,
+      "example": "J? T? 9s 8? 7h"
+    },
+    "high card": {
+      "runouts": 375210,
+      "example": "9s 7h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 7h 7?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 7h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "96s": {
+    "straight flush": {
+      "runouts": 2322,
+      "example": "Ts! 9s 8s! 7s! 6s"
+    },
+    "flush": {
+      "runouts": 137132,
+      "example": "9s 6s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "9s 9? 6s 6? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 6s 6?"
+    },
+    "pair": {
+      "runouts": 888216,
+      "example": "9s 9? 6s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "9s 9? 9? 6s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 6s"
+    },
+    "straight": {
+      "runouts": 127467,
+      "example": "T? 9s 8? 7? 6s"
+    },
+    "high card": {
+      "runouts": 355935,
+      "example": "9s 6s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "96o": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "9s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "9s 9? 6h 6? ?"
+    },
+    "pair": {
+      "runouts": 935488,
+      "example": "9s 9? 6h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "9s 9? 9? 6h ?"
+    },
+    "straight": {
+      "runouts": 135986,
+      "example": "T? 9s 8? 7? 6h"
+    },
+    "high card": {
+      "runouts": 385110,
+      "example": "9s 6h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 6h 6?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 6h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "95s": {
+    "straight flush": {
+      "runouts": 1377,
+      "example": "9s 8s! 7s! 6s! 5s"
+    },
+    "flush": {
+      "runouts": 138077,
+      "example": "9s 5s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "9s 9? 5s 5? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 5s 5?"
+    },
+    "straight": {
+      "runouts": 101748,
+      "example": "9s 8? 7? 6? 5s"
+    },
+    "pair": {
+      "runouts": 902496,
+      "example": "9s 9? 5s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "9s 9? 9? 5s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 5s"
+    },
+    "high card": {
+      "runouts": 364170,
+      "example": "9s 5s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "95o": {
+    "straight flush": {
+      "runouts": 475,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 41299,
+      "example": "9s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "9s 9? 5h 5? ?"
+    },
+    "straight": {
+      "runouts": 108754,
+      "example": "9s 8? 7? 6? 5h"
+    },
+    "pair": {
+      "runouts": 950528,
+      "example": "9s 9? 5h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "9s 9? 9? 5h ?"
+    },
+    "high card": {
+      "runouts": 394020,
+      "example": "9s 5h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 5h 5?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 5h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "94s": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 139067,
+      "example": "9s 4s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "9s 9? 4s 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 4s 4?"
+    },
+    "straight": {
+      "runouts": 67683,
+      "example": "K? Q? J? T? 9s"
+    },
+    "pair": {
+      "runouts": 919632,
+      "example": "9s 9? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "9s 9? 9? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 4s"
+    },
+    "high card": {
+      "runouts": 377895,
+      "example": "9s 4s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "94o": {
+    "straight flush": {
+      "runouts": 431,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 41343,
+      "example": "9s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "9s 9? 4h 4? ?"
+    },
+    "straight": {
+      "runouts": 72574,
+      "example": "K? Q? J? T? 9s"
+    },
+    "pair": {
+      "runouts": 968576,
+      "example": "9s 9? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "9s 9? 9? 4h ?"
+    },
+    "high card": {
+      "runouts": 408870,
+      "example": "9s 4h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 4h 4?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 4h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "93s": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 139067,
+      "example": "9s 3s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "9s 9? 3s 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 3s 3?"
+    },
+    "straight": {
+      "runouts": 67683,
+      "example": "K? Q? J? T? 9s"
+    },
+    "pair": {
+      "runouts": 919632,
+      "example": "9s 9? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "9s 9? 9? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 3s"
+    },
+    "high card": {
+      "runouts": 377895,
+      "example": "9s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "93o": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 41387,
+      "example": "9s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "9s 9? 3h 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 3h 3?"
+    },
+    "straight": {
+      "runouts": 72574,
+      "example": "K? Q? J? T? 9s"
+    },
+    "pair": {
+      "runouts": 968576,
+      "example": "9s 9? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "9s 9? 9? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 3h"
+    },
+    "high card": {
+      "runouts": 408870,
+      "example": "9s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "92s": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 139111,
+      "example": "9s 2s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "9s 9? 2s 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 2s 2?"
+    },
+    "straight": {
+      "runouts": 60252,
+      "example": "K? Q? J? T? 9s"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "9s 9? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "9s 9? 9? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 2s"
+    },
+    "high card": {
+      "runouts": 382470,
+      "example": "9s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "92o": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Ks! Qs! Js! Ts! 9s"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "9s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "9s 9? 2h 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "9s 9? 9? 2h 2?"
+    },
+    "straight": {
+      "runouts": 64616,
+      "example": "K? Q? J? T? 9s"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "9s 9? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "9s 9? 9? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "9s 9? 9? 9? 2h"
+    },
+    "high card": {
+      "runouts": 413820,
+      "example": "9s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "87s": {
+    "straight flush": {
+      "runouts": 4214,
+      "example": "Js! Ts! 9s! 8s 7s"
+    },
+    "flush": {
+      "runouts": 135240,
+      "example": "8s 7s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 461163,
+      "example": "8s 8? 7s 7? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 7s 7?"
+    },
+    "pair": {
+      "runouts": 859656,
+      "example": "8s 8? 7s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90321,
+      "example": "8s 8? 8? 7s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 7s"
+    },
+    "straight": {
+      "runouts": 180735,
+      "example": "J? T? 9? 8s 7s"
+    },
+    "high card": {
+      "runouts": 337635,
+      "example": "8s 7s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "87o": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "8s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471950,
+      "example": "8s 8? 7h 7? ?"
+    },
+    "pair": {
+      "runouts": 905408,
+      "example": "8s 8? 7h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92092,
+      "example": "8s 8? 8? 7h ?"
+    },
+    "straight": {
+      "runouts": 192430,
+      "example": "J? T? 9? 8s 7h"
+    },
+    "high card": {
+      "runouts": 365310,
+      "example": "8s 7h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 7h 7?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 7h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "86s": {
+    "straight flush": {
+      "runouts": 3268,
+      "example": "Ts! 9s! 8s 7s! 6s"
+    },
+    "flush": {
+      "runouts": 136186,
+      "example": "8s 6s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "8s 8? 6s 6? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 6s 6?"
+    },
+    "pair": {
+      "runouts": 873936,
+      "example": "8s 8? 6s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "8s 8? 8? 6s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 6s"
+    },
+    "straight": {
+      "runouts": 154101,
+      "example": "T? 9? 8s 7? 6s"
+    },
+    "high card": {
+      "runouts": 346785,
+      "example": "8s 6s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "86o": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "8s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "8s 8? 6h 6? ?"
+    },
+    "pair": {
+      "runouts": 920448,
+      "example": "8s 8? 6h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "8s 8? 8? 6h ?"
+    },
+    "straight": {
+      "runouts": 164208,
+      "example": "T? 9? 8s 7? 6h"
+    },
+    "high card": {
+      "runouts": 375210,
+      "example": "8s 6h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 6h 6?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 6h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "85s": {
+    "straight flush": {
+      "runouts": 2323,
+      "example": "9s! 8s 7s! 6s! 5s"
+    },
+    "flush": {
+      "runouts": 137131,
+      "example": "8s 5s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "8s 8? 5s 5? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 5s 5?"
+    },
+    "straight": {
+      "runouts": 128382,
+      "example": "9? 8s 7? 6? 5s"
+    },
+    "pair": {
+      "runouts": 888216,
+      "example": "8s 8? 5s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "8s 8? 8? 5s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 5s"
+    },
+    "high card": {
+      "runouts": 355020,
+      "example": "8s 5s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "85o": {
+    "straight flush": {
+      "runouts": 475,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 41299,
+      "example": "8s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "8s 8? 5h 5? ?"
+    },
+    "straight": {
+      "runouts": 136976,
+      "example": "9? 8s 7? 6? 5h"
+    },
+    "pair": {
+      "runouts": 935488,
+      "example": "8s 8? 5h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "8s 8? 8? 5h ?"
+    },
+    "high card": {
+      "runouts": 384120,
+      "example": "8s 5h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 5h 5?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 5h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "84s": {
+    "straight flush": {
+      "runouts": 1333,
+      "example": "8s 7s! 6s! 5s! 4s"
+    },
+    "flush": {
+      "runouts": 138121,
+      "example": "8s 4s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "8s 8? 4s 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 4s 4?"
+    },
+    "straight": {
+      "runouts": 94317,
+      "example": "8s 7? 6? 5? 4s"
+    },
+    "pair": {
+      "runouts": 905352,
+      "example": "8s 8? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "8s 8? 8? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 4s"
+    },
+    "high card": {
+      "runouts": 368745,
+      "example": "8s 4s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "84o": {
+    "straight flush": {
+      "runouts": 431,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 41343,
+      "example": "8s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "8s 8? 4h 4? ?"
+    },
+    "straight": {
+      "runouts": 100796,
+      "example": "8s 7? 6? 5? 4h"
+    },
+    "pair": {
+      "runouts": 953536,
+      "example": "8s 8? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "8s 8? 8? 4h ?"
+    },
+    "high card": {
+      "runouts": 398970,
+      "example": "8s 4h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 4h 4?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 4h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "83s": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 139111,
+      "example": "8s 3s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "8s 8? 3s 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 3s 3?"
+    },
+    "straight": {
+      "runouts": 60252,
+      "example": "Q? J? T? 9? 8s"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "8s 8? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "8s 8? 8? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 3s"
+    },
+    "high card": {
+      "runouts": 382470,
+      "example": "8s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "83o": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 41387,
+      "example": "8s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "8s 8? 3h 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 3h 3?"
+    },
+    "straight": {
+      "runouts": 64616,
+      "example": "Q? J? T? 9? 8s"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "8s 8? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "8s 8? 8? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 3h"
+    },
+    "high card": {
+      "runouts": 413820,
+      "example": "8s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "82s": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 139111,
+      "example": "8s 2s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "8s 8? 2s 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 2s 2?"
+    },
+    "straight": {
+      "runouts": 60252,
+      "example": "Q? J? T? 9? 8s"
+    },
+    "pair": {
+      "runouts": 922488,
+      "example": "8s 8? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "8s 8? 8? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 2s"
+    },
+    "high card": {
+      "runouts": 382470,
+      "example": "8s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "82o": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Qs! Js! Ts! 9s! 8s"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "8s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "8s 8? 2h 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "8s 8? 8? 2h 2?"
+    },
+    "straight": {
+      "runouts": 64616,
+      "example": "Q? J? T? 9? 8s"
+    },
+    "pair": {
+      "runouts": 971584,
+      "example": "8s 8? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "8s 8? 8? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "8s 8? 8? 8? 2h"
+    },
+    "high card": {
+      "runouts": 413820,
+      "example": "8s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "76s": {
+    "straight flush": {
+      "runouts": 4214,
+      "example": "Ts! 9s! 8s! 7s 6s"
+    },
+    "flush": {
+      "runouts": 135240,
+      "example": "7s 6s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 461163,
+      "example": "7s 7? 6s 6? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 6s 6?"
+    },
+    "pair": {
+      "runouts": 859656,
+      "example": "7s 7? 6s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90321,
+      "example": "7s 7? 7? 6s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 6s"
+    },
+    "straight": {
+      "runouts": 180735,
+      "example": "T? 9? 8? 7s 6s"
+    },
+    "high card": {
+      "runouts": 337635,
+      "example": "7s 6s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "76o": {
+    "straight flush": {
+      "runouts": 474,
+      "example": "Js! Ts! 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 41300,
+      "example": "7s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471950,
+      "example": "7s 7? 6h 6? ?"
+    },
+    "pair": {
+      "runouts": 905408,
+      "example": "7s 7? 6h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92092,
+      "example": "7s 7? 7? 6h ?"
+    },
+    "straight": {
+      "runouts": 192430,
+      "example": "T? 9? 8? 7s 6h"
+    },
+    "high card": {
+      "runouts": 365310,
+      "example": "7s 6h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 6h 6?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 6h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "75s": {
+    "straight flush": {
+      "runouts": 3269,
+      "example": "9s! 8s! 7s 6s! 5s"
+    },
+    "flush": {
+      "runouts": 136185,
+      "example": "7s 5s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "7s 7? 5s 5? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 5s 5?"
+    },
+    "straight": {
+      "runouts": 155016,
+      "example": "9? 8? 7s 6? 5s"
+    },
+    "pair": {
+      "runouts": 873936,
+      "example": "7s 7? 5s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "7s 7? 7? 5s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 5s"
+    },
+    "high card": {
+      "runouts": 345870,
+      "example": "7s 5s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "75o": {
+    "straight flush": {
+      "runouts": 475,
+      "example": "Js! Ts! 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 41299,
+      "example": "7s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "7s 7? 5h 5? ?"
+    },
+    "straight": {
+      "runouts": 165198,
+      "example": "9? 8? 7s 6? 5h"
+    },
+    "pair": {
+      "runouts": 920448,
+      "example": "7s 7? 5h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "7s 7? 7? 5h ?"
+    },
+    "high card": {
+      "runouts": 374220,
+      "example": "7s 5h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 5h 5?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 5h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "74s": {
+    "straight flush": {
+      "runouts": 2279,
+      "example": "8s! 7s 6s! 5s! 4s"
+    },
+    "flush": {
+      "runouts": 137175,
+      "example": "7s 4s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "7s 7? 4s 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 4s 4?"
+    },
+    "straight": {
+      "runouts": 120951,
+      "example": "8? 7s 6? 5? 4s"
+    },
+    "pair": {
+      "runouts": 891072,
+      "example": "7s 7? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "7s 7? 7? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 4s"
+    },
+    "high card": {
+      "runouts": 359595,
+      "example": "7s 4s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "74o": {
+    "straight flush": {
+      "runouts": 431,
+      "example": "Js! Ts! 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 41343,
+      "example": "7s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "7s 7? 4h 4? ?"
+    },
+    "straight": {
+      "runouts": 129018,
+      "example": "8? 7s 6? 5? 4h"
+    },
+    "pair": {
+      "runouts": 938496,
+      "example": "7s 7? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "7s 7? 7? 4h ?"
+    },
+    "high card": {
+      "runouts": 389070,
+      "example": "7s 4h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 4h 4?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 4h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "73s": {
+    "straight flush": {
+      "runouts": 1289,
+      "example": "7s 6s! 5s! 4s! 3s"
+    },
+    "flush": {
+      "runouts": 138165,
+      "example": "7s 3s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "7s 7? 3s 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 3s 3?"
+    },
+    "straight": {
+      "runouts": 86886,
+      "example": "7s 6? 5? 4? 3s"
+    },
+    "pair": {
+      "runouts": 908208,
+      "example": "7s 7? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "7s 7? 7? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 3s"
+    },
+    "high card": {
+      "runouts": 373320,
+      "example": "7s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "73o": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Js! Ts! 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 41387,
+      "example": "7s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "7s 7? 3h 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 3h 3?"
+    },
+    "straight": {
+      "runouts": 92838,
+      "example": "7s 6? 5? 4? 3h"
+    },
+    "pair": {
+      "runouts": 956544,
+      "example": "7s 7? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "7s 7? 7? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 3h"
+    },
+    "high card": {
+      "runouts": 403920,
+      "example": "7s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "72s": {
+    "straight flush": {
+      "runouts": 299,
+      "example": "Js! Ts! 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 139155,
+      "example": "7s 2s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471735,
+      "example": "7s 7? 2s 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 2s 2?"
+    },
+    "straight": {
+      "runouts": 52821,
+      "example": "J? T? 9? 8? 7s"
+    },
+    "pair": {
+      "runouts": 925344,
+      "example": "7s 7? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92565,
+      "example": "7s 7? 7? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 2s"
+    },
+    "high card": {
+      "runouts": 387045,
+      "example": "7s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "72o": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Js! Ts! 9s! 8s! 7s"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "7s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 482790,
+      "example": "7s 7? 2h 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "7s 7? 7? 2h 2?"
+    },
+    "straight": {
+      "runouts": 56658,
+      "example": "J? T? 9? 8? 7s"
+    },
+    "pair": {
+      "runouts": 974592,
+      "example": "7s 7? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 94380,
+      "example": "7s 7? 7? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "7s 7? 7? 7? 2h"
+    },
+    "high card": {
+      "runouts": 418770,
+      "example": "7s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "65s": {
+    "straight flush": {
+      "runouts": 4215,
+      "example": "9s! 8s! 7s! 6s 5s"
+    },
+    "flush": {
+      "runouts": 135239,
+      "example": "6s 5s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 461163,
+      "example": "6s 6? 5s 5? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "6s 6? 6? 5s 5?"
+    },
+    "straight": {
+      "runouts": 181650,
+      "example": "9? 8? 7? 6s 5s"
+    },
+    "pair": {
+      "runouts": 859656,
+      "example": "6s 6? 5s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90321,
+      "example": "6s 6? 6? 5s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "6s 6? 6? 6? 5s"
+    },
+    "high card": {
+      "runouts": 336720,
+      "example": "6s 5s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "65o": {
+    "straight flush": {
+      "runouts": 475,
+      "example": "Ts! 9s! 8s! 7s! 6s"
+    },
+    "flush": {
+      "runouts": 41299,
+      "example": "6s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 471950,
+      "example": "6s 6? 5h 5? ?"
+    },
+    "straight": {
+      "runouts": 193420,
+      "example": "9? 8? 7? 6s 5h"
+    },
+    "pair": {
+      "runouts": 905408,
+      "example": "6s 6? 5h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92092,
+      "example": "6s 6? 6? 5h ?"
+    },
+    "high card": {
+      "runouts": 364320,
+      "example": "6s 5h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "6s 6? 6? 5h 5?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "6s 6? 6? 6? 5h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "64s": {
+    "straight flush": {
+      "runouts": 3225,
+      "example": "8s! 7s! 6s 5s! 4s"
+    },
+    "flush": {
+      "runouts": 136229,
+      "example": "6s 4s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "6s 6? 4s 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "6s 6? 6? 4s 4?"
+    },
+    "straight": {
+      "runouts": 147585,
+      "example": "8? 7? 6s 5? 4s"
+    },
+    "pair": {
+      "runouts": 876792,
+      "example": "6s 6? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "6s 6? 6? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "6s 6? 6? 6? 4s"
+    },
+    "high card": {
+      "runouts": 350445,
+      "example": "6s 4s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "64o": {
+    "straight flush": {
+      "runouts": 431,
+      "example": "Ts! 9s! 8s! 7s! 6s"
+    },
+    "flush": {
+      "runouts": 41343,
+      "example": "6s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "6s 6? 4h 4? ?"
+    },
+    "straight": {
+      "runouts": 157240,
+      "example": "8? 7? 6s 5? 4h"
+    },
+    "pair": {
+      "runouts": 923456,
+      "example": "6s 6? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "6s 6? 6? 4h ?"
+    },
+    "high card": {
+      "runouts": 379170,
+      "example": "6s 4h ? ? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "6s 6? 6? 4h 4?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "6s 6? 6? 6? 4h"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "63s": {
+    "straight flush": {
+      "runouts": 2235,
+      "example": "7s! 6s 5s! 4s! 3s"
+    },
+    "flush": {
+      "runouts": 137219,
+      "example": "6s 3s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "6s 6? 3s 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "6s 6? 6? 3s 3?"
+    },
+    "straight": {
+      "runouts": 113520,
+      "example": "7? 6s 5? 4? 3s"
+    },
+    "pair": {
+      "runouts": 893928,
+      "example": "6s 6? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "6s 6? 6? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "6s 6? 6? 6? 3s"
+    },
+    "high card": {
+      "runouts": 364170,
+      "example": "6s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "63o": {
+    "straight flush": {
+      "runouts": 387,
+      "example": "Ts! 9s! 8s! 7s! 6s"
+    },
+    "flush": {
+      "runouts": 41387,
+      "example": "6s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "6s 6? 3h 3? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "6s 6? 6? 3h 3?"
+    },
+    "straight": {
+      "runouts": 121060,
+      "example": "7? 6s 5? 4? 3h"
+    },
+    "pair": {
+      "runouts": 941504,
+      "example": "6s 6? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "6s 6? 6? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "6s 6? 6? 6? 3h"
+    },
+    "high card": {
+      "runouts": 394020,
+      "example": "6s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "62s": {
+    "straight flush": {
+      "runouts": 1245,
+      "example": "6s 5s! 4s! 3s! 2s"
+    },
+    "flush": {
+      "runouts": 138209,
+      "example": "6s 2s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 469092,
+      "example": "6s 6? 2s 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "6s 6? 6? 2s 2?"
+    },
+    "straight": {
+      "runouts": 79455,
+      "example": "6s 5? 4? 3? 2s"
+    },
+    "pair": {
+      "runouts": 911064,
+      "example": "6s 6? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92004,
+      "example": "6s 6? 6? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "6s 6? 6? 6? 2s"
+    },
+    "high card": {
+      "runouts": 377895,
+      "example": "6s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "62o": {
+    "straight flush": {
+      "runouts": 343,
+      "example": "Ts! 9s! 8s! 7s! 6s"
+    },
+    "flush": {
+      "runouts": 41431,
+      "example": "6s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 480080,
+      "example": "6s 6? 2h 2? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "6s 6? 6? 2h 2?"
+    },
+    "straight": {
+      "runouts": 84880,
+      "example": "6s 5? 4? 3? 2h"
+    },
+    "pair": {
+      "runouts": 959552,
+      "example": "6s 6? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93808,
+      "example": "6s 6? 6? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "6s 6? 6? 6? 2h"
+    },
+    "high card": {
+      "runouts": 408870,
+      "example": "6s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "54s": {
+    "straight flush": {
+      "runouts": 4216,
+      "example": "8s! 7s! 6s! 5s 4s"
+    },
+    "flush": {
+      "runouts": 135238,
+      "example": "5s 4s ?s ?s ?s"
+    },
+    "straight": {
+      "runouts": 182565,
+      "example": "8? 7? 6? 5s 4s"
+    },
+    "2 pair": {
+      "runouts": 461163,
+      "example": "5s 5? 4s 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "5s 5? 5? 4s 4?"
+    },
+    "pair": {
+      "runouts": 859656,
+      "example": "5s 5? 4s ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90321,
+      "example": "5s 5? 5? 4s ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "5s 5? 5? 5? 4s"
+    },
+    "high card": {
+      "runouts": 335805,
+      "example": "5s 4s ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "54o": {
+    "straight flush": {
+      "runouts": 432,
+      "example": "9s! 8s! 7s! 6s! 5s"
+    },
+    "flush": {
+      "runouts": 41342,
+      "example": "5s ?s ?s ?s ?s"
+    },
+    "straight": {
+      "runouts": 194410,
+      "example": "8? 7? 6? 5s 4h"
+    },
+    "2 pair": {
+      "runouts": 471950,
+      "example": "5s 5? 4h 4? ?"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "5s 5? 5? 4h 4?"
+    },
+    "pair": {
+      "runouts": 905408,
+      "example": "5s 5? 4h ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92092,
+      "example": "5s 5? 5? 4h ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "5s 5? 5? 5? 4h"
+    },
+    "high card": {
+      "runouts": 363330,
+      "example": "5s 4h ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "53s": {
+    "straight flush": {
+      "runouts": 3226,
+      "example": "7s! 6s! 5s 4s! 3s"
+    },
+    "flush": {
+      "runouts": 136228,
+      "example": "5s 3s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "5s 5? 3s 3? ?"
+    },
+    "straight": {
+      "runouts": 148500,
+      "example": "7? 6? 5s 4? 3s"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "5s 5? 5? 3s 3?"
+    },
+    "pair": {
+      "runouts": 876792,
+      "example": "5s 5? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "5s 5? 5? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "5s 5? 5? 5? 3s"
+    },
+    "high card": {
+      "runouts": 349530,
+      "example": "5s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "53o": {
+    "straight flush": {
+      "runouts": 388,
+      "example": "9s! 8s! 7s! 6s! 5s"
+    },
+    "flush": {
+      "runouts": 41386,
+      "example": "5s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "5s 5? 3h 3? ?"
+    },
+    "straight": {
+      "runouts": 158230,
+      "example": "7? 6? 5s 4? 3h"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "5s 5? 5? 3h 3?"
+    },
+    "pair": {
+      "runouts": 923456,
+      "example": "5s 5? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "5s 5? 5? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "5s 5? 5? 5? 3h"
+    },
+    "high card": {
+      "runouts": 378180,
+      "example": "5s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "52s": {
+    "straight flush": {
+      "runouts": 2236,
+      "example": "6s! 5s 4s! 3s! 2s"
+    },
+    "flush": {
+      "runouts": 137218,
+      "example": "5s 2s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "5s 5? 2s 2? ?"
+    },
+    "straight": {
+      "runouts": 114435,
+      "example": "6? 5s 4? 3? 2s"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "5s 5? 5? 2s 2?"
+    },
+    "pair": {
+      "runouts": 893928,
+      "example": "5s 5? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "5s 5? 5? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "5s 5? 5? 5? 2s"
+    },
+    "high card": {
+      "runouts": 363255,
+      "example": "5s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "52o": {
+    "straight flush": {
+      "runouts": 344,
+      "example": "9s! 8s! 7s! 6s! 5s"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "5s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "5s 5? 2h 2? ?"
+    },
+    "straight": {
+      "runouts": 122050,
+      "example": "6? 5s 4? 3? 2h"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "5s 5? 5? 2h 2?"
+    },
+    "pair": {
+      "runouts": 941504,
+      "example": "5s 5? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "5s 5? 5? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "5s 5? 5? 5? 2h"
+    },
+    "high card": {
+      "runouts": 393030,
+      "example": "5s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "43s": {
+    "straight flush": {
+      "runouts": 3182,
+      "example": "7s! 6s! 5s! 4s 3s"
+    },
+    "flush": {
+      "runouts": 136272,
+      "example": "4s 3s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 463806,
+      "example": "4s 4? 3s 3? ?"
+    },
+    "straight": {
+      "runouts": 141069,
+      "example": "7? 6? 5? 4s 3s"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "4s 4? 4? 3s 3?"
+    },
+    "pair": {
+      "runouts": 879648,
+      "example": "4s 4? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 90882,
+      "example": "4s 4? 4? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "4s 4? 4? 4? 3s"
+    },
+    "high card": {
+      "runouts": 354105,
+      "example": "4s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "43o": {
+    "straight flush": {
+      "runouts": 344,
+      "example": "8s! 7s! 6s! 5s! 4s"
+    },
+    "flush": {
+      "runouts": 41430,
+      "example": "4s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 474660,
+      "example": "4s 4? 3h 3? ?"
+    },
+    "straight": {
+      "runouts": 150272,
+      "example": "7? 6? 5? 4s 3h"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "4s 4? 4? 3h 3?"
+    },
+    "pair": {
+      "runouts": 926464,
+      "example": "4s 4? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 92664,
+      "example": "4s 4? 4? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "4s 4? 4? 4? 3h"
+    },
+    "high card": {
+      "runouts": 383130,
+      "example": "4s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "42s": {
+    "straight flush": {
+      "runouts": 2192,
+      "example": "6s! 5s! 4s 3s! 2s"
+    },
+    "flush": {
+      "runouts": 137262,
+      "example": "4s 2s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "4s 4? 2s 2? ?"
+    },
+    "straight": {
+      "runouts": 107004,
+      "example": "6? 5? 4s 3? 2s"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "4s 4? 4? 2s 2?"
+    },
+    "pair": {
+      "runouts": 896784,
+      "example": "4s 4? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "4s 4? 4? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "4s 4? 4? 4? 2s"
+    },
+    "high card": {
+      "runouts": 367830,
+      "example": "4s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "42o": {
+    "straight flush": {
+      "runouts": 300,
+      "example": "8s! 7s! 6s! 5s! 4s"
+    },
+    "flush": {
+      "runouts": 41474,
+      "example": "4s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "4s 4? 2h 2? ?"
+    },
+    "straight": {
+      "runouts": 114092,
+      "example": "6? 5? 4s 3? 2h"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "4s 4? 4? 2h 2?"
+    },
+    "pair": {
+      "runouts": 944512,
+      "example": "4s 4? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "4s 4? 4? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "4s 4? 4? 4? 2h"
+    },
+    "high card": {
+      "runouts": 397980,
+      "example": "4s ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "32s": {
+    "straight flush": {
+      "runouts": 2148,
+      "example": "6s! 5s! 4s! 3s 2s"
+    },
+    "flush": {
+      "runouts": 137306,
+      "example": "3s 2s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 466449,
+      "example": "3s 3? 2s 2? ?"
+    },
+    "straight": {
+      "runouts": 99573,
+      "example": "6? 5? 4? 3s 2s"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "3s 3? 3? 2s 2?"
+    },
+    "pair": {
+      "runouts": 899640,
+      "example": "3s 3? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 91443,
+      "example": "3s 3? 3? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "3s 3? 3? 3? 2s"
+    },
+    "high card": {
+      "runouts": 372405,
+      "example": "? ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  },
+  "32o": {
+    "straight flush": {
+      "runouts": 256,
+      "example": "7s! 6s! 5s! 4s! 3s"
+    },
+    "flush": {
+      "runouts": 41518,
+      "example": "3s ?s ?s ?s ?s"
+    },
+    "2 pair": {
+      "runouts": 477370,
+      "example": "3s 3? 2h 2? ?"
+    },
+    "straight": {
+      "runouts": 106134,
+      "example": "6? 5? 4? 3s 2h"
+    },
+    "full house": {
+      "runouts": 47124,
+      "example": "3s 3? 3? 2h 2?"
+    },
+    "pair": {
+      "runouts": 947520,
+      "example": "3s 3? ? ? ?"
+    },
+    "3 of a kind": {
+      "runouts": 93236,
+      "example": "3s 3? 3? ? ?"
+    },
+    "4 of a kind": {
+      "runouts": 2668,
+      "example": "3s 3? 3? 3? 2h"
+    },
+    "high card": {
+      "runouts": 402930,
+      "example": "? ? ? ? ?"
+    },
+    "royal flush": {
+      "runouts": 4,
+      "example": "As! Ks! Qs! Js! Ts!"
+    }
+  }
+}

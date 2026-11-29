@@ -93,6 +93,7 @@ const TEST_CASES = [
   "game-rankings-modal-tournament",
   "game-bots-rankings-modal",
   "game-hand-rankings-modal",
+  "game-bots-hand-rankings-modal",
   "game-tournament-levels-modal",
   "game-settings-modal",
   "game-sign-up-modal",
@@ -198,6 +199,7 @@ async function prepareTestCase(testCase, page, component) {
     "game-rankings-modal-tournament": { showRanking: true },
     "game-bots-rankings-modal": { showRanking: true },
     "game-hand-rankings-modal": { showHandRankings: true },
+    "game-bots-hand-rankings-modal": { showHandRankings: true },
     "game-tournament-levels-modal": { showTournamentLevels: true },
   }[testCase];
   if (componentState) {

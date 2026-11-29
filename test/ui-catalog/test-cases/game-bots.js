@@ -41,7 +41,65 @@ function botTableView(game) {
   );
 }
 
+/**
+ * @param {string} cards - Dealt "As", needed "Js!", rank "A?", suit "?s", any "?"
+ */
+function example(cards) {
+  return cards.split(" ").map((card) => {
+    if (card === "?") return { kind: "any" };
+    if (card.endsWith("!")) return { kind: "needed", card: card.slice(0, -1) };
+    if (card.endsWith("?")) return { kind: "rank", rank: card[0] };
+    if (card.startsWith("?")) return { kind: "suit", suit: card[1] };
+    return { kind: "dealt", card };
+  });
+}
+
+/** The odds the server sends for A♠K♠ on Q♠ 7♦ 2♠. */
+const FLUSH_DRAW_ODDS = {
+  "royal flush": {
+    probability: 0.0009,
+    example: example("As Ks Qs Js! Ts!"),
+  },
+  flush: { probability: 0.3488, example: example("As Ks Qs 2s ?s") },
+  straight: { probability: 0.0083, example: example("As Ks Qs J? T?") },
+  "3 of a kind": { probability: 0.012, example: example("As A? A? Ks Qs") },
+  "2 pair": { probability: 0.0722, example: example("As A? Ks K? Qs") },
+  pair: { probability: 0.333, example: example("As A? Ks Qs 7d") },
+  "high card": { probability: 0.2248, example: example("As Ks Qs 7d ?") },
+};
+
 export const BOT_TABLE_TEST_CASES = {
+  "game-bots-hand-rankings-modal": () =>
+    botTableView(
+      createGame({
+        button: 3,
+        blinds: { ante: 0, small: 50, big: 100 },
+        board: { cards: ["Qs", "7d", "2s"] },
+        hand: {
+          phase: "flop",
+          collectedPot: 650,
+          currentBet: 0,
+          actingSeat: 2,
+        },
+        seats: [
+          createPlayer("You", {
+            isCurrentPlayer: true,
+            stack: 9700,
+            cards: ["As", "Ks"],
+            actions: [{ action: "preAction", callAmount: 0 }],
+            handRank: "A High",
+            handName: "high card",
+            riverOdds: FLUSH_DRAW_ODDS,
+          }),
+          bot("Ada", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Chip", { stack: 9700, isActing: true }),
+          bot("Pixel", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Turing", { folded: true, cards: [], lastAction: "fold" }),
+          bot("Volt", { folded: true, cards: [], lastAction: "fold" }),
+        ],
+      }),
+    ),
+
   // Stacks reset to 100 BB, so the rankings carry the session's result in BB.
   "game-bots-rankings-modal": () =>
     botTableView(

@@ -53,8 +53,19 @@
     gap: var(--space-md);
   }
 
-  li.current .hand-name {
+  li.current :is(.hand-name, .hand-probability) {
     color: var(--color-primary);
+  }
+
+  li.impossible {
+    opacity: 0.35;
+  }
+
+  .hand-probability {
+    margin-left: auto;
+    font-size: var(--font-sm);
+    font-variant-numeric: tabular-nums;
+    color: var(--color-fg-white);
   }
 
   .hand-cards {

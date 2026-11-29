@@ -88,6 +88,25 @@ from earlier rounds and antes. `totalPot` adds the bets in front of players.
 The board shows `totalPot` while bets animate into the middle, so the number
 does not jump. Pot-sized bet presets are also based on it.
 
+## River odds
+
+`river-odds.js` gives, for hole cards and a board, the exact chance of each
+final hand category by enumerating every runout (`river-outcomes.js`). That
+means 1,081 boards on the flop and 46 on the turn, quick enough to run on
+demand and cache. Before the flop there are 2,118,760 boards, which takes
+seconds per hand, so `preflop-river-outcomes.json` stores the outcomes of the
+169 starting hands. They are written in fixed suits (`starting-hands.js`) and
+mapped to the real ones on lookup. After changing how outcomes are counted,
+regenerate it with `npm run generate:preflop-odds` (about 90 seconds on 12
+cores).
+
+Each category also gets an example: the most frequent shape of the five cards
+that make it. Cards still to come show only what the hand needs from them: a
+rank for pairs and straights, a suit for flushes, the exact card for straight
+flushes, and nothing for kickers. Showing only that much lets one example
+cover many runouts. The made cards are chosen first and the kickers second,
+so a varying kicker does not split the count. Ties go to the higher ranks.
+
 ## Hand history
 
 Hands are stored in [Open Hand History](https://hh-specs.handhistory.org/)

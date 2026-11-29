@@ -40,11 +40,12 @@ function getRegisterLabel(host) {
 function getPreActionProps(game, seatIndex) {
   const viewSeat = seatIndex === undefined ? undefined : game.seats[seatIndex];
   const seat = viewSeat && !viewSeat.empty ? viewSeat : undefined;
+  const ownSeat = seat?.isCurrentPlayer ? seat : undefined;
   const hand = game.hand;
   return {
     phase: hand.phase,
-    preAction: seat?.preAction,
-    decisionFeedback: seat?.decisionFeedback,
+    preAction: ownSeat?.preAction,
+    decisionFeedback: ownSeat?.decisionFeedback,
     currentBet: hand.currentBet,
     myBet: seat?.bet ?? 0,
   };

@@ -310,6 +310,18 @@ describe("Player View", function () {
       assert.ok(view.seats[0].handRank.includes("A"));
     });
 
+    it("keeps the odds of final hands to bot tables, where nobody else plays", function () {
+      const g = Game.create({ seats: 2 });
+      const p1 = createPlayer();
+      Actions.sit(g, { seat: 0, player: p1 });
+      g.seats[0].cards = ["As", "Ks"];
+      g.board = { cards: ["Qs", "7d", "2s"] };
+
+      const seat = playerView(g, p1).seats[0];
+
+      assert.equal(seat.riverOdds, undefined);
+    });
+
     it("names the hand category alongside the hand rank", function () {
       const g = Game.create({ seats: 2 });
       const p1 = createPlayer();

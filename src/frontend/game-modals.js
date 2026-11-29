@@ -35,15 +35,15 @@ export function renderRankingModal(game) {
 
 export function renderHandRankingsModal(game) {
   if (!game.showHandRankings) return "";
+  const ownSeat = game.game?.seats.find(
+    (seat) => !seat.empty && seat.isCurrentPlayer && !seat.folded,
+  );
   return renderModal(
     "Hand Rankings",
     () => game.closeHandRankings(),
     html`<phg-hand-rankings-panel
-      .handName=${
-        game.game?.seats.find(
-          (seat) => !seat.empty && seat.isCurrentPlayer && !seat.folded,
-        )?.handName
-      }
+      .handName=${ownSeat?.handName}
+      .odds=${ownSeat?.riverOdds}
     ></phg-hand-rankings-panel>`,
   );
 }

@@ -185,6 +185,13 @@ and showdown are the same code as everywhere else. What differs:
   whenever the learner is waiting, in place of the waiting message, but not
   while they decide. Nothing about the engine's view reaches the learner
   before they act.
+- **The learner sees their odds of each final hand.** The learner's own seat
+  view carries `riverOdds`: for each hand category, the chance that it is
+  their best hand at the river, with the most frequent way to make it. The
+  hand rankings dialog shows these in place of its generic examples. Only the
+  learner's cards and the board count as known, since that is all they can
+  see. Other tables never get odds: there they would help against real
+  people. See [river odds](poker/README.md#river-odds).
 
 The engine (`bot-engine.js`) runs as one child process answering JSON lines
 (`BOT_ENGINE_PATH serve --blueprint BOT_BLUEPRINT_PATH`). A child process needs

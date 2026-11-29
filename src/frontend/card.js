@@ -7,6 +7,8 @@ const SUIT_SYMBOLS = {
   s: "♠",
 };
 
+const SUIT_COLORS = { h: "red", d: "red", c: "black", s: "black" };
+
 const RANK_DISPLAY = {
   A: "A",
   K: "K",
@@ -33,6 +35,7 @@ class Card extends LitElement {
       card: { type: Object },
       winning: { type: Boolean },
       noAnimation: { type: Boolean },
+      undealt: { type: Boolean },
       size: { type: String, reflect: true },
       _flipping: { state: true },
       _dealing: { state: true },
@@ -44,6 +47,8 @@ class Card extends LitElement {
     this.card = undefined;
     this.winning = false;
     this.noAnimation = false;
+    /** A card still to come, drawn as an outline. With `noAnimation`, its rank, suit or both may be "*". */
+    this.undealt = false;
     this.size = "large";
     this._prevCard = undefined;
     /** @type {string|undefined} The last face shown, kept while turning face down */
@@ -101,14 +106,16 @@ class Card extends LitElement {
     if (this.card === "??") {
       return html`<span class="card back static"></span>`;
     }
-    const rank = this.card.slice(0, -1);
-    const suit = this.card.slice(-1);
-    const isRed = suit === "h" || suit === "d";
-    const classes = `card static ${isRed ? "red" : "black"}${this.winning ? " winning" : ""}`;
+    const [rank, suit] =
+      this.card === "*"
+        ? ["*", ""]
+        : [this.card.slice(0, -1), this.card.slice(-1)];
+    const color = SUIT_COLORS[suit] ?? "unknown";
+    const classes = `card static ${color}${this.winning ? " winning" : ""}${this.undealt ? " undealt" : ""}`;
     return html`
       <span class="${classes}">
-        <span class="rank">${RANK_DISPLAY[rank]}</span>
-        <span class="suit">${SUIT_SYMBOLS[suit]}</span>
+        <span class="rank">${RANK_DISPLAY[rank] ?? rank}</span>
+        <span class="suit">${SUIT_SYMBOLS[suit] ?? suit}</span>
       </span>
     `;
   }
