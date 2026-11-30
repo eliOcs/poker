@@ -5,8 +5,8 @@ code when needed to understand whether a state is invalid or expected. Report
 only high-confidence findings and identify the changed line that introduced the
 violation.
 
-These rules cover the principles in the [README](../../README.md) that need
-judgment. Whatever a linter, the type checker, Knip or dependency-cruiser can
+These rules cover the principles and conventions in the
+[README](../../README.md) that need judgment. Whatever a linter, the type checker, Knip or dependency-cruiser can
 check belongs there instead.
 
 ## backend-authority
