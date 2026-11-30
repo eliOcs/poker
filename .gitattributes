@@ -1,1 +1,7 @@
 test/ui-catalog/ui-catalog.test.js-snapshots/*.png filter=lfs diff=lfs merge=lfs -text
+package-lock.json linguist-generated
+bot-trainer/uv.lock linguist-generated
+doc/deps-*.svg linguist-generated
+src/backend/learn-ranges.json linguist-generated
+src/backend/poker/preflop-river-outcomes.json linguist-generated
+test/e2e/data/tournament-actions.json linguist-generated

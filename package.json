@@ -24,6 +24,7 @@
     "prepare": "git config core.hooksPath .githooks",
     "repair:ots-format": "node scripts/repair-ots-format.js",
     "review": "bash scripts/review.sh",
+    "slice-size": "bash scripts/check-slice-size.sh",
     "start": "node --env-file=.env --watch src/backend",
     "start:ui-catalog": "node --watch test/ui-catalog/server.js",
     "test": "npm run test:backend && npm run test:frontend",
@@ -44,7 +45,7 @@
     "test:ui-catalog:update:docker": "bash scripts/test-ui-catalog-docker.sh --update-snapshots",
     "upload:blueprint": "bash scripts/upload-blueprint.sh",
     "typecheck": "tsc",
-    "validate": "npm run format && npm run lint && npm run typecheck && npm run knip && npm run duplicates && npm run deps:check && npm run test && npm run test:e2e && npm run test:ui-catalog:docker && npm run review"
+    "validate": "npm run slice-size && npm run format && npm run lint && npm run typecheck && npm run knip && npm run duplicates && npm run deps:check && npm run test && npm run test:e2e && npm run test:ui-catalog:docker && npm run review"
   },
   "devDependencies": {
     "@eslint/compat": "2.1.1",

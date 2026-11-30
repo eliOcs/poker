@@ -124,6 +124,8 @@ npm run validate        # every check below; also the pre-commit hook
 
 `npm run validate` needs Docker running. It checks:
 
+- the size of the staged change, so each commit stays a small slice; files
+  marked `linguist-generated` in `.gitattributes` do not count;
 - formatting, linting and types;
 - unused files, exports and dependencies (Knip) and duplication (jscpd);
 - architectural rules (dependency-cruiser): no cycles, no orphans, the
@@ -135,8 +137,8 @@ npm run validate        # every check below; also the pre-commit hook
   (`npm run review`). A failed review resumes its session on retry; a pass is
   reused while the worktree is unchanged (`REVIEW_FRESH=1` forces a new one).
 
-CI runs the same checks except the review, with the UI catalog running
-natively on Ubuntu instead of in Docker.
+CI runs the same checks except the size check and the review, with the UI
+catalog running natively on Ubuntu instead of in Docker.
 
 Type checking uses the TypeScript 7 native compiler (`@typescript/native`). The
 `typescript` dependency is an alias for TypeScript 6 because ESLint still needs
