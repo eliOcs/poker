@@ -1,0 +1,509 @@
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { evaluateHand5to7 } from "./cards.js";
+import {
+  PF_CLASS,
+  PF_FEATS,
+  RANGE_COMBO_DIM,
+  RANGE_CTX_DIM,
+  RANGE_NUM_CARDS,
+  RANGE_PREFLOP_CLASSES,
+  RANGE_PREFLOP_FEAT_DIM,
+  RANGE_RIVER_COMBOS,
+  buildStreetHandStrengthMap,
+  fillPostflopComboFeatures,
+  flopOrTurnBoard,
+  summarizeBoard,
+  writeActionContext,
+} from "./river-range-features.js";
+import {
+  NUM_ACTIONS,
+  applyConcreteActionInPlace,
+  computeLegalActions,
+  dealInitialState,
+} from "./state.js";
+
+/**
+ * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {import("./river-range-features.js").PreRiverState} PreRiverState
+ * @typedef {import("./state.js").ActionRecord} ActionRecord
+ * @typedef {import("./state.js").FiveCardBoard} FiveCardBoard
+ * @typedef {import("./state.js").LegalAction} LegalAction
+ * @typedef {LegalAction["actionId"]} ActionId
+ * @typedef {import("./state.js").NLHEState} NLHEState
+ * @typedef {import("./state.js").SeatIndex} SeatIndex
+ * @typedef {{ count: number, c0: readonly CardId[], c1: readonly CardId[] }} ComboPairs
+ * @typedef {object} RiverRangeNet
+ * @property {Float32Array} ctxW1
+ * @property {Float32Array} ctxB1
+ * @property {Float32Array} ctxW2
+ * @property {Float32Array} ctxB2
+ * @property {Float32Array} comboW1
+ * @property {Float32Array} fc2W
+ * @property {Float32Array} fc2B
+ * @property {Float32Array} headW
+ * @property {Float32Array} headB
+ */
+
+const HIDDEN_DIM = 32;
+const LIKELIHOOD_FLOOR = 0.08;
+const RANGE_NET_MAGIC = Buffer.from("RNGEV1\0\0", "ascii");
+const TOTAL_WEIGHT_FLOATS =
+  HIDDEN_DIM * RANGE_CTX_DIM +
+  HIDDEN_DIM +
+  HIDDEN_DIM * HIDDEN_DIM +
+  HIDDEN_DIM +
+  HIDDEN_DIM * RANGE_COMBO_DIM +
+  HIDDEN_DIM * HIDDEN_DIM +
+  HIDDEN_DIM +
+  NUM_ACTIONS * HIDDEN_DIM +
+  NUM_ACTIONS;
+const EXPECTED_BYTES = RANGE_NET_MAGIC.byteLength + TOTAL_WEIGHT_FLOATS * 4;
+const DEFAULT_WEIGHTS_PATH = fileURLToPath(
+  new URL("./river-range-net.bin", import.meta.url),
+);
+
+/** @param {Float32Array} arr @param {number} idx */
+function f32(arr, idx) {
+  const v = arr[idx];
+  if (v === undefined) throw new RangeError(`Float32Array index ${idx}`);
+  return v;
+}
+
+/** @param {Uint8Array} arr @param {number} idx */
+function u8(arr, idx) {
+  const v = arr[idx];
+  if (v === undefined) throw new RangeError(`Uint8Array index ${idx}`);
+  return v;
+}
+
+/** @param {readonly CardId[]} arr @param {number} idx @returns {CardId} */
+function cardAt(arr, idx) {
+  const v = arr[idx];
+  if (v === undefined) throw new RangeError(`CardId index ${idx}`);
+  return v;
+}
+
+/**
+ * @param {DataView} view
+ * @param {number} offset
+ * @param {number} count
+ */
+function readFloatSlice(view, offset, count) {
+  const out = new Float32Array(count);
+  for (let i = 0; i < count; i += 1) {
+    const val = view.getFloat32(offset + i * 4, true);
+    if (!Number.isFinite(val)) {
+      throw new Error(`Non-finite weight at byte offset ${offset + i * 4}`);
+    }
+    out[i] = val;
+  }
+  return { arr: out, nextOffset: offset + count * 4 };
+}
+
+/**
+ * @param {string} filePath
+ * @returns {RiverRangeNet}
+ */
+export function loadRiverRangeNet(filePath) {
+  const raw = fs.readFileSync(filePath);
+  if (raw.byteLength !== EXPECTED_BYTES) {
+    throw new Error(
+      `Invalid river range net size: expected ${EXPECTED_BYTES} bytes, got ${raw.byteLength}`,
+    );
+  }
+  if (!raw.subarray(0, RANGE_NET_MAGIC.byteLength).equals(RANGE_NET_MAGIC)) {
+    throw new Error("Invalid river range net magic header");
+  }
+  const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
+  let off = RANGE_NET_MAGIC.byteLength;
+  const s1 = readFloatSlice(view, off, HIDDEN_DIM * RANGE_CTX_DIM);
+  off = s1.nextOffset;
+  const s2 = readFloatSlice(view, off, HIDDEN_DIM);
+  off = s2.nextOffset;
+  const s3 = readFloatSlice(view, off, HIDDEN_DIM * HIDDEN_DIM);
+  off = s3.nextOffset;
+  const s4 = readFloatSlice(view, off, HIDDEN_DIM);
+  off = s4.nextOffset;
+  const s5 = readFloatSlice(view, off, HIDDEN_DIM * RANGE_COMBO_DIM);
+  off = s5.nextOffset;
+  const s6 = readFloatSlice(view, off, HIDDEN_DIM * HIDDEN_DIM);
+  off = s6.nextOffset;
+  const s7 = readFloatSlice(view, off, HIDDEN_DIM);
+  off = s7.nextOffset;
+  const s8 = readFloatSlice(view, off, NUM_ACTIONS * HIDDEN_DIM);
+  off = s8.nextOffset;
+  const s9 = readFloatSlice(view, off, NUM_ACTIONS);
+  return {
+    ctxW1: s1.arr,
+    ctxB1: s2.arr,
+    ctxW2: s3.arr,
+    ctxB2: s4.arr,
+    comboW1: s5.arr,
+    fc2W: s6.arr,
+    fc2B: s7.arr,
+    headW: s8.arr,
+    headB: s9.arr,
+  };
+}
+
+const DEFAULT_RANGE_NET = loadRiverRangeNet(DEFAULT_WEIGHTS_PATH);
+
+const CTX_X = new Float32Array(RANGE_CTX_DIM);
+const CTX_H1 = new Float32Array(HIDDEN_DIM);
+const CTX_H2 = new Float32Array(HIDDEN_DIM);
+const TMP_H1 = new Float32Array(HIDDEN_DIM);
+const TMP_H2 = new Float32Array(HIDDEN_DIM);
+const TMP_LOGITS = new Float32Array(NUM_ACTIONS);
+const PF_CLASS_MULT = new Float32Array(RANGE_PREFLOP_CLASSES);
+const PF_CLASS_SEEN = new Uint8Array(RANGE_PREFLOP_CLASSES);
+const COMBO_FEAT_BUF = new Float32Array(RANGE_COMBO_DIM);
+
+/**
+ * @param {Float32Array} cw
+ * @param {Float32Array} feat
+ * @param {Float32Array} dst
+ * @param {number} outOff
+ * @param {number} featLen
+ */
+function projectComboRow(cw, feat, dst, outOff, featLen) {
+  for (let h = 0; h < HIDDEN_DIM; h += 1) {
+    const wOff = h * RANGE_COMBO_DIM;
+    let sum = 0;
+    for (let c = 0; c < featLen; c += 1) {
+      sum += f32(cw, wOff + c) * f32(feat, c);
+    }
+    dst[outOff + h] = sum;
+  }
+}
+
+/**
+ * @param {RiverRangeNet} rnet
+ * @param {ComboPairs} combos
+ */
+function precomputePreflopProj(rnet, combos) {
+  const proj = new Float32Array(RANGE_RIVER_COMBOS * HIDDEN_DIM);
+  const cw = rnet.comboW1;
+  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+    const pfOff =
+      (cardAt(combos.c0, i) * RANGE_NUM_CARDS + cardAt(combos.c1, i)) *
+      RANGE_PREFLOP_FEAT_DIM;
+    for (let c = 0; c < RANGE_PREFLOP_FEAT_DIM; c += 1) {
+      COMBO_FEAT_BUF[c] = f32(PF_FEATS, pfOff + c);
+    }
+    projectComboRow(
+      cw,
+      COMBO_FEAT_BUF,
+      proj,
+      i * HIDDEN_DIM,
+      RANGE_PREFLOP_FEAT_DIM,
+    );
+  }
+  return proj;
+}
+
+/**
+ * @param {RiverRangeNet} rnet
+ * @param {ComboPairs} combos
+ * @param {FiveCardBoard} board
+ * @param {1 | 2} street
+ */
+function precomputePostflopProj(rnet, combos, board, street) {
+  const visBoard = flopOrTurnBoard(board, street);
+  const hsMap = buildStreetHandStrengthMap(visBoard);
+  const bs = summarizeBoard(visBoard);
+  /** @type {CardId[]} */
+  const cards = [cardAt(board, 0), cardAt(board, 0), ...visBoard];
+  const proj = new Float32Array(RANGE_RIVER_COMBOS * HIDDEN_DIM);
+  const cw = rnet.comboW1;
+
+  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+    const a = cardAt(combos.c0, i);
+    const b = cardAt(combos.c1, i);
+    cards[0] = a;
+    cards[1] = b;
+    fillPostflopComboFeatures(
+      COMBO_FEAT_BUF,
+      a,
+      b,
+      evaluateHand5to7(cards),
+      hsMap,
+      bs,
+    );
+    projectComboRow(cw, COMBO_FEAT_BUF, proj, i * HIDDEN_DIM, RANGE_COMBO_DIM);
+  }
+  return proj;
+}
+
+/** @param {RiverRangeNet} rnet */
+function projectContext(rnet) {
+  const cw1 = rnet.ctxW1;
+  const cb1 = rnet.ctxB1;
+  for (let h = 0; h < HIDDEN_DIM; h += 1) {
+    let sum = f32(cb1, h);
+    const off = h * RANGE_CTX_DIM;
+    for (let c = 0; c < RANGE_CTX_DIM; c += 1) {
+      sum += f32(cw1, off + c) * f32(CTX_X, c);
+    }
+    CTX_H1[h] = sum > 0 ? sum : 0;
+  }
+  const cw2 = rnet.ctxW2;
+  const cb2 = rnet.ctxB2;
+  for (let h = 0; h < HIDDEN_DIM; h += 1) {
+    let sum = f32(cb2, h);
+    const off = h * HIDDEN_DIM;
+    for (let c = 0; c < HIDDEN_DIM; c += 1) {
+      sum += f32(cw2, off + c) * f32(CTX_H1, c);
+    }
+    CTX_H2[h] = sum;
+  }
+}
+
+/**
+ * @param {RiverRangeNet} rnet
+ * @param {Float32Array} comboProj
+ * @param {number} pOff
+ * @param {readonly ActionId[]} legalIds
+ * @param {ActionId} actId
+ */
+function comboActionLikelihood(rnet, comboProj, pOff, legalIds, actId) {
+  for (let h = 0; h < HIDDEN_DIM; h += 1) {
+    const v = f32(CTX_H2, h) + f32(comboProj, pOff + h);
+    TMP_H1[h] = v > 0 ? v : 0;
+  }
+  const fc2W = rnet.fc2W;
+  const fc2B = rnet.fc2B;
+  for (let h = 0; h < HIDDEN_DIM; h += 1) {
+    let sum = f32(fc2B, h);
+    const off = h * HIDDEN_DIM;
+    for (let c = 0; c < HIDDEN_DIM; c += 1) {
+      sum += f32(fc2W, off + c) * f32(TMP_H1, c);
+    }
+    TMP_H2[h] = (sum > 0 ? sum : 0) + f32(TMP_H1, h);
+  }
+  const headW = rnet.headW;
+  const headB = rnet.headB;
+  let maxLogit = -Infinity;
+  for (const a of legalIds) {
+    let sum = f32(headB, a);
+    const off = a * HIDDEN_DIM;
+    for (let h = 0; h < HIDDEN_DIM; h += 1) {
+      sum += f32(headW, off + h) * f32(TMP_H2, h);
+    }
+    TMP_LOGITS[a] = sum;
+    if (sum > maxLogit) maxLogit = sum;
+  }
+  let sumExp = 0;
+  for (const a of legalIds) sumExp += Math.exp(f32(TMP_LOGITS, a) - maxLogit);
+  const pAct = Math.exp(f32(TMP_LOGITS, actId) - maxLogit) / sumExp;
+  return LIKELIHOOD_FLOOR + (1 - LIKELIHOOD_FLOOR) * pAct;
+}
+
+/**
+ * @param {RiverRangeNet} rnet
+ * @param {Float32Array} range
+ * @param {Float32Array} comboProj
+ * @param {ComboPairs} combos
+ * @param {boolean} isPreflop
+ * @param {readonly LegalAction[]} legal
+ * @param {ActionId} actId
+ */
+function applyActionLikelihood(
+  rnet,
+  range,
+  comboProj,
+  combos,
+  isPreflop,
+  legal,
+  actId,
+) {
+  projectContext(rnet);
+  const legalIds = legal.map((act) => act.actionId);
+  if (isPreflop) PF_CLASS_SEEN.fill(0);
+
+  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+    if (isPreflop) {
+      const cls = u8(
+        PF_CLASS,
+        cardAt(combos.c0, i) * RANGE_NUM_CARDS + cardAt(combos.c1, i),
+      );
+      if (u8(PF_CLASS_SEEN, cls) === 1) {
+        range[i] = f32(range, i) * f32(PF_CLASS_MULT, cls);
+        continue;
+      }
+      const mult = comboActionLikelihood(
+        rnet,
+        comboProj,
+        i * HIDDEN_DIM,
+        legalIds,
+        actId,
+      );
+      PF_CLASS_SEEN[cls] = 1;
+      PF_CLASS_MULT[cls] = mult;
+      range[i] = f32(range, i) * mult;
+      continue;
+    }
+    const mult = comboActionLikelihood(
+      rnet,
+      comboProj,
+      i * HIDDEN_DIM,
+      legalIds,
+      actId,
+    );
+    range[i] = f32(range, i) * mult;
+  }
+}
+
+/**
+ * @param {ActionRecord} rec
+ * @param {readonly LegalAction[]} legal
+ * @returns {ActionId | undefined}
+ */
+function mapRecordedActionId(rec, legal) {
+  if (rec.action.kind === "fold") {
+    return legal.find((act) => act.kind === "fold")?.actionId;
+  }
+  if (rec.action.kind === "call") {
+    return legal.find((act) => act.kind === "checkCall")?.actionId;
+  }
+  /** @type {ActionId | undefined} */
+  let bestId;
+  let bestDiff = Infinity;
+  for (const act of legal) {
+    if (act.kind !== "raise") continue;
+    const diff = Math.abs(act.raiseTo - rec.action.to);
+    if (diff < bestDiff) {
+      bestDiff = diff;
+      bestId = act.actionId;
+    }
+  }
+  return bestId;
+}
+
+/**
+ * @param {(Float32Array | undefined)[]} projByStreet
+ * @param {ComboPairs} combos
+ * @param {FiveCardBoard} board
+ * @param {0 | 1 | 2} street
+ * @returns {Float32Array}
+ */
+function getOrBuildStreetProj(projByStreet, combos, board, street) {
+  const existing = projByStreet[street];
+  if (existing) return existing;
+  const built =
+    street === 0
+      ? precomputePreflopProj(DEFAULT_RANGE_NET, combos)
+      : precomputePostflopProj(DEFAULT_RANGE_NET, combos, board, street);
+  projByStreet[street] = built;
+  return built;
+}
+
+/**
+ * @param {PreRiverState} sim
+ * @param {SeatIndex} actor
+ * @param {ActionRecord} rec
+ * @param {number} pfRaises
+ * @param {Float32Array} range
+ * @param {(Float32Array | undefined)[]} projByStreet
+ * @param {ComboPairs} combos
+ * @param {FiveCardBoard} board
+ */
+function updateActorRangeForRecord(
+  sim,
+  actor,
+  rec,
+  pfRaises,
+  range,
+  projByStreet,
+  combos,
+  board,
+) {
+  const legal = computeLegalActions(sim);
+  const actId = mapRecordedActionId(rec, legal);
+  if (actId === undefined) return;
+  const proj = getOrBuildStreetProj(projByStreet, combos, board, sim.street);
+  writeActionContext(CTX_X, sim, actor, pfRaises, legal);
+  applyActionLikelihood(
+    DEFAULT_RANGE_NET,
+    range,
+    proj,
+    combos,
+    sim.street === 0,
+    legal,
+    actId,
+  );
+}
+
+/** @param {Float32Array} range */
+function normalizeRange(range) {
+  let sum = 0;
+  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+    const val = f32(range, i);
+    if (!Number.isFinite(val)) {
+      throw new Error("Non-finite distilled river range weight");
+    }
+    sum += val;
+  }
+  if (!Number.isFinite(sum) || sum <= 0) {
+    throw new Error("Distilled river range collapsed to zero");
+  }
+  const inv = 1 / sum;
+  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+    range[i] = f32(range, i) * inv;
+  }
+}
+
+/**
+ * @param {NLHEState} state
+ * @param {ComboPairs} combos
+ * @param {SeatIndex} oopSeat
+ * @param {SeatIndex} ipSeat
+ * @returns {[Float32Array, Float32Array]}
+ */
+export function estimateDistilledRiverRanges(state, combos, oopSeat, ipSeat) {
+  const r0 = new Float32Array(RANGE_RIVER_COMBOS).fill(1);
+  const r1 = new Float32Array(RANGE_RIVER_COMBOS).fill(1);
+  const sim = dealInitialState(
+    state.button,
+    state.initialStacks,
+    state.hole,
+    state.board,
+  );
+  /** @type {(Float32Array | undefined)[]} */
+  const projByStreet = [undefined, undefined, undefined];
+  let pfRaises = 0;
+
+  for (const rec of state.history) {
+    if (rec.street === 3) break;
+    if (sim.phase.kind === "terminal") {
+      throw new Error(
+        `Unexpected terminal state while replaying street ${rec.street}`,
+      );
+    }
+    if (sim.street !== rec.street) {
+      throw new Error(
+        `Street mismatch during river range replay: expected ${rec.street}, got ${sim.street}`,
+      );
+    }
+    const preRiverSim = { ...sim, street: rec.street };
+    const actor = sim.phase.actingSeat;
+    if (actor === oopSeat || actor === ipSeat) {
+      updateActorRangeForRecord(
+        preRiverSim,
+        actor,
+        rec,
+        pfRaises,
+        actor === oopSeat ? r0 : r1,
+        projByStreet,
+        combos,
+        state.board,
+      );
+    }
+    if (rec.action.kind === "raise" && sim.street === 0) pfRaises += 1;
+    applyConcreteActionInPlace(sim, rec.action);
+  }
+
+  normalizeRange(r0);
+  normalizeRange(r1);
+  return [r0, r1];
+}

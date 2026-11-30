@@ -176,7 +176,7 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 
 | Metric | `v6_512x8_500` | **`v7_512x8_500`** (`deepcfr-v7.dcp`) |
 | --- | --- | --- |
-| Served artifact size / Node.js latency | `18.97 MB` / `3.61 ms` | **`18.97 MB`** / **`4.22 ms`** blueprint (`16.67 ms` HU river search) |
+| Served artifact size / Node.js latency | `18.97 MB` / `3.61 ms` | **`18.97 MB`** / **`4.22 ms`** blueprint (`21.95 ms` HU river search w/ distilled range net) |
 | Strategy loss / Total nodes | `0.3462` / `5.97B` | **`0.3263`** / **`9.50B`** |
 | Acevedo 100 BB `top1` / `mean_L1` | `84.8%` / `0.312` | **`86.3%`** (`LJ 96.1%`, `HJ 97.1%`, `CO 95.2%`) / `0.321` |
 | Concrete `vs offtree_postflop` (6k hands) | `+67.1 ± 251.7` (`BB -143`) | **`+384.8 ± 194.6`** (`BB -5.1`, **`+318 mbb/h`**) |
@@ -185,9 +185,9 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 | Concrete `vs donk_multiway` (6k hands) | — | **`+507.8 ± 281.8`** (`BB +542.1`) |
 | Concrete `vs home_game_mix` (20–200 BB / 5–15 BB) | `+1,752` / — | **`+1,968.8 ± 450.9`** / **`+393.0 ± 137.8`** |
 | Concrete H2H vs `v6` (24k var / 24k fixed) | baseline | **`+12.1 ± 80.5`** / `-29.0 ± 95.2` mbb/h |
-| Node.js HU river refinement (exact duplicate river EV) | `+197 ± 124` mbb/river-hand vs pure `v6` (1,000 spots, `+253` vs 6 off-tree bots) | **`+96 ± 127` mbb/river-hand** vs pure `v7` (400 spots, OOP `+23`, IP `+168`) |
+| Node.js HU river refinement (exact duplicate river EV) | `+197 ± 124` mbb/river-hand vs pure `v6` (heuristic ranges) | **`+407 ± 218` mbb/river-hand** vs pure `v7` (600 spots; `+446` vs 6 off-tree bots) and **`+180 ± 171`** on 500 non-`v7` pre-river spots (`+413` vs 6 off-tree bots) using geometric blend of distilled range net + heuristics |
 
 ### 6. Promising Follow-ups
 
-1. **Blueprint-informed range estimation for river search:** Extending the production Node.js river subgame refinement (currently using fast preflop/flop/turn heuristic range tracking + DCFR + piKL) with richer range priors or turn-subgame lookahead if future benchmarks show additional EV gains within the latency budget.
+1. **Multiway postflop reservoir bucket & adversarial exploiter mixing (PSRO):** GPU best-response exploiter diagnostics against frozen `v7` identified multiway postflop under-representation, BB over-folding vs CO/BTN opens, and turn medium-bet over-aggression as the largest remaining blueprint leaks — all fixable without reducing traversal deal throughput.
 2. **Deeper BB defense alignment:** Pushing `BB_VS_BTN_OPEN` and `BB_VS_LJ_OPEN` VPIP closer to Acevedo 100 BB GTO while preserving `v7`'s strong off-tree postflop and limping-trap defense.

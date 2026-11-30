@@ -208,7 +208,9 @@ remains compatible as a benchmark baseline):
 - **Production Node.js server (`src/backend/deepcfr/serve.js`):** loads a
   compact `.dcp` strategy export (`deepcfr export`) directly in Node with
   `Float32Array` weights (zero Python or native dependencies). On heads-up
-  river decisions, it refines the blueprint's raw action distribution with an
+  river decisions, it estimates river-entry ranges by geometrically blending a
+  compact distilled blueprint likelihood network with hand-strength/draw
+  heuristics, then refines the blueprint's raw action distribution with an
   exact 1,081-combo DCFR subgame solve anchored via piKL regularization
   (`source: "search"`), injecting any observed off-tree river bet sizes into
   the subgame tree; all other streets and multiway rivers answer directly from

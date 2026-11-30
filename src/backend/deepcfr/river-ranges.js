@@ -1,5 +1,7 @@
 import { ALL_CARD_IDS, evaluateHand5to7 } from "./cards.js";
 import { lookupPreflopEquities } from "./preflop-equity.js";
+import { flushDrawSuit, straightDrawHits } from "./river-range-features.js";
+import { estimateDistilledRiverRanges } from "./river-range-net.js";
 import { VISIBLE_BOARD_CARDS, seatAtOffset } from "./state.js";
 
 /**
@@ -101,17 +103,6 @@ function sigmoid(x) {
   if (x >= 0) return 1 / (1 + Math.exp(-x));
   const e = Math.exp(x);
   return e / (1 + e);
-}
-
-/** @param {number} bits */
-function popcount5(bits) {
-  return (
-    (bits & 1) +
-    ((bits >> 1) & 1) +
-    ((bits >> 2) & 1) +
-    ((bits >> 3) & 1) +
-    ((bits >> 4) & 1)
-  );
 }
 
 /**
@@ -222,13 +213,7 @@ export function buildRiverCombos(board, heroHole) {
  * @param {number} score
  */
 function straightDrawStrength(rankMask, score) {
-  if (score >> 20 >= 4) return 0;
-  let hits = 0;
-  for (let start = 0; start < 9; start += 1) {
-    if (popcount5((rankMask >> start) & 0b11111) === 4) hits += 1;
-  }
-  const wheel = (rankMask & 0b1111) | ((rankMask >> 8) & 0b10000);
-  if (popcount5(wheel) === 4) hits += 1;
+  const hits = straightDrawHits(rankMask, score);
   if (hits >= 2) return 0.85;
   return hits === 1 ? 0.45 : 0;
 }
@@ -239,11 +224,7 @@ function straightDrawStrength(rankMask, score) {
  * @param {CardId} b
  */
 function flushDrawIndicator(boardSuitCnt, a, b) {
-  const sa = a & 3;
-  const sb = b & 3;
-  const cntA = i32At(boardSuitCnt, sa) + 1 + (sa === sb ? 1 : 0);
-  const cntB = sa === sb ? cntA : i32At(boardSuitCnt, sb) + 1;
-  return cntA === 4 || cntB === 4 ? 1 : 0;
+  return flushDrawSuit(boardSuitCnt, a, b) === undefined ? 0 : 1;
 }
 
 /**
@@ -558,6 +539,21 @@ function replayPostflopStreet(state, combos, rangeBySeat, street) {
   }
 }
 
+const DISTILLED_RANGE_WEIGHT = 0.65;
+const HEURISTIC_RANGE_WEIGHT = 1 - DISTILLED_RANGE_WEIGHT;
+
+/**
+ * @param {Float32Array} target
+ * @param {Float32Array} distilled
+ */
+function blendRangeInPlace(target, distilled) {
+  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    target[i] =
+      Math.pow(f32At(distilled, i), DISTILLED_RANGE_WEIGHT) *
+      Math.pow(f32At(target, i), HEURISTIC_RANGE_WEIGHT);
+  }
+}
+
 /**
  * @param {NLHEState} state
  * @param {RiverCombos} combos
@@ -576,6 +572,12 @@ export function estimateRiverEntryRanges(state, combos, oopSeat, ipSeat) {
   replayPreflopRanges(state, combos, rangeBySeat);
   replayPostflopStreet(state, combos, rangeBySeat, 1);
   replayPostflopStreet(state, combos, rangeBySeat, 2);
+  normalizeRangeInPlace(r0);
+  normalizeRangeInPlace(r1);
+
+  const [d0, d1] = estimateDistilledRiverRanges(state, combos, oopSeat, ipSeat);
+  blendRangeInPlace(r0, d0);
+  blendRangeInPlace(r1, d1);
 
   normalizeRangeInPlace(r0);
   normalizeRangeInPlace(r1);

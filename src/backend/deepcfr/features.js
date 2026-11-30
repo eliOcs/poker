@@ -19,11 +19,28 @@ import {
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./cards.js").SevenEncodedCards} SevenEncodedCards
  * @typedef {import("./cards.js").Street} Street
+ * @typedef {import("./state.js").AggressorState} AggressorState
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  * @typedef {{ cards: SevenEncodedCards, betFeatures: Float32Array }} EncodedState
  */
+
+/**
+ * @param {AggressorState} aggressors
+ * @param {SeatIndex} seat
+ */
+export function isPreflopAggressor(aggressors, seat) {
+  return aggressors.kind === "withPreflop" && aggressors.preflop === seat;
+}
+
+/**
+ * @param {AggressorState} aggressors
+ * @param {SeatIndex} seat
+ */
+export function isLastAggressor(aggressors, seat) {
+  return aggressors.kind !== "none" && aggressors.last === seat;
+}
 
 const HIST_SLOTS = 16;
 const HIST_FEAT_DIM = 7;
@@ -337,7 +354,7 @@ function writePostflopFeatures(out, hole, hi, lo, visBoard, street) {
  * @param {NLHEState} state
  * @param {SeatIndex} hero
  */
-function summarizeTableSeats(state, hero) {
+export function summarizeTableSeats(state, hero) {
   const n = state.numSeats;
   const heroOrd = (hero - state.button - 1 + n) % n;
   let maxOppStack = 0;
@@ -396,13 +413,8 @@ function writeScalarFeatures(out, state, hero) {
   out[V6_EXTRA_OFFSET + 0] = state.street > 0 ? hs ** summary.liveOpps : 0.0;
   out[V6_EXTRA_OFFSET + 1] = hu;
   out[V6_EXTRA_OFFSET + 2] = sixMax;
-  out[V6_EXTRA_OFFSET + 3] = Number(
-    state.aggressors.kind === "withPreflop" &&
-      state.aggressors.preflop === hero,
-  );
-  out[V6_EXTRA_OFFSET + 4] = Number(
-    state.aggressors.kind !== "none" && state.aggressors.last === hero,
-  );
+  out[V6_EXTRA_OFFSET + 3] = Number(isPreflopAggressor(state.aggressors, hero));
+  out[V6_EXTRA_OFFSET + 4] = Number(isLastAggressor(state.aggressors, hero));
 }
 
 /**

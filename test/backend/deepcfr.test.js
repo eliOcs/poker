@@ -10,6 +10,7 @@ import {
   decideRequest,
   loadPolicyModel,
 } from "../../src/backend/deepcfr/model.js";
+import { loadRiverRangeNet } from "../../src/backend/deepcfr/river-range-net.js";
 
 const SERVE_PATH = new URL(
   "../../src/backend/deepcfr/serve.js",
@@ -380,5 +381,75 @@ describe("Node Deep CFR inference engine", () => {
     assert.strictEqual(resp.source, "blueprint");
     const total = resp.strategy.reduce((sum, c) => sum + c.p, 0);
     assert.ok(Math.abs(total - 1) < 1e-4);
+  });
+
+  it("refines heads-up river decisions after off-tree pre-river limping and multi-raise streets", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-offtree-"));
+    tmpDirs.push(dir);
+    const modelPath = path.join(dir, "uniform.dcp");
+    writeSyntheticDcp(modelPath, { headBias: [0, 0, 0, 0, 0, 0, 0, 0] });
+    const model = loadPolicyModel(modelPath);
+
+    const openLimpPreflop = [
+      { type: "call" },
+      { type: "fold" },
+      { type: "fold" },
+      { type: "fold" },
+      { type: "fold" },
+      { type: "call" },
+    ];
+    const fiveRaiseFlop = [
+      { type: "raise", to: 100 },
+      { type: "raise", to: 200 },
+      { type: "raise", to: 300 },
+      { type: "raise", to: 400 },
+      { type: "raise", to: 500 },
+      { type: "call" },
+    ];
+    const checkedTurn = [{ type: "call" }, { type: "call" }];
+
+    const resp = decideRequest(model, {
+      id: 104,
+      button: 0,
+      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+      seat: 2,
+      hole: ["As", "Ad"],
+      board: ["Ac", "Kd", "7h", "2s", "4c"],
+      actions: [...openLimpPreflop, ...fiveRaiseFlop, ...checkedTurn],
+    });
+    assert.strictEqual(resp.source, "search");
+    const total = resp.strategy.reduce((sum, c) => sum + c.p, 0);
+    assert.ok(Math.abs(total - 1) < 1e-4);
+    assert.ok(
+      resp.strategy.some((c) => c.type === "raise"),
+      "top set first to act on river should retain value betting actions",
+    );
+  });
+
+  it("rejects truncated, invalid-magic, or non-finite river range weight files", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-rnet-"));
+    tmpDirs.push(dir);
+
+    const shortPath = path.join(dir, "short.bin");
+    fs.writeFileSync(shortPath, Buffer.from("RNGEV1\0\0"));
+    assert.throws(() => loadRiverRangeNet(shortPath), /size/);
+
+    const validBytes = Buffer.alloc(8 + 3976 * 4);
+    validBytes.write("RNGEV1\0\0", 0, "ascii");
+    const validPath = path.join(dir, "valid.bin");
+    fs.writeFileSync(validPath, validBytes);
+    assert.doesNotThrow(() => loadRiverRangeNet(validPath));
+
+    const badMagicPath = path.join(dir, "bad-magic.bin");
+    const badMagic = Buffer.from(validBytes);
+    badMagic.write("BADMAGIC", 0, "ascii");
+    fs.writeFileSync(badMagicPath, badMagic);
+    assert.throws(() => loadRiverRangeNet(badMagicPath), /magic/);
+
+    const nanPath = path.join(dir, "nan.bin");
+    const nanBytes = Buffer.from(validBytes);
+    nanBytes.writeFloatLE(Number.NaN, 8);
+    fs.writeFileSync(nanPath, nanBytes);
+    assert.throws(() => loadRiverRangeNet(nanPath), /Non-finite/);
   });
 });
