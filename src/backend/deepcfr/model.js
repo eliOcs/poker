@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { ABSENT_CARD } from "./cards.js";
 import { NLHE_FEATURE_DIM, encodeState } from "./features.js";
 import { reconstructStateFromRequest } from "./request.js";
+import { refineRiverProbs } from "./river-search.js";
 import { NUM_ACTIONS, computeLegalActions } from "./state.js";
 
 /**
@@ -34,7 +35,7 @@ import { NUM_ACTIONS, computeLegalActions } from "./state.js";
  * @property {LayerNormLayer} outNorm
  * @property {LinearLayer} head
  * @typedef {{ type: "fold", p: number } | { type: "call", p: number } | { type: "raise", to: Cents, p: number }} StrategyChoice
- * @typedef {{ id: number, strategy: StrategyChoice[], source: "blueprint" }} DecisionResponse
+ * @typedef {{ id: number, strategy: StrategyChoice[], source: "blueprint" | "search" }} DecisionResponse
  */
 
 const DCP_MAGIC = Buffer.from("DEEPCFR1", "ascii");
@@ -622,10 +623,11 @@ export function decideRequest(model, rawReq) {
   const mask = new Array(NUM_ACTIONS).fill(false);
   for (const act of legal) mask[act.actionId] = true;
 
-  const probs = maskedSoftmax(forwardLogits(model, features), mask);
+  const blueprintProbs = maskedSoftmax(forwardLogits(model, features), mask);
+  const refinedProbs = refineRiverProbs(state, legal, blueprintProbs);
   return {
     id,
-    strategy: buildStrategyChoices(legal, probs),
-    source: "blueprint",
+    strategy: buildStrategyChoices(legal, refinedProbs ?? blueprintProbs),
+    source: refinedProbs ? "search" : "blueprint",
   };
 }

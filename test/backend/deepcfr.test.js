@@ -259,4 +259,126 @@ describe("Node Deep CFR inference engine", () => {
     const total = resp.strategy.reduce((sum, c) => sum + c.p, 0);
     assert.ok(Math.abs(total - 1) < 1e-5);
   });
+
+  it("favors raising strong hands and folding air when facing an off-tree heads-up river overbet", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-river-"));
+    tmpDirs.push(dir);
+    const modelPath = path.join(dir, "uniform.dcp");
+    writeSyntheticDcp(modelPath, { headBias: [0, 0, 0, 0, 0, 0, 0, 0] });
+    const model = loadPolicyModel(modelPath);
+
+    const preflopBtnOpenBbCall = [
+      { type: "fold" },
+      { type: "fold" },
+      { type: "fold" },
+      { type: "raise", to: 250 },
+      { type: "fold" },
+      { type: "call" },
+    ];
+    const checkedFlopAndTurn = [
+      { type: "call" },
+      { type: "call" },
+      { type: "call" },
+      { type: "call" },
+    ];
+    const riverOverbet = [{ type: "raise", to: 1100 }];
+    const actions = [
+      ...preflopBtnOpenBbCall,
+      ...checkedFlopAndTurn,
+      ...riverOverbet,
+    ];
+
+    const nutsResp = decideRequest(model, {
+      id: 101,
+      button: 0,
+      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+      seat: 0,
+      hole: ["As", "Ks"],
+      board: ["Qs", "Js", "Ts", "2c", "3d"],
+      actions,
+    });
+    assert.strictEqual(nutsResp.source, "search");
+    assert.strictEqual(
+      nutsResp.strategy.some((c) => c.type === "fold"),
+      false,
+      "royal flush facing a river bet should never fold",
+    );
+    const nutsRaiseP = nutsResp.strategy
+      .filter((c) => c.type === "raise")
+      .reduce((sum, c) => sum + c.p, 0);
+    assert.ok(
+      nutsRaiseP > 0.5,
+      `expected nuts to raise often, got ${nutsRaiseP}`,
+    );
+
+    const airResp = decideRequest(model, {
+      id: 102,
+      button: 0,
+      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+      seat: 0,
+      hole: ["7c", "2d"],
+      board: ["As", "Ks", "Qs", "Jc", "9h"],
+      actions,
+    });
+    assert.strictEqual(airResp.source, "search");
+    const airFoldP = airResp.strategy.find((c) => c.type === "fold")?.p ?? 0;
+    assert.ok(
+      airFoldP > 0.75,
+      `expected 7-high air to fold vs 2x overbet, got ${airFoldP}`,
+    );
+
+    const airRepeat = decideRequest(model, {
+      id: 102,
+      button: 0,
+      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+      seat: 0,
+      hole: ["7c", "2d"],
+      board: ["As", "Ks", "Qs", "Jc", "9h"],
+      actions,
+    });
+    assert.deepStrictEqual(airRepeat, airResp);
+  });
+
+  it("falls back to blueprint when river was entered multiway", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-multiway-"));
+    tmpDirs.push(dir);
+    const modelPath = path.join(dir, "mw.dcp");
+    writeSyntheticDcp(modelPath);
+    const model = loadPolicyModel(modelPath);
+
+    const threeWayPreflop = [
+      { type: "fold" },
+      { type: "fold" },
+      { type: "fold" },
+      { type: "raise", to: 250 },
+      { type: "call" },
+      { type: "call" },
+    ];
+    const threeWayCheckedFlopAndTurn = [
+      { type: "call" },
+      { type: "call" },
+      { type: "call" },
+      { type: "call" },
+      { type: "call" },
+      { type: "call" },
+    ];
+    const riverBetThenFold = [{ type: "raise", to: 500 }, { type: "fold" }];
+
+    const resp = decideRequest(model, {
+      id: 103,
+      button: 0,
+      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+      seat: 0,
+      hole: ["Ah", "Qh"],
+      board: ["Ad", "7s", "3c", "2h", "9d"],
+      actions: [
+        ...threeWayPreflop,
+        ...threeWayCheckedFlopAndTurn,
+        ...riverBetThenFold,
+      ],
+    });
+    assert.strictEqual(resp.source, "blueprint");
+    const total = resp.strategy.reduce((sum, c) => sum + c.p, 0);
+    assert.ok(Math.abs(total - 1) < 1e-4);
+  });
 });

@@ -85,7 +85,7 @@ export function seatAtOffset(seat) {
 }
 
 /** @param {number} value */
-function roundHalfEven(value) {
+export function roundHalfEven(value) {
   const floored = Math.floor(value);
   const diff = value - floored;
   if (diff > 0.5) return floored + 1;
@@ -150,10 +150,20 @@ function canSeatRaise(canReopen, stack, currentBet, seatBet) {
  * @param {Cents} bigBlind
  * @returns {Cents}
  */
-function minRaiseToAmount(currentBet, lastRaiseSize, bigBlind) {
+export function minRaiseToAmount(currentBet, lastRaiseSize, bigBlind) {
   return currentBet === 0
     ? bigBlind
     : currentBet + Math.max(bigBlind, lastRaiseSize);
+}
+
+/**
+ * @param {Cents | undefined} actedAtBet
+ * @param {Cents} currentBet
+ * @param {Cents} bigBlind
+ */
+export function canReopenAtBet(actedAtBet, currentBet, bigBlind) {
+  if (actedAtBet === undefined) return true;
+  return currentBet - actedAtBet >= bigBlind && currentBet > actedAtBet;
 }
 
 /**
@@ -161,10 +171,10 @@ function minRaiseToAmount(currentBet, lastRaiseSize, bigBlind) {
  * @param {SeatIndex} seat
  */
 function canReopenBetting(state, seat) {
-  if (!state.hasActed[seat]) return true;
-  const actedAt = state.actedAtBet[seat];
-  return (
-    state.currentBet - actedAt >= state.bigBlind && state.currentBet > actedAt
+  return canReopenAtBet(
+    state.hasActed[seat] ? state.actedAtBet[seat] : undefined,
+    state.currentBet,
+    state.bigBlind,
   );
 }
 
@@ -176,7 +186,7 @@ function canReopenBetting(state, seat) {
  * @param {Cents} bigBlind
  * @returns {Map<RaiseActionId, Cents>}
  */
-function buildRaiseCandidates(
+export function buildRaiseCandidates(
   street,
   raisesThisStreet,
   currentBet,
@@ -225,6 +235,39 @@ function buildRaiseCandidates(
 }
 
 /**
+ * @template T
+ * @param {readonly { key: T, rawTo: Cents }[]} entries
+ * @param {Cents} minRaiseTo
+ * @param {Cents} seatBet
+ * @param {Cents} stack
+ * @param {Cents} bigBlind
+ * @returns {Array<{ key: T, raiseTo: Cents }>}
+ */
+export function filterDistinctRaiseTargets(
+  entries,
+  minRaiseTo,
+  seatBet,
+  stack,
+  bigBlind,
+) {
+  const allInTo = seatBet + stack;
+  const nearAllIn = seatBet + roundHalfEven(0.85 * stack);
+  /** @type {Array<{ key: T, raiseTo: Cents }>} */
+  const accepted = [];
+  for (const { key, rawTo } of entries) {
+    const amt = Math.max(minRaiseTo, rawTo);
+    if (amt >= nearAllIn || amt >= allInTo) continue;
+    const dup = accepted.some(
+      (prev) =>
+        Math.abs(amt - prev.raiseTo) <=
+        Math.max(Math.trunc(bigBlind / 2), Math.trunc(0.12 * prev.raiseTo)),
+    );
+    if (!dup) accepted.push({ key, raiseTo: amt });
+  }
+  return accepted;
+}
+
+/**
  * @param {NLHEState} state
  * @param {Cents} stack
  * @param {Cents} seatBet
@@ -248,26 +291,20 @@ function computeLegalRaises(state, stack, seatBet, toCall, allInTo) {
     state.pot + toCall,
     state.bigBlind,
   );
-  const nearAllIn = seatBet + roundHalfEven(0.85 * stack);
-  /** @type {LegalRaise[]} */
-  const raises = [];
-  /** @type {Cents[]} */
-  const accepted = [];
-
+  /** @type {Array<{ key: RaiseActionId, rawTo: Cents }>} */
+  const ordered = [];
   for (const actId of RAISE_SLOTS) {
     const rawTo = candidates.get(actId);
-    if (rawTo === undefined) continue;
-    const amt = Math.max(minRaiseTo, rawTo);
-    if (amt >= nearAllIn || amt >= allInTo) continue;
-    const dup = accepted.some(
-      (prev) =>
-        Math.abs(amt - prev) <=
-        Math.max(Math.trunc(state.bigBlind / 2), Math.trunc(0.12 * prev)),
-    );
-    if (dup) continue;
-    raises.push({ kind: "raise", actionId: actId, raiseTo: amt });
-    accepted.push(amt);
+    if (rawTo !== undefined) ordered.push({ key: actId, rawTo });
   }
+  /** @type {LegalRaise[]} */
+  const raises = filterDistinctRaiseTargets(
+    ordered,
+    minRaiseTo,
+    seatBet,
+    stack,
+    state.bigBlind,
+  ).map(({ key, raiseTo }) => ({ kind: "raise", actionId: key, raiseTo }));
   raises.push({ kind: "raise", actionId: ACT_ALL_IN, raiseTo: allInTo });
   return raises;
 }
@@ -408,6 +445,52 @@ function applyFold(state, s, activeSeat) {
 }
 
 /**
+ * @param {Cents} currentBet
+ * @param {Cents} seatBet
+ * @param {Cents} stack
+ * @param {Cents} lastRaiseSize
+ * @param {number} raisesThisStreet
+ * @param {{ kind: "call" } | { kind: "raise", to: Cents }} action
+ * @returns {{ paid: Cents, newBet: Cents, newRem: Cents, newCurrentBet: Cents, lastRaiseSize: Cents, raisesThisStreet: number }}
+ */
+export function computeBetTransition(
+  currentBet,
+  seatBet,
+  stack,
+  lastRaiseSize,
+  raisesThisStreet,
+  action,
+) {
+  if (action.kind === "call") {
+    const paid = Math.min(Math.max(0, currentBet - seatBet), stack);
+    const newBet = seatBet + paid;
+    return {
+      paid,
+      newBet,
+      newRem: stack - paid,
+      newCurrentBet: Math.max(currentBet, newBet),
+      lastRaiseSize,
+      raisesThisStreet,
+    };
+  }
+  if (action.to <= currentBet) {
+    throw new Error(
+      `Raise target ${action.to} must exceed current bet ${currentBet}`,
+    );
+  }
+  const paid = action.to - seatBet;
+  const inc = action.to - currentBet;
+  return {
+    paid,
+    newBet: action.to,
+    newRem: stack - paid,
+    newCurrentBet: action.to,
+    lastRaiseSize: inc >= lastRaiseSize ? inc : lastRaiseSize,
+    raisesThisStreet: raisesThisStreet + 1,
+  };
+}
+
+/**
  * @param {NLHEState} state
  * @param {SeatIndex} s
  * @param {{ kind: "active", stack: Cents }} activeSeat
@@ -415,24 +498,27 @@ function applyFold(state, s, activeSeat) {
 function applyCall(state, s, activeSeat) {
   const potBefore = state.pot;
   const bb = state.bigBlind;
-  const prevBet = state.streetBets[s];
-  const paid = Math.min(
-    Math.max(0, state.currentBet - prevBet),
+  const tr = computeBetTransition(
+    state.currentBet,
+    state.streetBets[s],
     activeSeat.stack,
+    state.lastRaiseSize,
+    state.raisesThisStreet,
+    { kind: "call" },
   );
-  const nextSeat = deductChips(activeSeat, paid);
+  const nextSeat = deductChips(activeSeat, tr.paid);
   state.seats[s] = nextSeat;
-  state.streetBets[s] = prevBet + paid;
-  state.totalBets[s] += paid;
-  state.pot += paid;
+  state.streetBets[s] = tr.newBet;
+  state.totalBets[s] += tr.paid;
+  state.pot += tr.paid;
   if (state.street === 0) state.hasPreflopCall = true;
   state.history.push({
     seat: s,
     street: state.street,
     action: {
       kind: "call",
-      amountBb: paid / bb,
-      potRatio: paid / Math.max(potBefore, bb),
+      amountBb: tr.paid / bb,
+      potRatio: tr.paid / Math.max(potBefore, bb),
     },
     stackAfterBb: seatStack(nextSeat) / bb,
   });
@@ -483,20 +569,24 @@ function applyRaise(state, s, activeSeat, targetTo) {
   }
   const potBefore = state.pot;
   const bb = state.bigBlind;
-  const paid = targetTo - prevBet;
   const prevCurrent = state.currentBet;
-  const nextSeat = deductChips(activeSeat, paid);
+  const tr = computeBetTransition(
+    prevCurrent,
+    prevBet,
+    activeSeat.stack,
+    state.lastRaiseSize,
+    state.raisesThisStreet,
+    { kind: "raise", to: targetTo },
+  );
+  const nextSeat = deductChips(activeSeat, tr.paid);
   state.seats[s] = nextSeat;
-  state.streetBets[s] = targetTo;
-  state.totalBets[s] += paid;
-  state.pot += paid;
-  if (targetTo > prevCurrent) {
-    const inc = targetTo - prevCurrent;
-    if (inc >= state.lastRaiseSize) state.lastRaiseSize = inc;
-    state.currentBet = targetTo;
-    state.raisesThisStreet += 1;
-    state.aggressors = recordRaiseAggressor(state.aggressors, state.street, s);
-  }
+  state.streetBets[s] = tr.newBet;
+  state.totalBets[s] += tr.paid;
+  state.pot += tr.paid;
+  state.currentBet = tr.newCurrentBet;
+  state.lastRaiseSize = tr.lastRaiseSize;
+  state.raisesThisStreet = tr.raisesThisStreet;
+  state.aggressors = recordRaiseAggressor(state.aggressors, state.street, s);
   state.history.push({
     seat: s,
     street: state.street,
@@ -504,8 +594,8 @@ function applyRaise(state, s, activeSeat, targetTo) {
       kind: "raise",
       to: targetTo,
       isAllIn: nextSeat.kind === "allIn",
-      amountBb: paid / bb,
-      potRatio: paid / Math.max(potBefore, bb),
+      amountBb: tr.paid / bb,
+      potRatio: tr.paid / Math.max(potBefore, bb),
     },
     stackAfterBb: seatStack(nextSeat) / bb,
   });

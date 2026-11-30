@@ -40,13 +40,14 @@ After a replacement, run **Deploy to Production** to start the app on it.
 **Bot engine.** Production runs the pure Node.js Deep CFR inference server
 (`src/backend/deepcfr/serve.js`), which ships inside the `node:26-alpine` image
 with zero extra runtime dependencies or native build steps. Exported strategy
-weights (`.dcp`, ~6.7 MB float32) live on the data volume under `engine/`.
+weights (`.dcp`, ~19 MB float32) live on the data volume under `engine/`.
 `npm run upload:blueprint -- <model.dcp>` copies a model there, and
 `BOT_BLUEPRINT_PATH` in `config/deploy.yml` picks one by file name, so a deploy
 switches models and a rollback switches back. Without a readable model file,
-the bots are unavailable and the rest of the site is unaffected. Inference runs
-in ~1 ms per decision with ~7 MB of weight memory, leaving generous headroom on
-the `t4g.micro`.
+the bots are unavailable and the rest of the site is unaffected. Blueprint forward passes take a few milliseconds with ~20 MB of weight memory,
+and eligible heads-up river decisions run an additional subgame solve (~20 ms,
+using ~1 MB of persistent scratch buffers plus transient per-solve tree arrays
+of a few hundred KB), leaving generous headroom on the `t4g.micro`.
 
 **Monitoring.** A scheduled Lambda requests the site over HTTPS. When the site
 goes down or recovers, an email goes out through SNS. CloudWatch alarms

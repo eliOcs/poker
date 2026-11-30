@@ -200,7 +200,12 @@ remains compatible as a benchmark baseline):
 
 - **Production Node.js server (`src/backend/deepcfr/serve.js`):** loads a
   compact `.dcp` strategy export (`deepcfr export`) directly in Node with
-  `Float32Array` weights (zero Python or native dependencies).
+  `Float32Array` weights (zero Python or native dependencies). On heads-up
+  river decisions, it refines the blueprint's raw action distribution with an
+  exact 1,081-combo DCFR subgame solve anchored via piKL regularization
+  (`source: "search"`), injecting any observed off-tree river bet sizes into
+  the subgame tree; all other streets and multiway rivers answer directly from
+  the blueprint (`source: "blueprint"`).
 - **Training PyTorch server ([`bot-trainer/`](../../bot-trainer/README.md)):**
   serves `.pt` checkpoints directly during training and evaluation.
 

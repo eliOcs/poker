@@ -45,16 +45,16 @@ Export the Strategy Network from a compatible `.pt` checkpoint to the compact `.
 ```bash
 # 1. Export strategy weights
 .venv/bin/deepcfr export \
-  --checkpoint runs/v6_512x8_500/ckpt_iter_0500.pt \
-  --out runs/v6_512x8_500/deepcfr-v6.dcp
+  --checkpoint runs/v7_512x8_500/ckpt_iter_0500.pt \
+  --out runs/v7_512x8_500/deepcfr-v7.dcp
 
 # 2. Test locally with the pure Node.js server
 BOT_ENGINE_PATH=./src/backend/deepcfr/serve.js \
-BOT_BLUEPRINT_PATH=./bot-trainer/runs/v6_512x8_500/deepcfr-v6.dcp \
+BOT_BLUEPRINT_PATH=./bot-trainer/runs/v7_512x8_500/deepcfr-v7.dcp \
 npm start
 
 # 3. Upload to production EBS volume and deploy
-npm run upload:blueprint -- bot-trainer/runs/v6_512x8_500/deepcfr-v6.dcp
+npm run upload:blueprint -- bot-trainer/runs/v7_512x8_500/deepcfr-v7.dcp
 ```
 
 During training, you can also serve `.pt` checkpoints directly without exporting via `BOT_ENGINE_PATH="./bot-trainer/bin/deepcfr-serve"`.
@@ -110,8 +110,12 @@ During training, you can also serve `.pt` checkpoints directly without exporting
   ~1M nodes/sec while keeping the Python implementation as a differential test
   reference. The Python, C++, and production JavaScript (`src/backend/deepcfr/`)
   encoders share the same feature layout contract, verified by cross-runtime
-  parity tests so exported `.dcp` models serve identically in Node.js without
-  Python or PyTorch.
+  parity tests so exported `.dcp` blueprint forward passes match identically in
+  Node.js without Python or PyTorch. On heads-up river decisions, the production
+  Node.js server additionally refines the raw blueprint probabilities with a
+  fast 1,081-combo DCFR subgame solve anchored via piKL regularization
+  (`source: "search"`), while the PyTorch server continues to serve the pure
+  blueprint for training evaluation.
 - **Measurement discipline.** Every training run is evaluated with duplicate
   deals against scripted recreational archetypes, unrestricted concrete-action
   off-tree home-game pools (`eval-offtree`), a multiway LBR probe, Acevedo's
@@ -166,9 +170,24 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 | Concrete H2H Variable 20–200 BB (36k hands) | baseline | **`+34.4 ± 75.7 mbb/h`** (`1v5 +15.3`, `5v1 +53.6`) |
 | Paired vs `station` (6k hands) | `+2,110.8 mbb/h` | **`+3,821.7 mbb/h`** (`+1,711`) |
 
-### 5. Promising Follow-ups
+### 5. 6-Max NLHE `v7_512x8_500` & Node.js River Subgame Refinement
 
-1. **Fresh full-scale training with `--open-limp-pct 20`:** Training `v6_500` with 0% non-SB open-limps left `BB` out-of-distribution when opponents open-limped from LJ/HJ/CO/BTN (`v5_500` traps `AA/AK/77` on ~50% of hands, costing `-1,594 mbb/h` in `BB`). An 80-iter mixed-limp continuation (`--open-limp-pct 30`) recovered `+429 mbb/h` in `BB` vs `v5_500`, `+452 mbb/h` in `BB` vs `tag_rec`, and boosted `mixed` (`+329`), `station` (`+3,642`), and `maniac` (`+330`), while proving fresh training from iter 1 beats warm-restarting (`+93.7 ± 88.8 mbb/h`). Running a fresh 500–600 iter `v6.1` with `--open-limp-pct 20` (inference still forbids non-SB open-limps) is the highest-leverage next training run.
-2. **Deeper/wider late-street capacity & Turn→River `Chance-2x`:** Extending `Chance-2x` board averaging to Turn→River transitions (or training a dedicated postflop/river value head) to further reduce late-street regret variance on deep `200–400 BB` stacks.
-3. **Lightweight inference-time river subgame refinement:** Adding fast depth-limited river search in Node.js (budgeted `< 15 ms/decision`) using the blueprint strategy as prior for high-leverage river pots.
-4. **Separate `BB_VS_RFI` reservoir stratification bucket:** Splitting `PF-Raised` into `BB_VS_RFI` vs `3bet/4bet` buckets to push `BB_VS_BTN_OPEN` and `BB_VS_LJ_OPEN` VPIP even closer to Acevedo GTO (`56.9%` / `28.7%`).
+`v7_512x8_500` trained for `500` iterations × `42,840` traversals (`21.42M` traversals, `9.50B` nodes, `6h 25m` on RTX 3060 Ti, `512×8` ResNet, `220` features, `--sizing-jitter-pct 30`, `--open-limp-pct 20`, `--turn-chance-branches 2`, `--reservoir-strat v7`, `t²/t²` weighting, `15–400 BB`, `strat_loss = 0.3263`):
+
+| Metric | `v6_512x8_500` | **`v7_512x8_500`** (`deepcfr-v7.dcp`) |
+| --- | --- | --- |
+| Served artifact size / Node.js latency | `18.97 MB` / `3.61 ms` | **`18.97 MB`** / **`4.22 ms`** blueprint (`16.67 ms` HU river search) |
+| Strategy loss / Total nodes | `0.3462` / `5.97B` | **`0.3263`** / **`9.50B`** |
+| Acevedo 100 BB `top1` / `mean_L1` | `84.8%` / `0.312` | **`86.3%`** (`LJ 96.1%`, `HJ 97.1%`, `CO 95.2%`) / `0.321` |
+| Concrete `vs offtree_postflop` (6k hands) | `+67.1 ± 251.7` (`BB -143`) | **`+384.8 ± 194.6`** (`BB -5.1`, **`+318 mbb/h`**) |
+| Concrete `vs offtree_preflop` (6k hands) | `+194.9 ± 253.7` (`BB -728`) | **`+358.0 ± 216.4`** (`BB -276`, **`BB +452 mbb/h`**) |
+| Concrete `vs limp_trapper` (6k hands) | — (`BB -1,594` vs limps) | **`+620.3 ± 291.6`** (`BB +388.7`) |
+| Concrete `vs donk_multiway` (6k hands) | — | **`+507.8 ± 281.8`** (`BB +542.1`) |
+| Concrete `vs home_game_mix` (20–200 BB / 5–15 BB) | `+1,752` / — | **`+1,968.8 ± 450.9`** / **`+393.0 ± 137.8`** |
+| Concrete H2H vs `v6` (24k var / 24k fixed) | baseline | **`+12.1 ± 80.5`** / `-29.0 ± 95.2` mbb/h |
+| Node.js HU river refinement (exact duplicate river EV) | `+197 ± 124` mbb/river-hand vs pure `v6` (1,000 spots, `+253` vs 6 off-tree bots) | **`+96 ± 127` mbb/river-hand** vs pure `v7` (400 spots, OOP `+23`, IP `+168`) |
+
+### 6. Promising Follow-ups
+
+1. **Blueprint-informed range estimation for river search:** Extending the production Node.js river subgame refinement (currently using fast preflop/flop/turn heuristic range tracking + DCFR + piKL) with richer range priors or turn-subgame lookahead if future benchmarks show additional EV gains within the latency budget.
+2. **Deeper BB defense alignment:** Pushing `BB_VS_BTN_OPEN` and `BB_VS_LJ_OPEN` VPIP closer to Acevedo 100 BB GTO while preserving `v7`'s strong off-tree postflop and limping-trap defense.
