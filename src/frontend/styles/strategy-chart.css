@@ -70,8 +70,6 @@
 
   .learn-strategy-chosen .pixel-label {
     color: var(--color-fg-white);
-    text-decoration: underline;
-    text-underline-offset: 3px;
   }
 
   .learn-frequency {
