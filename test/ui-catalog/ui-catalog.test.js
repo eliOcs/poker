@@ -62,6 +62,7 @@ const TEST_CASES = [
   "game-bots-waiting",
   "game-bots-feedback-waiting",
   "game-bots-feedback-folded",
+  "game-bots-waiting-for-turn",
 
   // Action panel states
   "action-all-in",

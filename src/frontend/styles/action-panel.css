@@ -74,6 +74,7 @@
     color: var(--color-fg-muted);
     font-size: var(--font-md);
     text-align: center;
+    margin-block: auto;
   }
 
   .decision-feedback {
@@ -109,7 +110,6 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    margin-block: auto;
     min-height: 44px;
     color: var(--color-fg);
     font-size: var(--font-lg);
@@ -125,6 +125,7 @@
     flex-direction: column;
     align-items: stretch;
     gap: var(--space-lg);
+    margin-block: auto;
   }
 
   .bet-presets {
