@@ -35,30 +35,34 @@ Ordered by importance: when two conflict, the higher one wins. The
    cannot cheat, and the rules are testable without a browser.
 2. **Pragmatic over perfect.** The simplest thing that works. Complexity
    costs more than hardware.
-3. **Single instance, vertical scaling.** One Node process keeps all live
+3. **Small vertical slices.** A change carries one thin piece of behavior
+   through every layer it needs, tests and docs included. Each commit does
+   one thing, reads in one sitting and leaves master deployable. Feedback
+   comes sooner, and every change is easy to follow and to bisect.
+4. **Single instance, vertical scaling.** One Node process keeps all live
    games in memory and stores data on its own disk. Without distributed
    state, whole classes of bugs and operational work never come up. A
    home-game site does not need a second machine: scale up, not out.
-4. **Native first, no build step.** Platform APIs come before dependencies
+5. **Native first, no build step.** Platform APIs come before dependencies
    (`node:test`, `node:sqlite`, `crypto`). The code you read is the code that
    runs, with no toolchain in between. Only current Node and evergreen
    browsers are supported, so there are no polyfills.
-5. **Illegal states are unrepresentable.** Model the domain in types so the
+6. **Illegal states are unrepresentable.** Model the domain in types so the
    checker rejects invalid combinations; see
    [Domain types](doc/domain-types.md).
-6. **Validate at boundaries, trust internally.** HTTP bodies, WebSocket
+7. **Validate at boundaries, trust internally.** HTTP bodies, WebSocket
    messages, files and database rows are validated where they enter. Inside,
    types carry the guarantees, so values are not re-checked, and invalid
    state fails loudly instead of being ignored.
-7. **Test behavior, not implementation.** Mock only at system edges. A
+8. **Test behavior, not implementation.** Mock only at system edges. A
    refactor that breaks tests without changing behavior shows the tests were
    wrong; see [test/README.md](test/README.md).
-8. **Data and functions over classes.** State is plain objects, behavior is
+9. **Data and functions over classes.** State is plain objects, behavior is
    functions over them, and mutations happen in few places. Composition beats
    conditionals.
-9. **Code explains itself.** A comment does not execute, so nothing notices
-   when it drifts from the code. Intent goes in names and tests first; see
-   [Documentation](#documentation).
+10. **Code explains itself.** A comment does not execute, so nothing notices
+    when it drifts from the code. Intent goes in names and tests first; see
+    [Documentation](#documentation).
 
 ## Architecture
 

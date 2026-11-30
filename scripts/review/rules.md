@@ -23,6 +23,17 @@ amounts, animating a countdown toward a deadline the server sent, or moving a
 slider within bounds the server sent. Do not report the frontend calling
 `src/shared` functions: they run the same code the server runs.
 
+## vertical-slices
+
+Report changes that mix unrelated concerns, such as a refactor, rename or fix
+the main change does not need. Report a behavior change missing a layer it
+needs to work or to be verified, such as server behavior nothing calls, UI for
+an action the server does not support, or no test that proves it. Report
+placeholder or unfinished code left for a later change.
+
+Do not report a refactor or fix the main change depends on. Do not report size
+alone.
+
 ## native-first
 
 Report a new dependency, or a build, transpile or bundling step, when a Node
