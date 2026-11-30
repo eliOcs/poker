@@ -513,7 +513,7 @@ function rebuildBotTable(gameId, hands, lastHand) {
     };
   }
 
-  Actions.rebuyBustedBotTableSeats(game);
+  Actions.topUpShortBotTableSeats(game);
   game.button = getRecordedButton(game.seats.length, lastHand.dealer_seat);
   Actions.start(game);
   return game;

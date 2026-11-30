@@ -9,6 +9,7 @@ import * as TournamentSummary from "./tournament-summary.js";
 import * as TournamentTick from "./tournament-tick.js";
 import {
   BOT_TABLE_STACK_BIG_BLINDS,
+  BOT_TABLE_TOP_UP_BELOW_BIG_BLINDS,
   MUCK_TIMEOUT_TICKS,
   SHOW_CARDS_TICKS,
 } from "./game-constants.js";
@@ -613,7 +614,7 @@ export function endHand(game) {
   resetHandState(game, "waiting");
   delete game.runout;
 
-  rebuyBustedBotTableSeats(game);
+  topUpShortBotTableSeats(game);
 
   for (const seat of game.seats) {
     if (!seat.empty && seat.cards.length > 0) {
@@ -646,16 +647,17 @@ export function endHand(game) {
 /**
  * @param {Game} game
  */
-export function rebuyBustedBotTableSeats(game) {
+export function topUpShortBotTableSeats(game) {
   if (game.kind !== "bots") return;
-  const buyIn = BOT_TABLE_STACK_BIG_BLINDS * game.blinds.big;
+  const fullStack = BOT_TABLE_STACK_BIG_BLINDS * game.blinds.big;
+  const shortStack = BOT_TABLE_TOP_UP_BELOW_BIG_BLINDS * game.blinds.big;
   for (const seat of game.seats) {
     if (seat.empty) continue;
     if (seat.stack < 0) {
       throw new Error(`negative stack (${seat.stack}) at bot table`);
     }
-    if (seat.stack > 0) continue;
-    Seat.addBuyIn(seat, buyIn);
+    if (seat.stack >= shortStack) continue;
+    Seat.addBuyIn(seat, fullStack - seat.stack);
   }
 }
 

@@ -158,12 +158,13 @@ and showdown are the same code as everywhere else. What differs:
   ended; its URL resumes it from its history. With nobody to talk to, chat and
   emotes are neither offered nor relayed.
 - **Variable cash-game stacks, always six, no clock.** Every seat starts at
-  100 BB and stacks carry over between hands like a real cash game. Only a
-  busted seat automatically rebuys to 100 BB, recorded in its buy-in so
-  rankings still show the session's net result. A hand is dealt only while all
-  six seats play. With no action clock there is nothing to sit out from, so the
-  learner cannot sit out; a disconnect still sits them out, which pauses the
-  table until they sit back in.
+  a full stack, and stacks carry over between hands like a real cash game. A
+  stack that falls below the usual minimum cash-game buy-in tops back up to a
+  full stack between hands, recorded in its buy-in so rankings still show the
+  session's net result. A hand is dealt only while all six seats play. With no
+  action clock there is nothing to sit out from, so the learner cannot sit
+  out; a disconnect still sits them out, which pauses the table until they sit
+  back in.
 - **No show-or-muck choices.** The table is for learning, so a player who
   wins without a showdown shows their hand, and the hand history records it
   as shown. A folded hand is simply gone: the learner gains nothing from

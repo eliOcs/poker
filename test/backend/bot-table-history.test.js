@@ -145,6 +145,28 @@ describe("bot table history", () => {
     assert.ok(computeRankings(recovered).every((r) => r.handsPlayed === 1));
   });
 
+  it("tops up a stack the last hand left short when it rebuilds a bot table", async () => {
+    const game = createBotTable(LEARNER);
+    games.push(game);
+    const smallBlind = game.seats[1];
+    assert.ok(smallBlind && !smallBlind.empty);
+    smallBlind.stack = 1550;
+    smallBlind.totalBuyIn = 1550;
+    playStealHand(game);
+    const { historyHand } = finalizePendingHandHistory(game);
+    await HandHistory.persistHand(game.id, historyHand);
+
+    const recovered = await recoverGameFromHistory(game.id);
+
+    assert.ok(recovered);
+    games.push(recovered);
+    assert.deepStrictEqual(
+      spectatorView(recovered).seats.map((seat) => !seat.empty && seat.stack),
+      [10150, 10000, 9900, 10000, 10000, 10000],
+    );
+    assert.deepStrictEqual(netResults(recovered), netResults(game));
+  });
+
   it("shows the uncontested winner's cards instead of offering the muck", () => {
     const game = createBotTable(LEARNER);
     games.push(game);

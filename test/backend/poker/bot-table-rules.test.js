@@ -18,9 +18,9 @@ describe("bot table rules", () => {
     assert.strictEqual(Actions.canDealHand(game), false);
   });
 
-  it("preserves variable stacks between hands and auto-rebuys only busted seats", () => {
+  it("preserves variable stacks between hands and tops up stacks below 20 BB to 100 BB", () => {
     const game = createBotTable(LEARNER);
-    const stacks = [0, 2500, 10000, 17500, 9999, 100];
+    const stacks = [0, 2000, 10000, 17500, 1999, 100];
     game.seats.forEach((seat, index) => {
       /** @type {any} */ (seat).stack = stacks[index];
     });
@@ -32,11 +32,11 @@ describe("bot table rules", () => {
       view.seats.map((seat) => !seat.empty && [seat.stack, seat.sittingOut]),
       [
         [10000, false],
-        [2500, false],
+        [2000, false],
         [10000, false],
         [17500, false],
-        [9999, false],
-        [100, false],
+        [10000, false],
+        [10000, false],
       ],
     );
     const netBySeat = new Map(
@@ -44,7 +44,7 @@ describe("bot table rules", () => {
     );
     assert.deepStrictEqual(
       [0, 1, 2, 3, 4, 5].map((index) => netBySeat.get(index)),
-      [-10000, -7500, 0, 7500, -1, -9900],
+      [-10000, -8000, 0, 7500, -8001, -9900],
     );
   });
 

@@ -11,3 +11,5 @@ export const MUCK_TIMEOUT_TICKS = 5;
 export const SHOW_CARDS_TICKS = 5;
 
 export const BOT_TABLE_STACK_BIG_BLINDS = 100;
+
+export const BOT_TABLE_TOP_UP_BELOW_BIG_BLINDS = 20;
