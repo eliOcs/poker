@@ -36,7 +36,7 @@ export { getHandReplay } from "./replay.js";
  * @property {string} action
  * @property {number} [amount]
  * @property {boolean} [is_allin]
- * @property {string[]} [cards]
+ * @property {import('../deck.js').Card[]} [cards]
  * @property {string} [street] - Internal use only, stripped before saving
  */
 
@@ -44,7 +44,7 @@ export { getHandReplay } from "./replay.js";
  * @typedef {object} OHHRound
  * @property {number} id
  * @property {string} street
- * @property {string[]} [cards]
+ * @property {import('../deck.js').Card[]} [cards]
  * @property {OHHAction[]} actions
  */
 
@@ -115,7 +115,7 @@ export { getHandReplay } from "./replay.js";
  * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: Cents }>} players
  * @property {import('../seat-index.js').SeatIndex} dealerSeat
  * @property {{ ante: Cents, small: Cents, big: Cents }} blinds
- * @property {Map<string, string[]>} boardByStreet
+ * @property {Map<string, Card[]>} boardByStreet
  * @property {TournamentRecordInfo} [tournament]
  */
 

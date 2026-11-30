@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-syntax -- OHH/OTS files require explicit null for selected absent fields. */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
+import { isValidCard } from "../deck.js";
 import {
   parseSeatNumber,
   parseTableSize,
@@ -12,6 +13,7 @@ import {
  * @typedef {import('./index.js').OHHHand} OHHHand
  * @typedef {import('../tournament-summary.js').OTSSummary} OTSSummary
  * @typedef {import('../../id.js').Id} Id
+ * @typedef {import('../deck.js').Card} Card
  */
 
 /**
@@ -29,7 +31,7 @@ import {
  * @property {number} big_blind_amount
  * @property {number} ante_amount
  * @property {Array<{ id: string, seat: import('../seat-index.js').SeatNumber, name: string|null, starting_stack: number }>} players
- * @property {OHHHand['rounds']} rounds
+ * @property {Array<Omit<OHHHand['rounds'][number], 'cards' | 'actions'> & { cards?: unknown, actions: Array<Omit<OHHHand['rounds'][number]['actions'][number], 'cards'> & { cards?: unknown }> }>} rounds
  * @property {Array<{ number: number, amount: number, winning_hand: string|null, winning_cards: string[]|null, player_wins: Array<{ player_id: string, win_amount: number, contributed_rake: number }> }>} pots
  * @property {boolean} [tournament]
  * @property {OHHHand['tournament_info']} [tournament_info]
@@ -73,7 +75,44 @@ function normalizeFromFile(hand) {
     }
     return normalized;
   });
-  return { ...hand, ...readSeats(hand), pots };
+  const rounds = hand.rounds.map((round) => readRound(round, hand.game_number));
+  return { ...hand, ...readSeats(hand), rounds, pots };
+}
+
+/**
+ * @param {OHHHandFile['rounds'][number]} round
+ * @param {string} gameNumber
+ * @returns {OHHHand['rounds'][number]}
+ */
+function readRound(round, gameNumber) {
+  const { cards, actions, ...rest } = round;
+  return {
+    ...rest,
+    ...(cards === undefined ? {} : { cards: readCards(cards, gameNumber) }),
+    actions: actions.map((action) => {
+      const { cards: actionCards, ...actionRest } = action;
+      return actionCards === undefined
+        ? actionRest
+        : { ...actionRest, cards: readCards(actionCards, gameNumber) };
+    }),
+  };
+}
+
+/**
+ * @param {unknown} cards
+ * @param {string} gameNumber
+ * @returns {Card[]}
+ */
+function readCards(cards, gameNumber) {
+  if (!Array.isArray(cards)) {
+    throw new Error(`invalid cards ${String(cards)} in ${gameNumber}`);
+  }
+  return cards.map((card) => {
+    if (typeof card !== "string" || !isValidCard(card)) {
+      throw new Error(`invalid card ${String(card)} in ${gameNumber}`);
+    }
+    return card;
+  });
 }
 
 /**
@@ -231,7 +270,7 @@ export async function rewritePlayerIdInHandHistory(
  * @param {OHHHand} hand
  */
 export function addToCache(cacheKey, hand) {
-  cache.set(cacheKey, normalizeFromFile(denormalizeForFile(hand)));
+  cache.set(cacheKey, structuredClone(hand));
 
   // Evict oldest if over limit
   if (cache.size > CACHE_LIMIT) {

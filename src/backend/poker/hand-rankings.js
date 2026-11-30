@@ -408,6 +408,38 @@ function bestCombination(cards) {
 }
 
 /**
+ * @param {Card[]} holeCards
+ * @param {Card[]} boardCards
+ * @returns {EvaluatedHand|undefined}
+ */
+function evaluateVisible(holeCards, boardCards) {
+  if (holeCards.length < 2) {
+    return;
+  }
+
+  const allCards = [...holeCards, ...boardCards];
+
+  // Need at least 5 cards for a full hand evaluation
+  if (allCards.length >= 5) {
+    return bestCombination(allCards).hand;
+  }
+
+  // For just hole cards (preflop), check for pair or high card
+  if (holeCards.length === 2) {
+    const rank0 = getRank(/** @type {Card} */ (holeCards[0]));
+    const rank1 = getRank(/** @type {Card} */ (holeCards[1]));
+    if (rank0 === rank1) {
+      return { name: "pair", of: rank0, kickers: [] };
+    }
+    // Show high card
+    const highCard = getRankValue(rank0) > getRankValue(rank1) ? rank0 : rank1;
+    return { name: "high card", ranks: [highCard] };
+  }
+
+  return;
+}
+
+/**
  * @param {Rank} rank
  * @returns {string}
  */
@@ -447,6 +479,7 @@ export default {
   calculate,
   compare: compare.any,
   bestCombination,
+  evaluateVisible,
   formatHand,
   getRankValue,
 };

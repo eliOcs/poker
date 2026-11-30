@@ -6,6 +6,12 @@ import {
   getReplayStepIndexForStreet,
 } from "./history-replay.js";
 
+/** @param {{ winnerMessage?: { handRank?: string } } | undefined} view */
+function renderShowdownHand(view) {
+  const handRank = view?.winnerMessage?.handRank;
+  return handRank ? html`<div class="showdown-hand">${handRank}</div>` : "";
+}
+
 /**
  * @param {import('./history.js').History} history
  * @param {string} status
@@ -14,7 +20,6 @@ function renderResult(history, status) {
   const mainPot = history.hand?.pots[0];
   if (!mainPot) return "";
 
-  const winningHand = mainPot.winning_hand;
   const winningCards = mainPot.winning_cards;
   const winTotals = new Map();
   for (const pot of history.hand.pots) {
@@ -37,7 +42,7 @@ function renderResult(history, status) {
         </div>
       `;
     })}
-    ${winningHand ? html`<div class="showdown-hand">${winningHand}</div>` : ""}
+    ${renderShowdownHand(history.view)}
     ${
       winningCards?.length
         ? html`<div class="showdown-cards">

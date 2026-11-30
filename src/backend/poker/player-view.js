@@ -8,7 +8,7 @@ import * as TournamentTick from "./tournament-tick.js";
 import HandRankings from "./hand-rankings.js";
 import { riverOdds } from "./river-odds.js";
 import * as Ranking from "./ranking.js";
-import { HIDDEN, getRank } from "./deck.js";
+import { HIDDEN } from "./deck.js";
 import { TIMER_INTERVAL } from "./game-constants.js";
 
 /**
@@ -359,41 +359,6 @@ function canShowCards(seat, phase) {
     return false;
   }
   return seat.folded || phase === "waiting";
-}
-
-/**
- * @param {Card[]} holeCards
- * @param {Card[]} boardCards
- * @returns {import('./hand-rankings.js').EvaluatedHand|undefined}
- */
-function evaluateVisibleHand(holeCards, boardCards) {
-  if (holeCards.length < 2) {
-    return;
-  }
-
-  const allCards = [...holeCards, ...boardCards];
-
-  // Need at least 5 cards for a full hand evaluation
-  if (allCards.length >= 5) {
-    return HandRankings.bestCombination(allCards).hand;
-  }
-
-  // For just hole cards (preflop), check for pair or high card
-  if (holeCards.length === 2) {
-    const rank0 = getRank(/** @type {Card} */ (holeCards[0]));
-    const rank1 = getRank(/** @type {Card} */ (holeCards[1]));
-    if (rank0 === rank1) {
-      return { name: "pair", of: rank0, kickers: [] };
-    }
-    // Show high card
-    const highCard =
-      HandRankings.getRankValue(rank0) > HandRankings.getRankValue(rank1)
-        ? rank0
-        : rank1;
-    return { name: "high card", ranks: [highCard] };
-  }
-
-  return;
 }
 
 /**
@@ -849,7 +814,7 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
   // Calculate hand rank only for visible cards of non-folded players
   const hand =
     revealAllCards && !seat.folded
-      ? evaluateVisibleHand(seat.cards, game.board.cards)
+      ? HandRankings.evaluateVisible(seat.cards, game.board.cards)
       : undefined;
 
   /** @type {ViewSeatOccupiedBase} */

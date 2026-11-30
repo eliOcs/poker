@@ -288,6 +288,23 @@ describe("phg-history", () => {
       ).to.be.true;
     });
 
+    it("names the hand an uncontested winner showed in the result", async () => {
+      const [mainPot] = mockOhhHand.pots;
+      const hand = {
+        ...mockOhhHand,
+        pots: [{ ...mainPot, winning_hand: null }],
+      };
+      const view = {
+        ...mockOhhHandView,
+        winnerMessage: { ...mockOhhHandView.winnerMessage, handRank: "A High" },
+      };
+      setHandDetail(element, hand, view);
+      await element.updateComplete;
+
+      const result = element.querySelector(".showdown-hand");
+      expect(result?.textContent.trim()).to.equal("A High");
+    });
+
     it("renders showdown actions", async () => {
       setHandDetail(
         element,

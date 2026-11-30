@@ -4,6 +4,7 @@ import { toCents } from "./io.js";
  * @typedef {import("../../id.js").Id} Id
  * @typedef {import("../types.js").Cents} Cents
  * @typedef {import("./index.js").OHHHand} OHHHand
+ * @typedef {{ actions: Array<{ player_id: Id, action: string, amount?: number }> }} BettingRound
  * @typedef {"Post SB" | "Post BB" | "Post Ante" | "Bet" | "Raise" | "Call"} ContributionActionTag
  */
 
@@ -29,7 +30,7 @@ export function isContributionActionTag(action) {
  * Builds contributions from incremental forced bets and cumulative betting
  * actions. OHH Bet/Raise/Call amounts store the player's total committed for
  * the round, while posted blinds and antes are individual increments.
- * @param {OHHHand["rounds"]} rounds
+ * @param {BettingRound[]} rounds
  * @param {(amount: number) => Cents} [normalizeAmount] - Converts input amounts to cents; defaults to OHH dollars.
  * @returns {Map<string, Cents>}
  */
@@ -94,7 +95,7 @@ export function recordContributionAction(
 }
 
 /**
- * @param {OHHHand["rounds"][number]} round
+ * @param {BettingRound} round
  * @param {Map<string, Cents>} contributions
  * @param {(amount: number) => Cents} normalizeAmount
  */

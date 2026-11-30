@@ -140,6 +140,38 @@ describe("hand-history-view", function () {
       restoreDataDir();
     });
 
+    it("rejects a stored hand whose board holds something other than a card", async function () {
+      testDataDir = await createTempDataDir();
+      process.env.DATA_DIR = testDataDir;
+      const hand = {
+        game_number: "badboard-1",
+        table_size: 6,
+        dealer_seat: 1,
+        players: [{ id: "p1", seat: 1, name: "Alice", starting_stack: 100 }],
+        rounds: [{ id: 1, street: "Flop", cards: ["Qs", ["7d"], "2c"] }],
+        pots: [],
+      };
+      await writeFile(
+        `${testDataDir}/badboard.ohh`,
+        `${JSON.stringify({ ohh: hand })}\n\n`,
+      );
+
+      await assert.rejects(
+        HandHistory.getAllHands("badboard"),
+        /invalid card 7d in badboard-1/,
+      );
+      await writeFile(
+        `${testDataDir}/badboard.ohh`,
+        `${JSON.stringify({ ohh: { ...hand, rounds: [{ ...hand.rounds[0], cards: false }] } })}\n\n`,
+      );
+      await assert.rejects(
+        HandHistory.getAllHands("badboard"),
+        /invalid cards false in badboard-1/,
+      );
+
+      restoreDataDir();
+    });
+
     it("numbers seats from 1 in the file and from 0 once read back", async function () {
       const { game } = createGameWithPlayers();
       game.button = 1;

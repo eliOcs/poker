@@ -5,6 +5,7 @@ import {
 import { toCents } from "./io.js";
 import HandRankings from "../hand-rankings.js";
 import { toSeatNumber } from "../seat-index.js";
+import { HIDDEN } from "../deck.js";
 
 /**
  * @typedef {import('../types.js').Cents} Cents
@@ -20,14 +21,16 @@ import { toSeatNumber } from "../seat-index.js";
  * @property {string} action
  * @property {Cents} [amount]
  * @property {boolean} [is_allin]
- * @property {string[]} [cards]
+ * @property {DealtCards} [cards]
  */
+
+/** @typedef {(Card | typeof HIDDEN)[]} DealtCards */
 
 /**
  * @typedef {object} HandRound
  * @property {number} id
  * @property {string} street
- * @property {string[]} [cards]
+ * @property {Card[]} [cards]
  * @property {HandAction[]} actions
  */
 
@@ -177,17 +180,17 @@ export function filterHandForPlayer(hand, playerId) {
         }
 
         if (shownCards) {
+          /** @type {DealtCards} */
           const visibleCards = action.cards?.map((card) =>
-            shownCards.has(card) ? card : "??",
-          ) ?? ["??", "??"];
-          return convertActionAmount({ ...action, cards: visibleCards });
+            shownCards.has(card) ? card : HIDDEN,
+          ) ?? [HIDDEN, HIDDEN];
+          return { ...convertActionAmount(action), cards: visibleCards };
         }
 
         // Hide cards
-        return convertActionAmount({
-          ...action,
-          cards: ["??", "??"],
-        });
+        /** @type {DealtCards} */
+        const hiddenCards = [HIDDEN, HIDDEN];
+        return { ...convertActionAmount(action), cards: hiddenCards };
       }
       return convertActionAmount(action);
     }),
@@ -359,10 +362,10 @@ export function getHandSummary(hand, playerId) {
 /**
  * Builds a map of player IDs to their hole cards from dealt cards actions
  * @param {FilteredHand} hand
- * @returns {Map<string, string[]>}
+ * @returns {Map<string, DealtCards>}
  */
 function buildPlayerCardsMap(hand) {
-  /** @type {Map<string, string[]>} */
+  /** @type {Map<string, DealtCards>} */
   const playerCards = new Map();
   for (const round of hand.rounds) {
     for (const action of round.actions) {
@@ -401,17 +404,17 @@ function buildContributionsMap(hand) {
 }
 
 /**
- * @param {string} card
+ * @param {Card | typeof HIDDEN} card
  * @returns {card is Card}
  */
 function isKnownCard(card) {
-  return /^[2-9TJQKA][cdhs]$/.test(card);
+  return card !== HIDDEN;
 }
 
 /**
  * @param {string} winnerId
- * @param {Map<string, string[]>} playerCards
- * @param {string[]} boardCards
+ * @param {Map<string, DealtCards>} playerCards
+ * @param {Card[]} boardCards
  * @param {string[]|undefined} sharedWinningCards
  * @returns {string[]|undefined}
  */
@@ -423,9 +426,8 @@ function getSplitWinnerCards(
 ) {
   const holeCards = (playerCards.get(winnerId) ?? []).filter(isKnownCard);
   if (holeCards.length !== 2) return sharedWinningCards;
-  const knownBoardCards = boardCards.filter(isKnownCard);
-  if (knownBoardCards.length < 3) return sharedWinningCards;
-  const best = HandRankings.bestCombination([...holeCards, ...knownBoardCards]);
+  if (boardCards.length < 3) return sharedWinningCards;
+  const best = HandRankings.bestCombination([...holeCards, ...boardCards]);
   return best.cards;
 }
 
@@ -433,8 +435,8 @@ function getSplitWinnerCards(
  * Builds winner-specific winning cards so split-pot winners can each
  * highlight their own contributing hole cards.
  * @param {HandPot|undefined} mainPot
- * @param {Map<string, string[]>} playerCards
- * @param {string[]} boardCards
+ * @param {Map<string, DealtCards>} playerCards
+ * @param {Card[]} boardCards
  * @returns {Map<string, string[]>}
  */
 function buildWinnerWinningCardsMap(mainPot, playerCards, boardCards) {
@@ -473,7 +475,7 @@ function buildWinnerWinningCardsMap(mainPot, playerCards, boardCards) {
  * Builds an occupied seat view
  * Expects player data with starting_stack already converted to cents
  * @param {HandPlayer} player
- * @param {Map<string, string[]>} playerCards
+ * @param {Map<string, DealtCards>} playerCards
  * @param {Map<string, Cents>} winAmounts
  * @param {Map<string, Cents>} contributions
  * @param {string|void} winningHand
@@ -528,10 +530,10 @@ function buildOccupiedSeat(
 /**
  * Extracts board cards and last street from hand rounds
  * @param {FilteredHand} hand
- * @returns {{ boardCards: string[], lastStreet: string }}
+ * @returns {{ boardCards: Card[], lastStreet: string }}
  */
 function extractBoardInfo(hand) {
-  /** @type {string[]} */
+  /** @type {Card[]} */
   const boardCards = [];
   let lastStreet = "Preflop";
   for (const round of hand.rounds) {
@@ -569,15 +571,31 @@ function getWinnerDisplayName(players, winnerId) {
 }
 
 /**
+ * @param {HandPot|undefined} mainPot
+ * @param {Map<string, DealtCards>} playerCards
+ * @param {Card[]} boardCards
+ * @returns {string|undefined}
+ */
+function shownUncontestedHand(mainPot, playerCards, boardCards) {
+  const [onlyWin, ...otherWins] = mainPot?.player_wins ?? [];
+  if (!onlyWin || otherWins.length > 0) return;
+  const holeCards = (playerCards.get(onlyWin.player_id) ?? []).filter(
+    isKnownCard,
+  );
+  const hand = HandRankings.evaluateVisible(holeCards, boardCards);
+  return hand && HandRankings.formatHand(hand);
+}
+
+/**
  * Builds winner message from main pot
  * @param {HandPot|undefined} mainPot - Pot data with amounts in Cents
  * @param {HandPlayer[]} players - Player data with amounts in Cents
+ * @param {string|undefined} handRank
  * @returns {{ playerName?: string, handRank?: string, amount: Cents, isSplit: boolean }|undefined}
  */
-function buildViewWinnerMessage(mainPot, players) {
+function buildViewWinnerMessage(mainPot, players, handRank) {
   if (!mainPot?.player_wins.length) return;
 
-  const handRank = mainPot.winning_hand;
   const isSplit = mainPot.player_wins.length > 1;
 
   if (isSplit) {
@@ -611,9 +629,11 @@ export function getHandView(hand, playerId) {
   const winAmounts = buildWinAmountsMap(hand);
   const contributions = buildContributionsMap(hand);
   const mainPot = hand.pots[0];
-  const winningHand = mainPot?.winning_hand ?? undefined;
-  const winningCards = mainPot?.winning_cards;
   const { boardCards, lastStreet } = extractBoardInfo(hand);
+  const winningHand =
+    mainPot?.winning_hand ??
+    shownUncontestedHand(mainPot, playerCards, boardCards);
+  const winningCards = mainPot?.winning_cards;
   const winnerWinningCards = buildWinnerWinningCardsMap(
     mainPot,
     playerCards,
@@ -640,7 +660,11 @@ export function getHandView(hand, playerId) {
     }
   }
 
-  const winnerMessage = buildViewWinnerMessage(mainPot, hand.players);
+  const winnerMessage = buildViewWinnerMessage(
+    mainPot,
+    hand.players,
+    winningHand,
+  );
 
   return {
     seats,
