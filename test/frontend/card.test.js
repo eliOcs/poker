@@ -236,3 +236,31 @@ describe("phg-card", () => {
     expect(card.querySelector(".card.front .rank")).to.be.null;
   });
 });
+
+describe("phg-card wildcards", () => {
+  /** @param {string} card */
+  async function staticCard(card) {
+    const element = await fixture(
+      html`<phg-card .card=${card} noAnimation undealt></phg-card>`,
+    );
+    return element.querySelector(".card");
+  }
+
+  it("marks an unknown rank, suit or whole card with a star", async () => {
+    for (const [face, rank, suit] of [
+      ["J*", "J", "*"],
+      ["*s", "*", "♠"],
+      ["*", "", "*"],
+    ]) {
+      const card = await staticCard(face);
+      expect(card.querySelector(".rank").textContent.trim()).to.equal(rank);
+      expect(card.querySelector(".suit").textContent.trim()).to.equal(suit);
+      expect(card.querySelectorAll(".wildcard").length).to.equal(1);
+    }
+  });
+
+  it("colors a card by its suit only when the suit is known", async () => {
+    expect((await staticCard("*h")).classList.contains("red")).to.be.true;
+    expect((await staticCard("J*")).classList.contains("unknown")).to.be.true;
+  });
+});

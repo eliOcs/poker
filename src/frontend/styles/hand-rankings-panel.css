@@ -74,6 +74,11 @@
     gap: var(--space-xs);
   }
 
+  /* A card of only a wildcard has no rank line to sit on. */
+  .hand-cards .card {
+    vertical-align: top;
+  }
+
   .kicker {
     opacity: 0.35;
   }

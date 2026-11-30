@@ -74,12 +74,27 @@
   }
 
   .card.unknown {
-    color: var(--color-fg-muted);
+    color: var(--color-bg-dark);
+  }
+
+  .card .wildcard {
+    display: inline-block;
+    width: 0.6em;
+    height: 0.6em;
+    overflow: hidden;
+    color: transparent;
+    background-color: var(--color-secondary);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 5'%3E%3Cpath d='M0 0h1v1H0zM2 0h1v1H2zM4 0h1v1H4zM1 1h3v1H1zM0 2h5v1H0zM1 3h3v1H1zM0 4h1v1H0zM2 4h1v1H2zM4 4h1v1H4z'/%3E%3C/svg%3E")
+      center / contain no-repeat;
+  }
+
+  .card .rank .wildcard {
+    width: 1em;
+    height: 1em;
   }
 
   .card.undealt {
-    border-style: dashed;
-    border-color: var(--color-fg-muted);
+    border-color: var(--color-secondary);
   }
 
   .card.back {
