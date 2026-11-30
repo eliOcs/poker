@@ -98,7 +98,7 @@ class UniformReservoir:
     checkpoints: StandardCheckpoints | None = None
 
 
-ReservoirStratProfile = Literal["v6", "v7"]
+ReservoirStratProfile = Literal["v6", "v7", "v8"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -147,11 +147,27 @@ class NLHETrainConfig:
 
 
 _FEATURE_LOG_SCALE = 5.0
-_STRAT_BUCKET_CAP_RATIOS = (0.14, 0.22, 0.23, 0.21, 0.20)
-_STRAT_BUCKET_SAMPLE_WEIGHTS = (0.15, 0.20, 0.22, 0.22, 0.21)
+_MULTIWAY_LIVE_SEAT_THRESHOLD = 0.4
 
-_V7_STRAT_BUCKET_CAP_RATIOS = (0.12, 0.10, 0.10, 0.08, 0.21, 0.20, 0.19)
-_V7_STRAT_BUCKET_SAMPLE_WEIGHTS = (0.12, 0.10, 0.10, 0.08, 0.21, 0.20, 0.19)
+
+@dataclass(frozen=True, slots=True)
+class _BucketShare:
+    cap_ratio: float
+    sample_weight: float
+
+
+@dataclass(frozen=True, slots=True)
+class _StratProfileSpec:
+    buckets: tuple[_BucketShare, ...]
+    bucket_fn: Callable[[torch.Tensor], torch.Tensor]
+
+    @property
+    def cap_ratios(self) -> tuple[float, ...]:
+        return tuple(b.cap_ratio for b in self.buckets)
+
+    @property
+    def sample_weights(self) -> tuple[float, ...]:
+        return tuple(b.sample_weight for b in self.buckets)
 
 
 def nlhe_infoset_bucket(feats: torch.Tensor) -> torch.Tensor:
@@ -161,7 +177,6 @@ def nlhe_infoset_bucket(feats: torch.Tensor) -> torch.Tensor:
 
 
 def nlhe_infoset_bucket_v7(feats: torch.Tensor) -> torch.Tensor:
-    """7-bucket stratification splitting PF-Raised into BB_VS_RFI, Other_VS_RFI, and 3bet+."""
     streets = feats[:, STREET_OFFSET : STREET_OFFSET + 4].argmax(dim=-1)
     raises_norm = feats[:, SCALAR_OFFSET + 7]
     is_bb = feats[:, POSITION_OFFSET + 2] > 0.5
@@ -177,9 +192,37 @@ def nlhe_infoset_bucket_v7(feats: torch.Tensor) -> torch.Tensor:
     return torch.where(streets == 0, pf_bucket, streets + 3)
 
 
+def nlhe_infoset_bucket_v8(feats: torch.Tensor) -> torch.Tensor:
+    base = nlhe_infoset_bucket_v7(feats)
+    is_multiway_postflop = (base >= 4) & (feats[:, SCALAR_OFFSET + 8] > _MULTIWAY_LIVE_SEAT_THRESHOLD)
+    return torch.where(is_multiway_postflop, torch.full_like(base, 7), base)
+
+
+_STRAT_PROFILES: dict[ReservoirStratProfile, _StratProfileSpec] = {
+    "v6": _StratProfileSpec(
+        (
+            _BucketShare(0.14, 0.15),
+            _BucketShare(0.22, 0.20),
+            _BucketShare(0.23, 0.22),
+            _BucketShare(0.21, 0.22),
+            _BucketShare(0.20, 0.21),
+        ),
+        nlhe_infoset_bucket,
+    ),
+    "v7": _StratProfileSpec(
+        tuple(_BucketShare(w, w) for w in (0.12, 0.10, 0.10, 0.08, 0.21, 0.20, 0.19)),
+        nlhe_infoset_bucket_v7,
+    ),
+    "v8": _StratProfileSpec(
+        tuple(_BucketShare(w, w) for w in (0.12, 0.10, 0.10, 0.08, 0.19, 0.18, 0.17, 0.06)),
+        nlhe_infoset_bucket_v8,
+    ),
+}
+
+
 def _split_bucket_capacities(
     total_capacity: int,
-    ratios: tuple[float, ...] = _STRAT_BUCKET_CAP_RATIOS,
+    ratios: tuple[float, ...] = _STRAT_PROFILES["v6"].cap_ratios,
 ) -> tuple[int, ...]:
     num_buckets = len(ratios)
     if total_capacity < num_buckets:
@@ -759,18 +802,11 @@ def train_deep_cfr_nlhe(
 
     def make_buffer(capacity: int) -> ReservoirBuffer | StratifiedReservoirBuffer:
         if isinstance(cfg.storage, StratifiedReservoir):
-            if cfg.storage.profile == "v7":
-                ratios = _V7_STRAT_BUCKET_CAP_RATIOS
-                weights = _V7_STRAT_BUCKET_SAMPLE_WEIGHTS
-                bucket_fn = nlhe_infoset_bucket_v7
-            else:
-                ratios = _STRAT_BUCKET_CAP_RATIOS
-                weights = _STRAT_BUCKET_SAMPLE_WEIGHTS
-                bucket_fn = nlhe_infoset_bucket
+            spec = _STRAT_PROFILES[cfg.storage.profile]
             return StratifiedReservoirBuffer(
-                _split_bucket_capacities(capacity, ratios),
-                weights,
-                bucket_fn,
+                _split_bucket_capacities(capacity, spec.cap_ratios),
+                spec.sample_weights,
+                spec.bucket_fn,
                 NLHE_FEATURE_DIM,
                 NUM_ACTIONS,
                 device=dev,

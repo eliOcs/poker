@@ -97,10 +97,10 @@ During training, you can also serve `.pt` checkpoints directly without exporting
   Dividing regrets by a deterministic pot-and-effective-stack infoset scale is
   unbiased and exact under regret matching while preventing deep-stack preflop
   gradients from vanishing across 15–400 BB stacks. Infoset-stratified
-  Horvitz-Thompson weighted reservoirs (`--reservoir-strat v6|v7`) give rare
-  preflop spots (including dedicated `BB_VS_RFI` and `3bet+` buckets in `v7`)
-  protected capacity and minibatch share while evicting noisy early iterations
-  proportionally to cumulative weight.
+  Horvitz-Thompson weighted reservoirs give rare preflop spots protected
+  capacity and minibatch share while evicting noisy early iterations
+  proportionally to cumulative weight; opting into `--reservoir-strat v8`
+  further isolates multiway postflop pots into their own protected bucket.
 - **Inference-time tail pruning.** Neural softmax strategy heads carry low-probability
   noise tails on dominated actions; both the Python and Node.js servers prune
   sub-threshold tail actions and renormalize surviving legal choices in lockstep.
@@ -189,5 +189,5 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 
 ### 6. Promising Follow-ups
 
-1. **Multiway postflop reservoir bucket & adversarial exploiter mixing (PSRO):** GPU best-response exploiter diagnostics against frozen `v7` identified multiway postflop under-representation, BB over-folding vs CO/BTN opens, and turn medium-bet over-aggression as the largest remaining blueprint leaks — all fixable without reducing traversal deal throughput.
+1. **Adversarial exploiter mixing (PSRO):** GPU best-response exploiter diagnostics against frozen `v7` identified BB over-folding vs CO/BTN opens and turn medium-bet over-aggression as the largest remaining blueprint leaks alongside multiway postflop under-representation (addressed by `--reservoir-strat v8`) — all fixable without reducing traversal deal throughput.
 2. **Deeper BB defense alignment:** Pushing `BB_VS_BTN_OPEN` and `BB_VS_LJ_OPEN` VPIP closer to Acevedo 100 BB GTO while preserving `v7`'s strong off-tree postflop and limping-trap defense.

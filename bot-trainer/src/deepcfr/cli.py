@@ -650,7 +650,7 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--turn-chance-branches", type=int, choices=[1, 2], default=1, help="River cards averaged per turn->river transition (native default: 1)")
     p_tr.add_argument("--open-limp-pct", type=_percent_int, default=None, help="Percent of deals allowing non-SB open-limps during training (native default: 20)")
     p_tr.add_argument("--sizing-jitter-pct", type=_percent_int, default=0, help="Percent of deals using continuous off-tree bet-size jitter")
-    p_tr.add_argument("--reservoir-strat", choices=["v6", "v7"], default=None, help="Stratified reservoir bucketing profile (default: v6=5-bucket; v7=7-bucket w/ BB_VS_RFI & 3bet+)")
+    p_tr.add_argument("--reservoir-strat", choices=["v6", "v7", "v8"], default=None, help="Stratified reservoir bucketing profile (default: v6=5-bucket; v7=7-bucket; v8=8-bucket w/ multiway postflop)")
     p_tr.add_argument("--resume-from", default=None, help="Optional checkpoint .pt to warm-seed continuation training")
     p_tr.add_argument("--resume-warm-passes", type=_non_negative_int, default=6, help="Warm-fill traversal passes when resuming")
     p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.0)

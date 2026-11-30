@@ -5,8 +5,14 @@ import torch
 
 from deepcfr.evaluator import ScriptedAgent, opponent_styles_for
 from deepcfr.features import NLHE_FEATURE_DIM, encode_state
-from deepcfr.games.abstraction import NUM_ACTIONS
-from deepcfr.games.nlhe6max import sample_random_hands
+from deepcfr.games.abstraction import (
+    ACT_CHECK_CALL,
+    ACT_FOLD,
+    ACT_RAISE_SMALL,
+    AbstractActionId,
+    NUM_ACTIONS,
+)
+from deepcfr.games.nlhe6max import NLHEState, apply_abstract_action, sample_random_hands
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.trainer_nlhe import (
@@ -14,6 +20,7 @@ from deepcfr.trainer_nlhe import (
     StandardCheckpoints,
     StratifiedReservoir,
     load_policy,
+    nlhe_infoset_bucket_v8,
     train_deep_cfr_nlhe,
 )
 
@@ -215,3 +222,75 @@ def test_stratified_reservoir_balances_rare_buckets_and_preserves_per_bucket_mea
     common_mean = float((targs[~is_rare, 0] * wts[~is_rare]).sum().item() / wts[~is_rare].sum().item())
     assert abs(rare_mean - expected_t) < 0.5
     assert abs(common_mean - expected_t * 10.0) < 5.0
+
+
+def _play_actions(state: NLHEState, actions: list[AbstractActionId]) -> NLHEState:
+    cur = state.clone()
+    for act in actions:
+        cur = apply_abstract_action(cur, act, in_place=False)
+    return cur
+
+
+def test_v8_stratification_routes_multiway_postflop_to_dedicated_bucket() -> None:
+    root = sample_random_hands(np.random.default_rng(11), 1, stack_mode="fixed")[0]
+    pf_unopened = root
+    pf_other_vs_rfi = _play_actions(root, [ACT_RAISE_SMALL])
+    pf_bb_vs_rfi = _play_actions(
+        root,
+        [ACT_RAISE_SMALL, ACT_FOLD, ACT_FOLD, ACT_FOLD, ACT_FOLD],
+    )
+    pf_3bet = _play_actions(root, [ACT_RAISE_SMALL, ACT_RAISE_SMALL])
+
+    hu_flop = _play_actions(pf_bb_vs_rfi, [ACT_CHECK_CALL])
+    hu_turn = _play_actions(hu_flop, [ACT_CHECK_CALL, ACT_CHECK_CALL])
+    hu_river = _play_actions(hu_turn, [ACT_CHECK_CALL, ACT_CHECK_CALL])
+
+    mw_flop = _play_actions(
+        root,
+        [ACT_RAISE_SMALL, ACT_CHECK_CALL, ACT_FOLD, ACT_FOLD, ACT_FOLD, ACT_CHECK_CALL],
+    )
+    mw_turn = _play_actions(mw_flop, [ACT_CHECK_CALL, ACT_CHECK_CALL, ACT_CHECK_CALL])
+    mw_river = _play_actions(mw_turn, [ACT_CHECK_CALL, ACT_CHECK_CALL, ACT_CHECK_CALL])
+
+    states = [
+        pf_unopened,
+        pf_bb_vs_rfi,
+        pf_other_vs_rfi,
+        pf_3bet,
+        hu_flop,
+        hu_turn,
+        hu_river,
+        mw_flop,
+        mw_turn,
+        mw_river,
+    ]
+    feats = torch.from_numpy(np.stack([encode_state(st) for st in states], axis=0)).to(torch.float16)
+    buckets = nlhe_infoset_bucket_v8(feats).tolist()
+    assert len(set(buckets[:7])) == 7
+    assert buckets[7] == buckets[8] == buckets[9]
+    assert buckets[7] not in set(buckets[:7])
+
+
+def test_v8_stratified_profile_trains_end_to_end() -> None:
+    cfg = NLHETrainConfig(
+        iterations=2,
+        traversals_per_iter=24,
+        traversal_batch_size=12,
+        adv_train_steps=10,
+        strat_train_steps=10,
+        batch_size=32,
+        hidden_dim=64,
+        card_embed_dim=16,
+        num_blocks=2,
+        adv_buffer_capacity=10_000,
+        strat_buffer_capacity=10_000,
+        storage=StratifiedReservoir(profile="v8"),
+        seed=31,
+        device="cpu",
+        use_cuda_graph=False,
+    )
+    policy, summary = train_deep_cfr_nlhe(cfg)
+    assert summary["total_traversals"] == 48
+    hands = sample_random_hands(np.random.default_rng(5), 4, stack_mode="variable")
+    probs = policy.predict_batch(hands)
+    assert np.allclose(probs.sum(axis=1), 1.0, atol=1e-5)
