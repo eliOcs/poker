@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import signal
+import sys
 from pathlib import Path
 
 import torch
@@ -35,17 +37,21 @@ from deepcfr.offtree_eval import (
 )
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
 from deepcfr.serve import run_serve_loop
+from deepcfr.train_state import TRAIN_STATE_FILENAME
 from deepcfr.trainer_leduc import LeducDeepCFRConfig, train_deep_cfr_leduc
 from deepcfr.trainer_nlhe import (
     DistilledCheckpoints,
+    ExactStateResume,
     NLHETrainConfig,
     NativeTraversal,
     PythonTraversal,
+    ResumePlan,
     StandardCheckpoints,
     StoragePlan,
     StratifiedReservoir,
     TraversalBackend,
     UniformReservoir,
+    WarmStartCheckpoint,
     load_policy,
     train_deep_cfr_nlhe,
 )
@@ -130,23 +136,20 @@ def _cmd_train(args: argparse.Namespace) -> None:
     if args.no_stratified_reservoir and args.reservoir_strat is not None:
         raise ValueError("--reservoir-strat cannot be combined with --no-stratified-reservoir")
     strat_profile = "v6" if args.reservoir_strat is None else args.reservoir_strat
+    if (args.save_state_every > 0 or args.auto_resume) and not args.out_dir:
+        raise ValueError("--save-state-every and --auto-resume require --out-dir")
+    if sum(bool(x) for x in (args.resume_from, args.resume_state, args.auto_resume)) > 1:
+        raise ValueError("--resume-from, --resume-state, and --auto-resume are mutually exclusive")
     if args.sdcfr_snapshot_every > 0:
-        if args.no_stratified_reservoir:
-            raise ValueError("--sdcfr-snapshot-every requires stratified reservoirs")
-        if not args.out_dir:
-            raise ValueError("--sdcfr-snapshot-every requires --out-dir")
+        if args.no_stratified_reservoir or not args.out_dir:
+            raise ValueError("--sdcfr-snapshot-every requires stratified reservoirs and --out-dir")
         storage = StratifiedReservoir(
-            checkpoints=DistilledCheckpoints(
-                out_dir=args.out_dir,
-                save_every=args.save_every,
-                snapshot_every=args.sdcfr_snapshot_every,
-                max_snapshots=args.sdcfr_max_snapshots,
-            ),
+            checkpoints=DistilledCheckpoints(args.out_dir, args.save_every, args.sdcfr_snapshot_every, args.sdcfr_max_snapshots, args.save_state_every),
             profile=strat_profile,
         )
     else:
         checkpoints = (
-            StandardCheckpoints(out_dir=args.out_dir, save_every=args.save_every)
+            StandardCheckpoints(out_dir=args.out_dir, save_every=args.save_every, save_state_every=args.save_state_every)
             if args.out_dir
             else None
         )
@@ -155,8 +158,16 @@ def _cmd_train(args: argparse.Namespace) -> None:
             if args.no_stratified_reservoir
             else StratifiedReservoir(checkpoints=checkpoints, profile=strat_profile)
         )
-    if args.resume_from is not None and not args.resume_from.strip():
-        raise ValueError("--resume-from must be a non-empty checkpoint path")
+    resume: ResumePlan = None
+    if args.resume_from is not None:
+        resume = WarmStartCheckpoint(path=args.resume_from, warm_passes=args.resume_warm_passes)
+    elif args.resume_state is not None:
+        resume = ExactStateResume(path=args.resume_state)
+    elif args.auto_resume:
+        candidate = Path(args.out_dir) / TRAIN_STATE_FILENAME
+        if candidate.exists():
+            print(f"[resume] loading saved training state from {candidate}", flush=True)
+            resume = ExactStateResume(path=str(candidate))
     cfg = NLHETrainConfig(
         iterations=args.iters,
         traversals_per_iter=args.traversals,
@@ -177,8 +188,7 @@ def _cmd_train(args: argparse.Namespace) -> None:
         max_nodes_per_hand=args.max_nodes,
         traversal=traversal,
         storage=storage,
-        resume_from=args.resume_from,
-        resume_warm_passes=args.resume_warm_passes,
+        resume=resume,
         adv_weight_power=args.adv_weight_power,
         strat_weight_power=args.strat_weight_power,
         weighted_reservoir=not args.no_weighted_reservoir,
@@ -200,16 +210,35 @@ def _cmd_train(args: argparse.Namespace) -> None:
             flush=True,
         )
 
-    policy, summary = train_deep_cfr_nlhe(cfg, on_iter=on_iter)
+    received_signal: int | None = None
+
+    def handle_stop(signum: int, _frame: object) -> None:
+        nonlocal received_signal
+        if received_signal is None:
+            received_signal = signum
+
+    prev_term, prev_int = signal.signal(signal.SIGTERM, handle_stop), signal.signal(signal.SIGINT, handle_stop)
+    try:
+        _policy, summary = train_deep_cfr_nlhe(cfg, on_iter=on_iter, should_stop=lambda: received_signal is not None)
+    finally:
+        signal.signal(signal.SIGTERM, prev_term)
+        signal.signal(signal.SIGINT, prev_int)
+
+    if args.out_dir:
+        out_path = Path(args.out_dir) / "summary.json"
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        out_path.write_text(json.dumps(summary, indent=2))
+    if summary["stopped_early"]:
+        print(f"Training paused at iter {summary['completed_iteration']}/{cfg.iterations} in {summary['total_sec']:.1f}s", flush=True)
+        if received_signal is not None:
+            sys.exit(128 + received_signal)
+        return
     print(
         f"Training complete in {summary['total_sec']:.1f}s | "
         f"traversals={summary['total_traversals']:,} | nodes={summary['total_nodes']:,} | "
         f"strat_loss={summary['final_strat_loss']:.4f}"
     )
-
     if args.out_dir:
-        out_path = Path(args.out_dir) / "summary.json"
-        out_path.write_text(json.dumps(summary, indent=2))
         print(f"Saved checkpoints & summary to {args.out_dir}")
 
 
@@ -653,6 +682,9 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--reservoir-strat", choices=["v6", "v7", "v8"], default=None, help="Stratified reservoir bucketing profile (default: v6=5-bucket; v7=7-bucket; v8=8-bucket w/ multiway postflop)")
     p_tr.add_argument("--resume-from", default=None, help="Optional checkpoint .pt to warm-seed continuation training")
     p_tr.add_argument("--resume-warm-passes", type=_non_negative_int, default=6, help="Warm-fill traversal passes when resuming")
+    p_tr.add_argument("--resume-state", default=None, help="Path to train_state.pt for exact lossless resumption")
+    p_tr.add_argument("--auto-resume", action="store_true", help="Resume from <out-dir>/train_state.pt if present")
+    p_tr.add_argument("--save-state-every", type=_non_negative_int, default=0, help="Persist full resumable train_state.pt every N iterations")
     p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.0)
     p_tr.add_argument("--strat-weight-power", type=_non_negative_float, default=2.0)
     p_tr.add_argument("--no-weighted-reservoir", action="store_true", help="Use uniform Vitter R reservoir")

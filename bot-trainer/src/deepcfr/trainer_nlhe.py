@@ -24,6 +24,9 @@ from deepcfr.games.nlhe6max import (
 )
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching, train_network
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
+from deepcfr.train_state import (
+    RestoredTrainingState, SavedStrategyRecord, TRAIN_STATE_FILENAME, atomic_torch_save, load_training_state, save_training_state,
+)
 
 PolicyMode = Literal["strategy", "advantage"]
 StateDictKey = Literal["strategy_state_dict", "advantage_state_dict"]
@@ -67,12 +70,15 @@ TraversalBackend = NativeTraversal | PythonTraversal
 class StandardCheckpoints:
     out_dir: str
     save_every: int = 10
+    save_state_every: int = 0
 
     def __post_init__(self) -> None:
         if not self.out_dir.strip():
             raise ValueError("out_dir must be a non-empty path")
         if self.save_every <= 0:
             raise ValueError(f"save_every must be positive, got {self.save_every}")
+        if self.save_state_every < 0:
+            raise ValueError(f"save_state_every must be non-negative, got {self.save_state_every}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -81,6 +87,7 @@ class DistilledCheckpoints:
     save_every: int = 10
     snapshot_every: int = 20
     max_snapshots: int = 24
+    save_state_every: int = 0
 
     def __post_init__(self) -> None:
         if not self.out_dir.strip():
@@ -91,6 +98,30 @@ class DistilledCheckpoints:
             raise ValueError(f"snapshot_every must be positive, got {self.snapshot_every}")
         if self.max_snapshots < 2:
             raise ValueError(f"max_snapshots must be >= 2, got {self.max_snapshots}")
+        if self.save_state_every < 0:
+            raise ValueError(f"save_state_every must be non-negative, got {self.save_state_every}")
+
+
+@dataclass(frozen=True, slots=True)
+class WarmStartCheckpoint:
+    path: str
+    warm_passes: int = 6
+
+    def __post_init__(self) -> None:
+        if not self.path.strip() or self.warm_passes < 0:
+            raise ValueError(f"invalid warm-start checkpoint: path={self.path!r}, warm_passes={self.warm_passes}")
+
+
+@dataclass(frozen=True, slots=True)
+class ExactStateResume:
+    path: str
+
+    def __post_init__(self) -> None:
+        if not self.path.strip():
+            raise ValueError("resume state path must be a non-empty path")
+
+
+ResumePlan = WarmStartCheckpoint | ExactStateResume | None
 
 
 @dataclass(frozen=True, slots=True)
@@ -132,8 +163,7 @@ class NLHETrainConfig:
     max_nodes_per_hand: int = 160
     traversal: TraversalBackend = field(default_factory=NativeTraversal)
     storage: StoragePlan = field(default_factory=StratifiedReservoir)
-    resume_from: str | None = None
-    resume_warm_passes: int = 6
+    resume: ResumePlan = None
     adv_weight_power: float = 1.0
     strat_weight_power: float = 2.0
     weighted_reservoir: bool = True
@@ -682,9 +712,7 @@ def save_checkpoint(
     iteration: int,
     metrics: dict | None = None,
 ) -> None:
-    p = Path(path)
-    p.parent.mkdir(parents=True, exist_ok=True)
-    torch.save(
+    atomic_torch_save(
         {
             "version": 1,
             "iteration": iteration,
@@ -700,7 +728,7 @@ def save_checkpoint(
             "advantage_state_dict": advantage_net.state_dict(),
             "metrics": metrics or {},
         },
-        p,
+        path,
     )
 
 
@@ -774,8 +802,9 @@ def load_policy(
 def train_deep_cfr_nlhe(
     cfg: NLHETrainConfig,
     *,
-    on_iter: callable | None = None,
-) -> tuple[DeepCFRPolicy, dict]:
+    on_iter: Callable[[dict], None] | None = None,
+    should_stop: Callable[[], bool] | None = None,
+) -> tuple[DeepCFRPolicy | None, dict]:
     """Train a 6-max variable-stack NLHE Deep CFR bot on GPU."""
     checkpoints = cfg.storage.checkpoints
     distill_cfg = checkpoints if isinstance(checkpoints, DistilledCheckpoints) else None
@@ -791,8 +820,6 @@ def train_deep_cfr_nlhe(
                 f"SD-CFR distillation requires at least 2 snapshots across {cfg.iterations} iterations "
                 f"(snapshot_every={distill_cfg.snapshot_every} yields {len(sdcfr_snapshot_iters)})"
             )
-    if cfg.resume_from is not None and not cfg.resume_from.strip():
-        raise ValueError("resume_from must be a non-empty checkpoint path")
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     dev = torch.device(cfg.device)
@@ -838,11 +865,14 @@ def train_deep_cfr_nlhe(
     strat_net = make_net()
 
     t_start = time.perf_counter()
+    prior_elapsed_sec = 0.0
+    start_iter = 0
     total_nodes = 0
     total_traversals = 0
     iter_logs: list[dict] = []
     last_strat: _TrainedStrategy | None = None
     adv_snapshots: list[tuple[float, dict[str, torch.Tensor]]] = []
+    stopped_early = False
 
     def run_traversals() -> tuple[
         tuple[np.ndarray, np.ndarray, np.ndarray],
@@ -879,9 +909,26 @@ def train_deep_cfr_nlhe(
             max_nodes_per_hand=cfg.max_nodes_per_hand,
         )
 
-    if cfg.resume_from is not None:
-        resume_adv, resume_meta = load_policy(cfg.resume_from, device=dev, mode="advantage")
-        resume_strat, _ = load_policy(cfg.resume_from, device=dev, mode="strategy")
+    def persist_state(completed_iter: int) -> None:
+        if checkpoints is None:
+            return
+        snap = RestoredTrainingState(
+            completed_iter, total_nodes, total_traversals, prior_elapsed_sec + (time.perf_counter() - t_start),
+            iter_logs, adv_snapshots,
+            SavedStrategyRecord(last_strat.iteration, last_strat.loss, strat_net.state_dict()) if last_strat is not None else None,
+        )
+        save_training_state(Path(checkpoints.out_dir) / TRAIN_STATE_FILENAME, cfg, adv_net, adv_buffer, strat_buffer, snap, rng, dev)
+
+    if isinstance(cfg.resume, ExactStateResume):
+        restored = load_training_state(cfg.resume.path, cfg, adv_net, adv_buffer, strat_buffer, rng, dev)
+        start_iter, total_nodes, total_traversals = restored.iteration, restored.total_nodes, restored.total_traversals
+        prior_elapsed_sec, iter_logs, adv_snapshots = restored.prior_elapsed_sec, restored.iter_logs, restored.adv_snapshots
+        if restored.last_strat is not None:
+            strat_net.load_state_dict(restored.last_strat.state_dict)
+            last_strat = _TrainedStrategy(restored.last_strat.iteration, restored.last_strat.loss, 0.0)
+    elif isinstance(cfg.resume, WarmStartCheckpoint):
+        resume_adv, resume_meta = load_policy(cfg.resume.path, device=dev, mode="advantage")
+        resume_strat, _ = load_policy(cfg.resume.path, device=dev, mode="strategy")
         if (
             resume_meta.hidden_dim != cfg.hidden_dim
             or resume_meta.card_embed_dim != cfg.card_embed_dim
@@ -896,7 +943,7 @@ def train_deep_cfr_nlhe(
         strat_net.load_state_dict(resume_strat.model.state_dict())
         del resume_adv, resume_strat
 
-        for _wp in range(cfg.resume_warm_passes):
+        for _wp in range(cfg.resume.warm_passes):
             adv_data, strat_data, counts = run_traversals()
             total_nodes += counts["nodes_visited"]
             total_traversals += cfg.traversals_per_iter
@@ -919,7 +966,14 @@ def train_deep_cfr_nlhe(
                     torch.ones((strat_data[0].shape[0],), dtype=torch.float32),
                 )
 
-    for it in range(1, cfg.iterations + 1):
+    completed_iter = start_iter
+    for it in range(start_iter + 1, cfg.iterations + 1):
+        if should_stop is not None and should_stop():
+            stopped_early = True
+            if completed_iter > start_iter:
+                persist_state(completed_iter)
+            break
+
         t0 = time.perf_counter()
         adv_data, strat_data, counts = run_traversals()
         t_trav = time.perf_counter() - t0
@@ -984,6 +1038,7 @@ def train_deep_cfr_nlhe(
             "adv_loss": adv_loss,
         }
         iter_logs.append(log)
+        completed_iter = it
 
         if on_iter is not None:
             on_iter(log)
@@ -1057,7 +1112,18 @@ def train_deep_cfr_nlhe(
                 )
                 del distill_targets, distill_view, sdcfr_net
 
-    if last_strat is not None and last_strat.iteration == cfg.iterations:
+        stop_now = should_stop is not None and should_stop()
+        save_state_due = checkpoints is not None and checkpoints.save_state_every > 0 and (it % checkpoints.save_state_every == 0 or it == cfg.iterations)
+        if checkpoints is not None and (stop_now or save_state_due):
+            persist_state(it)
+        if stop_now and it < cfg.iterations:
+            stopped_early = True
+            break
+
+    if stopped_early:
+        final_strat_loss: float | None = last_strat.loss if last_strat is not None else None
+        t_strat = 0.0
+    elif last_strat is not None and last_strat.iteration == cfg.iterations:
         final_strat_loss = last_strat.loss
         t_strat = last_strat.elapsed_sec
     else:
@@ -1078,7 +1144,10 @@ def train_deep_cfr_nlhe(
         t_strat = time.perf_counter() - t_s0
 
     summary = {
-        "total_sec": time.perf_counter() - t_start,
+        "completed_iteration": completed_iter,
+        "target_iterations": cfg.iterations,
+        "stopped_early": stopped_early,
+        "total_sec": prior_elapsed_sec + (time.perf_counter() - t_start),
         "strat_train_sec": t_strat,
         "final_strat_loss": final_strat_loss,
         "total_traversals": total_traversals,
@@ -1087,4 +1156,5 @@ def train_deep_cfr_nlhe(
         "strat_buf_size": strat_buffer.size,
         "iter_logs": iter_logs,
     }
-    return DeepCFRPolicy(strat_net, mode="strategy", device=dev), summary
+    policy = None if (stopped_early and last_strat is None) else DeepCFRPolicy(strat_net, mode="strategy", device=dev)
+    return policy, summary
