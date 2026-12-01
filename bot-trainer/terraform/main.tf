@@ -178,8 +178,13 @@ resource "aws_instance" "trainer" {
     delete_on_termination = true
   }
   user_data = templatefile("${path.module}/user-data.sh.tftpl", {
-    bucket_name     = aws_s3_bucket.checkpoints.bucket
-    max_runtime_sec = var.max_runtime_hours * 3600
+    bucket_name      = aws_s3_bucket.checkpoints.bucket
+    run_id           = var.run_id
+    save_state_every = var.save_state_every
+    auto_terminate   = var.auto_terminate ? "true" : "false"
+    max_runtime_sec  = var.max_runtime_hours * 3600 - 180
+    run_worker_b64   = base64encode(file("${path.module}/run-worker.sh"))
+    spot_watcher_b64 = base64encode(file("${path.module}/spot-watcher.sh"))
   })
   user_data_replace_on_change = true
   tags                        = { Name = "poker-bot-trainer" }

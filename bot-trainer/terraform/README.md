@@ -1,21 +1,25 @@
 # AWS Spot GPU Training Infrastructure
 
-Ephemeral NVIDIA GPU EC2 training stack with durable S3 checkpoint storage and
-automated cost protection.
+Ephemeral NVIDIA GPU EC2 training stack with durable S3 checkpoint storage,
+automated Spot interruption recovery, and layered cost protection.
 
 ## Design
 
-- **Disposable compute, durable S3 storage.** Setting `instance_enabled = false`
-  tears down GPU compute to `$0/hr` while preserving checkpoints in S3.
-  `instance_initiated_shutdown_behavior = "terminate"` ensures powering off the
-  instance stops compute and root EBS charges immediately.
+- **Disposable compute, durable S3 storage.** `deepcfr-train.service` syncs
+  `train_state.pt` (networks, full reservoir buffers, RNG, and iteration state)
+  to S3 periodically and on graceful stop. Setting `instance_enabled = false`
+  tears down GPU compute to `$0/hr` while preserving full resumability across
+  restarts, AZ changes, or Spot/On-Demand switches.
+- **2-minute Spot interruption drain.** `deepcfr-spot-watcher.service` polls
+  IMDSv2 for Spot notices and stops `deepcfr-train.service`, letting
+  `deepcfr train` finish its active iteration and upload `train_state.pt` to S3
+  before termination.
 - **Layered budget protection.** Monthly AWS Budgets alerts monitor account
   spend, while a local systemd timer armed at the very start of boot enforces a
-  real-time wall-clock runtime cap so a forgotten, hung, or failed-bootstrap
-  GPU terminates automatically.
-- **No open inbound ports by default.** Connect with AWS SSM Session Manager
-  (`terraform output -raw ssm_command`), or opt in to SSH via
-  `allowed_ssh_cidrs` and `ssh_key_name`.
+  real-time wall-clock runtime cap—flushing state to S3 and terminating the
+  instance (`instance_initiated_shutdown_behavior = "terminate"`).
+- **No open inbound ports by default.** Access uses AWS SSM Session Manager;
+  SSH can be opted in via `allowed_ssh_cidrs` and `ssh_key_name`.
 
 ## Prerequisites
 
@@ -31,34 +35,30 @@ aws --profile personal service-quotas request-service-quota-increase \
 
 ## Quick Start
 
-Run all commands from the repository root:
+Run from the repository root:
 
 ```bash
 cp bot-trainer/terraform/terraform.tfvars.example bot-trainer/terraform/terraform.tfvars
 # Edit terraform.tfvars to set budget_notification_email
-terraform -chdir=bot-trainer/terraform init
-terraform -chdir=bot-trainer/terraform apply
+./bot-trainer/terraform/train-aws.sh init
 
-# Upload local trainer code to S3
+# Start a resumable Spot GPU run (packs bot-trainer code + args to S3)
+./bot-trainer/terraform/train-aws.sh start v8_768x8 -- \
+  --iters 500 --traversals 42840 --traversal-batch 1024 \
+  --hidden-dim 768 --num-blocks 8 --buf-cap 6000000 \
+  --adv-steps 2500 --strat-steps 6000 --batch-size 4096 \
+  --sizing-jitter-pct 30 --open-limp-pct 20 --turn-chance-branches 2 \
+  --reservoir-strat v8 --adv-weight-power 2 --strat-weight-power 2 --save-every 50
+
+# Monitor, stop cleanly ($0/hr compute), resume after interruption, or download models
+./bot-trainer/terraform/train-aws.sh status
+./bot-trainer/terraform/train-aws.sh logs v8_768x8
+./bot-trainer/terraform/train-aws.sh stop
+./bot-trainer/terraform/train-aws.sh resume v8_768x8
+./bot-trainer/terraform/train-aws.sh download v8_768x8
+
+# When finished with all runs, empty the S3 bucket and tear down everything
 BUCKET=$(terraform -chdir=bot-trainer/terraform output -raw bucket_name)
-tar -czf /tmp/bot-trainer.tar.gz --exclude='__pycache__' --exclude='*.so' \
-  bot-trainer/src bot-trainer/pyproject.toml bot-trainer/uv.lock src/backend/learn-ranges.json
-aws --profile personal s3 cp /tmp/bot-trainer.tar.gz "s3://$BUCKET/code/bot-trainer.tar.gz"
-
-# Connect via SSM, pull code + any saved state, train with auto-resume, and sync back to S3
-$(terraform -chdir=bot-trainer/terraform output -raw ssm_command)
-# On the GPU instance:
-#   source /etc/deepcfr-trainer.env && mkdir -p "$WORK_DIR/repo" "$WORK_DIR/runs/v8"
-#   aws s3 cp "s3://$BUCKET/code/bot-trainer.tar.gz" - | tar -xz -C "$WORK_DIR/repo"
-#   aws s3 sync "s3://$BUCKET/runs/v8/" "$WORK_DIR/runs/v8/"
-#   cd "$WORK_DIR/repo/bot-trainer" && uv sync --frozen --no-dev
-#   .venv/bin/deepcfr train --iters 500 --out-dir "$WORK_DIR/runs/v8" --auto-resume --save-state-every 25
-#   aws s3 sync "$WORK_DIR/runs/v8/" "s3://$BUCKET/runs/v8/"
-
-# Stop GPU compute ($0/hr) while keeping S3 checkpoints
-terraform -chdir=bot-trainer/terraform apply -var='instance_enabled=false'
-
-# When completely done, download models, empty the S3 bucket, and destroy the stack
 aws --profile personal s3 rm "s3://$BUCKET" --recursive
-terraform -chdir=bot-trainer/terraform destroy
+./bot-trainer/terraform/train-aws.sh destroy
 ```

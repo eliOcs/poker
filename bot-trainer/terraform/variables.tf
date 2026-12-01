@@ -79,3 +79,23 @@ variable "allow_bucket_destroy" {
   type    = bool
   default = false
 }
+variable "run_id" {
+  type    = string
+  default = ""
+  validation {
+    condition     = can(regex("^([A-Za-z0-9][A-Za-z0-9._-]*)?$", var.run_id))
+    error_message = "run_id must be empty or start with an alphanumeric character and contain only letters, digits, dots, underscores, and hyphens."
+  }
+}
+variable "save_state_every" {
+  type    = number
+  default = 25
+  validation {
+    condition     = var.save_state_every >= 1 && floor(var.save_state_every) == var.save_state_every
+    error_message = "save_state_every must be a positive integer."
+  }
+}
+variable "auto_terminate" {
+  type    = bool
+  default = true
+}
