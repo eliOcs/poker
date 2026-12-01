@@ -21,7 +21,7 @@ uv sync --extra dev
 # 2. Verify GPU-CFR (2609.11923) exact Nash + Deep CFR (1811.00164) convergence on Leduc
 .venv/bin/deepcfr leduc-verify --device cuda
 
-# 3. Train 6-max variable-stack NLHE Deep CFR on GPU
+# 3. Train 6-max variable-stack NLHE Deep CFR on GPU (supports --auto-resume & --save-state-every)
 .venv/bin/deepcfr train \
   --iters 50 --traversals 2048 --traversal-batch 512 \
   --adv-steps 1000 --strat-steps 2500 --batch-size 2048 \
@@ -37,6 +37,10 @@ uv sync --extra dev
   --engine-blueprint /home/elio/work/noregrets/runs/it-800m-r.nrc \
   --deals 500 --stack-mode fixed --baseline-engine
 ```
+
+For multi-hour runs that exceed local 8 GB VRAM, see
+[terraform/README.md](terraform/README.md) to launch and tear down ephemeral AWS
+Spot GPU training with S3 checkpoint storage and automated cost protection.
 
 ### Exporting & Deploying to Production
 

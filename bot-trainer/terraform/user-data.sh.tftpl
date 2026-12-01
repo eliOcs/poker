@@ -1,0 +1,53 @@
+#!/bin/bash
+set -euo pipefail
+
+ROOT_PREFIX="$${ROOT_PREFIX:-}"
+SYSTEMD_DIR="$ROOT_PREFIX/etc/systemd/system"
+mkdir -p "$SYSTEMD_DIR"
+
+cat > "$SYSTEMD_DIR/deepcfr-budget-guard.service" <<'EOF'
+[Unit]
+Description=Terminate GPU trainer at max_runtime_hours
+
+[Service]
+Type=oneshot
+ExecStart=/sbin/poweroff
+EOF
+
+cat > "$SYSTEMD_DIR/deepcfr-budget-guard.timer" <<'EOF'
+[Unit]
+Description=Hard runtime cap timer for GPU trainer
+
+[Timer]
+OnBootSec=${max_runtime_sec}s
+Unit=deepcfr-budget-guard.service
+
+[Install]
+WantedBy=timers.target
+EOF
+
+systemctl daemon-reload
+systemctl enable --now deepcfr-budget-guard.timer
+
+WORK_DIR="$ROOT_PREFIX/mnt/work"
+NVME_DEV=$(lsblk -dnPpo NAME,TYPE,MOUNTPOINT,MODEL | awk -F'"' '/TYPE="disk"/ && /MOUNTPOINT=""/ && /Instance Storage/ {print $2; exit}')
+if [ -n "$NVME_DEV" ]; then
+  mkfs.ext4 -F "$NVME_DEV"
+  mkdir -p "$WORK_DIR"
+  mount "$NVME_DEV" "$WORK_DIR"
+else
+  WORK_DIR="$ROOT_PREFIX/var/lib/deepcfr"
+  mkdir -p "$WORK_DIR"
+fi
+chmod 1777 "$WORK_DIR"
+
+export DEBIAN_FRONTEND=noninteractive
+mkdir -p "$ROOT_PREFIX/etc/apt/apt.conf.d"
+echo 'DPkg::Lock::Timeout "600";' > "$ROOT_PREFIX/etc/apt/apt.conf.d/90deepcfr-lock-timeout"
+command -v g++ >/dev/null 2>&1 || { apt-get update -y && apt-get install -y g++; }
+command -v uv >/dev/null 2>&1 || curl -LsSf https://astral.sh/uv/install.sh | env UV_INSTALL_DIR="$ROOT_PREFIX/usr/local/bin" sh
+
+cat > "$ROOT_PREFIX/etc/deepcfr-trainer.env" <<'ENVEOF'
+BUCKET=${bucket_name}
+ENVEOF
+printf 'WORK_DIR=%s\n' "$WORK_DIR" >> "$ROOT_PREFIX/etc/deepcfr-trainer.env"
