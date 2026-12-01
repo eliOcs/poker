@@ -1,9 +1,9 @@
 import {
-  NUM_CARDS,
   RIVER_COMBOS,
   buildRiverCombos,
   estimateRiverEntryRanges,
 } from "./river-ranges.js";
+import { evalFoldTerminal, evalShowdownTerminal } from "./river-terminals.js";
 import { buildRiverSubgameTree, identifyHeadsUpRiver } from "./river-tree.js";
 import { NUM_ACTIONS } from "./state.js";
 
@@ -11,7 +11,6 @@ import { NUM_ACTIONS } from "./state.js";
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./river-ranges.js").RiverCombos} RiverCombos
  * @typedef {import("./river-tree.js").DecisionNode} DecisionNode
- * @typedef {import("./river-tree.js").FoldNode} FoldNode
  * @typedef {import("./river-tree.js").RiverNode} RiverNode
  * @typedef {import("./river-tree.js").RiverPlayer} RiverPlayer
  * @typedef {import("./state.js").LegalAction} LegalAction
@@ -29,9 +28,6 @@ const PIKL_EPS_BET = 0.025;
 const MIN_CLAMPED_DQ = -3.0;
 const MIN_VILLAIN_MASS = 1e-12;
 
-const CARD_A = new Float32Array(NUM_CARDS);
-const CARD_B = new Float32Array(NUM_CARDS);
-const WIN_MASS = new Float32Array(RIVER_COMBOS);
 const REACH_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
   () => new Float32Array(RIVER_COMBOS),
@@ -64,13 +60,6 @@ function f32(a, i) {
 function cardAt(a, i) {
   const v = a[i];
   if (v === undefined) throw new RangeError(`CardId array index ${i}`);
-  return v;
-}
-
-/** @param {Int32Array} a @param {number} i */
-function i32(a, i) {
-  const v = a[i];
-  if (v === undefined) throw new RangeError(`Int32Array index ${i}`);
   return v;
 }
 
@@ -126,116 +115,6 @@ function addInPlace(dst, src) {
 function addWeightedEv(dst, strat, base, childEv) {
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
     dst[i] = f32(dst, i) + f32(strat, base + i) * f32(childEv, i);
-  }
-}
-
-/**
- * @param {Float32Array} cardSum
- * @param {Float32Array} oppReach
- * @param {readonly CardId[]} c0
- * @param {readonly CardId[]} c1
- * @param {number} start
- * @param {number} end
- * @returns {number}
- */
-function accumulateGroupMass(cardSum, oppReach, c0, c1, start, end) {
-  let added = 0;
-  for (let i = start; i < end; i += 1) {
-    const r = f32(oppReach, i);
-    if (r === 0) continue;
-    added += r;
-    const a = cardAt(c0, i);
-    const b = cardAt(c1, i);
-    cardSum[a] = f32(cardSum, a) + r;
-    cardSum[b] = f32(cardSum, b) + r;
-  }
-  return added;
-}
-
-/**
- * @param {Float32Array} outEv
- * @param {Float32Array} oppReach
- * @param {RiverCombos} combos
- * @param {FoldNode} node
- * @param {RiverPlayer} traverser
- */
-function evalFoldTerminal(outEv, oppReach, combos, node, traverser) {
-  const c0 = combos.c0;
-  const c1 = combos.c1;
-  const val =
-    node.winner === traverser
-      ? 1 + (traverser === 0 ? node.ipContrib : node.oopContrib)
-      : -(traverser === 0 ? node.oopContrib : node.ipContrib);
-
-  CARD_A.fill(0);
-  const totalOpp = accumulateGroupMass(
-    CARD_A,
-    oppReach,
-    c0,
-    c1,
-    0,
-    RIVER_COMBOS,
-  );
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
-    const a = cardAt(c0, i);
-    const b = cardAt(c1, i);
-    const valid = totalOpp - f32(CARD_A, a) - f32(CARD_A, b) + f32(oppReach, i);
-    outEv[i] = val * valid;
-  }
-}
-
-/**
- * @param {Float32Array} oppReach
- * @param {RiverCombos} combos
- * @returns {number}
- */
-function computeAscendingWinMass(oppReach, combos) {
-  const c0 = combos.c0;
-  const c1 = combos.c1;
-  const gStarts = combos.groupStarts;
-  const gEnds = combos.groupEnds;
-  CARD_A.fill(0);
-  let prefixSum = 0;
-  for (let g = 0; g < combos.numGroups; g += 1) {
-    const start = i32(gStarts, g);
-    const end = i32(gEnds, g);
-    for (let i = start; i < end; i += 1) {
-      WIN_MASS[i] =
-        prefixSum - f32(CARD_A, cardAt(c0, i)) - f32(CARD_A, cardAt(c1, i));
-    }
-    prefixSum += accumulateGroupMass(CARD_A, oppReach, c0, c1, start, end);
-  }
-  return prefixSum;
-}
-
-/**
- * @param {Float32Array} outEv
- * @param {Float32Array} oppReach
- * @param {RiverCombos} combos
- * @param {number} contrib
- */
-function evalShowdownTerminal(outEv, oppReach, combos, contrib) {
-  const totalOpp = computeAscendingWinMass(oppReach, combos);
-  const c0 = combos.c0;
-  const c1 = combos.c1;
-  const gStarts = combos.groupStarts;
-  const gEnds = combos.groupEnds;
-  const halfTotal = 0.5 + contrib;
-
-  CARD_B.fill(0);
-  let suffixSum = 0;
-  for (let g = combos.numGroups - 1; g >= 0; g -= 1) {
-    const start = i32(gStarts, g);
-    const end = i32(gEnds, g);
-    for (let i = start; i < end; i += 1) {
-      const a = cardAt(c0, i);
-      const b = cardAt(c1, i);
-      const loseMass = suffixSum - f32(CARD_B, a) - f32(CARD_B, b);
-      const validOpp =
-        totalOpp - f32(CARD_A, a) - f32(CARD_A, b) + f32(oppReach, i);
-      outEv[i] = 0.5 * validOpp + halfTotal * (f32(WIN_MASS, i) - loseMass);
-    }
-    suffixSum += accumulateGroupMass(CARD_B, oppReach, c0, c1, start, end);
   }
 }
 
