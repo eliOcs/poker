@@ -5,6 +5,7 @@ import { NUM_CARDS, RIVER_COMBOS } from "./river-ranges.js";
  * @typedef {import("./river-ranges.js").RiverCombos} RiverCombos
  * @typedef {import("./river-tree.js").FoldNode} FoldNode
  * @typedef {import("./river-tree.js").RiverPlayer} RiverPlayer
+ * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
  * @typedef {{ cardAll: Float32Array, cardPref: Float32Array, cardGrp: Float32Array, valid: Float32Array, win: Float32Array, lose: Float32Array }} OppBuffers
  */
 
@@ -147,39 +148,29 @@ function computeShowdownStats(reach, combos, buf) {
   return total;
 }
 
-/**
- * @param {Float32Array} outEv
- * @param {Float32Array} oppReach
- * @param {RiverCombos} combos
- * @param {FoldNode} node
- * @param {RiverPlayer} traverser
- */
-export function evalFoldTerminal(outEv, oppReach, combos, node, traverser) {
-  const val =
-    node.winner === traverser
-      ? 1 + (traverser === 0 ? node.ipContrib : node.oopContrib)
-      : -(traverser === 0 ? node.oopContrib : node.ipContrib);
-  if (computeValidOnly(oppReach, combos, OPP_U) === 0) {
+/** @param {Float32Array} outEv @param {FoldNode | ShowdownNode} node @param {readonly [Float32Array, Float32Array]} reaches @param {RiverPlayer} traverser @param {RiverCombos} combos */
+export function evalRiverTerminal(outEv, node, reaches, traverser, combos) {
+  /** @type {RiverPlayer} */
+  const opp = traverser === 0 ? 1 : 0;
+  const rOpp = reaches[opp];
+  const cT = node.contribs[traverser];
+  const cOpp = node.contribs[opp];
+  if (node.kind === "fold") {
+    const val = node.winner === traverser ? 1 + cOpp : -cT;
+    if (computeValidOnly(rOpp, combos, OPP_U) === 0) {
+      outEv.fill(0);
+      return;
+    }
+    for (let i = 0; i < RIVER_COMBOS; i += 1) {
+      outEv[i] = val * f32(OPP_U.valid, i);
+    }
+    return;
+  }
+  if (computeShowdownStats(rOpp, combos, OPP_U) === 0) {
     outEv.fill(0);
     return;
   }
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
-    outEv[i] = val * f32(OPP_U.valid, i);
-  }
-}
-
-/**
- * @param {Float32Array} outEv
- * @param {Float32Array} oppReach
- * @param {RiverCombos} combos
- * @param {number} contrib
- */
-export function evalShowdownTerminal(outEv, oppReach, combos, contrib) {
-  if (computeShowdownStats(oppReach, combos, OPP_U) === 0) {
-    outEv.fill(0);
-    return;
-  }
-  const halfTotal = 0.5 + contrib;
+  const halfTotal = 0.5 + Math.min(cT, cOpp);
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
     outEv[i] =
       0.5 * f32(OPP_U.valid, i) +

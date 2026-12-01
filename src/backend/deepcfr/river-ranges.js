@@ -557,29 +557,30 @@ function blendRangeInPlace(target, distilled) {
 /**
  * @param {NLHEState} state
  * @param {RiverCombos} combos
- * @param {SeatIndex} oopSeat
- * @param {SeatIndex} ipSeat
+ * @param {readonly [SeatIndex, SeatIndex]} seats
  * @returns {[Float32Array, Float32Array]}
  */
-export function estimateRiverEntryRanges(state, combos, oopSeat, ipSeat) {
-  const r0 = new Float32Array(RIVER_COMBOS).fill(1);
-  const r1 = new Float32Array(RIVER_COMBOS).fill(1);
+export function estimateRiverEntryRanges(state, combos, seats) {
+  /** @type {[Float32Array, Float32Array]} */
+  const ranges = [
+    new Float32Array(RIVER_COMBOS).fill(1),
+    new Float32Array(RIVER_COMBOS).fill(1),
+  ];
+  /** @type {Map<SeatIndex, Float32Array>} */
   const rangeBySeat = new Map([
-    [oopSeat, r0],
-    [ipSeat, r1],
+    [seats[0], ranges[0]],
+    [seats[1], ranges[1]],
   ]);
 
   replayPreflopRanges(state, combos, rangeBySeat);
   replayPostflopStreet(state, combos, rangeBySeat, 1);
   replayPostflopStreet(state, combos, rangeBySeat, 2);
-  normalizeRangeInPlace(r0);
-  normalizeRangeInPlace(r1);
+  for (const range of ranges) normalizeRangeInPlace(range);
 
-  const [d0, d1] = estimateDistilledRiverRanges(state, combos, oopSeat, ipSeat);
-  blendRangeInPlace(r0, d0);
-  blendRangeInPlace(r1, d1);
-
-  normalizeRangeInPlace(r0);
-  normalizeRangeInPlace(r1);
-  return [r0, r1];
+  const [d0, d1] = estimateDistilledRiverRanges(state, combos, seats);
+  blendRangeInPlace(ranges[0], d0);
+  blendRangeInPlace(ranges[1], d1);
+  normalizeRangeInPlace(ranges[0]);
+  normalizeRangeInPlace(ranges[1]);
+  return ranges;
 }

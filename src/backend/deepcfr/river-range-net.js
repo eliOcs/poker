@@ -456,13 +456,20 @@ function normalizeRange(range) {
 /**
  * @param {NLHEState} state
  * @param {ComboPairs} combos
- * @param {SeatIndex} oopSeat
- * @param {SeatIndex} ipSeat
+ * @param {readonly [SeatIndex, SeatIndex]} seats
  * @returns {[Float32Array, Float32Array]}
  */
-export function estimateDistilledRiverRanges(state, combos, oopSeat, ipSeat) {
-  const r0 = new Float32Array(RANGE_RIVER_COMBOS).fill(1);
-  const r1 = new Float32Array(RANGE_RIVER_COMBOS).fill(1);
+export function estimateDistilledRiverRanges(state, combos, seats) {
+  /** @type {[Float32Array, Float32Array]} */
+  const ranges = [
+    new Float32Array(RANGE_RIVER_COMBOS).fill(1),
+    new Float32Array(RANGE_RIVER_COMBOS).fill(1),
+  ];
+  /** @type {Map<SeatIndex, Float32Array>} */
+  const rangeBySeat = new Map([
+    [seats[0], ranges[0]],
+    [seats[1], ranges[1]],
+  ]);
   const sim = dealInitialState(
     state.button,
     state.initialStacks,
@@ -487,13 +494,14 @@ export function estimateDistilledRiverRanges(state, combos, oopSeat, ipSeat) {
     }
     const preRiverSim = { ...sim, street: rec.street };
     const actor = sim.phase.actingSeat;
-    if (actor === oopSeat || actor === ipSeat) {
+    const range = rangeBySeat.get(actor);
+    if (range) {
       updateActorRangeForRecord(
         preRiverSim,
         actor,
         rec,
         pfRaises,
-        actor === oopSeat ? r0 : r1,
+        range,
         projByStreet,
         combos,
         state.board,
@@ -503,7 +511,6 @@ export function estimateDistilledRiverRanges(state, combos, oopSeat, ipSeat) {
     applyConcreteActionInPlace(sim, rec.action);
   }
 
-  normalizeRange(r0);
-  normalizeRange(r1);
-  return [r0, r1];
+  for (const range of ranges) normalizeRange(range);
+  return ranges;
 }
