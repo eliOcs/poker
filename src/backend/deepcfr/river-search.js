@@ -5,7 +5,8 @@ import {
 } from "./river-ranges.js";
 import { evalRiverTerminal } from "./river-terminals.js";
 import {
-  RIVER_PLAYERS,
+  RIVER_PLAYERS_HU,
+  RIVER_PLAYERS_MW,
   buildRiverSubgameTree,
   identifyRiverSubgame,
 } from "./river-tree.js";
@@ -21,9 +22,11 @@ import { NUM_ACTIONS } from "./state.js";
  * @typedef {import("./state.js").NLHEState} NLHEState
  */
 
-const DCFR_ITERS = 16;
-const DCFR_WARMUP = 4;
-const MAX_CFR_DEPTH = 12;
+const DCFR_ITERS_HU = 16;
+const DCFR_WARMUP_HU = 4;
+const DCFR_ITERS_MW = 12;
+const DCFR_WARMUP_MW = 3;
+const MAX_CFR_DEPTH = 24;
 const MAX_NODE_ACTIONS = 8;
 const PIKL_ETA_CHECK = 6.0;
 const PIKL_EPS_CHECK = 0.005;
@@ -193,23 +196,42 @@ function updateTraverserRegrets(
 }
 
 /**
- * @typedef {[Float32Array, Float32Array]} RiverReaches
+ * @typedef {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]} RiverReaches
  * @typedef {{ reaches: RiverReaches, traverser: RiverPlayer, posDisc: number, stratW: number, combos: RiverCombos }} TraverseCtx
  */
 
-/** @param {RiverReaches} reaches @param {RiverPlayer} player @param {Float32Array} nextReach @param {() => void} fn */
-function withReplacedReach(reaches, player, nextReach, fn) {
+/** @param {RiverReaches} reaches @param {RiverPlayer} player */
+function reachAt(reaches, player) {
+  if (reaches.length === 3) return reaches[player];
+  if (player === 2) throw new RangeError("Player 2 out of bounds for 2-way");
+  return reaches[player];
+}
+
+/** @param {RiverReaches} reaches @param {RiverPlayer} player @param {Float32Array} nextReach */
+function setReach(reaches, player, nextReach) {
+  if (reaches.length === 3) {
+    const prev = reaches[player];
+    reaches[player] = nextReach;
+    return prev;
+  }
+  if (player === 2) throw new RangeError("Player 2 out of bounds for 2-way");
   const prev = reaches[player];
   reaches[player] = nextReach;
+  return prev;
+}
+
+/** @param {RiverReaches} reaches @param {RiverPlayer} player @param {Float32Array} nextReach @param {() => void} fn */
+function withReplacedReach(reaches, player, nextReach, fn) {
+  const prev = setReach(reaches, player, nextReach);
   fn();
-  reaches[player] = prev;
+  setReach(reaches, player, prev);
 }
 
 /** @param {DecisionNode} node @param {RiverReaches} reaches @param {Float32Array} strat @param {number} depth @param {Float32Array} outEv @param {(child: RiverNode, childOut: Float32Array) => void} visit */
 function sumOpponentChildren(node, reaches, strat, depth, outEv, visit) {
   const nextR = itemAt(REACH_BUFS, depth);
   const childEv = itemAt(EV_BUFS, depth);
-  const oppR = reaches[node.player];
+  const oppR = reachAt(reaches, node.player);
   for (let a = 0; a < node.children.length; a += 1) {
     scaleReach(nextR, oppR, strat, a * RIVER_COMBOS);
     withReplacedReach(reaches, node.player, nextR, () => {
@@ -255,7 +277,7 @@ function dcfrTraverse(node, ctx, depth, outEv) {
       }
       const nextR = itemAt(REACH_BUFS, depth);
       const childEvs = itemAt(CHILD_EV_BUFS, depth);
-      const myR = ctx.reaches[ctx.traverser];
+      const myR = reachAt(ctx.reaches, ctx.traverser);
       for (let a = 0; a < decision.children.length; a += 1) {
         scaleReach(nextR, myR, strat, a * RIVER_COMBOS);
         withReplacedReach(ctx.reaches, ctx.traverser, nextR, () => {
@@ -298,10 +320,19 @@ function sumDisjointOppMass(combos, oppReach) {
   return mass;
 }
 
+/** @param {RiverCombos} combos @param {RiverReaches} reaches @param {RiverPlayer} hero */
+function sumOpponentProductMass(combos, reaches, hero) {
+  if (reaches.length === 2) {
+    return sumDisjointOppMass(combos, reaches[hero === 0 ? 1 : 0]);
+  }
+  const rU = reaches[hero === 0 ? 1 : 0];
+  const rV = reaches[hero === 2 ? 1 : 2];
+  return sumDisjointOppMass(combos, rU) * sumDisjointOppMass(combos, rV);
+}
+
 /** @param {DecisionNode} root @param {DecisionNode} target @param {RiverCombos} combos @param {RiverReaches} initReaches @returns {{ heroActionEv: Float64Array, villainMass: number }} */
 function evaluateHeroActionValues(root, target, combos, initReaches) {
   const heroPlayer = target.player;
-  const oppPlayer = heroPlayer === 0 ? 1 : 0;
   const heroIdx = combos.heroIdx;
   const heroActionEv = new Float64Array(target.children.length);
   let villainMass = 0;
@@ -310,9 +341,9 @@ function evaluateHeroActionValues(root, target, combos, initReaches) {
   function visitHeroActions(node, reaches, strat, depth, outEv) {
     const nextR = itemAt(REACH_BUFS, depth);
     const childEv = itemAt(EV_BUFS, depth);
-    const myR = reaches[heroPlayer];
+    const myR = reachAt(reaches, heroPlayer);
     if (node === target) {
-      villainMass = sumDisjointOppMass(combos, reaches[oppPlayer]);
+      villainMass = sumOpponentProductMass(combos, reaches, heroPlayer);
     }
     outEv.fill(0);
     for (let a = 0; a < node.children.length; a += 1) {
@@ -415,11 +446,15 @@ export function refineRiverProbs(state, legal, blueprintProbs) {
   const reaches = estimateRiverEntryRanges(state, combos, info.seats);
   const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
 
-  for (let t = 1; t <= DCFR_ITERS; t += 1) {
+  const isThreeWay = info.seats.length === 3;
+  const iters = isThreeWay ? DCFR_ITERS_MW : DCFR_ITERS_HU;
+  const warmup = isThreeWay ? DCFR_WARMUP_MW : DCFR_WARMUP_HU;
+  const players = isThreeWay ? RIVER_PLAYERS_MW : RIVER_PLAYERS_HU;
+  for (let t = 1; t <= iters; t += 1) {
     const t15 = Math.pow(t, 1.5);
     const posDisc = t15 / (t15 + 1);
-    const stratW = t > DCFR_WARMUP ? t * t * t : 0;
-    for (const traverser of RIVER_PLAYERS) {
+    const stratW = t > warmup ? t * t * t : 0;
+    for (const traverser of players) {
       dcfrTraverse(
         root,
         { reaches, traverser, posDisc, stratW, combos },

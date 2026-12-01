@@ -453,23 +453,32 @@ function normalizeRange(range) {
   }
 }
 
+/** @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats */
+export function createSeatRanges(seats) {
+  const r0 = new Float32Array(RANGE_RIVER_COMBOS).fill(1);
+  const r1 = new Float32Array(RANGE_RIVER_COMBOS).fill(1);
+  const r2 =
+    seats.length === 3
+      ? new Float32Array(RANGE_RIVER_COMBOS).fill(1)
+      : undefined;
+  /** @type {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]} */
+  const ranges = r2 ? [r0, r1, r2] : [r0, r1];
+  const rangeBySeat = new Map([
+    [seats[0], r0],
+    [seats[1], r1],
+  ]);
+  if (seats.length === 3 && r2) rangeBySeat.set(seats[2], r2);
+  return { ranges, rangeBySeat };
+}
+
 /**
  * @param {NLHEState} state
  * @param {ComboPairs} combos
- * @param {readonly [SeatIndex, SeatIndex]} seats
- * @returns {[Float32Array, Float32Array]}
+ * @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats
+ * @returns {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]}
  */
 export function estimateDistilledRiverRanges(state, combos, seats) {
-  /** @type {[Float32Array, Float32Array]} */
-  const ranges = [
-    new Float32Array(RANGE_RIVER_COMBOS).fill(1),
-    new Float32Array(RANGE_RIVER_COMBOS).fill(1),
-  ];
-  /** @type {Map<SeatIndex, Float32Array>} */
-  const rangeBySeat = new Map([
-    [seats[0], ranges[0]],
-    [seats[1], ranges[1]],
-  ]);
+  const { ranges, rangeBySeat } = createSeatRanges(seats);
   const sim = dealInitialState(
     state.button,
     state.initialStacks,

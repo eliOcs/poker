@@ -6,8 +6,12 @@ import { NUM_CARDS, RIVER_COMBOS } from "./river-ranges.js";
  * @typedef {import("./river-tree.js").FoldNode} FoldNode
  * @typedef {import("./river-tree.js").RiverPlayer} RiverPlayer
  * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
- * @typedef {{ cardAll: Float32Array, cardPref: Float32Array, cardGrp: Float32Array, valid: Float32Array, win: Float32Array, lose: Float32Array }} OppBuffers
+ * @typedef {readonly [Float32Array, Float32Array]} TwoReaches
+ * @typedef {readonly [Float32Array, Float32Array, Float32Array]} ThreeReaches
+ * @typedef {{ cardAll: Float32Array, cardPref: Float32Array, cardGrp: Float32Array, valid: Float32Array, win: Float32Array, tie: Float32Array, lose: Float32Array }} OppBuffers
  */
+
+const THIRD = 1 / 3;
 
 /** @returns {OppBuffers} */
 function createOppBuffers() {
@@ -17,11 +21,13 @@ function createOppBuffers() {
     cardGrp: new Float32Array(NUM_CARDS),
     valid: new Float32Array(RIVER_COMBOS),
     win: new Float32Array(RIVER_COMBOS),
+    tie: new Float32Array(RIVER_COMBOS),
     lose: new Float32Array(RIVER_COMBOS),
   };
 }
 
 const OPP_U = createOppBuffers();
+const OPP_V = createOppBuffers();
 
 /** @param {Float32Array} a @param {number} i */
 function f32(a, i) {
@@ -138,6 +144,7 @@ function computeShowdownStats(reach, combos, buf) {
       const tie = grpTotal - f32(buf.cardGrp, a) - f32(buf.cardGrp, b) + ri;
       buf.valid[i] = valid;
       buf.win[i] = win;
+      buf.tie[i] = tie;
       buf.lose[i] = valid - win - tie;
     }
     if (grpTotal > 0) {
@@ -148,9 +155,116 @@ function computeShowdownStats(reach, combos, buf) {
   return total;
 }
 
-/** @param {Float32Array} outEv @param {FoldNode | ShowdownNode} node @param {readonly [Float32Array, Float32Array]} reaches @param {RiverPlayer} traverser @param {RiverCombos} combos */
-export function evalRiverTerminal(outEv, node, reaches, traverser, combos) {
+/** @param {Float32Array} outEv @param {Float32Array} rU @param {Float32Array} rV @param {number} val @param {RiverCombos} combos */
+function evalThreeWayConst(outEv, rU, rV, val, combos) {
+  const uTot = computeValidOnly(rU, combos, OPP_U);
+  const vTot = computeValidOnly(rV, combos, OPP_V);
+  if (uTot === 0 || vTot === 0) {
+    outEv.fill(0);
+    return;
+  }
+  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    outEv[i] = val * f32(OPP_U.valid, i) * f32(OPP_V.valid, i);
+  }
+}
+
+/** @param {Float32Array} outEv @param {Float32Array} rActive @param {Float32Array} rFolded @param {number} cT @param {number} cActive @param {number} cFolded @param {RiverCombos} combos */
+function evalThreeWayAfterOneFold(
+  outEv,
+  rActive,
+  rFolded,
+  cT,
+  cActive,
+  cFolded,
+  combos,
+) {
+  const fTot = computeValidOnly(rFolded, combos, OPP_V);
+  const aTot = computeShowdownStats(rActive, combos, OPP_U);
+  if (fTot === 0 || aTot === 0) {
+    outEv.fill(0);
+    return;
+  }
+  const eff = Math.min(cT, cActive);
+  const halfDeadMain = 0.5 * (1 + Math.min(cFolded, eff));
+  const deadSideForTraverser = Math.max(0, Math.min(cFolded, cT) - cActive);
+  const baseEv = halfDeadMain + deadSideForTraverser;
+  const halfPlusEff = halfDeadMain + eff;
+  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    outEv[i] =
+      f32(OPP_V.valid, i) *
+      (baseEv * f32(OPP_U.valid, i) +
+        halfPlusEff * (f32(OPP_U.win, i) - f32(OPP_U.lose, i)));
+  }
+}
+
+/** @param {Float32Array} outEv @param {Float32Array} rU @param {Float32Array} rV @param {number} cT @param {number} cU @param {number} cV @param {RiverCombos} combos */
+function evalThreeWayShowdown(outEv, rU, rV, cT, cU, cV, combos) {
+  const uTot = computeShowdownStats(rU, combos, OPP_U);
+  const vTot = computeShowdownStats(rV, combos, OPP_V);
+  if (uTot === 0 || vTot === 0) {
+    outEv.fill(0);
+    return;
+  }
+  const cMin = Math.min(cT, cU, cV);
+  const mainPot = 1 + 3 * cMin;
+  const sideU = Math.max(0, Math.min(cT, cU) - cMin);
+  const sideV = Math.max(0, Math.min(cT, cV) - cMin);
+  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    const wU = f32(OPP_U.win, i);
+    const tU = f32(OPP_U.tie, i);
+    const vU = f32(OPP_U.valid, i);
+    const wV = f32(OPP_V.win, i);
+    const tV = f32(OPP_V.tie, i);
+    const vV = f32(OPP_V.valid, i);
+    const s = mainPot * (wU * wV + 0.5 * (tU * wV + wU * tV) + THIRD * tU * tV);
+    const side =
+      (sideU > 0 ? sideU * (wU - f32(OPP_U.lose, i)) * vV : 0) +
+      (sideV > 0 ? sideV * (wV - f32(OPP_V.lose, i)) * vU : 0);
+    outEv[i] = s - cMin * vU * vV + side;
+  }
+}
+
+/** @param {Float32Array} outEv @param {Extract<FoldNode | ShowdownNode, { arity: 3 }>} node @param {ThreeReaches} reaches @param {RiverPlayer} traverser @param {RiverCombos} combos */
+function evalThreeWayTerminal(outEv, node, reaches, traverser, combos) {
   /** @type {RiverPlayer} */
+  const u = traverser === 0 ? 1 : 0;
+  /** @type {RiverPlayer} */
+  const v = traverser === 2 ? 1 : 2;
+  const rU = reaches[u];
+  const rV = reaches[v];
+  const cT = node.contribs[traverser];
+  const cU = node.contribs[u];
+  const cV = node.contribs[v];
+  if (node.kind === "fold") {
+    const val = node.winner === traverser ? 1 + cU + cV : -cT;
+    evalThreeWayConst(outEv, rU, rV, val, combos);
+  } else if (node.foldedPlayer === traverser) {
+    evalThreeWayConst(outEv, rU, rV, -cT, combos);
+  } else if (node.foldedPlayer === v) {
+    evalThreeWayAfterOneFold(outEv, rU, rV, cT, cU, cV, combos);
+  } else if (node.foldedPlayer === u) {
+    evalThreeWayAfterOneFold(outEv, rV, rU, cT, cV, cU, combos);
+  } else {
+    evalThreeWayShowdown(outEv, rU, rV, cT, cU, cV, combos);
+  }
+}
+
+/** @param {Float32Array} outEv @param {FoldNode | ShowdownNode} node @param {TwoReaches | ThreeReaches} reaches @param {RiverPlayer} traverser @param {RiverCombos} combos */
+export function evalRiverTerminal(outEv, node, reaches, traverser, combos) {
+  if (reaches.length === 3 && node.arity === 3) {
+    evalThreeWayTerminal(outEv, node, reaches, traverser, combos);
+    return;
+  }
+  if (reaches.length === 2 && node.arity === 2 && traverser !== 2) {
+    evalTwoWayTerminal(outEv, node, reaches, traverser, combos);
+    return;
+  }
+  throw new Error("Mismatched river terminal arity and reach vector");
+}
+
+/** @param {Float32Array} outEv @param {Extract<FoldNode | ShowdownNode, { arity: 2 }>} node @param {TwoReaches} reaches @param {0 | 1} traverser @param {RiverCombos} combos */
+function evalTwoWayTerminal(outEv, node, reaches, traverser, combos) {
+  /** @type {0 | 1} */
   const opp = traverser === 0 ? 1 : 0;
   const rOpp = reaches[opp];
   const cT = node.contribs[traverser];

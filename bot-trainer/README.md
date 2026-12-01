@@ -111,11 +111,11 @@ During training, you can also serve `.pt` checkpoints directly without exporting
   reference. The Python, C++, and production JavaScript (`src/backend/deepcfr/`)
   encoders share the same feature layout contract, verified by cross-runtime
   parity tests so exported `.dcp` blueprint forward passes match identically in
-  Node.js without Python or PyTorch. On heads-up river decisions, the production
-  Node.js server additionally refines the raw blueprint probabilities with a
-  fast 1,081-combo DCFR subgame solve anchored via piKL regularization
-  (`source: "search"`), while the PyTorch server continues to serve the pure
-  blueprint for training evaluation.
+  Node.js without Python or PyTorch. On heads-up and three-way river decisions,
+  the production Node.js server additionally refines the raw blueprint
+  probabilities with a fast 1,081-combo DCFR subgame solve anchored via piKL
+  regularization (`source: "search"`), while the PyTorch server continues to
+  serve the pure blueprint for training evaluation.
 - **Measurement discipline.** Every training run is evaluated with duplicate
   deals against scripted recreational archetypes, unrestricted concrete-action
   off-tree home-game pools (`eval-offtree`), a multiway LBR probe, Acevedo's
@@ -185,7 +185,7 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 | Concrete `vs donk_multiway` (6k hands) | — | **`+507.8 ± 281.8`** (`BB +542.1`) |
 | Concrete `vs home_game_mix` (20–200 BB / 5–15 BB) | `+1,752` / — | **`+1,968.8 ± 450.9`** / **`+393.0 ± 137.8`** |
 | Concrete H2H vs `v6` (24k var / 24k fixed) | baseline | **`+12.1 ± 80.5`** / `-29.0 ± 95.2` mbb/h |
-| Node.js HU river refinement (exact duplicate river EV) | `+197 ± 124` mbb/river-hand vs pure `v6` (heuristic ranges) | **`+407 ± 218` mbb/river-hand** vs pure `v7` (600 spots; `+446` vs 6 off-tree bots) and **`+180 ± 171`** on 500 non-`v7` pre-river spots (`+413` vs 6 off-tree bots) using geometric blend of distilled range net + heuristics |
+| Node.js river refinement (exact duplicate river EV) | `+197 ± 124` mbb/river-hand vs pure `v6` (heuristic ranges) | HU: **`+407 ± 218` mbb/river-hand** vs pure `v7` (600 spots; `+446` vs 6 off-tree bots) and **`+180 ± 171`** on 500 non-`v7` pre-river spots (`+413` vs 6 off-tree bots). 3-way: **`+461 ± 306` mbb/3way-river** vs 2× `v7` (`+577` vs 6 off-tree bots) across 360 spots (`v7`, `donk_multiway`, `limp_trapper`) |
 
 ### 6. Promising Follow-ups
 

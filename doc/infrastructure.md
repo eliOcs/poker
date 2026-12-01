@@ -45,9 +45,10 @@ weights (`.dcp`, ~19 MB float32) live on the data volume under `engine/`.
 `BOT_BLUEPRINT_PATH` in `config/deploy.yml` picks one by file name, so a deploy
 switches models and a rollback switches back. Without a readable model file,
 the bots are unavailable and the rest of the site is unaffected. Blueprint forward passes take a few milliseconds with ~20 MB of weight memory,
-and eligible heads-up river decisions run an additional subgame solve (~20 ms,
-using ~1 MB of persistent scratch buffers plus transient per-solve tree arrays
-of a few hundred KB), leaving generous headroom on the `t4g.micro`.
+and eligible heads-up and three-way river decisions run an additional subgame
+solve (~20–35 ms, using ~1 MB of persistent scratch buffers plus transient
+per-solve tree arrays of a few hundred KB), leaving generous headroom on the
+`t4g.micro`.
 
 **Monitoring.** A scheduled Lambda requests the site over HTTPS. When the site
 goes down or recovers, an email goes out through SNS. CloudWatch alarms

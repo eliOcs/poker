@@ -1,7 +1,10 @@
 import { ALL_CARD_IDS, evaluateHand5to7 } from "./cards.js";
 import { lookupPreflopEquities } from "./preflop-equity.js";
 import { flushDrawSuit, straightDrawHits } from "./river-range-features.js";
-import { estimateDistilledRiverRanges } from "./river-range-net.js";
+import {
+  createSeatRanges,
+  estimateDistilledRiverRanges,
+} from "./river-range-net.js";
 import { VISIBLE_BOARD_CARDS, seatAtOffset } from "./state.js";
 
 /**
@@ -557,30 +560,26 @@ function blendRangeInPlace(target, distilled) {
 /**
  * @param {NLHEState} state
  * @param {RiverCombos} combos
- * @param {readonly [SeatIndex, SeatIndex]} seats
- * @returns {[Float32Array, Float32Array]}
+ * @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats
+ * @returns {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]}
  */
 export function estimateRiverEntryRanges(state, combos, seats) {
-  /** @type {[Float32Array, Float32Array]} */
-  const ranges = [
-    new Float32Array(RIVER_COMBOS).fill(1),
-    new Float32Array(RIVER_COMBOS).fill(1),
-  ];
-  /** @type {Map<SeatIndex, Float32Array>} */
-  const rangeBySeat = new Map([
-    [seats[0], ranges[0]],
-    [seats[1], ranges[1]],
-  ]);
+  const { ranges, rangeBySeat } = createSeatRanges(seats);
 
   replayPreflopRanges(state, combos, rangeBySeat);
   replayPostflopStreet(state, combos, rangeBySeat, 1);
   replayPostflopStreet(state, combos, rangeBySeat, 2);
   for (const range of ranges) normalizeRangeInPlace(range);
 
-  const [d0, d1] = estimateDistilledRiverRanges(state, combos, seats);
-  blendRangeInPlace(ranges[0], d0);
-  blendRangeInPlace(ranges[1], d1);
-  normalizeRangeInPlace(ranges[0]);
-  normalizeRangeInPlace(ranges[1]);
+  const distilled = estimateDistilledRiverRanges(state, combos, seats);
+  if (ranges.length !== distilled.length) {
+    throw new Error("Distilled river range count does not match seat count");
+  }
+  blendRangeInPlace(ranges[0], distilled[0]);
+  blendRangeInPlace(ranges[1], distilled[1]);
+  if (ranges.length === 3 && distilled.length === 3) {
+    blendRangeInPlace(ranges[2], distilled[2]);
+  }
+  for (const range of ranges) normalizeRangeInPlace(range);
   return ranges;
 }

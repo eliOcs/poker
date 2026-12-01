@@ -11,6 +11,11 @@ import {
   loadPolicyModel,
 } from "../../src/backend/deepcfr/model.js";
 import { loadRiverRangeNet } from "../../src/backend/deepcfr/river-range-net.js";
+import {
+  RIVER_COMBOS,
+  buildRiverCombos,
+} from "../../src/backend/deepcfr/river-ranges.js";
+import { evalRiverTerminal } from "../../src/backend/deepcfr/river-terminals.js";
 
 const SERVE_PATH = new URL(
   "../../src/backend/deepcfr/serve.js",
@@ -19,6 +24,9 @@ const SERVE_PATH = new URL(
 
 /**
  * @typedef {[number, number, number, number, number, number, number, number]} EightBiases
+ * @typedef {import("../../src/backend/poker/types.js").Cents} Cents
+ * @typedef {import("../../src/backend/deepcfr/cards.js").CardId} CardId
+ * @typedef {import("../../src/backend/deepcfr/model.js").StrategyChoice} StrategyChoice
  */
 
 /**
@@ -340,47 +348,94 @@ describe("Node Deep CFR inference engine", () => {
     assert.deepStrictEqual(airRepeat, airResp);
   });
 
-  it("falls back to blueprint when river was entered multiway", () => {
+  it("refines 3-way rivers (post-fold and side pots), searches short-handed HU, and falls back on 4-way or pre-river all-ins", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-multiway-"));
     tmpDirs.push(dir);
-    const modelPath = path.join(dir, "mw.dcp");
-    writeSyntheticDcp(modelPath);
+    const modelPath = path.join(dir, "uniform.dcp");
+    writeSyntheticDcp(modelPath, { headBias: [0, 0, 0, 0, 0, 0, 0, 0] });
     const model = loadPolicyModel(modelPath);
 
-    const threeWayPreflop = [
-      { type: "fold" },
-      { type: "fold" },
-      { type: "fold" },
-      { type: "raise", to: 250 },
-      { type: "call" },
-      { type: "call" },
-    ];
-    const threeWayCheckedFlopAndTurn = [
-      { type: "call" },
-      { type: "call" },
-      { type: "call" },
-      { type: "call" },
-      { type: "call" },
-      { type: "call" },
-    ];
-    const riverBetThenFold = [{ type: "raise", to: 500 }, { type: "fold" }];
+    const fold = { type: "fold" };
+    const call = { type: "call" };
+    const r = (/** @type {Cents} */ to) => ({ type: "raise", to });
+    const rep = (/** @type {number} */ n, /** @type {object} */ a) =>
+      Array(n).fill(a);
+    const full = [10000, 10000, 10000, 10000, 10000, 10000];
+    const toRiver = [...rep(3, fold), r(250), ...rep(8, call)];
+    /** @param {Record<string, unknown>} req */
+    const run = (req) =>
+      decideRequest(model, {
+        id: 103,
+        button: 0,
+        stacks: full,
+        seat: 0,
+        hole: ["As", "Ks"],
+        board: ["Qs", "Js", "Ts", "2c", "3d"],
+        actions: [...toRiver, r(1500), fold],
+        ...req,
+      });
+    /** @param {StrategyChoice[]} s @param {StrategyChoice["type"]} t */
+    const prob = (s, t) =>
+      s.filter((c) => c.type === t).reduce((acc, c) => acc + c.p, 0);
 
-    const resp = decideRequest(model, {
-      id: 103,
-      button: 0,
-      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
-      seat: 0,
-      hole: ["Ah", "Qh"],
-      board: ["Ad", "7s", "3c", "2h", "9d"],
-      actions: [
-        ...threeWayPreflop,
-        ...threeWayCheckedFlopAndTurn,
-        ...riverBetThenFold,
-      ],
+    const nuts = run({});
+    assert.strictEqual(nuts.source, "search");
+    assert.strictEqual(prob(nuts.strategy, "fold"), 0);
+    assert.ok(prob(nuts.strategy, "raise") > 0.5);
+
+    const air = run({
+      hole: ["7c", "2d"],
+      board: ["As", "Ks", "Qs", "Jc", "9h"],
     });
-    assert.strictEqual(resp.source, "blueprint");
-    const total = resp.strategy.reduce((sum, c) => sum + c.p, 0);
-    assert.ok(Math.abs(total - 1) < 1e-4);
+    assert.strictEqual(air.source, "search");
+    assert.ok(prob(air.strategy, "fold") > 0.75);
+
+    const side = run({
+      stacks: [10000, 350, 10000, 10000, 10000, 10000],
+      actions: [...toRiver, r(100), r(600)],
+    });
+    assert.strictEqual(side.source, "search");
+    assert.strictEqual(prob(side.strategy, "fold"), 0);
+
+    const fourWay = [fold, fold, ...rep(12, call)];
+    const preAllIn = [...rep(3, fold), r(250), ...rep(6, call)];
+    assert.strictEqual(run({ seat: 1, actions: fourWay }).source, "blueprint");
+    const preStacks = [10000, 250, 10000, 10000, 10000, 10000];
+    assert.strictEqual(
+      run({ stacks: preStacks, seat: 2, actions: preAllIn }).source,
+      "blueprint",
+    );
+    const huStacks = [10000, 10000, 0, 0, 0, 0];
+    assert.strictEqual(
+      run({ stacks: huStacks, seat: 1, actions: rep(6, call) }).source,
+      "search",
+    );
+  });
+
+  it("awards a folded player's excess side-pot chips to the deeper live player even when the short stack wins the main pot", () => {
+    const combos = buildRiverCombos([51, 47, 43, 36, 30], [20, 1]);
+    const idx = (/** @type {CardId} */ a, /** @type {CardId} */ b) =>
+      combos.c0.findIndex((c, i) => c === a && combos.c1[i] === b);
+    const unit = (/** @type {number} */ i) => {
+      const a = new Float32Array(RIVER_COMBOS);
+      a[i] = 1;
+      return a;
+    };
+    const [shortIdx, foldedIdx, deepIdx] = [idx(27, 35), idx(4, 9), idx(1, 20)];
+    /** @type {[Float32Array, Float32Array, Float32Array]} */
+    const reaches = [unit(shortIdx), unit(foldedIdx), unit(deepIdx)];
+    /** @type {{ kind: "showdown", arity: 3, foldedPlayer: 1, contribs: [1, 2.5, 5] }} */
+    const node = {
+      kind: "showdown",
+      arity: 3,
+      foldedPlayer: 1,
+      contribs: [1, 2.5, 5],
+    };
+    const out = new Float32Array(RIVER_COMBOS);
+    evalRiverTerminal(out, node, reaches, 2, combos);
+    assert.ok(Math.abs((out[deepIdx] ?? 0) - 0.5) < 1e-5);
+    evalRiverTerminal(out, node, reaches, 0, combos);
+    assert.ok(Math.abs((out[shortIdx] ?? 0) - 3.0) < 1e-5);
   });
 
   it("refines heads-up river decisions after off-tree pre-river limping and multi-raise streets", () => {
