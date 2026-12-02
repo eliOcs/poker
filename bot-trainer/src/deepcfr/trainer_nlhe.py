@@ -799,6 +799,36 @@ def load_policy(
     return DeepCFRPolicy(net, mode=mode, device=device), meta
 
 
+def _ingest_traversal_samples(
+    adv_buffer: ReservoirBuffer | StratifiedReservoirBuffer,
+    strat_buffer: ReservoirBuffer | StratifiedReservoirBuffer,
+    adv_data: tuple[np.ndarray, np.ndarray, np.ndarray],
+    strat_data: tuple[np.ndarray, np.ndarray, np.ndarray],
+    adv_w: float,
+    strat_w: float,
+    *,
+    normalize_advantages: bool,
+) -> None:
+    if adv_data[0].shape[0] > 0:
+        adv_regrets = adv_data[2]
+        if normalize_advantages:
+            scale = compute_infoset_regret_scale(adv_data[0])
+            adv_regrets = adv_regrets / scale[:, None]
+        adv_buffer.add_batch(
+            torch.from_numpy(adv_data[0]),
+            torch.from_numpy(adv_data[1]),
+            torch.from_numpy(adv_regrets),
+            torch.full((adv_data[0].shape[0],), adv_w, dtype=torch.float32),
+        )
+    if strat_data[0].shape[0] > 0:
+        strat_buffer.add_batch(
+            torch.from_numpy(strat_data[0]),
+            torch.from_numpy(strat_data[1]),
+            torch.from_numpy(strat_data[2]),
+            torch.full((strat_data[0].shape[0],), strat_w, dtype=torch.float32),
+        )
+
+
 def train_deep_cfr_nlhe(
     cfg: NLHETrainConfig,
     *,
@@ -874,17 +904,28 @@ def train_deep_cfr_nlhe(
     adv_snapshots: list[tuple[float, dict[str, torch.Tensor]]] = []
     stopped_early = False
 
-    def run_traversals() -> tuple[
-        tuple[np.ndarray, np.ndarray, np.ndarray],
-        tuple[np.ndarray, np.ndarray, np.ndarray],
-        dict[str, int],
-    ]:
+    def run_traversals_into_buffers(adv_w: float, strat_w: float) -> dict[str, int]:
+        def ingest(
+            adv_data: tuple[np.ndarray, np.ndarray, np.ndarray],
+            strat_data: tuple[np.ndarray, np.ndarray, np.ndarray],
+        ) -> None:
+            _ingest_traversal_samples(
+                adv_buffer,
+                strat_buffer,
+                adv_data,
+                strat_data,
+                adv_w,
+                strat_w,
+                normalize_advantages=cfg.normalize_advantages,
+            )
+
         if isinstance(cfg.traversal, NativeTraversal):
-            from deepcfr.native import run_native_traversals
+            from deepcfr.native import stream_native_traversals
 
             iter_seed = int(rng.integers(0, 2**63 - 1))
-            return run_native_traversals(
+            return stream_native_traversals(
                 lambda f_np, m_np: _infer_regret_probs(adv_net, f_np, m_np, dev),
+                ingest,
                 num_traversals=cfg.traversals_per_iter,
                 batch_size=cfg.traversal_batch_size,
                 stack_mode=cfg.stack_mode,
@@ -897,7 +938,7 @@ def train_deep_cfr_nlhe(
                 sizing_jitter_pct=cfg.traversal.sizing_jitter_pct,
                 seed=iter_seed,
             )
-        return run_batched_external_traversals(
+        adv_data, strat_data, counts = run_batched_external_traversals(
             adv_net,
             num_traversals=cfg.traversals_per_iter,
             batch_size=cfg.traversal_batch_size,
@@ -908,6 +949,8 @@ def train_deep_cfr_nlhe(
             max_stack_bb=cfg.max_stack_bb,
             max_nodes_per_hand=cfg.max_nodes_per_hand,
         )
+        ingest(adv_data, strat_data)
+        return counts
 
     def persist_state(completed_iter: int) -> None:
         if checkpoints is None:
@@ -944,27 +987,9 @@ def train_deep_cfr_nlhe(
         del resume_adv, resume_strat
 
         for _wp in range(cfg.resume.warm_passes):
-            adv_data, strat_data, counts = run_traversals()
+            counts = run_traversals_into_buffers(1.0, 1.0)
             total_nodes += counts["nodes_visited"]
             total_traversals += cfg.traversals_per_iter
-            if adv_data[0].shape[0] > 0:
-                adv_regrets = adv_data[2]
-                if cfg.normalize_advantages:
-                    scale = compute_infoset_regret_scale(adv_data[0])
-                    adv_regrets = adv_regrets / scale[:, None]
-                adv_buffer.add_batch(
-                    torch.from_numpy(adv_data[0]),
-                    torch.from_numpy(adv_data[1]),
-                    torch.from_numpy(adv_regrets),
-                    torch.ones((adv_data[0].shape[0],), dtype=torch.float32),
-                )
-            if strat_data[0].shape[0] > 0:
-                strat_buffer.add_batch(
-                    torch.from_numpy(strat_data[0]),
-                    torch.from_numpy(strat_data[1]),
-                    torch.from_numpy(strat_data[2]),
-                    torch.ones((strat_data[0].shape[0],), dtype=torch.float32),
-                )
 
     completed_iter = start_iter
     for it in range(start_iter + 1, cfg.iterations + 1):
@@ -974,32 +999,13 @@ def train_deep_cfr_nlhe(
                 persist_state(completed_iter)
             break
 
+        adv_w = float(it) ** cfg.adv_weight_power
+        strat_w = float(it) ** cfg.strat_weight_power
         t0 = time.perf_counter()
-        adv_data, strat_data, counts = run_traversals()
+        counts = run_traversals_into_buffers(adv_w, strat_w)
         t_trav = time.perf_counter() - t0
         total_nodes += counts["nodes_visited"]
         total_traversals += cfg.traversals_per_iter
-
-        adv_w = float(it) ** cfg.adv_weight_power
-        strat_w = float(it) ** cfg.strat_weight_power
-        if adv_data[0].shape[0] > 0:
-            adv_regrets = adv_data[2]
-            if cfg.normalize_advantages:
-                scale = compute_infoset_regret_scale(adv_data[0])
-                adv_regrets = adv_regrets / scale[:, None]
-            adv_buffer.add_batch(
-                torch.from_numpy(adv_data[0]),
-                torch.from_numpy(adv_data[1]),
-                torch.from_numpy(adv_regrets),
-                torch.full((adv_data[0].shape[0],), adv_w, dtype=torch.float32),
-            )
-        if strat_data[0].shape[0] > 0:
-            strat_buffer.add_batch(
-                torch.from_numpy(strat_data[0]),
-                torch.from_numpy(strat_data[1]),
-                torch.from_numpy(strat_data[2]),
-                torch.full((strat_data[0].shape[0],), strat_w, dtype=torch.float32),
-            )
 
         t1 = time.perf_counter()
         if not cfg.warm_start_adv:

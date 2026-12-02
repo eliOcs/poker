@@ -11,15 +11,21 @@ from deepcfr.cli import main as cli_main
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.train_state import TRAIN_STATE_FILENAME
 from deepcfr.trainer_nlhe import (
-    ExactStateResume, NLHETrainConfig, PythonTraversal, StandardCheckpoints, StratifiedReservoir, train_deep_cfr_nlhe,
+    ExactStateResume, NLHETrainConfig, NativeTraversal, PythonTraversal, StandardCheckpoints, StratifiedReservoir, train_deep_cfr_nlhe,
 )
 
 
-def _tiny_cfg(out_dir: Path, *, iterations: int = 4, resume: ExactStateResume | None = None) -> NLHETrainConfig:
+def _tiny_cfg(
+    out_dir: Path,
+    *,
+    iterations: int = 4,
+    resume: ExactStateResume | None = None,
+    native: bool = False,
+) -> NLHETrainConfig:
     return NLHETrainConfig(
         iterations=iterations, traversals_per_iter=6, traversal_batch_size=3, adv_train_steps=4, strat_train_steps=4,
         batch_size=16, hidden_dim=32, card_embed_dim=8, num_blocks=1, adv_buffer_capacity=500, strat_buffer_capacity=500,
-        max_nodes_per_hand=24, traversal=PythonTraversal(),
+        max_nodes_per_hand=24, traversal=NativeTraversal() if native else PythonTraversal(),
         storage=StratifiedReservoir(checkpoints=StandardCheckpoints(str(out_dir), save_every=2, save_state_every=2), profile="v7"),
         resume=resume, seed=123, device="cpu", use_cuda_graph=False, use_amp=False,
     )
@@ -56,15 +62,16 @@ def test_reservoir_buffers_round_trip_behavior_and_reject_invalid_state() -> Non
         StratifiedReservoirBuffer((4, 4, 4), (1.0, 1.0, 1.0), lambda x: torch.zeros(x.shape[0], dtype=torch.long), 4, 3, weighted=True).load_state_dict(strat_saved)
 
 
-def test_stop_before_first_checkpoint_and_resume_matches_uninterrupted_run(tmp_path: Path) -> None:
-    full_policy, full_summary = train_deep_cfr_nlhe(_tiny_cfg(tmp_path / "full", iterations=4))
+@pytest.mark.parametrize("native", [False, True])
+def test_stop_before_first_checkpoint_and_resume_matches_uninterrupted_run(tmp_path: Path, native: bool) -> None:
+    full_policy, full_summary = train_deep_cfr_nlhe(_tiny_cfg(tmp_path / "full", iterations=4, native=native))
     assert full_policy is not None and not full_summary["stopped_early"]
     paused_dir, seen = tmp_path / "paused", []
-    paused_policy, paused = train_deep_cfr_nlhe(_tiny_cfg(paused_dir, iterations=4), on_iter=lambda log: seen.append(int(log["iter"])), should_stop=lambda: len(seen) >= 1)
+    paused_policy, paused = train_deep_cfr_nlhe(_tiny_cfg(paused_dir, iterations=4, native=native), on_iter=lambda log: seen.append(int(log["iter"])), should_stop=lambda: len(seen) >= 1)
     state_path = paused_dir / TRAIN_STATE_FILENAME
     assert paused_policy is None and paused["stopped_early"] is True and paused["completed_iteration"] == 1 and state_path.exists()
     resumed_iters: list[int] = []
-    resumed_policy, resumed = train_deep_cfr_nlhe(_tiny_cfg(paused_dir, iterations=4, resume=ExactStateResume(str(state_path))), on_iter=lambda log: resumed_iters.append(int(log["iter"])))
+    resumed_policy, resumed = train_deep_cfr_nlhe(_tiny_cfg(paused_dir, iterations=4, resume=ExactStateResume(str(state_path)), native=native), on_iter=lambda log: resumed_iters.append(int(log["iter"])))
     assert resumed_policy is not None and resumed_iters == [2, 3, 4] and not resumed["stopped_early"] and resumed["total_traversals"] == full_summary["total_traversals"]
     for name, full_tensor in full_policy.model.state_dict().items():
         assert torch.equal(resumed_policy.model.state_dict()[name], full_tensor), f"mismatch in {name}"

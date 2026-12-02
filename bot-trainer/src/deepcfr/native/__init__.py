@@ -27,6 +27,18 @@ _INFER_CB_TYPE = ctypes.CFUNCTYPE(
     ctypes.POINTER(ctypes.c_uint8),
     ctypes.POINTER(ctypes.c_float),
 )
+_WAVE_CB_TYPE = ctypes.CFUNCTYPE(
+    ctypes.c_int32,
+    ctypes.c_int64,
+    ctypes.POINTER(ctypes.c_float),
+    ctypes.POINTER(ctypes.c_uint8),
+    ctypes.POINTER(ctypes.c_float),
+    ctypes.c_int64,
+    ctypes.POINTER(ctypes.c_float),
+    ctypes.POINTER(ctypes.c_uint8),
+    ctypes.POINTER(ctypes.c_float),
+)
+_SampleTriplet = tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
 def build_native(force: bool = False) -> Path:
@@ -85,6 +97,26 @@ def get_native_lib() -> ctypes.CDLL:
         _INFER_CB_TYPE,
     ]
     lib.run_traversals_c.restype = ctypes.c_void_p
+
+    lib.stream_traversals_c.argtypes = [
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.c_float,
+        ctypes.c_float,
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.c_int32,
+        ctypes.c_uint64,
+        _INFER_CB_TYPE,
+        _WAVE_CB_TYPE,
+        ctypes.POINTER(ctypes.c_int64),
+        ctypes.POINTER(ctypes.c_int64),
+        ctypes.POINTER(ctypes.c_int64),
+    ]
+    lib.stream_traversals_c.restype = ctypes.c_int32
 
     lib.get_batch_result_c.argtypes = [
         ctypes.c_void_p,
@@ -155,26 +187,44 @@ _MAX_STACK_BB = float(_MAX_INT32 // (16 * BIG_BLIND))
 _STACK_MODE_TO_INT: dict[StackMode, int] = {"fixed": 0, "variable": 1}
 
 
-def run_native_traversals(
+def _view_sample_triplet(
+    n: int,
+    feats_ptr: ctypes.POINTER(ctypes.c_float),
+    masks_ptr: ctypes.POINTER(ctypes.c_uint8),
+    vals_ptr: ctypes.POINTER(ctypes.c_float),
+    *,
+    copy: bool,
+) -> _SampleTriplet:
+    if n <= 0:
+        return (
+            np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
+            np.empty((0, NUM_ACTIONS), dtype=np.bool_),
+            np.empty((0, NUM_ACTIONS), dtype=np.float32),
+        )
+    f = np.ctypeslib.as_array(feats_ptr, shape=(n, NLHE_FEATURE_DIM))
+    m = np.ctypeslib.as_array(masks_ptr, shape=(n, NUM_ACTIONS)).view(np.bool_)
+    v = np.ctypeslib.as_array(vals_ptr, shape=(n, NUM_ACTIONS))
+    if copy:
+        return f.copy(), m.copy(), v.copy()
+    return f, m, v
+
+
+def _invoke_native_traversals(
     infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None] | None,
     *,
     num_traversals: int,
     batch_size: int,
-    stack_mode: StackMode = "variable",
-    min_stack_bb: float = 20.0,
-    max_stack_bb: float = 200.0,
-    max_nodes_per_hand: int = 160,
-    chance_branches: Literal[1, 2] = 2,
-    turn_chance_branches: Literal[1, 2] = 1,
-    open_limp_pct: int = 0,
-    sizing_jitter_pct: int = 0,
-    seed: int = 42,
-) -> tuple[
-    tuple[np.ndarray, np.ndarray, np.ndarray],
-    tuple[np.ndarray, np.ndarray, np.ndarray],
-    dict[str, int],
-]:
-    """Run batched 6-max External-Sampling traversals in C++/OpenMP with GPU inference callback."""
+    stack_mode: StackMode,
+    min_stack_bb: float,
+    max_stack_bb: float,
+    max_nodes_per_hand: int,
+    chance_branches: Literal[1, 2],
+    turn_chance_branches: Literal[1, 2],
+    open_limp_pct: int,
+    sizing_jitter_pct: int,
+    seed: int,
+) -> tuple[_SampleTriplet, _SampleTriplet, dict[str, int]]:
     if not (0 <= num_traversals <= _MAX_INT32):
         raise ValueError(f"num_traversals must be in 0..{_MAX_INT32}, got {num_traversals}")
     if not (1 <= batch_size <= _MAX_INT32):
@@ -195,10 +245,9 @@ def run_native_traversals(
             f"got {min_stack_bb}..{max_stack_bb}"
         )
     lib = get_native_lib()
-
     callback_error: list[BaseException] = []
 
-    def _cb(
+    def _infer_cb(
         n: int,
         feats_ptr: ctypes.POINTER(ctypes.c_float),
         masks_ptr: ctypes.POINTER(ctypes.c_uint8),
@@ -218,9 +267,9 @@ def run_native_traversals(
             callback_error.append(exc)
             return 1
 
-    cb = _INFER_CB_TYPE(_cb)
+    cb = _INFER_CB_TYPE(_infer_cb)
     sm_int = _STACK_MODE_TO_INT[stack_mode]
-    handle = lib.run_traversals_c(
+    common_args = (
         int(num_traversals),
         int(batch_size),
         sm_int,
@@ -234,60 +283,140 @@ def run_native_traversals(
         int(seed) & 0xFFFFFFFFFFFFFFFF,
         cb,
     )
+    if wave_fn is not None:
+        def _wave_cb(
+            adv_n: int,
+            adv_f: ctypes.POINTER(ctypes.c_float),
+            adv_m: ctypes.POINTER(ctypes.c_uint8),
+            adv_r: ctypes.POINTER(ctypes.c_float),
+            strat_n: int,
+            strat_f: ctypes.POINTER(ctypes.c_float),
+            strat_m: ctypes.POINTER(ctypes.c_uint8),
+            strat_p: ctypes.POINTER(ctypes.c_float),
+        ) -> int:
+            try:
+                wave_fn(
+                    _view_sample_triplet(int(adv_n), adv_f, adv_m, adv_r, copy=False),
+                    _view_sample_triplet(int(strat_n), strat_f, strat_m, strat_p, copy=False),
+                )
+                return 0
+            except BaseException as exc:
+                callback_error.append(exc)
+                return 1
+
+        wcb = _WAVE_CB_TYPE(_wave_cb)
+        n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
+        rc = lib.stream_traversals_c(
+            *common_args,
+            wcb,
+            ctypes.byref(n_nodes),
+            ctypes.byref(adv_n),
+            ctypes.byref(strat_n),
+        )
+        if callback_error:
+            raise callback_error[0]
+        if rc != 0:
+            raise RuntimeError("native traversal failed")
+        empty = (
+            np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
+            np.empty((0, NUM_ACTIONS), dtype=np.bool_),
+            np.empty((0, NUM_ACTIONS), dtype=np.float32),
+        )
+        return empty, empty, {
+            "nodes_visited": int(n_nodes.value),
+            "adv_samples": int(adv_n.value),
+            "strat_samples": int(strat_n.value),
+        }
+
+    handle = lib.run_traversals_c(*common_args)
     if callback_error:
         raise callback_error[0]
     if not handle:
         raise RuntimeError("native traversal failed")
 
     try:
-        n_nodes = ctypes.c_int64()
-        adv_n = ctypes.c_int64()
-        adv_f = ctypes.POINTER(ctypes.c_float)()
-        adv_m = ctypes.POINTER(ctypes.c_uint8)()
-        adv_r = ctypes.POINTER(ctypes.c_float)()
-        strat_n = ctypes.c_int64()
-        strat_f = ctypes.POINTER(ctypes.c_float)()
-        strat_m = ctypes.POINTER(ctypes.c_uint8)()
-        strat_p = ctypes.POINTER(ctypes.c_float)()
-
+        n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
+        adv_f, adv_m, adv_r = ctypes.POINTER(ctypes.c_float)(), ctypes.POINTER(ctypes.c_uint8)(), ctypes.POINTER(ctypes.c_float)()
+        strat_f, strat_m, strat_p = ctypes.POINTER(ctypes.c_float)(), ctypes.POINTER(ctypes.c_uint8)(), ctypes.POINTER(ctypes.c_float)()
         lib.get_batch_result_c(
             handle,
             ctypes.byref(n_nodes),
-            ctypes.byref(adv_n),
-            ctypes.byref(adv_f),
-            ctypes.byref(adv_m),
-            ctypes.byref(adv_r),
-            ctypes.byref(strat_n),
-            ctypes.byref(strat_f),
-            ctypes.byref(strat_m),
-            ctypes.byref(strat_p),
+            ctypes.byref(adv_n), ctypes.byref(adv_f), ctypes.byref(adv_m), ctypes.byref(adv_r),
+            ctypes.byref(strat_n), ctypes.byref(strat_f), ctypes.byref(strat_m), ctypes.byref(strat_p),
         )
-
-        na = int(adv_n.value)
-        ns = int(strat_n.value)
-
-        if na > 0:
-            af = np.ctypeslib.as_array(adv_f, shape=(na, NLHE_FEATURE_DIM)).copy()
-            am = np.ctypeslib.as_array(adv_m, shape=(na, NUM_ACTIONS)).astype(np.bool_, copy=True)
-            ar = np.ctypeslib.as_array(adv_r, shape=(na, NUM_ACTIONS)).copy()
-        else:
-            af = np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32)
-            am = np.empty((0, NUM_ACTIONS), dtype=np.bool_)
-            ar = np.empty((0, NUM_ACTIONS), dtype=np.float32)
-
-        if ns > 0:
-            sf = np.ctypeslib.as_array(strat_f, shape=(ns, NLHE_FEATURE_DIM)).copy()
-            sm = np.ctypeslib.as_array(strat_m, shape=(ns, NUM_ACTIONS)).astype(np.bool_, copy=True)
-            sp = np.ctypeslib.as_array(strat_p, shape=(ns, NUM_ACTIONS)).copy()
-        else:
-            sf = np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32)
-            sm = np.empty((0, NUM_ACTIONS), dtype=np.bool_)
-            sp = np.empty((0, NUM_ACTIONS), dtype=np.float32)
-
-        return (af, am, ar), (sf, sm, sp), {
-            "nodes_visited": int(n_nodes.value),
-            "adv_samples": na,
-            "strat_samples": ns,
-        }
+        na, ns = int(adv_n.value), int(strat_n.value)
+        return (
+            _view_sample_triplet(na, adv_f, adv_m, adv_r, copy=True),
+            _view_sample_triplet(ns, strat_f, strat_m, strat_p, copy=True),
+            {"nodes_visited": int(n_nodes.value), "adv_samples": na, "strat_samples": ns},
+        )
     finally:
         lib.free_batch_result_c(handle)
+
+
+def run_native_traversals(
+    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    *,
+    num_traversals: int,
+    batch_size: int,
+    stack_mode: StackMode = "variable",
+    min_stack_bb: float = 20.0,
+    max_stack_bb: float = 200.0,
+    max_nodes_per_hand: int = 160,
+    chance_branches: Literal[1, 2] = 2,
+    turn_chance_branches: Literal[1, 2] = 1,
+    open_limp_pct: int = 0,
+    sizing_jitter_pct: int = 0,
+    seed: int = 42,
+) -> tuple[_SampleTriplet, _SampleTriplet, dict[str, int]]:
+    """Run batched 6-max External-Sampling traversals in C++/OpenMP with GPU inference callback."""
+    return _invoke_native_traversals(
+        infer_fn,
+        None,
+        num_traversals=num_traversals,
+        batch_size=batch_size,
+        stack_mode=stack_mode,
+        min_stack_bb=min_stack_bb,
+        max_stack_bb=max_stack_bb,
+        max_nodes_per_hand=max_nodes_per_hand,
+        chance_branches=chance_branches,
+        turn_chance_branches=turn_chance_branches,
+        open_limp_pct=open_limp_pct,
+        sizing_jitter_pct=sizing_jitter_pct,
+        seed=seed,
+    )
+
+
+def stream_native_traversals(
+    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    on_wave: Callable[[_SampleTriplet, _SampleTriplet], None],
+    *,
+    num_traversals: int,
+    batch_size: int,
+    stack_mode: StackMode = "variable",
+    min_stack_bb: float = 20.0,
+    max_stack_bb: float = 200.0,
+    max_nodes_per_hand: int = 160,
+    chance_branches: Literal[1, 2] = 2,
+    turn_chance_branches: Literal[1, 2] = 1,
+    open_limp_pct: int = 0,
+    sizing_jitter_pct: int = 0,
+    seed: int = 42,
+) -> dict[str, int]:
+    """Stream each native traversal wave via zero-copy views so C++/NumPy RAM stays O(batch_size)."""
+    _, _, counts = _invoke_native_traversals(
+        infer_fn,
+        on_wave,
+        num_traversals=num_traversals,
+        batch_size=batch_size,
+        stack_mode=stack_mode,
+        min_stack_bb=min_stack_bb,
+        max_stack_bb=max_stack_bb,
+        max_nodes_per_hand=max_nodes_per_hand,
+        chance_branches=chance_branches,
+        turn_chance_branches=turn_chance_branches,
+        open_limp_pct=open_limp_pct,
+        sizing_jitter_pct=sizing_jitter_pct,
+        seed=seed,
+    )
+    return counts
