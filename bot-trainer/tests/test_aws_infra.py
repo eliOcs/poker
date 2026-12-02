@@ -26,7 +26,7 @@ def _setup_fake_worker_env(tmp_path: Path, deepcfr_body: str, *, fail_final_sync
     with tarfile.open(s3_root / "code" / "bot-trainer.tar.gz", "w:gz") as tar:
         tar.add(pkg_dir / "bot-trainer", arcname="bot-trainer")
 
-    _write_exe(fake_bin / "uv", "exit 0")
+    _write_exe(fake_bin / "uv", f'[ "${{UV_CACHE_DIR:-}}" = "{work_dir}/.uv-cache" ] || {{ echo "unexpected UV_CACHE_DIR=${{UV_CACHE_DIR:-}}" >&2; exit 1; }}')
     fail_flag = "1" if fail_final_sync else "0"
     _write_exe(
         fake_bin / "aws",
@@ -52,7 +52,7 @@ def _setup_fake_worker_env(tmp_path: Path, deepcfr_body: str, *, fail_final_sync
     return s3_root / "runs" / "v8_run", poweroff_flag, work_dir, env
 
 
-def test_userdata_arms_budget_guard_before_bootstrap_dependencies(tmp_path: Path) -> None:
+def _render_userdata(tmp_path: Path) -> Path:
     rendered = (
         (TF_DIR / "user-data.sh.tftpl").read_text()
         .replace("${bucket_name}", "test-bucket").replace("${run_id}", "v8")
@@ -64,6 +64,11 @@ def test_userdata_arms_budget_guard_before_bootstrap_dependencies(tmp_path: Path
     )
     script = tmp_path / "user-data.sh"
     script.write_text(rendered)
+    return script
+
+
+def test_userdata_arms_budget_guard_before_bootstrap_dependencies(tmp_path: Path) -> None:
+    script = _render_userdata(tmp_path)
     fake_bin, state_dir = tmp_path / "bin", tmp_path / "systemd-state"
     fake_bin.mkdir(); state_dir.mkdir()
     _write_exe(
@@ -71,11 +76,12 @@ def test_userdata_arms_budget_guard_before_bootstrap_dependencies(tmp_path: Path
         f'cmd="$1"; shift; now=0; units=()\nfor a in "$@"; do [ "$a" = "--now" ] && now=1 || units+=("$a"); done\n'
         f'for u in "${{units[@]}}"; do case "$cmd" in enable) touch "{state_dir}/$u.enabled"; if [ "$now" -eq 1 ]; then touch "{state_dir}/$u.started"; fi ;; start) touch "{state_dir}/$u.started" ;; esac; done\nexit 0',
     )
+    _write_exe(fake_bin / "mountpoint", "exit 1")
     _write_exe(
         fake_bin / "lsblk",
         'paths=0; for a in "$@"; do case "$a" in --paths) paths=1 ;; --*) ;; -*p*) paths=1 ;; esac; done\n'
         '[ "$paths" -eq 1 ] && name=/dev/nvme1n1 || name=nvme1n1\n'
-        'echo "NAME=\\"$name\\" TYPE=\\"disk\\" MOUNTPOINT=\\"\\" MODEL=\\"Amazon EC2 NVMe Instance Storage\\""',
+        'echo "NAME=\\"$name\\" TYPE=\\"disk\\" MOUNTPOINT=\\"\\" FSTYPE=\\"\\" MODEL=\\"Amazon EC2 NVMe Instance Storage\\""',
     )
     mkfs_log = tmp_path / "mkfs.log"
     _write_exe(fake_bin / "mkfs.ext4", f'echo "$*" > "{mkfs_log}"; echo "simulated disk failure" >&2; exit 1')
@@ -87,6 +93,34 @@ def test_userdata_arms_budget_guard_before_bootstrap_dependencies(tmp_path: Path
     assert (state_dir / "deepcfr-budget-guard.timer.enabled").exists() and (state_dir / "deepcfr-budget-guard.timer.started").exists()
     assert "OnBootSec=50220s" in (root_prefix / "etc/systemd/system/deepcfr-budget-guard.timer").read_text()
     assert "/dev/nvme1n1" in mkfs_log.read_text()
+
+
+def test_userdata_reuses_dlami_premounted_nvme_and_skips_formatted_disks(tmp_path: Path) -> None:
+    script = _render_userdata(tmp_path)
+    fake_bin = tmp_path / "bin"
+    fake_bin.mkdir()
+    for cmd in ("systemctl", "apt-get", "dpkg", "curl", "tar", "g++", "aws", "uv"):
+        _write_exe(fake_bin / cmd, "exit 0")
+    _write_exe(fake_bin / "mountpoint", "exit 0")
+    _write_exe(fake_bin / "mkfs.ext4", 'echo "unexpected mkfs" >&2; exit 1')
+
+    dlami_root = tmp_path / "dlami-root"
+    (dlami_root / "opt/dlami/nvme").mkdir(parents=True)
+    env = {"PATH": f"{fake_bin}:/usr/bin:/bin", "ROOT_PREFIX": str(dlami_root), "HOME": str(tmp_path)}
+    res = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=15)
+    assert res.returncode == 0, res.stderr
+    assert f"WORK_DIR={dlami_root}/opt/dlami/nvme/deepcfr" in (dlami_root / "etc/deepcfr-trainer.env").read_text()
+
+    _write_exe(fake_bin / "mountpoint", "exit 1")
+    _write_exe(
+        fake_bin / "lsblk",
+        'echo "NAME=\\"/dev/nvme1n1\\" TYPE=\\"disk\\" MOUNTPOINT=\\"\\" FSTYPE=\\"LVM2_member\\" MODEL=\\"Amazon EC2 NVMe Instance Storage\\""',
+    )
+    lvm_root = tmp_path / "lvm-root"
+    env_lvm = {"PATH": f"{fake_bin}:/usr/bin:/bin", "ROOT_PREFIX": str(lvm_root), "HOME": str(tmp_path)}
+    res_lvm = subprocess.run(["bash", str(script)], env=env_lvm, capture_output=True, text=True, timeout=15)
+    assert res_lvm.returncode == 0, res_lvm.stderr
+    assert f"WORK_DIR={lvm_root}/var/lib/deepcfr" in (lvm_root / "etc/deepcfr-trainer.env").read_text()
 
 
 def test_run_worker_drains_on_sigterm_and_uploads_saved_checkpoint_without_poweroff(tmp_path: Path) -> None:

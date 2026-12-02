@@ -27,15 +27,21 @@ EOF
 systemctl daemon-reload
 systemctl enable --now deepcfr-budget-guard.timer
 
-WORK_DIR="$ROOT_PREFIX/mnt/work"
-NVME_DEV=$(lsblk -dnPpo NAME,TYPE,MOUNTPOINT,MODEL | awk -F'"' '/TYPE="disk"/ && /MOUNTPOINT=""/ && /Instance Storage/ {print $2; exit}')
-if [ -n "$NVME_DEV" ]; then
-  mkfs.ext4 -F "$NVME_DEV"
+DLAMI_NVME="$ROOT_PREFIX/opt/dlami/nvme"
+if mountpoint -q "$DLAMI_NVME" 2>/dev/null; then
+  WORK_DIR="$DLAMI_NVME/deepcfr"
   mkdir -p "$WORK_DIR"
-  mount "$NVME_DEV" "$WORK_DIR"
 else
-  WORK_DIR="$ROOT_PREFIX/var/lib/deepcfr"
-  mkdir -p "$WORK_DIR"
+  WORK_DIR="$ROOT_PREFIX/mnt/work"
+  NVME_DEV=$(lsblk -dnPpo NAME,TYPE,MOUNTPOINT,FSTYPE,MODEL | awk -F'"' '/TYPE="disk"/ && /MOUNTPOINT=""/ && /FSTYPE=""/ && /Instance Storage/ {print $2; exit}')
+  if [ -n "$NVME_DEV" ]; then
+    mkfs.ext4 -F "$NVME_DEV"
+    mkdir -p "$WORK_DIR"
+    mount "$NVME_DEV" "$WORK_DIR"
+  else
+    WORK_DIR="$ROOT_PREFIX/var/lib/deepcfr"
+    mkdir -p "$WORK_DIR"
+  fi
 fi
 chmod 1777 "$WORK_DIR"
 

@@ -22,6 +22,7 @@ mkdir -p "$REPO_DIR" "$RUN_DIR"
 aws s3 cp "s3://$BUCKET/code/bot-trainer.tar.gz" "$WORK_DIR/bot-trainer.tar.gz"
 tar -xzf "$WORK_DIR/bot-trainer.tar.gz" -C "$REPO_DIR"
 cd "$REPO_DIR/bot-trainer"
+export UV_CACHE_DIR="$WORK_DIR/.uv-cache"
 uv sync --frozen --no-dev
 [ -f "$STARTED_MARKER" ] || aws s3 sync "$S3_RUN/" "$RUN_DIR/"
 aws s3 cp "$S3_RUN/train_args.txt" "$RUN_DIR/train_args.txt"
