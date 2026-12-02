@@ -97,20 +97,41 @@ def test_userdata_arms_budget_guard_before_bootstrap_dependencies(tmp_path: Path
 
 def test_userdata_reuses_dlami_premounted_nvme_and_skips_formatted_disks(tmp_path: Path) -> None:
     script = _render_userdata(tmp_path)
-    fake_bin = tmp_path / "bin"
+    fake_bin, swap_init, swap_active = tmp_path / "bin", tmp_path / "swap.init", tmp_path / "swap.active"
     fake_bin.mkdir()
     for cmd in ("systemctl", "apt-get", "dpkg", "curl", "tar", "g++", "aws", "uv"):
         _write_exe(fake_bin / cmd, "exit 0")
+    _write_exe(fake_bin / "fallocate", 'touch "$3"')
+    _write_exe(
+        fake_bin / "mkswap",
+        f'[ -f "$1" ] || exit 1\n! grep -Fxq "$1" "{swap_active}" 2>/dev/null || {{ echo "swap active" >&2; exit 1; }}\necho "$1" >> "{swap_init}"',
+    )
+    _write_exe(
+        fake_bin / "swapon",
+        f'if [[ "${{1:-}}" == --show* ]]; then cat "{swap_active}" 2>/dev/null || true; exit 0; fi\n'
+        f'[ -f "$1" ] && [ "$(stat -c %a "$1")" = "600" ] && grep -Fxq "$1" "{swap_init}" 2>/dev/null || exit 1\n'
+        f'echo "$1" >> "{swap_active}"',
+    )
     _write_exe(fake_bin / "mountpoint", "exit 0")
     _write_exe(fake_bin / "mkfs.ext4", 'echo "unexpected mkfs" >&2; exit 1')
 
     dlami_root = tmp_path / "dlami-root"
+    nvme_swap = dlami_root / "opt/dlami/nvme/deepcfr/swapfile"
     (dlami_root / "opt/dlami/nvme").mkdir(parents=True)
     env = {"PATH": f"{fake_bin}:/usr/bin:/bin", "ROOT_PREFIX": str(dlami_root), "HOME": str(tmp_path)}
     res = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=15)
     assert res.returncode == 0, res.stderr
     assert f"WORK_DIR={dlami_root}/opt/dlami/nvme/deepcfr" in (dlami_root / "etc/deepcfr-trainer.env").read_text()
+    assert "OOMPolicy=continue" in (dlami_root / "etc/systemd/system/deepcfr-train.service").read_text()
+    assert str(nvme_swap) in swap_active.read_text().splitlines()
+    assert subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=15).returncode == 0
 
+    swap_init.unlink(); swap_active.unlink()
+    res_retry = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=15)
+    assert res_retry.returncode == 0, res_retry.stderr
+    assert str(nvme_swap) in swap_active.read_text().splitlines()
+
+    swap_init.unlink(); swap_active.unlink()
     _write_exe(fake_bin / "mountpoint", "exit 1")
     _write_exe(
         fake_bin / "lsblk",
@@ -121,6 +142,7 @@ def test_userdata_reuses_dlami_premounted_nvme_and_skips_formatted_disks(tmp_pat
     res_lvm = subprocess.run(["bash", str(script)], env=env_lvm, capture_output=True, text=True, timeout=15)
     assert res_lvm.returncode == 0, res_lvm.stderr
     assert f"WORK_DIR={lvm_root}/var/lib/deepcfr" in (lvm_root / "etc/deepcfr-trainer.env").read_text()
+    assert not swap_active.exists()
 
 
 def test_run_worker_drains_on_sigterm_and_uploads_saved_checkpoint_without_poweroff(tmp_path: Path) -> None:
