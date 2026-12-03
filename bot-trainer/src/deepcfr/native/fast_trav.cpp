@@ -793,68 +793,81 @@ inline void finish_hand(HandState& st, const DealData& deal) {
   st.phase = term;
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void finish_allin_raoblackwell(HandState& st, const DealData& deal, int vis) {
-  int live_idx[NUM_SEATS];
-  int n_live = 0;
-  for (int i = 0; i < NUM_SEATS; ++i) {
-    if (!is_folded_seat(st.seats[i])) live_idx[n_live++] = i;
+void add_runout_payoffs(const HandState& st, const DealData& deal, const LiveSeats& live, int32_t c7[7],
+                        double sum_payoffs[NUM_SEATS]) {
+  int32_t run_ranks[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
+  int32_t run_payoffs[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
+  for (int j = 0; j < live.count; ++j) {
+    const int s = live.idx[j];
+    c7[0] = deal.hole[s][0];
+    c7[1] = deal.hole[s][1];
+    run_ranks[s] = eval_hand_5to7(c7, 7);
   }
-  if (n_live <= 1 || vis >= 5) {
+  resolve_showdown_with_ranks(st, deal.button, run_ranks, run_payoffs);
+  for (int i = 0; i < NUM_SEATS; ++i) sum_payoffs[i] += static_cast<double>(run_payoffs[i]);
+}
+
+int sum_every_river(const HandState& st, const DealData& deal, const LiveSeats& live, double sum_payoffs[NUM_SEATS]) {
+  const int32_t* cur_board = deal.board[st.board_idx];
+  const int32_t* cur_rem = deal.rem_deck[st.board_idx];
+  int32_t c7[7];
+  for (int b = 0; b < 4; ++b) c7[2 + b] = cur_board[b];
+  int num_runouts = 0;
+  for (int r_idx = 4; r_idx < 40; ++r_idx) {
+    c7[6] = cur_rem[r_idx];
+    add_runout_payoffs(st, deal, live, c7, sum_payoffs);
+    num_runouts++;
+  }
+  return num_runouts;
+}
+
+int sum_sampled_runouts(const HandState& st, const DealData& deal, const LiveSeats& live,
+                        double sum_payoffs[NUM_SEATS]) {
+  const int vis = visible_board_cards(st.street);
+  const int32_t* cur_board = deal.board[st.board_idx];
+  const int32_t* cur_rem = deal.rem_deck[st.board_idx];
+  const int need = 5 - vis;
+  const int pool_n = 40 - vis;
+  int32_t c7[7];
+  int32_t pool[40];
+  for (int b = 0; b < vis; ++b) c7[2 + b] = cur_board[b];
+  const uint64_t rb_seed =
+      deal.seed ^ (static_cast<uint64_t>(st.pot) * 0x9e3779b97f4a7c15ULL) ^
+      (static_cast<uint64_t>(st.hist_count + (vis * 31) + (st.board_idx * 97)) * 0xbf58476d1ce4e5b9ULL);
+  Xoshiro256PlusPlus rb_rng(rb_seed);
+  int num_runouts = 0;
+  for (int ri = 0; ri < ALLIN_MC_RUNOUTS; ++ri) {
+    for (int p = 0; p < pool_n; ++p) pool[p] = cur_rem[vis + p];
+    for (int k = 0; k < need; ++k) {
+      const int j = k + rb_rng.next_int(pool_n - k);
+      std::swap(pool[k], pool[j]);
+      c7[2 + vis + k] = pool[k];
+    }
+    add_runout_payoffs(st, deal, live, c7, sum_payoffs);
+    num_runouts++;
+  }
+  return num_runouts;
+}
+
+int sum_runouts(const HandState& st, const DealData& deal, const LiveSeats& live, double sum_payoffs[NUM_SEATS]) {
+  switch (st.street) {
+    case Street::Preflop:
+    case Street::Flop: return sum_sampled_runouts(st, deal, live, sum_payoffs);
+    case Street::Turn: return sum_every_river(st, deal, live, sum_payoffs);
+    case Street::River: break;
+  }
+  std::abort();
+}
+
+void finish_allin_raoblackwell(HandState& st, const DealData& deal) {
+  const LiveSeats live = live_seats(st);
+  if (live.count <= 1 || st.street == Street::River) {
     finish_hand(st, deal);
     return;
   }
 
-  const int32_t* cur_board = deal.board[st.board_idx];
-  const int32_t* cur_rem = deal.rem_deck[st.board_idx];
   double sum_payoffs[NUM_SEATS] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
-  int32_t run_ranks[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
-  int32_t run_payoffs[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
-  int32_t c7[7];
-  int num_runouts = 0;
-
-  if (vis == 4) {
-    for (int b = 0; b < 4; ++b) c7[2 + b] = cur_board[b];
-    for (int r_idx = 4; r_idx < 40; ++r_idx) {
-      c7[6] = cur_rem[r_idx];
-      for (int j = 0; j < n_live; ++j) {
-        const int s = live_idx[j];
-        c7[0] = deal.hole[s][0];
-        c7[1] = deal.hole[s][1];
-        run_ranks[s] = eval_hand_5to7(c7, 7);
-      }
-      resolve_showdown_with_ranks(st, deal.button, run_ranks, run_payoffs);
-      for (int i = 0; i < NUM_SEATS; ++i) sum_payoffs[i] += static_cast<double>(run_payoffs[i]);
-      num_runouts++;
-    }
-  } else {
-    const int need = 5 - vis;
-    const int pool_n = 40 - vis;
-    int32_t pool[40];
-    for (int b = 0; b < vis; ++b) c7[2 + b] = cur_board[b];
-    const uint64_t rb_seed =
-        deal.seed ^ (static_cast<uint64_t>(st.pot) * 0x9e3779b97f4a7c15ULL) ^
-        (static_cast<uint64_t>(st.hist_count + (vis * 31) + (st.board_idx * 97)) * 0xbf58476d1ce4e5b9ULL);
-    Xoshiro256PlusPlus rb_rng(rb_seed);
-    for (int ri = 0; ri < ALLIN_MC_RUNOUTS; ++ri) {
-      for (int p = 0; p < pool_n; ++p) pool[p] = cur_rem[vis + p];
-      for (int k = 0; k < need; ++k) {
-        const int j = k + rb_rng.next_int(pool_n - k);
-        std::swap(pool[k], pool[j]);
-        c7[2 + vis + k] = pool[k];
-      }
-      for (int j = 0; j < n_live; ++j) {
-        const int s = live_idx[j];
-        c7[0] = deal.hole[s][0];
-        c7[1] = deal.hole[s][1];
-        run_ranks[s] = eval_hand_5to7(c7, 7);
-      }
-      resolve_showdown_with_ranks(st, deal.button, run_ranks, run_payoffs);
-      for (int i = 0; i < NUM_SEATS; ++i) sum_payoffs[i] += static_cast<double>(run_payoffs[i]);
-      num_runouts++;
-    }
-  }
-
+  const int num_runouts = sum_runouts(st, deal, live, sum_payoffs);
   TerminalPhase term{};
   const double denom = static_cast<double>(num_runouts) * static_cast<double>(BIG_BLIND);
   for (int i = 0; i < NUM_SEATS; ++i) { term.payoffs_bb[i] = static_cast<float>(sum_payoffs[i] / denom); }
@@ -867,7 +880,7 @@ inline void advance_street(HandState& st, const DealData& deal) {
     return;
   }
   if (count_can_act(st) <= 1) {
-    finish_allin_raoblackwell(st, deal, visible_board_cards(st.street));
+    finish_allin_raoblackwell(st, deal);
     return;
   }
   st.street = next_street(st.street);
@@ -1447,7 +1460,7 @@ void init_root_state(HandState& st, const DealData& deal, int deal_idx) {
   st.current_bet = BIG_BLIND;
   st.last_raise_size = BIG_BLIND;
   const int first = find_next_actor(st, bb_seat);
-  if (first < 0) finish_allin_raoblackwell(st, deal, 0);
+  if (first < 0) finish_allin_raoblackwell(st, deal);
   else st.phase = ActivePhase{static_cast<int8_t>(first)};
 }
 
