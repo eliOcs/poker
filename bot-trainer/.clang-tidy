@@ -8,6 +8,7 @@ Checks: >
   clang-analyzer-*,
   cppcoreguidelines-avoid-non-const-global-variables,
   cppcoreguidelines-init-variables,
+  cppcoreguidelines-owning-memory,
   cppcoreguidelines-pro-type-member-init,
   misc-*,
   modernize-loop-convert,

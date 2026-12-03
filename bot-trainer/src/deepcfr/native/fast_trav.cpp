@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
+#include <memory>
 #include <optional>
 #include <variant>
 #include <vector>
@@ -1865,14 +1866,11 @@ int64_t traversal_params_size_c() { return sizeof(TraversalParams); }
 
 void* run_traversals_c(const TraversalParams* params, InferCallback infer_cb) {
   if (params == nullptr) return nullptr;
-  auto* res = new BatchResult();
+  auto res = std::make_unique<BatchResult>();
   int64_t total_adv = 0;
   int64_t total_strat = 0;
-  if (!run_traversals_impl(*params, infer_cb, nullptr, *res, total_adv, total_strat)) {
-    delete res;
-    return nullptr;
-  }
-  return res;
+  if (!run_traversals_impl(*params, infer_cb, nullptr, *res, total_adv, total_strat)) return nullptr;
+  return res.release();
 }
 
 int32_t stream_traversals_c(const TraversalParams* params, InferCallback infer_cb, WaveCallback wave_cb,
@@ -1906,6 +1904,6 @@ void get_batch_result_c(void* handle, int64_t* out_nodes, int64_t* out_adv_n, co
   *out_strat_probs = res->strat_probs.data();
 }
 
-void free_batch_result_c(void* handle) { delete static_cast<BatchResult*>(handle); }
+void free_batch_result_c(void* handle) { std::unique_ptr<BatchResult>(static_cast<BatchResult*>(handle)); }
 
 }  // extern "C"
