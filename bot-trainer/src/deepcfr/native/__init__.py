@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from ctypes import _Pointer as CPointer
+    from ctypes import _CFunctionType as CCallback, _Pointer as CPointer
 else:
     CPointer = object
 
@@ -238,9 +238,11 @@ def _view_sample_triplet(
     return f, m, v
 
 
-def _invoke_native_traversals(  # noqa: C901
-    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
-    wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None] | None,
+_TraversalStats = dict[str, int]
+_CallbackErrors = list[BaseException]
+
+
+def _traversal_params(
     *,
     num_traversals: int,
     batch_size: int,
@@ -253,7 +255,7 @@ def _invoke_native_traversals(  # noqa: C901
     open_limp_pct: int,
     sizing_jitter_pct: int,
     seed: int,
-) -> tuple[_SampleTriplet, _SampleTriplet, dict[str, int]]:
+) -> _TraversalParams:
     if not (0 <= num_traversals <= _MAX_INT32):
         raise ValueError(f"num_traversals must be in 0..{_MAX_INT32}, got {num_traversals}")
     if not (1 <= batch_size <= _MAX_INT32):
@@ -273,9 +275,24 @@ def _invoke_native_traversals(  # noqa: C901
             f"Expected 0 < min_stack_bb <= max_stack_bb <= {_MAX_STACK_BB:.0f}, "
             f"got {min_stack_bb}..{max_stack_bb}"
         )
-    lib = get_native_lib()
-    callback_error: list[BaseException] = []
+    return _TraversalParams(
+        num_traversals=num_traversals,
+        batch_size=batch_size,
+        stack_mode=_STACK_MODE_TO_INT[stack_mode],
+        min_stack_bb=min_stack_bb,
+        max_stack_bb=max_stack_bb,
+        max_nodes_per_hand=max_nodes_per_hand,
+        chance_branches=chance_branches,
+        turn_chance_branches=turn_chance_branches,
+        open_limp_pct=open_limp_pct,
+        sizing_jitter_pct=sizing_jitter_pct,
+        seed=seed & 0xFFFFFFFFFFFFFFFF,
+    )
 
+
+def _infer_callback(
+    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray], errors: _CallbackErrors
+) -> CCallback:
     def _infer_cb(
         n: int,
         feats_ptr: CPointer[ctypes.c_float],
@@ -295,77 +312,77 @@ def _invoke_native_traversals(  # noqa: C901
             np.copyto(probs_out, probs_arr, casting="no")
             return 0
         except BaseException as exc:
-            callback_error.append(exc)
+            errors.append(exc)
             return 1
 
-    cb = _INFER_CB_TYPE(_infer_cb)
-    params = _TraversalParams(
-        num_traversals=num_traversals,
-        batch_size=batch_size,
-        stack_mode=_STACK_MODE_TO_INT[stack_mode],
-        min_stack_bb=min_stack_bb,
-        max_stack_bb=max_stack_bb,
-        max_nodes_per_hand=max_nodes_per_hand,
-        chance_branches=chance_branches,
-        turn_chance_branches=turn_chance_branches,
-        open_limp_pct=open_limp_pct,
-        sizing_jitter_pct=sizing_jitter_pct,
-        seed=seed & 0xFFFFFFFFFFFFFFFF,
+    return _INFER_CB_TYPE(_infer_cb)
+
+
+def _wave_callback(
+    wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None], errors: _CallbackErrors
+) -> CCallback:
+    def _wave_cb(
+        adv_n: int,
+        adv_f: CPointer[ctypes.c_float],
+        adv_m: CPointer[ctypes.c_uint8],
+        adv_r: CPointer[ctypes.c_float],
+        strat_n: int,
+        strat_f: CPointer[ctypes.c_float],
+        strat_m: CPointer[ctypes.c_uint8],
+        strat_p: CPointer[ctypes.c_float],
+    ) -> int:
+        try:
+            wave_fn(
+                _view_sample_triplet(int(adv_n), adv_f, adv_m, adv_r, copy=False),
+                _view_sample_triplet(int(strat_n), strat_f, strat_m, strat_p, copy=False),
+            )
+            return 0
+        except BaseException as exc:
+            errors.append(exc)
+            return 1
+
+    return _WAVE_CB_TYPE(_wave_cb)
+
+
+def _stream_native_traversals(
+    lib: ctypes.CDLL,
+    params: _TraversalParams,
+    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None],
+) -> _TraversalStats:
+    errors: _CallbackErrors = []
+    infer_cb = _infer_callback(infer_fn, errors)
+    wave_cb = _wave_callback(wave_fn, errors)
+    n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
+    rc = lib.stream_traversals_c(
+        ctypes.byref(params),
+        infer_cb,
+        wave_cb,
+        ctypes.byref(n_nodes),
+        ctypes.byref(adv_n),
+        ctypes.byref(strat_n),
     )
-    if wave_fn is not None:
+    if errors:
+        raise errors[0]
+    if rc != 0:
+        raise RuntimeError("native traversal failed")
+    return {
+        "nodes_visited": int(n_nodes.value),
+        "adv_samples": int(adv_n.value),
+        "strat_samples": int(strat_n.value),
+    }
 
-        def _wave_cb(
-            adv_n: int,
-            adv_f: CPointer[ctypes.c_float],
-            adv_m: CPointer[ctypes.c_uint8],
-            adv_r: CPointer[ctypes.c_float],
-            strat_n: int,
-            strat_f: CPointer[ctypes.c_float],
-            strat_m: CPointer[ctypes.c_uint8],
-            strat_p: CPointer[ctypes.c_float],
-        ) -> int:
-            try:
-                wave_fn(
-                    _view_sample_triplet(int(adv_n), adv_f, adv_m, adv_r, copy=False),
-                    _view_sample_triplet(int(strat_n), strat_f, strat_m, strat_p, copy=False),
-                )
-                return 0
-            except BaseException as exc:
-                callback_error.append(exc)
-                return 1
 
-        wcb = _WAVE_CB_TYPE(_wave_cb)
-        n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
-        rc = lib.stream_traversals_c(
-            ctypes.byref(params),
-            cb,
-            wcb,
-            ctypes.byref(n_nodes),
-            ctypes.byref(adv_n),
-            ctypes.byref(strat_n),
-        )
-        if callback_error:
-            raise callback_error[0]
-        if rc != 0:
-            raise RuntimeError("native traversal failed")
-        empty = (
-            np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
-            np.empty((0, NUM_ACTIONS), dtype=np.bool_),
-            np.empty((0, NUM_ACTIONS), dtype=np.float32),
-        )
-        return (
-            empty,
-            empty,
-            {
-                "nodes_visited": int(n_nodes.value),
-                "adv_samples": int(adv_n.value),
-                "strat_samples": int(strat_n.value),
-            },
-        )
-
-    handle = lib.run_traversals_c(ctypes.byref(params), cb)
-    if callback_error:
-        raise callback_error[0]
+def _collect_native_traversals(
+    lib: ctypes.CDLL,
+    params: _TraversalParams,
+    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
+) -> tuple[_SampleTriplet, _SampleTriplet, _TraversalStats]:
+    errors: _CallbackErrors = []
+    infer_cb = _infer_callback(infer_fn, errors)
+    handle = lib.run_traversals_c(ctypes.byref(params), infer_cb)
+    if errors:
+        raise errors[0]
     if not handle:
         raise RuntimeError("native traversal failed")
 
@@ -401,6 +418,51 @@ def _invoke_native_traversals(  # noqa: C901
         )
     finally:
         lib.free_batch_result_c(handle)
+
+
+def _empty_sample_triplet() -> _SampleTriplet:
+    return (
+        np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
+        np.empty((0, NUM_ACTIONS), dtype=np.bool_),
+        np.empty((0, NUM_ACTIONS), dtype=np.float32),
+    )
+
+
+def _invoke_native_traversals(
+    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None] | None,
+    *,
+    num_traversals: int,
+    batch_size: int,
+    stack_mode: StackMode,
+    min_stack_bb: float,
+    max_stack_bb: float,
+    max_nodes_per_hand: int,
+    chance_branches: Literal[1, 2],
+    turn_chance_branches: Literal[1, 2],
+    open_limp_pct: int,
+    sizing_jitter_pct: int,
+    seed: int,
+) -> tuple[_SampleTriplet, _SampleTriplet, _TraversalStats]:
+    params = _traversal_params(
+        num_traversals=num_traversals,
+        batch_size=batch_size,
+        stack_mode=stack_mode,
+        min_stack_bb=min_stack_bb,
+        max_stack_bb=max_stack_bb,
+        max_nodes_per_hand=max_nodes_per_hand,
+        chance_branches=chance_branches,
+        turn_chance_branches=turn_chance_branches,
+        open_limp_pct=open_limp_pct,
+        sizing_jitter_pct=sizing_jitter_pct,
+        seed=seed,
+    )
+    lib = get_native_lib()
+    if wave_fn is None:
+        return _collect_native_traversals(lib, params, infer_fn)
+    stats = _stream_native_traversals(lib, params, infer_fn, wave_fn)
+    empty = _empty_sample_triplet()
+    return empty, empty, stats
 
 
 def run_native_traversals(
