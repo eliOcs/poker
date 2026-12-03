@@ -144,7 +144,7 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 ### 2. C++17 + OpenMP Accelerator Speedup
 
 - **Pure Python traversal:** `~9,500 nodes/sec`
-- **C++17/OpenMP (`fast_trav.cpp`) + RTX 3060 Ti BF16:** **`1.18M–1.68M nodes/sec`** (**~125–170x faster**, verified against Python on 5,000 7-card hands & 250 full variable-stack hands).
+- **C++17/OpenMP (`src/deepcfr/native`) + RTX 3060 Ti BF16:** **`1.18M–1.68M nodes/sec`** (**~125–170x faster**, verified against Python on 5,000 7-card hands & 250 full variable-stack hands).
 
 ### 3. 6-Max NLHE `v3_512x4_300` vs `native_v2` & `noregrets` (`it-800m-r.nrc`)
 

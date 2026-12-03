@@ -23,7 +23,6 @@ from deepcfr.games.cards import CardId
 from deepcfr.games.nlhe6max import BIG_BLIND, StackMode
 
 _DIR = Path(__file__).resolve().parent
-_SRC = _DIR / "fast_trav.cpp"
 
 
 @dataclass(frozen=True, slots=True)
@@ -69,8 +68,18 @@ _WAVE_CB_TYPE = ctypes.CFUNCTYPE(
 _SampleTriplet = tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
+_NATIVE_SOURCES = tuple(
+    _DIR / name for name in ("fast_trav.cpp", "hand_eval.cpp", "hand_eval.hpp", "poker.hpp")
+)
+
+
+def _library_is_stale(library: Path, sources: Sequence[Path]) -> bool:
+    newest_source = max(path.stat().st_mtime for path in sources)
+    return not library.exists() or library.stat().st_mtime < newest_source
+
+
 def build_native(force: bool = False) -> Path:
-    if not force and _LIB_PATH.exists() and _LIB_PATH.stat().st_mtime >= _SRC.stat().st_mtime:
+    if not force and not _library_is_stale(_LIB_PATH, _NATIVE_SOURCES):
         return _LIB_PATH
     cmd = [
         "g++",
@@ -79,7 +88,7 @@ def build_native(force: bool = False) -> Path:
         "-shared",
         "-fPIC",
         "-std=c++17",
-        str(_SRC),
+        *(str(path) for path in _NATIVE_SOURCES if path.suffix == ".cpp"),
         "-o",
         str(_LIB_PATH),
     ]
