@@ -29,6 +29,7 @@ from deepcfr.export import export_policy_dcp
 from deepcfr.games.nlhe6max import BIG_BLIND, StackMode
 from deepcfr.gpu_cfr import GpuCfrSolver, compile_leduc, compute_exploitability
 from deepcfr.offtree_eval import (
+    DetailedEvalResult,
     NeuralConcreteAgent,
     OffTreePoolName,
     evaluate_concrete_h2h,
@@ -40,6 +41,7 @@ from deepcfr.serve import run_serve_loop
 from deepcfr.train_state import TRAIN_STATE_FILENAME, IterLogDict
 from deepcfr.trainer_leduc import LeducDeepCFRConfig, train_deep_cfr_leduc
 from deepcfr.trainer_nlhe import (
+    DeepCFRPolicy,
     DistilledCheckpoints,
     ExactStateResume,
     NativeTraversal,
@@ -314,26 +316,19 @@ def _cmd_eval(args: argparse.Namespace) -> None:
                 )
 
 
-def _cmd_eval_offtree(args: argparse.Namespace) -> None:  # noqa: C901
-    if args.min_stack_bb < 2.0 or args.min_stack_bb > args.max_stack_bb:
-        raise ValueError(
-            f"Expected 2.0 <= --min-stack-bb <= --max-stack-bb, got {args.min_stack_bb}..{args.max_stack_bb}"
-        )
-    policy, meta = load_policy(args.blueprint, device=args.device, mode=args.mode)
-    hero = NeuralConcreteAgent(policy, prob_cutoff=args.prob_cutoff)
-    print(
-        f"Concrete off-tree eval: {args.blueprint} (iter={meta.iteration}, mode={args.mode}, "
-        f"cutoff={args.prob_cutoff:.2f}, device={args.device})"
-    )
-
-    report: dict[str, object] = {
-        "blueprint": str(args.blueprint),
-        "iteration": meta.iteration,
-        "prob_cutoff": args.prob_cutoff,
-        "pools": {},
-        "h2h": {},
+def _pool_result_json(res: DetailedEvalResult) -> dict[str, float | int | str]:
+    return {
+        "hands": res.hands_played,
+        "mbb": res.mbb_per_hand,
+        "ci95": res.ci95_mbb,
+        "bb_mbb": res.bb_seat_mbb,
+        "stack_desc": res.stack_desc,
     }
 
+
+def _offtree_pool_reports(
+    args: argparse.Namespace, hero: NeuralConcreteAgent
+) -> dict[str, dict[str, float | int | str]]:
     pools_out: dict[str, dict[str, float | int | str]] = {}
     for pool in args.pools:
         res = evaluate_offtree_pool(
@@ -349,13 +344,7 @@ def _cmd_eval_offtree(args: argparse.Namespace) -> None:  # noqa: C901
             f"  vs {res.opponent_name:17s} ({res.hands_played:5d} hands, {res.stack_desc}): "
             f"{res.mbb_per_hand:+8.1f} +/- {res.ci95_mbb:6.1f} mbb/h | BB={res.bb_seat_mbb:+8.1f}"
         )
-        pools_out[pool] = {
-            "hands": res.hands_played,
-            "mbb": res.mbb_per_hand,
-            "ci95": res.ci95_mbb,
-            "bb_mbb": res.bb_seat_mbb,
-            "stack_desc": res.stack_desc,
-        }
+        pools_out[pool] = _pool_result_json(res)
 
     if args.short_stack_deals > 0:
         res_short = evaluate_offtree_pool(
@@ -371,64 +360,73 @@ def _cmd_eval_offtree(args: argparse.Namespace) -> None:  # noqa: C901
             f"  vs home_game_mix     ({res_short.hands_played:5d} hands, {res_short.stack_desc}): "
             f"{res_short.mbb_per_hand:+8.1f} +/- {res_short.ci95_mbb:6.1f} mbb/h | BB={res_short.bb_seat_mbb:+8.1f}"
         )
-        pools_out["home_game_short_5_15"] = {
-            "hands": res_short.hands_played,
-            "mbb": res_short.mbb_per_hand,
-            "ci95": res_short.ci95_mbb,
-            "bb_mbb": res_short.bb_seat_mbb,
-            "stack_desc": res_short.stack_desc,
-        }
-    report["pools"] = pools_out
+        pools_out["home_game_short_5_15"] = _pool_result_json(res_short)
+    return pools_out
 
-    if args.baseline:
-        base_pol, base_meta = load_policy(args.baseline, device=args.device, mode="strategy")
-        base_agent = NeuralConcreteAgent(base_pol, prob_cutoff=args.prob_cutoff)
-        print(f"  Concrete H2H vs {args.baseline} (iter={base_meta.iteration}):")
-        h2h_out: dict[str, dict[str, float | int]] = {}
-        h2h_specs: list[tuple[str, StackMode, float, float, int]] = [
-            ("fixed_100bb", "fixed", 20.0, 200.0, args.h2h_deals),
-            ("var_20_200bb", "variable", 20.0, 200.0, args.h2h_deals),
-            ("short_5_15bb", "variable", 5.0, 15.0, args.short_stack_deals),
-        ]
-        for idx, (label, sm, smin, smax, n_deals) in enumerate(h2h_specs):
-            if n_deals <= 0:
-                continue
-            r1, r2, avg_mbb, avg_ci = evaluate_concrete_h2h(
-                hero,
-                base_agent,
-                opponent_name=label,
-                num_deals=n_deals,
-                stack_mode=sm,
-                min_stack_bb=smin,
-                max_stack_bb=smax,
-                seed=args.seed + 3000 * (idx + 1),
-            )
-            print(
-                f"    {label:14s} ({r1.hands_played + r2.hands_played:5d} hands): "
-                f"avg={avg_mbb:+7.1f} +/- {avg_ci:5.1f} mbb/h "
-                f"(1v5={r1.mbb_per_hand:+7.1f}, 5v1={r2.mbb_per_hand:+7.1f}, BB_1v5={r1.bb_seat_mbb:+7.1f})"
-            )
-            h2h_out[label] = {
-                "hands": r1.hands_played + r2.hands_played,
-                "avg_mbb": avg_mbb,
-                "avg_ci95": avg_ci,
-                "mbb_1v5": r1.mbb_per_hand,
-                "mbb_5v1": r2.mbb_per_hand,
-                "bb_1v5": r1.bb_seat_mbb,
-            }
-        report["h2h"] = h2h_out
 
-    if args.ranges_json:
-        ranges_path = Path(args.ranges_json)
-        if not ranges_path.exists():
-            raise FileNotFoundError(f"ranges JSON not found: {ranges_path}")
-        rep = evaluate_acevedo_preflop(policy.predict_batch, ranges_path)
-        print(
-            f"  Acevedo MPT 100bb preflop ({len(rep.spots)} spots): "
-            f"mean_L1={rep.overall_l1:.3f} | top1={rep.overall_top1 * 100:.1f}% | "
-            f"allin_freq={rep.overall_allin_freq * 100:.2f}%"
+def _offtree_h2h_report(
+    args: argparse.Namespace, hero: NeuralConcreteAgent, baseline: str
+) -> dict[str, dict[str, float | int]]:
+    base_pol, base_meta = load_policy(baseline, device=args.device, mode="strategy")
+    base_agent = NeuralConcreteAgent(base_pol, prob_cutoff=args.prob_cutoff)
+    print(f"  Concrete H2H vs {baseline} (iter={base_meta.iteration}):")
+    h2h_out: dict[str, dict[str, float | int]] = {}
+    h2h_specs: list[tuple[str, StackMode, float, float, int]] = [
+        ("fixed_100bb", "fixed", 20.0, 200.0, args.h2h_deals),
+        ("var_20_200bb", "variable", 20.0, 200.0, args.h2h_deals),
+        ("short_5_15bb", "variable", 5.0, 15.0, args.short_stack_deals),
+    ]
+    for idx, (label, sm, smin, smax, n_deals) in enumerate(h2h_specs):
+        if n_deals <= 0:
+            continue
+        r1, r2, avg_mbb, avg_ci = evaluate_concrete_h2h(
+            hero,
+            base_agent,
+            opponent_name=label,
+            num_deals=n_deals,
+            stack_mode=sm,
+            min_stack_bb=smin,
+            max_stack_bb=smax,
+            seed=args.seed + 3000 * (idx + 1),
         )
-        spot_map = {
+        print(
+            f"    {label:14s} ({r1.hands_played + r2.hands_played:5d} hands): "
+            f"avg={avg_mbb:+7.1f} +/- {avg_ci:5.1f} mbb/h "
+            f"(1v5={r1.mbb_per_hand:+7.1f}, 5v1={r2.mbb_per_hand:+7.1f}, BB_1v5={r1.bb_seat_mbb:+7.1f})"
+        )
+        h2h_out[label] = {
+            "hands": r1.hands_played + r2.hands_played,
+            "avg_mbb": avg_mbb,
+            "avg_ci95": avg_ci,
+            "mbb_1v5": r1.mbb_per_hand,
+            "mbb_5v1": r2.mbb_per_hand,
+            "bb_1v5": r1.bb_seat_mbb,
+        }
+    return h2h_out
+
+
+def _acevedo_report(
+    ranges_path: Path, policy: DeepCFRPolicy, *, verbose: bool
+) -> dict[str, object]:
+    if not ranges_path.exists():
+        raise FileNotFoundError(f"ranges JSON not found: {ranges_path}")
+    rep = evaluate_acevedo_preflop(policy.predict_batch, ranges_path)
+    print(
+        f"  Acevedo MPT 100bb preflop ({len(rep.spots)} spots): "
+        f"mean_L1={rep.overall_l1:.3f} | top1={rep.overall_top1 * 100:.1f}% | "
+        f"allin_freq={rep.overall_allin_freq * 100:.2f}%"
+    )
+    if verbose:
+        for s in rep.spots:
+            print(
+                f"    {s.chart_key:16s}: L1={s.mean_l1:.3f} | top1={s.top1_agreement * 100:5.1f}% | "
+                f"VPIP bot={s.bot_vpip * 100:4.1f}% vs ref={s.ref_vpip * 100:4.1f}% | jam={s.bot_allin_freq * 100:4.1f}%"
+            )
+    return {
+        "mean_l1": rep.overall_l1,
+        "top1": rep.overall_top1,
+        "allin_freq": rep.overall_allin_freq,
+        "spots": {
             s.chart_key: {
                 "l1": s.mean_l1,
                 "top1": s.top1_agreement,
@@ -437,19 +435,31 @@ def _cmd_eval_offtree(args: argparse.Namespace) -> None:  # noqa: C901
                 "jam": s.bot_allin_freq,
             }
             for s in rep.spots
-        }
-        report["acevedo"] = {
-            "mean_l1": rep.overall_l1,
-            "top1": rep.overall_top1,
-            "allin_freq": rep.overall_allin_freq,
-            "spots": spot_map,
-        }
-        if args.verbose:
-            for s in rep.spots:
-                print(
-                    f"    {s.chart_key:16s}: L1={s.mean_l1:.3f} | top1={s.top1_agreement * 100:5.1f}% | "
-                    f"VPIP bot={s.bot_vpip * 100:4.1f}% vs ref={s.ref_vpip * 100:4.1f}% | jam={s.bot_allin_freq * 100:4.1f}%"
-                )
+        },
+    }
+
+
+def _cmd_eval_offtree(args: argparse.Namespace) -> None:
+    if args.min_stack_bb < 2.0 or args.min_stack_bb > args.max_stack_bb:
+        raise ValueError(
+            f"Expected 2.0 <= --min-stack-bb <= --max-stack-bb, got {args.min_stack_bb}..{args.max_stack_bb}"
+        )
+    policy, meta = load_policy(args.blueprint, device=args.device, mode=args.mode)
+    hero = NeuralConcreteAgent(policy, prob_cutoff=args.prob_cutoff)
+    print(
+        f"Concrete off-tree eval: {args.blueprint} (iter={meta.iteration}, mode={args.mode}, "
+        f"cutoff={args.prob_cutoff:.2f}, device={args.device})"
+    )
+
+    report: dict[str, object] = {
+        "blueprint": str(args.blueprint),
+        "iteration": meta.iteration,
+        "prob_cutoff": args.prob_cutoff,
+        "pools": _offtree_pool_reports(args, hero),
+        "h2h": _offtree_h2h_report(args, hero, args.baseline) if args.baseline else {},
+    }
+    if args.ranges_json:
+        report["acevedo"] = _acevedo_report(Path(args.ranges_json), policy, verbose=args.verbose)
 
     if args.out_json:
         out_p = Path(args.out_json)
