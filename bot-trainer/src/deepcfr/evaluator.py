@@ -48,6 +48,7 @@ from deepcfr.games.nlhe6max import (
     FoldedSeat,
     NLHEState,
     StackMode,
+    Street,
     TerminalPhase,
     apply_abstract_action,
     deal_hand,
@@ -165,7 +166,34 @@ def _preflop_strength_score(hole: tuple[CardId, CardId]) -> float:
     return max(0.0, min(1.0, score))
 
 
-def _postflop_heuristic_strength(state: NLHEState, seat: int) -> float:  # noqa: C901
+def _one_pair_strength(c0: CardId, c1: CardId, board_ranks: list[int], sub_rank: int) -> float:
+    h0, h1 = c0 // 4, c1 // 4
+    max_b = max(board_ranks)
+    if h0 == h1 and h0 > max_b:
+        return 0.72
+    if h0 == max_b or h1 == max_b:
+        kicker = h1 if h0 == max_b else h0
+        return 0.60 + 0.08 * (kicker / 12.0)
+    if h0 == h1 or h0 in board_ranks or h1 in board_ranks:
+        return 0.44 + 0.10 * (sub_rank / 12.0)
+    return 0.28
+
+
+def _unmade_hand_strength(
+    street: Street, c0: CardId, c1: CardId, vis_board: Sequence[CardId]
+) -> float:
+    strength = 0.12 + 0.12 * (max(c0 // 4, c1 // 4) / 12.0)
+    if street in (1, 2):
+        sc = [0, 0, 0, 0]
+        for c in (c0, c1, *vis_board):
+            sc[c % 4] += 1
+        has_flush_draw = any(sc[s] == 4 and s in (c0 % 4, c1 % 4) for s in range(4))
+        if has_flush_draw:
+            strength = max(strength, 0.48)
+    return strength
+
+
+def _postflop_heuristic_strength(state: NLHEState, seat: int) -> float:
     """Fast heuristic postflop strength in [0, 1] (made hand + draws) for ABC recreational bot."""
     vis = VISIBLE_BOARD_CARDS[state.street]
     c0, c1 = state.hole[seat]
@@ -173,7 +201,6 @@ def _postflop_heuristic_strength(state: NLHEState, seat: int) -> float:  # noqa:
     score = evaluate_hand_5to7([c0, c1, *vis_board])
     cat = score >> 20
     sub_rank = (score >> 16) & 0xF
-    max_b = max(c // 4 for c in vis_board)
 
     if cat >= CAT_STRAIGHT:
         return min(0.99, 0.88 + 0.025 * (cat - CAT_STRAIGHT))
@@ -182,24 +209,8 @@ def _postflop_heuristic_strength(state: NLHEState, seat: int) -> float:  # noqa:
     if cat == CAT_TWO_PAIR:
         return 0.76
     if cat == CAT_ONE_PAIR:
-        h0, h1 = c0 // 4, c1 // 4
-        if h0 == h1 and h0 > max_b:
-            return 0.72
-        if h0 == max_b or h1 == max_b:
-            kicker = h1 if h0 == max_b else h0
-            return 0.60 + 0.08 * (kicker / 12.0)
-        if h0 == h1 or h0 in [c // 4 for c in vis_board] or h1 in [c // 4 for c in vis_board]:
-            return 0.44 + 0.10 * (sub_rank / 12.0)
-        return 0.28
-    strength = 0.12 + 0.12 * (max(c0 // 4, c1 // 4) / 12.0)
-    if state.street in (1, 2):
-        sc = [0, 0, 0, 0]
-        for c in (c0, c1, *vis_board):
-            sc[c % 4] += 1
-        has_flush_draw = any(sc[s] == 4 and s in (c0 % 4, c1 % 4) for s in range(4))
-        if has_flush_draw:
-            strength = max(strength, 0.48)
-    return strength
+        return _one_pair_strength(c0, c1, [c // 4 for c in vis_board], sub_rank)
+    return _unmade_hand_strength(state.street, c0, c1, vis_board)
 
 
 def _pick_first_legal(
