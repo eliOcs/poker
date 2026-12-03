@@ -375,7 +375,29 @@ def deal_hand(
     )
 
 
-def sample_random_hands(  # noqa: C901
+def _snap_chip(depth_bb: float, min_chips: int, max_chips: int) -> int:
+    raw = int(round(depth_bb * BIG_BLIND / 50.0) * 50)
+    if min_chips <= raw <= max_chips:
+        return raw
+    return max(min_chips, min(max_chips, round(depth_bb * BIG_BLIND)))
+
+
+def _sample_variable_stacks(
+    rng: np.random.Generator, num_seats: int, min_stack_bb: float, max_stack_bb: float
+) -> list[int]:
+    min_chips = int(np.ceil(min_stack_bb * BIG_BLIND))
+    max_chips = int(np.floor(max_stack_bb * BIG_BLIND))
+    r = float(rng.random())
+    if min_stack_bb <= 100.0 <= max_stack_bb and r < 0.30:
+        return [round(100.0 * BIG_BLIND)] * num_seats
+    if r < 0.50:
+        depth_bb = float(np.exp(rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb))))
+        return [_snap_chip(depth_bb, min_chips, max_chips)] * num_seats
+    depths = np.exp(rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb), size=num_seats))
+    return [_snap_chip(float(d), min_chips, max_chips) for d in depths]
+
+
+def sample_random_hands(
     rng: np.random.Generator,
     count: int,
     *,
@@ -395,18 +417,10 @@ def sample_random_hands(  # noqa: C901
         raise ValueError(
             f"Expected 2.0 <= min_stack_bb <= max_stack_bb, got {min_stack_bb}..{max_stack_bb}"
         )
-    min_chips = int(np.ceil(min_stack_bb * BIG_BLIND))
-    max_chips = int(np.floor(max_stack_bb * BIG_BLIND))
-    if min_chips > max_chips:
+    if int(np.ceil(min_stack_bb * BIG_BLIND)) > int(np.floor(max_stack_bb * BIG_BLIND)):
         raise ValueError(
             f"Stack range {min_stack_bb}..{max_stack_bb} bb contains no whole chip amount"
         )
-
-    def _snap_chip(depth_bb: float) -> int:
-        raw = int(round(depth_bb * BIG_BLIND / 50.0) * 50)
-        if min_chips <= raw <= max_chips:
-            return raw
-        return max(min_chips, min(max_chips, round(depth_bb * BIG_BLIND)))
 
     cards_needed = num_seats * 2 + 5
     decks = np.empty((count, cards_needed), dtype=np.int32)
@@ -428,17 +442,7 @@ def sample_random_hands(  # noqa: C901
         if stack_mode == "fixed":
             st = [round(fixed_stack_bb * BIG_BLIND)] * num_seats
         else:
-            r = float(rng.random())
-            if min_stack_bb <= 100.0 <= max_stack_bb and r < 0.30:
-                st = [round(100.0 * BIG_BLIND)] * num_seats
-            elif r < 0.50:
-                depth_bb = float(np.exp(rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb))))
-                st = [_snap_chip(depth_bb)] * num_seats
-            else:
-                depths = np.exp(
-                    rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb), size=num_seats)
-                )
-                st = [_snap_chip(float(d)) for d in depths]
+            st = _sample_variable_stacks(rng, num_seats, min_stack_bb, max_stack_bb)
 
         hole_list = [
             (CardId(int(holes_arr[i, s, 0])), CardId(int(holes_arr[i, s, 1])))
