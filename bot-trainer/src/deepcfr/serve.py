@@ -125,7 +125,9 @@ def _require_seat_index(value: object, name: str) -> SeatIndex:
 
 def _validate_request(
     req: object,
-) -> tuple[int, SeatIndex, SixStacks, SeatIndex, tuple[CardId, CardId], list[CardId], list[ConcreteAction]]:
+) -> tuple[
+    int, SeatIndex, SixStacks, SeatIndex, tuple[CardId, CardId], list[CardId], list[ConcreteAction]
+]:
     if not isinstance(req, Mapping):
         raise ValueError("request must be a JSON object")
     req_id = _require_strict_int(req.get("id"), "id")
@@ -143,7 +145,11 @@ def _validate_request(
     hero_seat = _require_seat_index(req.get("seat"), "seat")
 
     raw_hole = req.get("hole")
-    if not isinstance(raw_hole, list) or len(raw_hole) != 2 or not all(isinstance(c, str) for c in raw_hole):
+    if (
+        not isinstance(raw_hole, list)
+        or len(raw_hole) != 2
+        or not all(isinstance(c, str) for c in raw_hole)
+    ):
         raise ValueError("hole must be a list of 2 card strings")
     hole_cards: tuple[CardId, CardId] = (parse_card(raw_hole[0]), parse_card(raw_hole[1]))
 
@@ -202,7 +208,9 @@ def reconstruct_state_from_request(req: object) -> tuple[int, NLHEState]:
     if isinstance(state.phase, TerminalPhase):
         raise ValueError("replayed hand is terminal; no decision needed")
     if state.phase.acting_seat != hero_seat:
-        raise ValueError(f"expected seat {hero_seat} to act, but engine has seat {state.phase.acting_seat}")
+        raise ValueError(
+            f"expected seat {hero_seat} to act, but engine has seat {state.phase.acting_seat}"
+        )
     expected_board = VISIBLE_BOARD_CARDS[state.street]
     if len(board_cards) != expected_board:
         raise ValueError(
@@ -220,7 +228,9 @@ def decide_request(policy: DeepCFRPolicy, req: Mapping[str, object]) -> Decision
     for act in legal.actions:
         p = float(probs[act.action_id])
         if not math.isfinite(p) or p < 0.0:
-            raise RuntimeError(f"policy produced invalid probability {p!r} for action {act.action_id}")
+            raise RuntimeError(
+                f"policy produced invalid probability {p!r} for action {act.action_id}"
+            )
         if p < PROB_CUTOFF:
             continue
         if isinstance(act, LegalFold):
@@ -256,7 +266,11 @@ def run_serve_loop(
 ) -> None:
     policy, meta = load_policy(blueprint_path, device=device, mode="strategy")
     iteration = meta.iteration
-    print(f"deepcfr serve loaded {blueprint_path} (iter={iteration}, device={device})", file=stderr, flush=True)
+    print(
+        f"deepcfr serve loaded {blueprint_path} (iter={iteration}, device={device})",
+        file=stderr,
+        flush=True,
+    )
     stdout.write(json.dumps({"ready": True, "infosets": iteration}) + "\n")
     stdout.flush()
 

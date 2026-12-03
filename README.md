@@ -119,6 +119,7 @@ npm test                # backend + frontend unit tests
 npm run test:e2e        # Playwright end-to-end tests, except the stress tests
 npm run test:e2e:stress # the slow stress tests only
 npm run fix             # Prettier + ESLint/Stylelint autofix
+npm run fix:bot         # Ruff autofix and formatting for bot-trainer
 npm run validate        # path-scoped checks below; also the pre-commit hook
 npm run validate:bot    # bot-trainer Python/C++ checks + duplication
 npm run validate:all    # both web and bot-trainer checks unconditionally
@@ -130,8 +131,8 @@ running. Together they check:
 
 - the size of the staged change, so each commit stays a small slice; files
   marked `linguist-generated` in `.gitattributes` do not count;
-- formatting, linting (ESLint and Stylelint for JS and CSS, Ruff for Python) and
-  types;
+- formatting (Prettier for the web app, Ruff for Python), linting (ESLint and
+  Stylelint for JS and CSS, Ruff for Python) and types;
 - unused code and dependencies (Knip for JS, Vulture and deptry for Python) and
   duplication (jscpd);
 - architectural rules (dependency-cruiser for JS: no cycles, no orphans, the

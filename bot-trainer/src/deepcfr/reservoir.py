@@ -72,7 +72,9 @@ class ReservoirBuffer:
         self.feature_dtype = feature_dtype
         self.weighted = weighted
 
-        self.features = torch.empty((capacity, feature_dim), dtype=feature_dtype, device=self.device)
+        self.features = torch.empty(
+            (capacity, feature_dim), dtype=feature_dtype, device=self.device
+        )
         self.legal_mask = torch.empty((capacity, num_actions), dtype=torch.bool, device=self.device)
         self.targets = torch.empty((capacity, num_actions), dtype=torch.float32, device=self.device)
         self.weights = torch.empty((capacity,), dtype=torch.float32, device=self.device)
@@ -178,14 +180,18 @@ class ReservoirBuffer:
             n -= take
 
         batch_weight = float(wts_f64.sum().item())
-        old_weight = float(self.weights[: self.size].sum(dtype=torch.float64).item()) * self._weight_scale
+        old_weight = (
+            float(self.weights[: self.size].sum(dtype=torch.float64).item()) * self._weight_scale
+        )
         total_weight = old_weight + batch_weight
 
         if self.capacity == 1:
             replace_prob = batch_weight / total_weight
             if float(torch.rand((), device=self.device).item()) < replace_prob:
                 pick_idx = int(torch.multinomial(wts_f64, 1).item())
-                self.features[0] = features[pick_idx].to(device=self.device, dtype=self.feature_dtype)
+                self.features[0] = features[pick_idx].to(
+                    device=self.device, dtype=self.feature_dtype
+                )
                 self.legal_mask[0] = legal_mask[pick_idx].to(device=self.device, dtype=torch.bool)
                 self.targets[0] = targets[pick_idx].to(device=self.device, dtype=torch.float32)
             self.weights[0] = 1.0
@@ -212,9 +218,15 @@ class ReservoirBuffer:
         self._weight_scale *= self.capacity / float(self.capacity - m)
         new_slot_scale = (n / float(m)) / self._weight_scale
 
-        self.features[evict_slots] = sel_feats.to(device=self.device, dtype=self.feature_dtype, non_blocking=True)
-        self.legal_mask[evict_slots] = sel_mask.to(device=self.device, dtype=torch.bool, non_blocking=True)
-        self.targets[evict_slots] = sel_targs.to(device=self.device, dtype=torch.float32, non_blocking=True)
+        self.features[evict_slots] = sel_feats.to(
+            device=self.device, dtype=self.feature_dtype, non_blocking=True
+        )
+        self.legal_mask[evict_slots] = sel_mask.to(
+            device=self.device, dtype=torch.bool, non_blocking=True
+        )
+        self.targets[evict_slots] = sel_targs.to(
+            device=self.device, dtype=torch.float32, non_blocking=True
+        )
         self.weights[evict_slots] = (
             sel_wts.to(device=self.device, dtype=torch.float64, non_blocking=True) * new_slot_scale
         ).to(torch.float32)
@@ -298,40 +310,77 @@ class ReservoirBuffer:
     def state_dict(self) -> dict[str, Any]:
         n = self.size
         return {
-            "kind": "reservoir", "capacity": self.capacity, "feature_dim": self.feature_dim, "num_actions": self.num_actions,
-            "weighted": self.weighted, "size": n, "total_seen": self.total_seen, "weight_scale": self._weight_scale,
-            "features": self.features[:n].detach().cpu().clone(), "legal_mask": self.legal_mask[:n].detach().cpu().clone(),
-            "targets": self.targets[:n].detach().cpu().clone(), "weights": self.weights[:n].detach().cpu().clone(),
+            "kind": "reservoir",
+            "capacity": self.capacity,
+            "feature_dim": self.feature_dim,
+            "num_actions": self.num_actions,
+            "weighted": self.weighted,
+            "size": n,
+            "total_seen": self.total_seen,
+            "weight_scale": self._weight_scale,
+            "features": self.features[:n].detach().cpu().clone(),
+            "legal_mask": self.legal_mask[:n].detach().cpu().clone(),
+            "targets": self.targets[:n].detach().cpu().clone(),
+            "weights": self.weights[:n].detach().cpu().clone(),
         }
 
-    def _validate_state_dict(self, state: object) -> tuple[int, int, float, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    def _validate_state_dict(
+        self, state: object
+    ) -> tuple[int, int, float, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         if not isinstance(state, dict) or state.get("kind") != "reservoir":
             raise ValueError("Expected reservoir state dict with kind='reservoir'")
-        if (_require_int(state, "capacity"), _require_int(state, "feature_dim"), _require_int(state, "num_actions"), state.get("weighted")) != (
-            self.capacity, self.feature_dim, self.num_actions, self.weighted,
+        if (
+            _require_int(state, "capacity"),
+            _require_int(state, "feature_dim"),
+            _require_int(state, "num_actions"),
+            state.get("weighted"),
+        ) != (
+            self.capacity,
+            self.feature_dim,
+            self.num_actions,
+            self.weighted,
         ):
             raise ValueError("reservoir state metadata does not match buffer configuration")
         size, total_seen = _require_int(state, "size"), _require_int(state, "total_seen")
         if not (0 <= size <= self.capacity) or total_seen < size:
-            raise ValueError(f"invalid reservoir size={size} / total_seen={total_seen} for capacity={self.capacity}")
+            raise ValueError(
+                f"invalid reservoir size={size} / total_seen={total_seen} for capacity={self.capacity}"
+            )
         ws = state.get("weight_scale")
-        if isinstance(ws, bool) or not isinstance(ws, (int, float)) or not math.isfinite(ws) or ws <= 0.0:
+        if (
+            isinstance(ws, bool)
+            or not isinstance(ws, (int, float))
+            or not math.isfinite(ws)
+            or ws <= 0.0
+        ):
             raise ValueError(f"weight_scale must be positive finite, got {ws!r}")
-        feats = _require_tensor(state, "features", (size, self.feature_dim)).to(dtype=self.feature_dtype)
+        feats = _require_tensor(state, "features", (size, self.feature_dim)).to(
+            dtype=self.feature_dtype
+        )
         mask = _require_tensor(state, "legal_mask", (size, self.num_actions))
         targs = _require_tensor(state, "targets", (size, self.num_actions)).to(dtype=torch.float32)
         wts = _require_tensor(state, "weights", (size,)).to(dtype=torch.float32)
         if mask.dtype != torch.bool:
             raise ValueError(f"legal_mask must have dtype bool, got {mask.dtype}")
         if size > 0 and (
-            not bool(torch.isfinite(feats).all() and torch.isfinite(targs).all() and torch.isfinite(wts).all() and mask.any(dim=-1).all())
+            not bool(
+                torch.isfinite(feats).all()
+                and torch.isfinite(targs).all()
+                and torch.isfinite(wts).all()
+                and mask.any(dim=-1).all()
+            )
             or (self.weighted and bool((wts <= 0.0).any()))
         ):
-            raise ValueError("saved reservoir tensors contain non-finite, illegal, or non-positive values")
+            raise ValueError(
+                "saved reservoir tensors contain non-finite, illegal, or non-positive values"
+            )
         return size, total_seen, float(ws), feats, mask, targs, wts
 
     @torch.no_grad()
-    def _apply_validated_state(self, validated: tuple[int, int, float, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]) -> None:
+    def _apply_validated_state(
+        self,
+        validated: tuple[int, int, float, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
+    ) -> None:
         size, total_seen, ws, feats, mask, targs, wts = validated
         if size > 0:
             self.features[:size].copy_(feats.to(device=self.device))
@@ -360,7 +409,9 @@ class StratifiedReservoirBuffer:
         weighted: bool = True,
     ) -> None:
         if not bucket_capacities or len(bucket_capacities) != len(bucket_sample_weights):
-            raise ValueError("bucket_capacities and bucket_sample_weights must be non-empty and equal length")
+            raise ValueError(
+                "bucket_capacities and bucket_sample_weights must be non-empty and equal length"
+            )
         if any(w <= 0.0 for w in bucket_sample_weights):
             raise ValueError("bucket_sample_weights must be strictly positive")
         self.feature_dim = feature_dim
@@ -416,7 +467,9 @@ class StratifiedReservoirBuffer:
         bucket_ids = self._bucket_fn(features)
         num_b = len(self.buckets)
         if bucket_ids.ndim != 1 or int(bucket_ids.shape[0]) != total_n:
-            raise ValueError(f"bucket_fn must return a 1D tensor of length {total_n}, got {tuple(bucket_ids.shape)}")
+            raise ValueError(
+                f"bucket_fn must return a 1D tensor of length {total_n}, got {tuple(bucket_ids.shape)}"
+            )
         if bucket_ids.is_floating_point() or bucket_ids.dtype == torch.bool:
             raise ValueError(f"bucket_fn must return integer bucket IDs, got {bucket_ids.dtype}")
         if bool(((bucket_ids < 0) | (bucket_ids >= num_b)).any()):
@@ -427,7 +480,9 @@ class StratifiedReservoirBuffer:
                 buf.add_batch(features[sel], legal_mask[sel], targets[sel], weights[sel])
 
     def _allocate_counts(self, batch_size: int) -> list[tuple[int, int]]:
-        active = [(i, self._bucket_sample_weights[i]) for i, b in enumerate(self.buckets) if b.size > 0]
+        active = [
+            (i, self._bucket_sample_weights[i]) for i, b in enumerate(self.buckets) if b.size > 0
+        ]
         if not active:
             raise ValueError("Cannot sample from an empty StratifiedReservoirBuffer")
         w_sum = sum(w for _, w in active)
@@ -488,6 +543,9 @@ class StratifiedReservoirBuffer:
         raw_buckets = state.get("buckets")
         if not isinstance(raw_buckets, list) or len(raw_buckets) != len(self.buckets):
             raise ValueError(f"Expected {len(self.buckets)} reservoir buckets")
-        validated = [buf._validate_state_dict(b_state) for buf, b_state in zip(self.buckets, raw_buckets, strict=True)]
+        validated = [
+            buf._validate_state_dict(b_state)
+            for buf, b_state in zip(self.buckets, raw_buckets, strict=True)
+        ]
         for buf, item in zip(self.buckets, validated, strict=True):
             buf._apply_validated_state(item)

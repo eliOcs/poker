@@ -10,6 +10,7 @@ if [[ ! -d "$venv_bin" ]]; then
   exit 1
 fi
 
+"$venv_bin/ruff" format --check src tests
 "$venv_bin/ruff" check src tests
 "$venv_bin/basedpyright"
 "$venv_bin/deptry" src

@@ -154,7 +154,9 @@ def _parse_scenario(chart_key: str) -> _PreflopScenario:
     raise ValueError(f"Unsupported preflop chart scenario: {chart_key!r}")
 
 
-def _build_scenario_state(scenario: _PreflopScenario, hero_hole: tuple[CardId, CardId]) -> NLHEState:
+def _build_scenario_state(
+    scenario: _PreflopScenario, hero_hole: tuple[CardId, CardId]
+) -> NLHEState:
     stacks = [100 * BIG_BLIND] * 6
     used = {hero_hole[0], hero_hole[1]}
     rem = [CardId(c) for c in range(52) if c not in used]
@@ -249,7 +251,9 @@ ChartActionKind = Literal["fold", "call", "raise"]
 
 _FOLD_LABELS = frozenset({"fold"})
 _CALL_LABELS = frozenset({"call", "limp", "check"})
-_RAISE_LABELS = frozenset({"raise", "open", "3bet", "4bet", "5bet", "allin", "all-in", "jam", "shove", "bet"})
+_RAISE_LABELS = frozenset(
+    {"raise", "open", "3bet", "4bet", "5bet", "allin", "all-in", "jam", "shove", "bet"}
+)
 
 
 def _classify_chart_action(label: str) -> ChartActionKind:
@@ -285,7 +289,11 @@ def _load_validated_ranges(
             raise ValueError(f"chart {key!r} must be an object")
         actions = chart.get("actions")
         hands = chart.get("hands")
-        if not isinstance(actions, list) or not actions or not all(isinstance(a, str) for a in actions):
+        if (
+            not isinstance(actions, list)
+            or not actions
+            or not all(isinstance(a, str) for a in actions)
+        ):
             raise ValueError(f"chart {key!r} has invalid actions")
         classified_actions: list[ChartActionKind] = [_classify_chart_action(a) for a in actions]
         if not isinstance(hands, dict):
@@ -307,7 +315,9 @@ def _load_validated_ranges(
                     or pct < 0
                     or pct > 100
                 ):
-                    raise ValueError(f"chart {key!r} hand {hand_name!r} has invalid frequency {pct!r}")
+                    raise ValueError(
+                        f"chart {key!r} hand {hand_name!r} has invalid frequency {pct!r}"
+                    )
                 vals.append(float(pct))
             row_sum = sum(vals)
             if not (rules.allow_zero_sum_row and row_sum == 0.0) and abs(row_sum - 100.0) > 1.0:
@@ -332,7 +342,9 @@ def evaluate_acevedo_preflop(
     data = _load_validated_ranges(ranges_json_path)
     spot_results: list[SpotAlignment] = []
 
-    selected: list[tuple[str, _PreflopScenario, list[ChartActionKind], dict[_HandClass, list[float]]]] = []
+    selected: list[
+        tuple[str, _PreflopScenario, list[ChartActionKind], dict[_HandClass, list[float]]]
+    ] = []
     for key in spots:
         if key not in data:
             raise ValueError(f"Requested preflop chart {key!r} not found in {ranges_json_path}")
@@ -369,9 +381,13 @@ def evaluate_acevedo_preflop(
 
         probs = np.asarray(policy_fn(states), dtype=np.float64)
         if probs.shape != (len(states), NUM_ACTIONS):
-            raise ValueError(f"Expected policy output shape {(len(states), NUM_ACTIONS)}, got {probs.shape}")
+            raise ValueError(
+                f"Expected policy output shape {(len(states), NUM_ACTIONS)}, got {probs.shape}"
+            )
         if not np.isfinite(probs).all() or bool((probs < 0.0).any()):
-            raise ValueError(f"Policy output for spot {key!r} contains negative or non-finite probabilities")
+            raise ValueError(
+                f"Policy output for spot {key!r} contains negative or non-finite probabilities"
+            )
         if not np.allclose(probs.sum(axis=1), 1.0, atol=1e-3):
             raise ValueError(f"Policy output for spot {key!r} rows do not sum to 1")
         total_w = float(sum(combos))

@@ -129,7 +129,9 @@ def _traverse_external(
             action_vals[a] = v_a
             node_val += probs[a] * v_a
 
-        regrets = [(action_vals[a] - node_val) if mask[a] else 0.0 for a in range(leduc.NUM_ACTIONS)]
+        regrets = [
+            (action_vals[a] - node_val) if mask[a] else 0.0 for a in range(leduc.NUM_ACTIONS)
+        ]
         adv_feats.append(state.encode_features())
         adv_masks.append(mask)
         adv_targets.append(regrets)
@@ -247,9 +249,9 @@ def train_deep_cfr_leduc(
                 )
 
             # Re-initialize advantage network from scratch per arXiv:1811.00164 Algorithm 1
-            adv_nets[p] = LeducNet(
-                leduc.LEDUC_FEATURE_DIM, leduc.NUM_ACTIONS, cfg.hidden_dim
-            ).to(dev)
+            adv_nets[p] = LeducNet(leduc.LEDUC_FEATURE_DIM, leduc.NUM_ACTIONS, cfg.hidden_dim).to(
+                dev
+            )
             loss_p = train_network(
                 adv_nets[p],
                 adv_buffers[p],
@@ -263,9 +265,7 @@ def train_deep_cfr_leduc(
             strat_cache = _build_strategy_cache(game, adv_nets)
 
         if it % eval_every == 0 or it == cfg.iterations:
-            strat_net = LeducNet(
-                leduc.LEDUC_FEATURE_DIM, leduc.NUM_ACTIONS, cfg.hidden_dim
-            ).to(dev)
+            strat_net = LeducNet(leduc.LEDUC_FEATURE_DIM, leduc.NUM_ACTIONS, cfg.hidden_dim).to(dev)
             train_network(
                 strat_net,
                 strat_buffer,
@@ -288,9 +288,7 @@ def train_deep_cfr_leduc(
                 )
             )
 
-    final_strat_net = LeducNet(
-        leduc.LEDUC_FEATURE_DIM, leduc.NUM_ACTIONS, cfg.hidden_dim
-    ).to(dev)
+    final_strat_net = LeducNet(leduc.LEDUC_FEATURE_DIM, leduc.NUM_ACTIONS, cfg.hidden_dim).to(dev)
     train_network(
         final_strat_net,
         strat_buffer,

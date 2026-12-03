@@ -17,6 +17,8 @@ uv sync --extra dev
 
 # 1. Run static checks and the test suite (or `npm run validate:bot` from repo root)
 bash scripts/validate.sh
+# Autofix lint findings and formatting (or `npm run fix:bot`)
+bash scripts/fix.sh
 
 # 2. Verify GPU-CFR (2609.11923) exact Nash + Deep CFR (1811.00164) convergence on Leduc
 .venv/bin/deepcfr leduc-verify --device cuda

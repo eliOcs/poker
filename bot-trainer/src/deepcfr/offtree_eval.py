@@ -85,7 +85,9 @@ def parse_offtree_pool_name(name: str) -> OffTreePoolName:
 
 
 class ConcreteBatchAgent(Protocol):
-    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[ConcreteAction]: ...
+    def act_batch(
+        self, states: list[NLHEState], rng: np.random.Generator
+    ) -> list[ConcreteAction]: ...
 
 
 def _prune_probs(probs: np.ndarray, cutoff: float) -> np.ndarray:
@@ -195,7 +197,9 @@ def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator)
     return _fold_or_check(state, seat)
 
 
-def _offtree_preflop_preflop(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:
+def _offtree_preflop_preflop(
+    state: NLHEState, seat: int, rng: np.random.Generator
+) -> ConcreteAction:
     r = float(rng.random())
     bb = state.big_blind
     s = _preflop_strength_score(state.hole[seat])
@@ -220,7 +224,9 @@ def _offtree_preflop_preflop(state: NLHEState, seat: int, rng: np.random.Generat
             if r < 0.50:
                 target = min_raise_to_amount(state.current_bet, state.last_raise_size, bb)
             else:
-                target = max(round(4.5 * state.current_bet), state.current_bet + state.pot + to_call)
+                target = max(
+                    round(4.5 * state.current_bet), state.current_bet + state.pot + to_call
+                )
             return _legal_raise_to(state, seat, target)
         if eff_s >= 0.55 and pot_odds <= 0.40:
             return CALL_ACTION
@@ -264,7 +270,9 @@ def _standard_tag_preflop(state: NLHEState, seat: int, _rng: np.random.Generator
     return _fold_or_check(state, seat)
 
 
-def _offtree_postflop_postflop(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:
+def _offtree_postflop_postflop(
+    state: NLHEState, seat: int, rng: np.random.Generator
+) -> ConcreteAction:
     r = float(rng.random())
     bb = state.big_blind
     strength = _postflop_heuristic_strength(state, seat)
@@ -292,7 +300,9 @@ def _offtree_postflop_postflop(state: NLHEState, seat: int, rng: np.random.Gener
     return _fold_or_check(state, seat)
 
 
-def _donk_multiway_preflop(state: NLHEState, seat: int, _rng: np.random.Generator) -> ConcreteAction:
+def _donk_multiway_preflop(
+    state: NLHEState, seat: int, _rng: np.random.Generator
+) -> ConcreteAction:
     bb = state.big_blind
     s = _preflop_strength_score(state.hole[seat])
     rel_pos = (seat - state.button) % state.num_seats
@@ -321,7 +331,9 @@ def _donk_multiway_preflop(state: NLHEState, seat: int, _rng: np.random.Generato
     return _fold_or_check(state, seat)
 
 
-def _donk_multiway_postflop(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:
+def _donk_multiway_postflop(
+    state: NLHEState, seat: int, rng: np.random.Generator
+) -> ConcreteAction:
     r = float(rng.random())
     bb = state.big_blind
     strength = _postflop_heuristic_strength(state, seat)
@@ -366,10 +378,18 @@ class _ConcretePolicy:
 
 _STYLE_POLICIES: dict[OffTreeStyle, _ConcretePolicy] = {
     "limp_trapper": _ConcretePolicy(preflop=_limp_trapper_preflop, postflop=_tag_postflop_concrete),
-    "offtree_preflop": _ConcretePolicy(preflop=_offtree_preflop_preflop, postflop=_tag_postflop_concrete),
-    "offtree_postflop": _ConcretePolicy(preflop=_standard_tag_preflop, postflop=_offtree_postflop_postflop),
-    "donk_multiway": _ConcretePolicy(preflop=_donk_multiway_preflop, postflop=_donk_multiway_postflop),
-    "concrete_station": _ConcretePolicy(preflop=_act_concrete_station, postflop=_act_concrete_station),
+    "offtree_preflop": _ConcretePolicy(
+        preflop=_offtree_preflop_preflop, postflop=_tag_postflop_concrete
+    ),
+    "offtree_postflop": _ConcretePolicy(
+        preflop=_standard_tag_preflop, postflop=_offtree_postflop_postflop
+    ),
+    "donk_multiway": _ConcretePolicy(
+        preflop=_donk_multiway_preflop, postflop=_donk_multiway_postflop
+    ),
+    "concrete_station": _ConcretePolicy(
+        preflop=_act_concrete_station, postflop=_act_concrete_station
+    ),
 }
 
 
@@ -382,7 +402,9 @@ class ConcreteScriptedAgent:
 
     def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[ConcreteAction]:
         return [
-            (self._policy.preflop if st.street == 0 else self._policy.postflop)(st, st.acting_seat, rng)
+            (self._policy.preflop if st.street == 0 else self._policy.postflop)(
+                st, st.acting_seat, rng
+            )
             for st in states
         ]
 
@@ -432,7 +454,9 @@ def run_concrete_duplicate_eval(
     mean_mbb = float(per_deal_mean_bb.mean() * 1000.0)
     std_mbb = float(per_deal_mean_bb.std(ddof=1) * 1000.0) if num_deals > 1 else 0.0
     ci95 = 1.96 * std_mbb / math.sqrt(max(num_deals, 1))
-    bb_vals = np.array([deal_net_bb[d, bb_seat_of_deal[d]] for d in range(num_deals)], dtype=np.float64)
+    bb_vals = np.array(
+        [deal_net_bb[d, bb_seat_of_deal[d]] for d in range(num_deals)], dtype=np.float64
+    )
     bb_mbb = float(bb_vals.mean() * 1000.0)
     stack_desc = (
         f"fixed {fixed_stack_bb:.0f}bb"

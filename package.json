@@ -14,6 +14,7 @@
     "duplicates": "jscpd src test --min-tokens 100 --threshold 5 --max-size 100kb",
     "duplicates:bot": "jscpd bot-trainer/src bot-trainer/tests --min-tokens 100 --threshold 5 --max-size 100kb",
     "fix": "npm run format:fix && npm run lint:fix",
+    "fix:bot": "bash bot-trainer/scripts/fix.sh",
     "format": "prettier --check .",
     "generate:preflop-odds": "node scripts/generate-preflop-river-outcomes.js && prettier --write src/backend/poker/preflop-river-outcomes.json",
     "format:fix": "prettier --write .",

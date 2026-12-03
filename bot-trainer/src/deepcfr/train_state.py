@@ -84,6 +84,7 @@ class TrainStateConfig(Protocol):
     @property
     def iterations(self) -> int: ...
 
+
 TRAIN_STATE_FILENAME, _TRAIN_STATE_VERSION = "train_state.pt", 1
 _Buffer = ReservoirBuffer | StratifiedReservoirBuffer
 
@@ -139,6 +140,7 @@ class SavedStrategyRecord:
     loss: float
     state_dict: dict[str, torch.Tensor]
 
+
 @dataclass(frozen=True, slots=True)
 class RestoredTrainingState:
     iteration: int
@@ -163,10 +165,18 @@ def atomic_torch_save(payload: dict[str, Any], path: str | Path) -> None:
 
 
 def _expected_arch(cfg: TrainStateConfig) -> dict[str, int]:
-    return {"feature_dim": NLHE_FEATURE_DIM, "num_actions": NUM_ACTIONS, "hidden_dim": cfg.hidden_dim, "card_embed_dim": cfg.card_embed_dim, "num_blocks": cfg.num_blocks}
+    return {
+        "feature_dim": NLHE_FEATURE_DIM,
+        "num_actions": NUM_ACTIONS,
+        "hidden_dim": cfg.hidden_dim,
+        "card_embed_dim": cfg.card_embed_dim,
+        "num_blocks": cfg.num_blocks,
+    }
 
 
-def _storage_sig(cfg: TrainStateConfig) -> tuple[Literal["uniform"], None] | tuple[Literal["stratified"], ReservoirStratProfile]:
+def _storage_sig(
+    cfg: TrainStateConfig,
+) -> tuple[Literal["uniform"], None] | tuple[Literal["stratified"], ReservoirStratProfile]:
     if isinstance(cfg.storage, StratifiedReservoir):
         return ("stratified", cfg.storage.profile)
     if isinstance(cfg.storage, UniformReservoir):
@@ -182,7 +192,12 @@ def _req_non_neg_int(d: dict[str, Any], key: str) -> int:
 
 
 def _req_finite(val: Any, name: str, *, min_val: float | None = None) -> float:
-    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val) or (min_val is not None and val < min_val):
+    if (
+        isinstance(val, bool)
+        or not isinstance(val, (int, float))
+        or not math.isfinite(val)
+        or (min_val is not None and val < min_val)
+    ):
         raise ValueError(f"invalid {name}: {val!r}")
     return float(val)
 
@@ -202,7 +217,9 @@ def _check_sd(ref: dict[str, torch.Tensor], sd: Any, name: str) -> dict[str, tor
     return checked
 
 
-def _parse_snapshots(raw: Any, ref_sd: dict[str, torch.Tensor]) -> list[tuple[float, dict[str, torch.Tensor]]]:
+def _parse_snapshots(
+    raw: Any, ref_sd: dict[str, torch.Tensor]
+) -> list[tuple[float, dict[str, torch.Tensor]]]:
     if not isinstance(raw, list):
         raise ValueError("training state adv_snapshots must be a list")
     out: list[tuple[float, dict[str, torch.Tensor]]] = []
@@ -217,23 +234,46 @@ def _parse_snapshots(raw: Any, ref_sd: dict[str, torch.Tensor]) -> list[tuple[fl
 
 
 def save_training_state(
-    path: str | Path, cfg: TrainStateConfig, adv_net: NLHEDeepCFRNet, adv_buffer: _Buffer,
-    strat_buffer: _Buffer, restored: RestoredTrainingState, rng: np.random.Generator, device: torch.device,
+    path: str | Path,
+    cfg: TrainStateConfig,
+    adv_net: NLHEDeepCFRNet,
+    adv_buffer: _Buffer,
+    strat_buffer: _Buffer,
+    restored: RestoredTrainingState,
+    rng: np.random.Generator,
+    device: torch.device,
 ) -> None:
     storage_kind, storage_profile = _storage_sig(cfg)
     ls = restored.last_strat
-    atomic_torch_save({
-        "version": _TRAIN_STATE_VERSION, "iteration": restored.iteration, "arch": _expected_arch(cfg),
-        "storage_kind": storage_kind, "storage_profile": storage_profile, "weighted_reservoir": cfg.weighted_reservoir,
-        "total_nodes": restored.total_nodes, "total_traversals": restored.total_traversals,
-        "prior_elapsed_sec": restored.prior_elapsed_sec, "iter_logs": restored.iter_logs,
-        "last_strat_iter": ls.iteration if ls else None, "last_strat_loss": ls.loss if ls else None,
-        "advantage_state_dict": {k: v.detach().cpu().clone() for k, v in adv_net.state_dict().items()},
-        "strategy_state_dict": {k: v.detach().cpu().clone() for k, v in ls.state_dict.items()} if ls else None,
-        "adv_buffer": adv_buffer.state_dict(), "strat_buffer": strat_buffer.state_dict(),
-        "adv_snapshots": restored.adv_snapshots, "rng_numpy": rng.bit_generator.state,
-        "rng_torch_cpu": torch.get_rng_state(), "rng_torch_cuda": torch.cuda.get_rng_state(device) if device.type == "cuda" else None,
-    }, path)
+    atomic_torch_save(
+        {
+            "version": _TRAIN_STATE_VERSION,
+            "iteration": restored.iteration,
+            "arch": _expected_arch(cfg),
+            "storage_kind": storage_kind,
+            "storage_profile": storage_profile,
+            "weighted_reservoir": cfg.weighted_reservoir,
+            "total_nodes": restored.total_nodes,
+            "total_traversals": restored.total_traversals,
+            "prior_elapsed_sec": restored.prior_elapsed_sec,
+            "iter_logs": restored.iter_logs,
+            "last_strat_iter": ls.iteration if ls else None,
+            "last_strat_loss": ls.loss if ls else None,
+            "advantage_state_dict": {
+                k: v.detach().cpu().clone() for k, v in adv_net.state_dict().items()
+            },
+            "strategy_state_dict": {k: v.detach().cpu().clone() for k, v in ls.state_dict.items()}
+            if ls
+            else None,
+            "adv_buffer": adv_buffer.state_dict(),
+            "strat_buffer": strat_buffer.state_dict(),
+            "adv_snapshots": restored.adv_snapshots,
+            "rng_numpy": rng.bit_generator.state,
+            "rng_torch_cpu": torch.get_rng_state(),
+            "rng_torch_cuda": torch.cuda.get_rng_state(device) if device.type == "cuda" else None,
+        },
+        path,
+    )
 
 
 def _parse_iter_logs(raw: object, expected_iterations: int) -> list[IterLogDict]:
@@ -242,11 +282,15 @@ def _parse_iter_logs(raw: object, expected_iterations: int) -> list[IterLogDict]
     parsed: list[IterLogDict] = []
     for idx, row in enumerate(raw, 1):
         if not isinstance(row, dict) or type(row.get("iter")) is not int or row["iter"] != idx:
-            raise ValueError(f"training state iter_logs must cover iterations 1..{expected_iterations}")
+            raise ValueError(
+                f"training state iter_logs must cover iterations 1..{expected_iterations}"
+            )
         trav_sec = _req_finite(row.get("trav_sec"), f"iter_logs[{idx}].trav_sec", min_val=0.0)
         train_sec = _req_finite(row.get("train_sec"), f"iter_logs[{idx}].train_sec", min_val=0.0)
         nodes = _req_non_neg_int(row, "nodes")
-        nodes_per_sec = _req_finite(row.get("nodes_per_sec"), f"iter_logs[{idx}].nodes_per_sec", min_val=0.0)
+        nodes_per_sec = _req_finite(
+            row.get("nodes_per_sec"), f"iter_logs[{idx}].nodes_per_sec", min_val=0.0
+        )
         adv_buf = _req_non_neg_int(row, "adv_buf")
         strat_buf = _req_non_neg_int(row, "strat_buf")
         adv_loss = _req_finite(row.get("adv_loss"), f"iter_logs[{idx}].adv_loss")
@@ -295,35 +339,72 @@ def _parse_iter_logs(raw: object, expected_iterations: int) -> list[IterLogDict]
 
 
 def load_training_state(
-    path: str | Path, cfg: TrainStateConfig, adv_net: NLHEDeepCFRNet,
-    adv_buffer: _Buffer, strat_buffer: _Buffer, rng: np.random.Generator, device: torch.device,
+    path: str | Path,
+    cfg: TrainStateConfig,
+    adv_net: NLHEDeepCFRNet,
+    adv_buffer: _Buffer,
+    strat_buffer: _Buffer,
+    rng: np.random.Generator,
+    device: torch.device,
 ) -> RestoredTrainingState:
     state = torch.load(Path(path), map_location="cpu", weights_only=True)
-    if not isinstance(state, dict) or state.get("version") != _TRAIN_STATE_VERSION or isinstance(state.get("version"), bool):
+    if (
+        not isinstance(state, dict)
+        or state.get("version") != _TRAIN_STATE_VERSION
+        or isinstance(state.get("version"), bool)
+    ):
         raise ValueError("invalid or unsupported training state file")
-    iteration, total_nodes, total_traversals = _req_non_neg_int(state, "iteration"), _req_non_neg_int(state, "total_nodes"), _req_non_neg_int(state, "total_traversals")
+    iteration, total_nodes, total_traversals = (
+        _req_non_neg_int(state, "iteration"),
+        _req_non_neg_int(state, "total_nodes"),
+        _req_non_neg_int(state, "total_traversals"),
+    )
     if iteration > cfg.iterations:
-        raise ValueError(f"Saved state iteration {iteration} exceeds configured iterations {cfg.iterations}")
+        raise ValueError(
+            f"Saved state iteration {iteration} exceeds configured iterations {cfg.iterations}"
+        )
     prior_elapsed = _req_finite(state.get("prior_elapsed_sec"), "prior_elapsed_sec", min_val=0.0)
-    if state.get("arch") != _expected_arch(cfg) or (state.get("storage_kind"), state.get("storage_profile"), state.get("weighted_reservoir")) != (*_storage_sig(cfg), cfg.weighted_reservoir):
-        raise ValueError("training state architecture or storage configuration does not match current config")
+    if state.get("arch") != _expected_arch(cfg) or (
+        state.get("storage_kind"),
+        state.get("storage_profile"),
+        state.get("weighted_reservoir"),
+    ) != (*_storage_sig(cfg), cfg.weighted_reservoir):
+        raise ValueError(
+            "training state architecture or storage configuration does not match current config"
+        )
     iter_logs = _parse_iter_logs(state.get("iter_logs"), iteration)
     ref_sd = adv_net.state_dict()
     adv_sd = _check_sd(ref_sd, state.get("advantage_state_dict"), "advantage_state_dict")
-    s_iter, s_loss, s_sd = state.get("last_strat_iter"), state.get("last_strat_loss"), state.get("strategy_state_dict")
+    s_iter, s_loss, s_sd = (
+        state.get("last_strat_iter"),
+        state.get("last_strat_loss"),
+        state.get("strategy_state_dict"),
+    )
     last_strat: SavedStrategyRecord | None = None
     if not (s_sd is None and s_iter is None and s_loss is None):
         if s_sd is None or s_iter is None or s_loss is None:
-            raise ValueError("training state strategy metadata and strategy_state_dict are inconsistent")
+            raise ValueError(
+                "training state strategy metadata and strategy_state_dict are inconsistent"
+            )
         parsed_iter = _req_non_neg_int(state, "last_strat_iter")
         if parsed_iter == 0 or parsed_iter > iteration:
             raise ValueError(f"last_strat_iter {parsed_iter} out of range 1..{iteration}")
-        last_strat = SavedStrategyRecord(parsed_iter, _req_finite(s_loss, "last_strat_loss"), _check_sd(ref_sd, s_sd, "strategy_state_dict"))
+        last_strat = SavedStrategyRecord(
+            parsed_iter,
+            _req_finite(s_loss, "last_strat_loss"),
+            _check_sd(ref_sd, s_sd, "strategy_state_dict"),
+        )
     adv_snapshots = _parse_snapshots(state.get("adv_snapshots"), ref_sd)
-    rng_numpy, rng_cpu, rng_cuda = state.get("rng_numpy"), state.get("rng_torch_cpu"), state.get("rng_torch_cuda")
+    rng_numpy, rng_cpu, rng_cuda = (
+        state.get("rng_numpy"),
+        state.get("rng_torch_cpu"),
+        state.get("rng_torch_cuda"),
+    )
     if not isinstance(rng_numpy, dict) or not isinstance(rng_cpu, torch.Tensor):
         raise ValueError("training state is missing RNG state")
-    if (device.type == "cuda") != isinstance(rng_cuda, torch.Tensor) or (device.type != "cuda" and rng_cuda is not None):
+    if (device.type == "cuda") != isinstance(rng_cuda, torch.Tensor) or (
+        device.type != "cuda" and rng_cuda is not None
+    ):
         raise ValueError(f"training state device RNG does not match target device {device.type!r}")
     adv_buffer.load_state_dict(state.get("adv_buffer"))
     strat_buffer.load_state_dict(state.get("strat_buffer"))
@@ -332,4 +413,12 @@ def load_training_state(
     torch.set_rng_state(rng_cpu.to(dtype=torch.uint8, device="cpu"))
     if device.type == "cuda" and isinstance(rng_cuda, torch.Tensor):
         torch.cuda.set_rng_state(rng_cuda.to(dtype=torch.uint8, device="cpu"), device)
-    return RestoredTrainingState(iteration, total_nodes, total_traversals, prior_elapsed, iter_logs, adv_snapshots, last_strat)
+    return RestoredTrainingState(
+        iteration,
+        total_nodes,
+        total_traversals,
+        prior_elapsed,
+        iter_logs,
+        adv_snapshots,
+        last_strat,
+    )

@@ -182,7 +182,9 @@ def _build_lr_schedule(
         min=0.0,
         max=1.0,
     )
-    cosine_mult = min_lr_ratio + 0.5 * (1.0 - min_lr_ratio) * (1.0 + torch.cos(math.pi * decay_frac))
+    cosine_mult = min_lr_ratio + 0.5 * (1.0 - min_lr_ratio) * (
+        1.0 + torch.cos(math.pi * decay_frac)
+    )
     return lr * torch.where(step_idx_f < warmup_steps, warmup_mult, cosine_mult), warmup_steps
 
 
@@ -245,9 +247,13 @@ def train_network(
         return (per_sample * norm_w).mean()
 
     if use_capturable and steps >= 10:
-        static_feats = torch.empty((batch_size, buffer.feature_dim), dtype=torch.float32, device=device)
+        static_feats = torch.empty(
+            (batch_size, buffer.feature_dim), dtype=torch.float32, device=device
+        )
         static_mask = torch.empty((batch_size, buffer.num_actions), dtype=torch.bool, device=device)
-        static_targets = torch.empty((batch_size, buffer.num_actions), dtype=torch.float32, device=device)
+        static_targets = torch.empty(
+            (batch_size, buffer.num_actions), dtype=torch.float32, device=device
+        )
         static_weights = torch.empty((batch_size,), dtype=torch.float32, device=device)
         static_loss = torch.zeros((), dtype=torch.float32, device=device)
 
@@ -257,7 +263,9 @@ def train_network(
         s.wait_stream(torch.cuda.current_stream())
         with torch.cuda.stream(s):
             for _ in range(3):
-                buffer.sample_into(batch_size, static_feats, static_mask, static_targets, static_weights)
+                buffer.sample_into(
+                    batch_size, static_feats, static_mask, static_targets, static_weights
+                )
                 optimizer.zero_grad(set_to_none=False)
                 w_loss = compute_loss(static_feats, static_mask, static_targets, static_weights)
                 w_loss.backward()
@@ -270,7 +278,9 @@ def train_network(
         graph = torch.cuda.CUDAGraph()
         optimizer.zero_grad(set_to_none=False)
         with torch.cuda.graph(graph):
-            buffer.sample_into(batch_size, static_feats, static_mask, static_targets, static_weights)
+            buffer.sample_into(
+                batch_size, static_feats, static_mask, static_targets, static_weights
+            )
             optimizer.zero_grad(set_to_none=False)
             g_loss = compute_loss(static_feats, static_mask, static_targets, static_weights)
             g_loss.backward()
