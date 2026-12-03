@@ -46,6 +46,7 @@ from deepcfr.games.nlhe6max import (
     BIG_BLIND,
     NUM_SEATS,
     VISIBLE_BOARD_CARDS,
+    ActivePhase,
     FoldedSeat,
     NLHEState,
     StackMode,
@@ -417,7 +418,75 @@ class BatchActor(Protocol[_ActT_co]):
     ) -> Sequence[_ActT_co]: ...
 
 
-def run_duplicate_6max_games[ActT](  # noqa: C901
+_DuplicateGame = tuple[int, int, NLHEState]
+
+
+def _initial_duplicate_games(base_deals: Sequence[NLHEState]) -> list[_DuplicateGame]:
+    return [
+        (
+            d_idx,
+            hero_seat,
+            deal_hand(
+                button=base.button,
+                stacks=base.initial_stacks,
+                hole=base.hole,
+                board=base.board,
+                hand_ranks=base.hand_ranks,
+            ),
+        )
+        for d_idx, base in enumerate(base_deals)
+        for hero_seat in range(NUM_SEATS)
+    ]
+
+
+@dataclass(frozen=True, slots=True)
+class _DuplicateRound:
+    finished: list[tuple[int, int, int]]
+    active: list[_DuplicateGame]
+    hero_turns: list[int]
+    opp_turns: dict[int, list[int]]
+
+
+def _sort_duplicate_round(games: list[_DuplicateGame], num_opponents: int) -> _DuplicateRound:
+    rnd = _DuplicateRound(finished=[], active=[], hero_turns=[], opp_turns={})
+    for item in games:
+        d_idx, hero_seat, st = item
+        match st.phase:
+            case TerminalPhase(payoffs=payoffs):
+                rnd.finished.append((d_idx, hero_seat, payoffs[hero_seat]))
+            case ActivePhase(acting_seat=acting_seat) if acting_seat == hero_seat:
+                rnd.hero_turns.append(len(rnd.active))
+                rnd.active.append(item)
+            case ActivePhase(acting_seat=acting_seat):
+                opp_slot = opponent_slot_for_seat(acting_seat, hero_seat) % num_opponents
+                rnd.opp_turns.setdefault(opp_slot, []).append(len(rnd.active))
+                rnd.active.append(item)
+    return rnd
+
+
+def _choose_round_actions[ActT](
+    rnd: _DuplicateRound,
+    hero_agent: BatchActor[ActT],
+    opp_pool: Sequence[BatchActor[ActT]],
+    rng: np.random.Generator,
+) -> list[ActT]:
+    batches = [(hero_agent, rnd.hero_turns)] if rnd.hero_turns else []
+    batches += [(opp_pool[slot], turns) for slot, turns in rnd.opp_turns.items()]
+    chosen: list[ActT | None] = [None] * len(rnd.active)
+    for agent, turns in batches:
+        acts = agent.act_batch([rnd.active[pos][2] for pos in turns], rng)
+        for pos, act in zip(turns, acts, strict=True):
+            chosen[pos] = act
+
+    actions: list[ActT] = []
+    for pos, act in enumerate(chosen):
+        if act is None:
+            raise RuntimeError(f"missing action for active game slot {pos}")
+        actions.append(act)
+    return actions
+
+
+def run_duplicate_6max_games[ActT](
     *,
     base_deals: Sequence[NLHEState],
     hero_agent: BatchActor[ActT],
@@ -425,64 +494,18 @@ def run_duplicate_6max_games[ActT](  # noqa: C901
     apply_action: Callable[[NLHEState, ActT], object],
     rng: np.random.Generator,
 ) -> np.ndarray:
-    num_deals = len(base_deals)
-    active_games: list[tuple[int, int, NLHEState]] = []
-    for d_idx, base in enumerate(base_deals):
-        for hero_seat in range(NUM_SEATS):
-            st = deal_hand(
-                button=base.button,
-                stacks=base.initial_stacks,
-                hole=base.hole,
-                board=base.board,
-                hand_ranks=base.hand_ranks,
-            )
-            active_games.append((d_idx, hero_seat, st))
-
-    deal_net_bb = np.zeros((num_deals, NUM_SEATS), dtype=np.float64)
-
+    deal_net_bb = np.zeros((len(base_deals), NUM_SEATS), dtype=np.float64)
+    active_games = _initial_duplicate_games(base_deals)
     while active_games:
-        still_active: list[tuple[int, int, NLHEState]] = []
-        hero_batch_idx: list[int] = []
-        hero_states: list[NLHEState] = []
-        opp_buckets: dict[int, list[tuple[int, NLHEState]]] = {}
-
-        for item in active_games:
-            d_idx, hero_seat, st = item
-            if isinstance(st.phase, TerminalPhase):
-                deal_net_bb[d_idx, hero_seat] = st.phase.payoffs[hero_seat] / float(BIG_BLIND)
-                continue
-            pos_in_list = len(still_active)
-            still_active.append(item)
-            if st.acting_seat == hero_seat:
-                hero_batch_idx.append(pos_in_list)
-                hero_states.append(st)
-            else:
-                opp_slot = opponent_slot_for_seat(st.acting_seat, hero_seat) % len(opp_pool)
-                opp_buckets.setdefault(opp_slot, []).append((pos_in_list, st))
-
-        if not still_active:
+        rnd = _sort_duplicate_round(active_games, len(opp_pool))
+        for d_idx, hero_seat, payoff in rnd.finished:
+            deal_net_bb[d_idx, hero_seat] = payoff / float(BIG_BLIND)
+        if not rnd.active:
             break
-
-        chosen_actions: list[ActT | None] = [None] * len(still_active)
-        if hero_states:
-            h_acts = hero_agent.act_batch(hero_states, rng)
-            for pos, act in zip(hero_batch_idx, h_acts, strict=True):
-                chosen_actions[pos] = act
-
-        for opp_slot, pairs in opp_buckets.items():
-            agent = opp_pool[opp_slot]
-            o_acts = agent.act_batch([p[1] for p in pairs], rng)
-            for (pos, _), act in zip(pairs, o_acts, strict=True):
-                chosen_actions[pos] = act
-
-        for pos, (_d, _h, st) in enumerate(still_active):
-            act = chosen_actions[pos]
-            if act is None:
-                raise RuntimeError(f"missing action for active game slot {pos}")
+        actions = _choose_round_actions(rnd, hero_agent, opp_pool, rng)
+        for (_d, _h, st), act in zip(rnd.active, actions, strict=True):
             apply_action(st, act)
-
-        active_games = still_active
-
+        active_games = rnd.active
     return deal_net_bb
 
 
