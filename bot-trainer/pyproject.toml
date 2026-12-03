@@ -11,6 +11,7 @@ dependencies = [
 [project.optional-dependencies]
 dev = [
     "basedpyright>=1.29",
+    "clang-format>=20",
     "deptry>=0.23",
     "import-linter>=2.3",
     "pytest>=8.0",

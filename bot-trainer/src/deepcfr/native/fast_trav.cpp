@@ -37,14 +37,8 @@ enum class AbstractAction : uint8_t {
 };
 
 constexpr std::array<AbstractAction, NUM_ACTIONS> ALL_ABSTRACT_ACTIONS = {
-  AbstractAction::Fold,
-  AbstractAction::CheckCall,
-  AbstractAction::RaiseSmall,
-  AbstractAction::RaiseMed,
-  AbstractAction::RaiseLarge,
-  AbstractAction::RaisePot,
-  AbstractAction::RaiseOverbet,
-  AbstractAction::AllIn,
+    AbstractAction::Fold,       AbstractAction::CheckCall, AbstractAction::RaiseSmall,   AbstractAction::RaiseMed,
+    AbstractAction::RaiseLarge, AbstractAction::RaisePot,  AbstractAction::RaiseOverbet, AbstractAction::AllIn,
 };
 
 inline int action_index(AbstractAction act) {
@@ -77,35 +71,35 @@ constexpr float LOG_SCALE = 5.0f;
 constexpr int ALLIN_MC_RUNOUTS = 24;
 
 constexpr float PREFLOP_EQUITY_HU[169] = {
-  0.5026f, 0.3228f, 0.3328f, 0.3440f, 0.3410f, 0.3469f, 0.3689f, 0.3928f, 0.4163f, 0.4453f, 0.4708f, 0.5032f, 0.5476f,
-  0.3584f, 0.5372f, 0.3525f, 0.3617f, 0.3628f, 0.3675f, 0.3760f, 0.4003f, 0.4262f, 0.4547f, 0.4820f, 0.5138f, 0.5584f,
-  0.3693f, 0.3868f, 0.5707f, 0.3820f, 0.3795f, 0.3850f, 0.3934f, 0.4070f, 0.4350f, 0.4610f, 0.4895f, 0.5255f, 0.5682f,
-  0.3784f, 0.3977f, 0.4161f, 0.6043f, 0.3989f, 0.4066f, 0.4143f, 0.4261f, 0.4430f, 0.4708f, 0.5004f, 0.5323f, 0.5741f,
-  0.3771f, 0.3962f, 0.4142f, 0.4296f, 0.6321f, 0.4263f, 0.4321f, 0.4461f, 0.4614f, 0.4771f, 0.5120f, 0.5402f, 0.5760f,
-  0.3822f, 0.4006f, 0.4189f, 0.4367f, 0.4539f, 0.6615f, 0.4498f, 0.4628f, 0.4801f, 0.4993f, 0.5193f, 0.5502f, 0.5891f,
-  0.4025f, 0.4095f, 0.4288f, 0.4444f, 0.4645f, 0.4789f, 0.6929f, 0.4832f, 0.4977f, 0.5164f, 0.5357f, 0.5617f, 0.5966f,
-  0.4253f, 0.4352f, 0.4392f, 0.4563f, 0.4757f, 0.4920f, 0.5065f, 0.7214f, 0.5159f, 0.5337f, 0.5552f, 0.5791f, 0.6088f,
-  0.4479f, 0.4544f, 0.4664f, 0.4718f, 0.4873f, 0.5066f, 0.5246f, 0.5433f, 0.7484f, 0.5530f, 0.5750f, 0.5969f, 0.6264f,
-  0.4727f, 0.4809f, 0.4894f, 0.5027f, 0.5068f, 0.5250f, 0.5404f, 0.5554f, 0.5730f, 0.7757f, 0.5816f, 0.6076f, 0.6365f,
-  0.5017f, 0.5106f, 0.5169f, 0.5263f, 0.5336f, 0.5421f, 0.5600f, 0.5777f, 0.5926f, 0.6030f, 0.7984f, 0.6143f, 0.6420f,
-  0.5323f, 0.5408f, 0.5454f, 0.5576f, 0.5681f, 0.5746f, 0.5800f, 0.5972f, 0.6190f, 0.6277f, 0.6310f, 0.8246f, 0.6532f,
-  0.5723f, 0.5839f, 0.5898f, 0.5990f, 0.5989f, 0.6085f, 0.6225f, 0.6296f, 0.6457f, 0.6533f, 0.6609f, 0.6709f, 0.8524f,
+    0.5026f, 0.3228f, 0.3328f, 0.3440f, 0.3410f, 0.3469f, 0.3689f, 0.3928f, 0.4163f, 0.4453f, 0.4708f, 0.5032f, 0.5476f,
+    0.3584f, 0.5372f, 0.3525f, 0.3617f, 0.3628f, 0.3675f, 0.3760f, 0.4003f, 0.4262f, 0.4547f, 0.4820f, 0.5138f, 0.5584f,
+    0.3693f, 0.3868f, 0.5707f, 0.3820f, 0.3795f, 0.3850f, 0.3934f, 0.4070f, 0.4350f, 0.4610f, 0.4895f, 0.5255f, 0.5682f,
+    0.3784f, 0.3977f, 0.4161f, 0.6043f, 0.3989f, 0.4066f, 0.4143f, 0.4261f, 0.4430f, 0.4708f, 0.5004f, 0.5323f, 0.5741f,
+    0.3771f, 0.3962f, 0.4142f, 0.4296f, 0.6321f, 0.4263f, 0.4321f, 0.4461f, 0.4614f, 0.4771f, 0.5120f, 0.5402f, 0.5760f,
+    0.3822f, 0.4006f, 0.4189f, 0.4367f, 0.4539f, 0.6615f, 0.4498f, 0.4628f, 0.4801f, 0.4993f, 0.5193f, 0.5502f, 0.5891f,
+    0.4025f, 0.4095f, 0.4288f, 0.4444f, 0.4645f, 0.4789f, 0.6929f, 0.4832f, 0.4977f, 0.5164f, 0.5357f, 0.5617f, 0.5966f,
+    0.4253f, 0.4352f, 0.4392f, 0.4563f, 0.4757f, 0.4920f, 0.5065f, 0.7214f, 0.5159f, 0.5337f, 0.5552f, 0.5791f, 0.6088f,
+    0.4479f, 0.4544f, 0.4664f, 0.4718f, 0.4873f, 0.5066f, 0.5246f, 0.5433f, 0.7484f, 0.5530f, 0.5750f, 0.5969f, 0.6264f,
+    0.4727f, 0.4809f, 0.4894f, 0.5027f, 0.5068f, 0.5250f, 0.5404f, 0.5554f, 0.5730f, 0.7757f, 0.5816f, 0.6076f, 0.6365f,
+    0.5017f, 0.5106f, 0.5169f, 0.5263f, 0.5336f, 0.5421f, 0.5600f, 0.5777f, 0.5926f, 0.6030f, 0.7984f, 0.6143f, 0.6420f,
+    0.5323f, 0.5408f, 0.5454f, 0.5576f, 0.5681f, 0.5746f, 0.5800f, 0.5972f, 0.6190f, 0.6277f, 0.6310f, 0.8246f, 0.6532f,
+    0.5723f, 0.5839f, 0.5898f, 0.5990f, 0.5989f, 0.6085f, 0.6225f, 0.6296f, 0.6457f, 0.6533f, 0.6609f, 0.6709f, 0.8524f,
 };
 
 constexpr float PREFLOP_EQUITY_6MAX[169] = {
-  0.1536f, 0.0893f, 0.0947f, 0.1007f, 0.0905f, 0.0862f, 0.0904f, 0.0980f, 0.1057f, 0.1148f, 0.1234f, 0.1378f, 0.1609f,
-  0.1301f, 0.1622f, 0.1062f, 0.1132f, 0.1061f, 0.0990f, 0.0954f, 0.1018f, 0.1096f, 0.1191f, 0.1301f, 0.1413f, 0.1700f,
-  0.1366f, 0.1469f, 0.1726f, 0.1268f, 0.1206f, 0.1136f, 0.1089f, 0.1057f, 0.1136f, 0.1217f, 0.1335f, 0.1487f, 0.1735f,
-  0.1407f, 0.1552f, 0.1652f, 0.1844f, 0.1319f, 0.1300f, 0.1219f, 0.1193f, 0.1188f, 0.1268f, 0.1395f, 0.1525f, 0.1802f,
-  0.1309f, 0.1443f, 0.1600f, 0.1703f, 0.2008f, 0.1430f, 0.1395f, 0.1351f, 0.1339f, 0.1323f, 0.1446f, 0.1594f, 0.1745f,
-  0.1259f, 0.1404f, 0.1536f, 0.1686f, 0.1803f, 0.2195f, 0.1517f, 0.1520f, 0.1512f, 0.1478f, 0.1505f, 0.1637f, 0.1802f,
-  0.1343f, 0.1369f, 0.1501f, 0.1633f, 0.1775f, 0.1896f, 0.2389f, 0.1665f, 0.1687f, 0.1670f, 0.1684f, 0.1745f, 0.1925f,
-  0.1395f, 0.1443f, 0.1455f, 0.1584f, 0.1746f, 0.1879f, 0.2016f, 0.2674f, 0.1894f, 0.1891f, 0.1897f, 0.1948f, 0.2033f,
-  0.1479f, 0.1521f, 0.1571f, 0.1609f, 0.1733f, 0.1882f, 0.2053f, 0.2250f, 0.2985f, 0.2150f, 0.2171f, 0.2238f, 0.2293f,
-  0.1544f, 0.1606f, 0.1642f, 0.1701f, 0.1730f, 0.1867f, 0.2048f, 0.2233f, 0.2488f, 0.3349f, 0.2291f, 0.2354f, 0.2458f,
-  0.1677f, 0.1716f, 0.1755f, 0.1788f, 0.1835f, 0.1908f, 0.2084f, 0.2281f, 0.2501f, 0.2628f, 0.3797f, 0.2514f, 0.2587f,
-  0.1828f, 0.1858f, 0.1879f, 0.1951f, 0.2012f, 0.2087f, 0.2127f, 0.2317f, 0.2597f, 0.2695f, 0.2818f, 0.4291f, 0.2779f,
-  0.2058f, 0.2134f, 0.2170f, 0.2230f, 0.2173f, 0.2244f, 0.2343f, 0.2407f, 0.2662f, 0.2771f, 0.2920f, 0.3102f, 0.4894f,
+    0.1536f, 0.0893f, 0.0947f, 0.1007f, 0.0905f, 0.0862f, 0.0904f, 0.0980f, 0.1057f, 0.1148f, 0.1234f, 0.1378f, 0.1609f,
+    0.1301f, 0.1622f, 0.1062f, 0.1132f, 0.1061f, 0.0990f, 0.0954f, 0.1018f, 0.1096f, 0.1191f, 0.1301f, 0.1413f, 0.1700f,
+    0.1366f, 0.1469f, 0.1726f, 0.1268f, 0.1206f, 0.1136f, 0.1089f, 0.1057f, 0.1136f, 0.1217f, 0.1335f, 0.1487f, 0.1735f,
+    0.1407f, 0.1552f, 0.1652f, 0.1844f, 0.1319f, 0.1300f, 0.1219f, 0.1193f, 0.1188f, 0.1268f, 0.1395f, 0.1525f, 0.1802f,
+    0.1309f, 0.1443f, 0.1600f, 0.1703f, 0.2008f, 0.1430f, 0.1395f, 0.1351f, 0.1339f, 0.1323f, 0.1446f, 0.1594f, 0.1745f,
+    0.1259f, 0.1404f, 0.1536f, 0.1686f, 0.1803f, 0.2195f, 0.1517f, 0.1520f, 0.1512f, 0.1478f, 0.1505f, 0.1637f, 0.1802f,
+    0.1343f, 0.1369f, 0.1501f, 0.1633f, 0.1775f, 0.1896f, 0.2389f, 0.1665f, 0.1687f, 0.1670f, 0.1684f, 0.1745f, 0.1925f,
+    0.1395f, 0.1443f, 0.1455f, 0.1584f, 0.1746f, 0.1879f, 0.2016f, 0.2674f, 0.1894f, 0.1891f, 0.1897f, 0.1948f, 0.2033f,
+    0.1479f, 0.1521f, 0.1571f, 0.1609f, 0.1733f, 0.1882f, 0.2053f, 0.2250f, 0.2985f, 0.2150f, 0.2171f, 0.2238f, 0.2293f,
+    0.1544f, 0.1606f, 0.1642f, 0.1701f, 0.1730f, 0.1867f, 0.2048f, 0.2233f, 0.2488f, 0.3349f, 0.2291f, 0.2354f, 0.2458f,
+    0.1677f, 0.1716f, 0.1755f, 0.1788f, 0.1835f, 0.1908f, 0.2084f, 0.2281f, 0.2501f, 0.2628f, 0.3797f, 0.2514f, 0.2587f,
+    0.1828f, 0.1858f, 0.1879f, 0.1951f, 0.2012f, 0.2087f, 0.2127f, 0.2317f, 0.2597f, 0.2695f, 0.2818f, 0.4291f, 0.2779f,
+    0.2058f, 0.2134f, 0.2170f, 0.2230f, 0.2173f, 0.2244f, 0.2343f, 0.2407f, 0.2662f, 0.2771f, 0.2920f, 0.3102f, 0.4894f,
 };
 
 constexpr int CAT_HIGH_CARD = 0;
@@ -130,7 +124,10 @@ void init_tables() {
   std::memset(FLUSH_SCORE, 0, sizeof(FLUSH_SCORE));
   std::memset(TOP5_PACKED, 0, sizeof(TOP5_PACKED));
 
-  struct SM { int mask; int hi; };
+  struct SM {
+    int mask;
+    int hi;
+  };
   SM sms[10];
   for (int i = 0; i < 9; ++i) {
     int hi = 12 - i;
@@ -206,7 +203,10 @@ inline int32_t eval_from_masks(const int suit_masks[4], const int rc[13]) {
     int rem_mask = all_mask & ~((1 << pair1) | (1 << pair2));
     int k1 = 0;
     for (int r = 12; r >= 0; --r) {
-      if ((rem_mask >> r) & 1) { k1 = r; break; }
+      if ((rem_mask >> r) & 1) {
+        k1 = r;
+        break;
+      }
     }
     int32_t s2p = (CAT_TWO_PAIR << 20) | (pair1 << 16) | (pair2 << 12) | (k1 << 8);
     if (s2p > score) score = s2p;
@@ -232,7 +232,10 @@ inline int32_t eval_from_masks(const int suit_masks[4], const int rc[13]) {
     int rem_mask = all_mask & ~(1 << quad_r);
     int k1 = 0;
     for (int r = 12; r >= 0; --r) {
-      if ((rem_mask >> r) & 1) { k1 = r; break; }
+      if ((rem_mask >> r) & 1) {
+        k1 = r;
+        break;
+      }
     }
     int32_t s4k = (CAT_FOUR_OF_A_KIND << 20) | (quad_r << 16) | (k1 << 12);
     if (s4k > score) score = s4k;
@@ -274,11 +277,15 @@ float compute_single_hand_strength_pct(int32_t c0, int32_t c1, const int32_t* vi
 
   int r0 = c0 >> 2, s0 = c0 & 3, r1 = c1 >> 2, s1 = c1 & 3;
   int bs0 = suit_masks[s0], bs1 = suit_masks[s1];
-  suit_masks[s0] |= (1 << r0); rc[r0]++;
-  suit_masks[s1] |= (1 << r1); rc[r1]++;
+  suit_masks[s0] |= (1 << r0);
+  rc[r0]++;
+  suit_masks[s1] |= (1 << r1);
+  rc[r1]++;
   int32_t hero_sc = eval_from_masks(suit_masks, rc);
-  suit_masks[s0] = bs0; suit_masks[s1] = bs1;
-  rc[r0]--; rc[r1]--;
+  suit_masks[s0] = bs0;
+  suit_masks[s1] = bs1;
+  rc[r0]--;
+  rc[r1]--;
 
   int wins = 0, ties = 0, total = 0;
   for (int i = 0; i < n_rem; ++i) {
@@ -306,11 +313,8 @@ float compute_single_hand_strength_pct(int32_t c0, int32_t c1, const int32_t* vi
   return static_cast<float>((wins + 0.5 * ties) / static_cast<double>(total));
 }
 
-void compute_board_hs_all_seats(
-    const int32_t hole[NUM_SEATS][2],
-    const int32_t* vis_board,
-    int vis,
-    float out_hs[NUM_SEATS]) {
+void compute_board_hs_all_seats(const int32_t hole[NUM_SEATS][2], const int32_t* vis_board, int vis,
+                                float out_hs[NUM_SEATS]) {
   int suit_masks[4] = {0, 0, 0, 0};
   int rc[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   uint8_t on_board[52] = {0};
@@ -406,8 +410,12 @@ struct Xoshiro256PlusPlus {
   inline uint64_t next_u64() {
     uint64_t res = rotl(s[0] + s[3], 23) + s[0];
     uint64_t t = s[1] << 17;
-    s[2] ^= s[0]; s[3] ^= s[1]; s[1] ^= s[2]; s[0] ^= s[3];
-    s[2] ^= t; s[3] = rotl(s[3], 45);
+    s[2] ^= s[0];
+    s[3] ^= s[1];
+    s[1] ^= s[2];
+    s[0] ^= s[3];
+    s[2] ^= t;
+    s[3] = rotl(s[3], 45);
     return res;
   }
   inline double next_f64() { return (next_u64() >> 11) * (1.0 / 9007199254740992.0); }
@@ -443,9 +451,7 @@ inline Street next_street(Street s) {
 
 constexpr std::array<int, 4> VISIBLE_BOARD_CARDS = {0, 3, 4, 5};
 
-inline int visible_board_cards(Street s) {
-  return VISIBLE_BOARD_CARDS[street_index(s)];
-}
+inline int visible_board_cards(Street s) { return VISIBLE_BOARD_CARDS[street_index(s)]; }
 
 inline int highest_unseen_card_of_suit(const uint8_t on_board[52], int suit) {
   for (int r = 12; r >= 0; --r) {
@@ -548,17 +554,11 @@ inline int32_t seat_stack(const SeatState& seat) {
   return 0;
 }
 
-inline bool is_active_seat(const SeatState& seat) {
-  return std::holds_alternative<ActiveSeat>(seat);
-}
+inline bool is_active_seat(const SeatState& seat) { return std::holds_alternative<ActiveSeat>(seat); }
 
-inline bool is_all_in_seat(const SeatState& seat) {
-  return std::holds_alternative<AllInSeat>(seat);
-}
+inline bool is_all_in_seat(const SeatState& seat) { return std::holds_alternative<AllInSeat>(seat); }
 
-inline bool is_folded_seat(const SeatState& seat) {
-  return std::holds_alternative<FoldedSeat>(seat);
-}
+inline bool is_folded_seat(const SeatState& seat) { return std::holds_alternative<FoldedSeat>(seat); }
 
 inline SeatState deduct_chips(const ActiveSeat& seat, int32_t paid) {
   if (paid < 0 || paid > seat.stack) std::abort();
@@ -593,8 +593,7 @@ struct HandState {
   uint8_t board_idx = 0;
   RiverRunout river{};
   SeatState seats[NUM_SEATS] = {
-    FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0},
-    FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0},
+      FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0},
   };
   int32_t street_bets[NUM_SEATS];
   int32_t total_bets[NUM_SEATS];
@@ -614,17 +613,11 @@ struct HandState {
   bool allow_non_sb_open_limp = false;
 };
 
-inline bool is_terminal(const HandState& st) {
-  return std::holds_alternative<TerminalPhase>(st.phase);
-}
+inline bool is_terminal(const HandState& st) { return std::holds_alternative<TerminalPhase>(st.phase); }
 
-inline int acting_seat(const HandState& st) {
-  return std::get<ActivePhase>(st.phase).acting_seat;
-}
+inline int acting_seat(const HandState& st) { return std::get<ActivePhase>(st.phase).acting_seat; }
 
-inline const TerminalPhase& terminal_phase(const HandState& st) {
-  return std::get<TerminalPhase>(st.phase);
-}
+inline const TerminalPhase& terminal_phase(const HandState& st) { return std::get<TerminalPhase>(st.phase); }
 
 inline bool bit_get(uint8_t m, int i) { return ((m >> i) & 1) != 0; }
 inline void bit_set(uint8_t& m, int i) { m |= static_cast<uint8_t>(1u << i); }
@@ -636,7 +629,8 @@ inline bool can_reopen(const HandState& st, int s) {
 
 inline int count_live(const HandState& st) {
   int c = 0;
-  for (int i = 0; i < NUM_SEATS; ++i) if (!is_folded_seat(st.seats[i])) ++c;
+  for (int i = 0; i < NUM_SEATS; ++i)
+    if (!is_folded_seat(st.seats[i])) ++c;
   return c;
 }
 
@@ -657,8 +651,8 @@ inline int find_next_actor(const HandState& st, int after_seat) {
   return -1;
 }
 
-void resolve_showdown_with_ranks(
-    const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS], int32_t payoffs[NUM_SEATS]) {
+void resolve_showdown_with_ranks(const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS],
+                                 int32_t payoffs[NUM_SEATS]) {
   int live_idx[NUM_SEATS];
   int n_live = 0;
   int winnings[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
@@ -801,9 +795,7 @@ void finish_allin_raoblackwell(HandState& st, const DealData& deal, int vis) {
 
   TerminalPhase term{};
   double denom = static_cast<double>(num_runouts) * static_cast<double>(BIG_BLIND);
-  for (int i = 0; i < NUM_SEATS; ++i) {
-    term.payoffs_bb[i] = static_cast<float>(sum_payoffs[i] / denom);
-  }
+  for (int i = 0; i < NUM_SEATS; ++i) { term.payoffs_bb[i] = static_cast<float>(sum_payoffs[i] / denom); }
   st.phase = term;
 }
 
@@ -830,8 +822,8 @@ inline void advance_street(HandState& st, const DealData& deal) {
   st.phase = ActivePhase{static_cast<int8_t>(nxt)};
 }
 
-void compute_legal_actions(
-    const HandState& st, const DealData& deal, uint8_t mask[NUM_ACTIONS], int32_t amounts[NUM_ACTIONS]) {
+void compute_legal_actions(const HandState& st, const DealData& deal, uint8_t mask[NUM_ACTIONS],
+                           int32_t amounts[NUM_ACTIONS]) {
   std::memset(mask, 0, NUM_ACTIONS);
   std::memset(amounts, 0, sizeof(int32_t) * NUM_ACTIONS);
   if (is_terminal(st)) return;
@@ -843,14 +835,8 @@ void compute_legal_actions(
 
   bool can_raise = can_reopen(st, s) && (actor_stack > to_call) && (st.raises_this_street < MAX_RAISES_PER_STREET);
   if (to_call > 0) mask[ACT_FOLD] = 1;
-  bool forbid_limp = (
-      !st.allow_non_sb_open_limp &&
-      st.street == Street::Preflop &&
-      st.raises_this_street == 0 &&
-      to_call > 0 &&
-      !st.has_preflop_call &&
-      s != st.sb_seat &&
-      can_raise);
+  bool forbid_limp = (!st.allow_non_sb_open_limp && st.street == Street::Preflop && st.raises_this_street == 0 &&
+                      to_call > 0 && !st.has_preflop_call && s != st.sb_seat && can_raise);
   if (!forbid_limp) mask[ACT_CHECK_CALL] = 1;
 
   if (!can_raise) return;
@@ -912,7 +898,10 @@ void compute_legal_actions(
     for (int j = 0; j < n_acc; ++j) {
       int prev = accepted[j];
       int tol = std::max(BIG_BLIND / 2, static_cast<int>(0.12 * prev));
-      if (std::abs(amt - prev) <= tol) { dup = true; break; }
+      if (std::abs(amt - prev) <= tol) {
+        dup = true;
+        break;
+      }
     }
     if (dup) continue;
     mask[a] = 1;
@@ -931,8 +920,8 @@ inline void push_history(HandState& st, const ActionRec& rec) {
   st.hist_count++;
 }
 
-void apply_abstract_action(
-    HandState& st, const DealData& deal, AbstractAction act, const int32_t amounts[NUM_ACTIONS]) {
+void apply_abstract_action(HandState& st, const DealData& deal, AbstractAction act,
+                           const int32_t amounts[NUM_ACTIONS]) {
   int s = acting_seat(st);
   const ActiveSeat active = std::get<ActiveSeat>(st.seats[s]);
   int pot_before = st.pot;
@@ -956,10 +945,8 @@ void apply_abstract_action(
       if (st.street == Street::Preflop) st.has_preflop_call = true;
       bit_set(st.has_acted_mask, s);
       st.acted_at_bet[s] = st.current_bet;
-      push_history(st, {
-        static_cast<int8_t>(s), st.street,
-        CallActionRec{paid / bb, paid / static_cast<float>(std::max(pot_before, BIG_BLIND))}
-      });
+      push_history(st, {static_cast<int8_t>(s), st.street,
+                        CallActionRec{paid / bb, paid / static_cast<float>(std::max(pot_before, BIG_BLIND))}});
       break;
     }
     case AbstractAction::RaiseSmall:
@@ -995,14 +982,12 @@ void apply_abstract_action(
       }
       bit_set(st.has_acted_mask, s);
       st.acted_at_bet[s] = st.current_bet;
-      push_history(st, {
-        static_cast<int8_t>(s), st.street,
-        RaiseActionRec{paid / bb, paid / static_cast<float>(std::max(pot_before, BIG_BLIND)), is_shove}
-      });
+      push_history(st,
+                   {static_cast<int8_t>(s), st.street,
+                    RaiseActionRec{paid / bb, paid / static_cast<float>(std::max(pot_before, BIG_BLIND)), is_shove}});
       break;
     }
-    default:
-      std::abort();
+    default: std::abort();
   }
 
   if (count_live(st) <= 1) {
@@ -1019,12 +1004,8 @@ inline float log_bb(float v) {
   return std::log1p(v) / LOG_SCALE;
 }
 
-void encode_state_vec(
-    const HandState& st,
-    const DealData& deal,
-    const uint8_t mask[NUM_ACTIONS],
-    const int32_t amounts[NUM_ACTIONS],
-    float* out) {
+void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t mask[NUM_ACTIONS],
+                      const int32_t amounts[NUM_ACTIONS], float* out) {
   std::memset(out, 0, sizeof(float) * FEATURE_DIM);
   int hero = acting_seat(st);
   float bb = static_cast<float>(BIG_BLIND);
@@ -1040,7 +1021,9 @@ void encode_state_vec(
     if (f[0] < f[1]) std::swap(f[0], f[1]);
     if (f[1] < f[2]) std::swap(f[1], f[2]);
     if (f[0] < f[1]) std::swap(f[0], f[1]);
-    raw_c[2] = f[0]; raw_c[3] = f[1]; raw_c[4] = f[2];
+    raw_c[2] = f[0];
+    raw_c[3] = f[1];
+    raw_c[4] = f[2];
   } else {
     raw_c[2] = raw_c[3] = raw_c[4] = ABSENT_CARD;
   }
@@ -1079,7 +1062,8 @@ void encode_state_vec(
     out[14 + cat] = 1.0f;
   } else {
     int32_t all_c[7];
-    all_c[0] = c0; all_c[1] = c1;
+    all_c[0] = c0;
+    all_c[1] = c1;
     int max_b_rank = -1;
     int b_rc[13] = {0};
     int b_sc[4] = {0};
@@ -1134,7 +1118,8 @@ void encode_state_vec(
     out[26] = is_overpair ? 1.0f : 0.0f;
 
     int max_mult = 0;
-    for (int r = 0; r < 13; ++r) if (b_rc[r] > max_mult) max_mult = b_rc[r];
+    for (int r = 0; r < 13; ++r)
+      if (b_rc[r] > max_mult) max_mult = b_rc[r];
     int max_suit = 0;
     int flush_suit = 0;
     for (int su = 0; su < 4; ++su) {
@@ -1150,8 +1135,8 @@ void encode_state_vec(
     out[31] = max_b_rank / 12.0f;
 
     out[POSTFLOP_EXTRA_OFFSET + 0] = (st.street == Street::River)
-        ? river.hs[hero]
-        : deal.hs_flop_turn[st.board_idx][hero][st.street == Street::Flop ? 0 : 1];
+                                         ? river.hs[hero]
+                                         : deal.hs_flop_turn[st.board_idx][hero][st.street == Street::Flop ? 0 : 1];
     out[POSTFLOP_EXTRA_OFFSET + 1] = ((sc >> 16) & 0xF) / 12.0f;
     out[POSTFLOP_EXTRA_OFFSET + 2] = ((sc >> 12) & 0xF) / 12.0f;
 
@@ -1173,9 +1158,7 @@ void encode_state_vec(
       }
     }
 
-    if (vis == 5) {
-      out[POSTFLOP_EXTRA_OFFSET + 8] = (sc == river.board_score) ? 1.0f : 0.0f;
-    }
+    if (vis == 5) { out[POSTFLOP_EXTRA_OFFSET + 8] = (sc == river.board_score) ? 1.0f : 0.0f; }
   }
 
   out[32 + street_index(st.street)] = 1.0f;
@@ -1277,9 +1260,8 @@ void init_root_state(HandState& st, const DealData& deal, int deal_idx) {
   st.river = deal.rivers[0].primary;
   for (int i = 0; i < NUM_SEATS; ++i) {
     if (deal.initial_stacks[i] < 0) std::abort();
-    st.seats[i] = (deal.initial_stacks[i] == 0)
-        ? SeatState{FoldedSeat{0}}
-        : SeatState{ActiveSeat{deal.initial_stacks[i]}};
+    st.seats[i] =
+        (deal.initial_stacks[i] == 0) ? SeatState{FoldedSeat{0}} : SeatState{ActiveSeat{deal.initial_stacks[i]}};
   }
   int sb_seat = (deal.button + 1) % NUM_SEATS;
   int bb_seat = (deal.button + 2) % NUM_SEATS;
@@ -1328,7 +1310,8 @@ double validate_legal_probs(const uint8_t mask[NUM_ACTIONS], const float probs[N
   return total;
 }
 
-AbstractAction sample_legal_action(const uint8_t mask[NUM_ACTIONS], const float probs[NUM_ACTIONS], Xoshiro256PlusPlus& rng) {
+AbstractAction sample_legal_action(const uint8_t mask[NUM_ACTIONS], const float probs[NUM_ACTIONS],
+                                   Xoshiro256PlusPlus& rng) {
   int last_pos = -1;
   double total = validate_legal_probs(mask, probs, last_pos);
   double u = rng.next_f64() * total;
@@ -1372,15 +1355,9 @@ struct TreeNode {
 };
 
 using InferCallback = int32_t (*)(int32_t n, const float* feats, const uint8_t* masks, float* probs);
-using WaveCallback = int32_t (*)(
-    int64_t adv_n,
-    const float* adv_feats,
-    const uint8_t* adv_masks,
-    const float* adv_regrets,
-    int64_t strat_n,
-    const float* strat_feats,
-    const uint8_t* strat_masks,
-    const float* strat_probs);
+using WaveCallback = int32_t (*)(int64_t adv_n, const float* adv_feats, const uint8_t* adv_masks,
+                                 const float* adv_regrets, int64_t strat_n, const float* strat_feats,
+                                 const uint8_t* strat_masks, const float* strat_probs);
 
 struct BatchResult {
   std::vector<float> adv_feats;
@@ -1401,11 +1378,8 @@ enum class StackMode : int32_t {
   Variable = 1,
 };
 
-void populate_river_runout(
-    const int32_t hole[NUM_SEATS][2],
-    const int32_t board4[4],
-    int32_t river_card,
-    RiverRunout& out) {
+void populate_river_runout(const int32_t hole[NUM_SEATS][2], const int32_t board4[4], int32_t river_card,
+                           RiverRunout& out) {
   int32_t b5[5] = {board4[0], board4[1], board4[2], board4[3], river_card};
   out.card = river_card;
   for (int s = 0; s < NUM_SEATS; ++s) {
@@ -1434,18 +1408,10 @@ void populate_deal_board(DealData& d, int b_idx, const int32_t rem40[40], uint8_
   }
 }
 
-void deal_and_evaluate_batch(
-    std::vector<DealData>& deals,
-    int32_t num_deals,
-    int32_t deal_offset,
-    int32_t chance_branches,
-    int32_t turn_chance_branches,
-    int32_t open_limp_pct,
-    int32_t sizing_jitter_pct,
-    uint64_t seed,
-    StackMode stack_mode,
-    double log_min,
-    double log_max) {
+void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, int32_t deal_offset,
+                             int32_t chance_branches, int32_t turn_chance_branches, int32_t open_limp_pct,
+                             int32_t sizing_jitter_pct, uint64_t seed, StackMode stack_mode, double log_min,
+                             double log_max) {
   const uint8_t num_rivers = static_cast<uint8_t>(turn_chance_branches);
 #pragma omp parallel for schedule(static)
   for (int32_t i = 0; i < num_deals; ++i) {
@@ -1521,36 +1487,22 @@ enum class ChanceSplitKind : uint8_t {
   River = 2,
 };
 
-inline ChanceSplitKind chance_split_kind(
-    const HandState& parent_st,
-    const HandState& child_st,
-    const DealData& deal,
-    int32_t chance_branches,
-    int32_t hand_nodes,
-    int32_t max_nodes_per_hand) {
-  if (is_terminal(child_st) || hand_nodes >= max_nodes_per_hand) {
-    return ChanceSplitKind::None;
-  }
-  if (chance_branches > 1 &&
-      parent_st.street == Street::Preflop &&
-      child_st.street == Street::Flop) {
+inline ChanceSplitKind chance_split_kind(const HandState& parent_st, const HandState& child_st, const DealData& deal,
+                                         int32_t chance_branches, int32_t hand_nodes, int32_t max_nodes_per_hand) {
+  if (is_terminal(child_st) || hand_nodes >= max_nodes_per_hand) { return ChanceSplitKind::None; }
+  if (chance_branches > 1 && parent_st.street == Street::Preflop && child_st.street == Street::Flop) {
     return ChanceSplitKind::Flop;
   }
-  if (deal.rivers[child_st.board_idx].alternate.has_value() &&
-      parent_st.street == Street::Turn &&
+  if (deal.rivers[child_st.board_idx].alternate.has_value() && parent_st.street == Street::Turn &&
       child_st.street == Street::River) {
     return ChanceSplitKind::River;
   }
   return ChanceSplitKind::None;
 }
 
-inline void spawn_chance_children(
-    int32_t chance_nid,
-    ChanceSplitKind kind,
-    const DealData& deal,
-    std::vector<TreeNode>& nodes,
-    std::vector<int32_t>& next_frontier,
-    std::vector<int32_t>& hand_node_counts) {
+inline void spawn_chance_children(int32_t chance_nid, ChanceSplitKind kind, const DealData& deal,
+                                  std::vector<TreeNode>& nodes, std::vector<int32_t>& next_frontier,
+                                  std::vector<int32_t>& hand_node_counts) {
   HandState base_st = nodes[chance_nid].state;
   int32_t h_idx = nodes[chance_nid].hand_idx;
   int8_t trav_seat = nodes[chance_nid].traverser;
@@ -1578,23 +1530,13 @@ inline void spawn_chance_children(
   nodes[chance_nid].expansion = ChanceExpansion{child_ids[0], child_ids[1]};
 }
 
-bool expand_wave_frontier(
-    const std::vector<DealData>& deals,
-    std::vector<TreeNode>& nodes,
-    std::vector<int32_t>& hand_node_counts,
-    std::vector<int32_t>& frontier,
-    std::vector<int32_t>& next_frontier,
-    std::vector<int32_t>& active_ids,
-    std::vector<float>& wave_feats,
-    std::vector<uint8_t>& wave_masks,
-    std::vector<int32_t>& wave_amounts,
-    std::vector<float>& wave_probs,
-    std::vector<float>& trav_feats_store,
-    BatchResult* res,
-    int32_t max_nodes_per_hand,
-    int32_t chance_branches,
-    Xoshiro256PlusPlus& wave_rng,
-    InferCallback infer_cb) {
+bool expand_wave_frontier(const std::vector<DealData>& deals, std::vector<TreeNode>& nodes,
+                          std::vector<int32_t>& hand_node_counts, std::vector<int32_t>& frontier,
+                          std::vector<int32_t>& next_frontier, std::vector<int32_t>& active_ids,
+                          std::vector<float>& wave_feats, std::vector<uint8_t>& wave_masks,
+                          std::vector<int32_t>& wave_amounts, std::vector<float>& wave_probs,
+                          std::vector<float>& trav_feats_store, BatchResult* res, int32_t max_nodes_per_hand,
+                          int32_t chance_branches, Xoshiro256PlusPlus& wave_rng, InferCallback infer_cb) {
   while (!frontier.empty()) {
     active_ids.clear();
     for (int32_t nid : frontier) {
@@ -1624,9 +1566,7 @@ bool expand_wave_frontier(
       encode_state_vec(tn.state, d, m_ptr, a_ptr, f_ptr);
     }
 
-    if (infer_cb(n_act, wave_feats.data(), wave_masks.data(), wave_probs.data()) != 0) {
-      return false;
-    }
+    if (infer_cb(n_act, wave_feats.data(), wave_masks.data(), wave_probs.data()) != 0) { return false; }
 
     next_frontier.clear();
     for (int32_t k = 0; k < n_act; ++k) {
@@ -1664,9 +1604,8 @@ bool expand_wave_frontier(
           apply_abstract_action(child.state, deals[parent_st.deal_idx], act, a_ptr);
           int32_t cid = static_cast<int32_t>(nodes.size());
           nodes.push_back(child);
-          ChanceSplitKind split_k = chance_split_kind(
-              parent_st, child.state, deals[parent_st.deal_idx], chance_branches,
-              hand_node_counts[h_idx], max_nodes_per_hand);
+          ChanceSplitKind split_k = chance_split_kind(parent_st, child.state, deals[parent_st.deal_idx],
+                                                      chance_branches, hand_node_counts[h_idx], max_nodes_per_hand);
           if (split_k != ChanceSplitKind::None) {
             pending_chance[n_pending] = cid;
             pending_kind[n_pending] = split_k;
@@ -1689,9 +1628,8 @@ bool expand_wave_frontier(
         nodes[nid].expansion = te;
 
         for (int j = 0; j < n_pending; ++j) {
-          spawn_chance_children(
-              pending_chance[j], pending_kind[j], deals[parent_st.deal_idx],
-              nodes, next_frontier, hand_node_counts);
+          spawn_chance_children(pending_chance[j], pending_kind[j], deals[parent_st.deal_idx], nodes, next_frontier,
+                                hand_node_counts);
         }
       } else {
         if (!is_trav) {
@@ -1714,12 +1652,10 @@ bool expand_wave_frontier(
         int32_t cid = static_cast<int32_t>(nodes.size());
         nodes.push_back(child);
         nodes[nid].expansion = SampledExpansion{cid};
-        ChanceSplitKind split_k = chance_split_kind(
-            parent_st, child.state, deals[parent_st.deal_idx], chance_branches,
-            hand_node_counts[h_idx], max_nodes_per_hand);
+        ChanceSplitKind split_k = chance_split_kind(parent_st, child.state, deals[parent_st.deal_idx], chance_branches,
+                                                    hand_node_counts[h_idx], max_nodes_per_hand);
         if (split_k != ChanceSplitKind::None) {
-          spawn_chance_children(
-              cid, split_k, deals[parent_st.deal_idx], nodes, next_frontier, hand_node_counts);
+          spawn_chance_children(cid, split_k, deals[parent_st.deal_idx], nodes, next_frontier, hand_node_counts);
         } else {
           next_frontier.push_back(cid);
         }
@@ -1730,10 +1666,7 @@ bool expand_wave_frontier(
   return true;
 }
 
-void backup_wave_values(
-    std::vector<TreeNode>& nodes,
-    const std::vector<float>& trav_feats_store,
-    BatchResult* res) {
+void backup_wave_values(std::vector<TreeNode>& nodes, const std::vector<float>& trav_feats_store, BatchResult* res) {
   for (int32_t nid = static_cast<int32_t>(nodes.size()) - 1; nid >= 0; --nid) {
     TreeNode& tn = nodes[nid];
     if (is_terminal(tn.state)) continue;
@@ -1773,15 +1706,11 @@ extern "C" {
 void eval_7cards_c(const int32_t* cards, int32_t n, int32_t* out_scores) {
   init_tables();
 #pragma omp parallel for schedule(static) if (n > 256)
-  for (int32_t i = 0; i < n; ++i) {
-    out_scores[i] = eval_hand_5to7(cards + i * 7, 7);
-  }
+  for (int32_t i = 0; i < n; ++i) { out_scores[i] = eval_hand_5to7(cards + i * 7, 7); }
 }
 
 float hand_strength_pct_c(int32_t c0, int32_t c1, const int32_t* vis_board, int32_t vis) {
-  if (vis_board == nullptr || vis < 3 || vis > 5 || c0 < 0 || c0 >= 52 || c1 < 0 || c1 >= 52) {
-    std::abort();
-  }
+  if (vis_board == nullptr || vis < 3 || vis > 5 || c0 < 0 || c0 >= 52 || c1 < 0 || c1 >= 52) { std::abort(); }
   uint8_t seen[52] = {0};
   seen[c0] = 1;
   if (seen[c1]) std::abort();
@@ -1795,32 +1724,18 @@ float hand_strength_pct_c(int32_t c0, int32_t c1, const int32_t* vis_board, int3
   return compute_single_hand_strength_pct(c0, c1, vis_board, vis);
 }
 
-bool run_traversals_impl(
-    int32_t num_traversals,
-    int32_t batch_size,
-    int32_t stack_mode,
-    float min_stack_bb,
-    float max_stack_bb,
-    int32_t max_nodes_per_hand,
-    int32_t chance_branches,
-    int32_t turn_chance_branches,
-    int32_t open_limp_pct,
-    int32_t sizing_jitter_pct,
-    uint64_t seed,
-    InferCallback infer_cb,
-    WaveCallback wave_cb,
-    BatchResult& res,
-    int64_t& total_adv,
-    int64_t& total_strat) {
+bool run_traversals_impl(int32_t num_traversals, int32_t batch_size, int32_t stack_mode, float min_stack_bb,
+                         float max_stack_bb, int32_t max_nodes_per_hand, int32_t chance_branches,
+                         int32_t turn_chance_branches, int32_t open_limp_pct, int32_t sizing_jitter_pct, uint64_t seed,
+                         InferCallback infer_cb, WaveCallback wave_cb, BatchResult& res, int64_t& total_adv,
+                         int64_t& total_strat) {
   constexpr float MAX_STACK_BB = static_cast<float>(INT32_MAX / (16 * BIG_BLIND));
-  if (num_traversals < 0 || batch_size <= 0 || max_nodes_per_hand <= 0 ||
-      chance_branches < 1 || chance_branches > MAX_BOARDS ||
-      turn_chance_branches < 1 || turn_chance_branches > MAX_BOARDS ||
-      open_limp_pct < 0 || open_limp_pct > 100 ||
-      sizing_jitter_pct < 0 || sizing_jitter_pct > 100 ||
-      (stack_mode != 0 && stack_mode != 1) || infer_cb == nullptr ||
-      !std::isfinite(min_stack_bb) || !std::isfinite(max_stack_bb) ||
-      min_stack_bb <= 0.0f || min_stack_bb > max_stack_bb || max_stack_bb > MAX_STACK_BB) {
+  if (num_traversals < 0 || batch_size <= 0 || max_nodes_per_hand <= 0 || chance_branches < 1 ||
+      chance_branches > MAX_BOARDS || turn_chance_branches < 1 || turn_chance_branches > MAX_BOARDS ||
+      open_limp_pct < 0 || open_limp_pct > 100 || sizing_jitter_pct < 0 || sizing_jitter_pct > 100 ||
+      (stack_mode != 0 && stack_mode != 1) || infer_cb == nullptr || !std::isfinite(min_stack_bb) ||
+      !std::isfinite(max_stack_bb) || min_stack_bb <= 0.0f || min_stack_bb > max_stack_bb ||
+      max_stack_bb > MAX_STACK_BB) {
     return false;
   }
   const StackMode mode = (stack_mode == 0) ? StackMode::Fixed : StackMode::Variable;
@@ -1858,9 +1773,8 @@ bool run_traversals_impl(
     hand_node_counts.assign(cur_b, 1);
     trav_feats_store.clear();
 
-    deal_and_evaluate_batch(
-        deals, num_deals, deal_offset, chance_branches, turn_chance_branches, open_limp_pct,
-        sizing_jitter_pct, seed, mode, log_min, log_max);
+    deal_and_evaluate_batch(deals, num_deals, deal_offset, chance_branches, turn_chance_branches, open_limp_pct,
+                            sizing_jitter_pct, seed, mode, log_min, log_max);
     deal_offset += num_deals;
 
     nodes.resize(cur_b);
@@ -1879,25 +1793,17 @@ bool run_traversals_impl(
     Xoshiro256PlusPlus wave_rng(seed ^ (static_cast<uint64_t>(hand_offset + 7919) * 0xbf58476d1ce4e5b9ULL));
     hand_offset += cur_b;
 
-    if (!expand_wave_frontier(
-            deals, nodes, hand_node_counts, frontier, next_frontier, active_ids,
-            wave_feats, wave_masks, wave_amounts, wave_probs, trav_feats_store,
-            &res, max_nodes_per_hand, chance_branches, wave_rng, infer_cb)) {
+    if (!expand_wave_frontier(deals, nodes, hand_node_counts, frontier, next_frontier, active_ids, wave_feats,
+                              wave_masks, wave_amounts, wave_probs, trav_feats_store, &res, max_nodes_per_hand,
+                              chance_branches, wave_rng, infer_cb)) {
       return false;
     }
 
     res.nodes_visited += static_cast<int64_t>(nodes.size());
     backup_wave_values(nodes, trav_feats_store, &res);
     if (wave_cb != nullptr) {
-      if (wave_cb(
-              res.adv_count,
-              res.adv_feats.data(),
-              res.adv_masks.data(),
-              res.adv_regrets.data(),
-              res.strat_count,
-              res.strat_feats.data(),
-              res.strat_masks.data(),
-              res.strat_probs.data()) != 0) {
+      if (wave_cb(res.adv_count, res.adv_feats.data(), res.adv_masks.data(), res.adv_regrets.data(), res.strat_count,
+                  res.strat_feats.data(), res.strat_masks.data(), res.strat_probs.data()) != 0) {
         return false;
       }
       total_adv += res.adv_count;
@@ -1919,57 +1825,32 @@ bool run_traversals_impl(
   return true;
 }
 
-void* run_traversals_c(
-    int32_t num_traversals,
-    int32_t batch_size,
-    int32_t stack_mode,
-    float min_stack_bb,
-    float max_stack_bb,
-    int32_t max_nodes_per_hand,
-    int32_t chance_branches,
-    int32_t turn_chance_branches,
-    int32_t open_limp_pct,
-    int32_t sizing_jitter_pct,
-    uint64_t seed,
-    InferCallback infer_cb) {
+void* run_traversals_c(int32_t num_traversals, int32_t batch_size, int32_t stack_mode, float min_stack_bb,
+                       float max_stack_bb, int32_t max_nodes_per_hand, int32_t chance_branches,
+                       int32_t turn_chance_branches, int32_t open_limp_pct, int32_t sizing_jitter_pct, uint64_t seed,
+                       InferCallback infer_cb) {
   auto* res = new BatchResult();
   int64_t total_adv = 0, total_strat = 0;
-  if (!run_traversals_impl(
-          num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand,
-          chance_branches, turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, infer_cb,
-          nullptr, *res, total_adv, total_strat)) {
+  if (!run_traversals_impl(num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand,
+                           chance_branches, turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, infer_cb,
+                           nullptr, *res, total_adv, total_strat)) {
     delete res;
     return nullptr;
   }
   return res;
 }
 
-int32_t stream_traversals_c(
-    int32_t num_traversals,
-    int32_t batch_size,
-    int32_t stack_mode,
-    float min_stack_bb,
-    float max_stack_bb,
-    int32_t max_nodes_per_hand,
-    int32_t chance_branches,
-    int32_t turn_chance_branches,
-    int32_t open_limp_pct,
-    int32_t sizing_jitter_pct,
-    uint64_t seed,
-    InferCallback infer_cb,
-    WaveCallback wave_cb,
-    int64_t* out_nodes,
-    int64_t* out_adv_n,
-    int64_t* out_strat_n) {
-  if (wave_cb == nullptr || out_nodes == nullptr || out_adv_n == nullptr || out_strat_n == nullptr) {
-    return 1;
-  }
+int32_t stream_traversals_c(int32_t num_traversals, int32_t batch_size, int32_t stack_mode, float min_stack_bb,
+                            float max_stack_bb, int32_t max_nodes_per_hand, int32_t chance_branches,
+                            int32_t turn_chance_branches, int32_t open_limp_pct, int32_t sizing_jitter_pct,
+                            uint64_t seed, InferCallback infer_cb, WaveCallback wave_cb, int64_t* out_nodes,
+                            int64_t* out_adv_n, int64_t* out_strat_n) {
+  if (wave_cb == nullptr || out_nodes == nullptr || out_adv_n == nullptr || out_strat_n == nullptr) { return 1; }
   BatchResult wave_res{};
   int64_t total_adv = 0, total_strat = 0;
-  if (!run_traversals_impl(
-          num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand,
-          chance_branches, turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, infer_cb,
-          wave_cb, wave_res, total_adv, total_strat)) {
+  if (!run_traversals_impl(num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand,
+                           chance_branches, turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, infer_cb,
+                           wave_cb, wave_res, total_adv, total_strat)) {
     return 1;
   }
   *out_nodes = wave_res.nodes_visited;
@@ -1978,17 +1859,9 @@ int32_t stream_traversals_c(
   return 0;
 }
 
-void get_batch_result_c(
-    void* handle,
-    int64_t* out_nodes,
-    int64_t* out_adv_n,
-    const float** out_adv_feats,
-    const uint8_t** out_adv_masks,
-    const float** out_adv_regrets,
-    int64_t* out_strat_n,
-    const float** out_strat_feats,
-    const uint8_t** out_strat_masks,
-    const float** out_strat_probs) {
+void get_batch_result_c(void* handle, int64_t* out_nodes, int64_t* out_adv_n, const float** out_adv_feats,
+                        const uint8_t** out_adv_masks, const float** out_adv_regrets, int64_t* out_strat_n,
+                        const float** out_strat_feats, const uint8_t** out_strat_masks, const float** out_strat_probs) {
   auto* res = static_cast<BatchResult*>(handle);
   *out_nodes = res->nodes_visited;
   *out_adv_n = res->adv_count;
@@ -2001,8 +1874,6 @@ void get_batch_result_c(
   *out_strat_probs = res->strat_probs.data();
 }
 
-void free_batch_result_c(void* handle) {
-  delete static_cast<BatchResult*>(handle);
-}
+void free_batch_result_c(void* handle) { delete static_cast<BatchResult*>(handle); }
 
 }  // extern "C"

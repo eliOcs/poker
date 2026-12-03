@@ -17,6 +17,8 @@ fi
 "$venv_bin/vulture"
 "$venv_bin/lint-imports"
 
+"$venv_bin/clang-format" --dry-run --Werror src/deepcfr/native/fast_trav.cpp
+
 g++ -fsyntax-only -std=c++17 -fopenmp \
   -Wall -Wextra -Wpedantic -Wshadow -Wnull-dereference -Wformat=2 \
   -Wcast-align -Woverloaded-virtual -Wmisleading-indentation \
