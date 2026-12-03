@@ -1593,7 +1593,70 @@ void populate_deal_board(DealData& d, int b_idx, const int32_t rem40[40], uint8_
   }
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+void shuffle_deal_cards(int (&deck)[52], Xoshiro256PlusPlus& rng) {
+  for (int c = 0; c < 52; ++c) deck[c] = c;
+  for (int k = 0; k < 18; ++k) {
+    const int j = k + rng.next_int(52 - k);
+    std::swap(deck[k], deck[j]);
+  }
+}
+
+void deal_boards(DealData& d, const int (&deck)[52], Xoshiro256PlusPlus& rng, int32_t chance_branches,
+                 uint8_t num_rivers) {
+  int32_t rem0[40];
+  for (int r_i = 0; r_i < 40; ++r_i) rem0[r_i] = deck[12 + r_i];
+  populate_deal_board(d, 0, rem0, num_rivers);
+  for (int b_idx = 1; b_idx < chance_branches; ++b_idx) {
+    int32_t rem_alt[40];
+    for (int r_i = 0; r_i < 40; ++r_i) rem_alt[r_i] = deck[12 + r_i];
+    for (int k = 0; k < 6; ++k) {
+      const int j = k + rng.next_int(40 - k);
+      std::swap(rem_alt[k], rem_alt[j]);
+    }
+    populate_deal_board(d, b_idx, rem_alt, num_rivers);
+  }
+}
+
+int sample_stack_chips(Xoshiro256PlusPlus& rng, double log_min, double log_max) {
+  const double depth = std::exp(log_min + (rng.next_f64() * (log_max - log_min)));
+  return std::max(2 * BIG_BLIND, static_cast<int>(std::llround(depth * BIG_BLIND / 50.0) * 50));
+}
+
+void sample_initial_stacks(int32_t (&stacks)[NUM_SEATS], Xoshiro256PlusPlus& rng, StackMode stack_mode, double log_min,
+                           double log_max) {
+  if (stack_mode == StackMode::Fixed) {
+    std::fill(std::begin(stacks), std::end(stacks), 100 * BIG_BLIND);
+    return;
+  }
+  const double r = rng.next_f64();
+  if (r < 0.25) {
+    std::fill(std::begin(stacks), std::end(stacks), 100 * BIG_BLIND);
+  } else if (r < 0.50) {
+    std::fill(std::begin(stacks), std::end(stacks), sample_stack_chips(rng, log_min, log_max));
+  } else {
+    for (int32_t& stack : stacks) stack = sample_stack_chips(rng, log_min, log_max);
+  }
+}
+
+float log_uniform(Xoshiro256PlusPlus& rng, double lo, double hi) {
+  return static_cast<float>(std::exp(std::log(lo) + (rng.next_f64() * (std::log(hi) - std::log(lo)))));
+}
+
+DealSizing jittered_sizing(Xoshiro256PlusPlus& rng) {
+  DealSizing sz;
+  sz.pf_open_small_bb = static_cast<float>(2.0 + (rng.next_f64() * 0.8));
+  sz.pf_open_pot_mult = log_uniform(rng, 0.9, 2.2);
+  sz.pf_3bet_small_mult = log_uniform(rng, 2.0, 3.2);
+  sz.pf_3bet_large_mult = log_uniform(rng, 3.6, 5.5);
+  sz.pf_4bet_small_mult = log_uniform(rng, 2.0, 2.8);
+  for (float* fr : {sz.flop_frac, sz.turn_frac, sz.river_frac}) {
+    fr[0] = log_uniform(rng, 0.08, 0.42);
+    fr[1] = log_uniform(rng, 0.50, 1.10);
+    fr[2] = log_uniform(rng, 1.25, 2.50);
+  }
+  return sz;
+}
+
 void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, int32_t deal_offset,
                              int32_t chance_branches, int32_t turn_chance_branches, int32_t open_limp_pct,
                              int32_t sizing_jitter_pct, uint64_t seed, StackMode stack_mode, double log_min,
@@ -1604,66 +1667,19 @@ void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, in
     const uint64_t deal_seed = seed ^ (static_cast<uint64_t>(deal_offset + i + 1) * 0x9e3779b97f4a7c15ULL);
     Xoshiro256PlusPlus rng(deal_seed);
     int deck[52];
-    for (int c = 0; c < 52; ++c) deck[c] = c;
-    for (int k = 0; k < 18; ++k) {
-      const int j = k + rng.next_int(52 - k);
-      std::swap(deck[k], deck[j]);
-    }
+    shuffle_deal_cards(deck, rng);
     DealData& d = deals[i];
     d.seed = deal_seed;
     const int pct_bucket = (deal_offset + i) % 100;
     d.allow_non_sb_open_limp = pct_bucket < open_limp_pct;
-    d.sizing = DealSizing{};
     for (int s = 0; s < NUM_SEATS; ++s) {
       d.hole[s][0] = deck[2 * static_cast<size_t>(s)];
       d.hole[s][1] = deck[(2 * static_cast<size_t>(s)) + 1];
     }
-    int32_t rem0[40];
-    for (int r_i = 0; r_i < 40; ++r_i) rem0[r_i] = deck[12 + r_i];
-    populate_deal_board(d, 0, rem0, num_rivers);
-    for (int b_idx = 1; b_idx < chance_branches; ++b_idx) {
-      int32_t rem_alt[40];
-      for (int r_i = 0; r_i < 40; ++r_i) rem_alt[r_i] = deck[12 + r_i];
-      for (int k = 0; k < 6; ++k) {
-        const int j = k + rng.next_int(40 - k);
-        std::swap(rem_alt[k], rem_alt[j]);
-      }
-      populate_deal_board(d, b_idx, rem_alt, num_rivers);
-    }
+    deal_boards(d, deck, rng, chance_branches, num_rivers);
     d.button = rng.next_int(NUM_SEATS);
-    if (stack_mode == StackMode::Fixed) {
-      for (int& initial_stack : d.initial_stacks) initial_stack = 100 * BIG_BLIND;
-    } else {
-      const double r = rng.next_f64();
-      if (r < 0.25) {
-        for (int& initial_stack : d.initial_stacks) initial_stack = 100 * BIG_BLIND;
-      } else if (r < 0.50) {
-        const double depth = std::exp(log_min + (rng.next_f64() * (log_max - log_min)));
-        const int chip = std::max(2 * BIG_BLIND, static_cast<int>(std::llround(depth * BIG_BLIND / 50.0) * 50));
-        for (int& initial_stack : d.initial_stacks) initial_stack = chip;
-      } else {
-        for (int& initial_stack : d.initial_stacks) {
-          const double depth = std::exp(log_min + (rng.next_f64() * (log_max - log_min)));
-          initial_stack = std::max(2 * BIG_BLIND, static_cast<int>(std::llround(depth * BIG_BLIND / 50.0) * 50));
-        }
-      }
-    }
-    if (pct_bucket < sizing_jitter_pct) {
-      const auto log_unif = [&](double lo, double hi) -> float {
-        return static_cast<float>(std::exp(std::log(lo) + (rng.next_f64() * (std::log(hi) - std::log(lo)))));
-      };
-      d.sizing.pf_open_small_bb = static_cast<float>(2.0 + (rng.next_f64() * 0.8));
-      d.sizing.pf_open_pot_mult = log_unif(0.9, 2.2);
-      d.sizing.pf_3bet_small_mult = log_unif(2.0, 3.2);
-      d.sizing.pf_3bet_large_mult = log_unif(3.6, 5.5);
-      d.sizing.pf_4bet_small_mult = log_unif(2.0, 2.8);
-      for (int st_i = 0; st_i < 3; ++st_i) {
-        float* fr = (st_i == 0) ? d.sizing.flop_frac : (st_i == 1 ? d.sizing.turn_frac : d.sizing.river_frac);
-        fr[0] = log_unif(0.08, 0.42);
-        fr[1] = log_unif(0.50, 1.10);
-        fr[2] = log_unif(1.25, 2.50);
-      }
-    }
+    sample_initial_stacks(d.initial_stacks, rng, stack_mode, log_min, log_max);
+    d.sizing = (pct_bucket < sizing_jitter_pct) ? jittered_sizing(rng) : DealSizing{};
   }
 }
 
