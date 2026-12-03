@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import functools
 import math
+from collections.abc import Callable
 from typing import Literal
 
 import torch
@@ -188,7 +190,140 @@ def _build_lr_schedule(
     return lr * torch.where(step_idx_f < warmup_steps, warmup_mult, cosine_mult), warmup_steps
 
 
-def train_network(  # noqa: C901
+_LossFn = Callable[[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor], torch.Tensor]
+
+
+def _training_loss(
+    model: nn.Module,
+    feats: torch.Tensor,
+    mask: torch.Tensor,
+    targets: torch.Tensor,
+    weights: torch.Tensor,
+    *,
+    loss_mode: LossMode,
+    amp_bf16: bool,
+) -> torch.Tensor:
+    if amp_bf16:
+        with torch.amp.autocast("cuda", dtype=torch.bfloat16):
+            out = model(feats)
+        out = out.to(torch.float32)
+    else:
+        out = model(feats)
+    norm_w = weights / torch.clamp(weights.mean(), min=1e-8)
+    if loss_mode == "advantage":
+        diff = torch.where(mask, out - targets, torch.zeros_like(out))
+        legal_cnt = mask.to(torch.float32).sum(dim=-1)
+        per_sample = (diff * diff).sum(dim=-1) / legal_cnt
+        return (per_sample * norm_w).mean()
+    masked_logits = torch.where(mask, out, torch.full_like(out, -1e9))
+    log_probs = F.log_softmax(masked_logits, dim=-1)
+    safe_lp = torch.where(mask, log_probs, torch.zeros_like(log_probs))
+    per_sample = -(targets * safe_lp).sum(dim=-1)
+    return (per_sample * norm_w).mean()
+
+
+def _tail_start(steps: int) -> int:
+    return max(0, steps - max(1, steps // 10))
+
+
+def _train_with_cuda_graph(
+    model: nn.Module,
+    buffer: TrainingBuffer,
+    optimizer: torch.optim.Optimizer,
+    lr_tensor: torch.Tensor,
+    loss_fn: _LossFn,
+    *,
+    steps: int,
+    batch_size: int,
+    lr: float,
+    min_lr_ratio: float,
+    grad_clip: float,
+) -> float:
+    device = buffer.device
+    static_feats = torch.empty((batch_size, buffer.feature_dim), dtype=torch.float32, device=device)
+    static_mask = torch.empty((batch_size, buffer.num_actions), dtype=torch.bool, device=device)
+    static_targets = torch.empty(
+        (batch_size, buffer.num_actions), dtype=torch.float32, device=device
+    )
+    static_weights = torch.empty((batch_size,), dtype=torch.float32, device=device)
+    static_loss = torch.zeros((), dtype=torch.float32, device=device)
+
+    # Warmup on side stream (initializes AdamW state tensors & cuBLAS handles)
+    torch.cuda.synchronize()
+    s = torch.cuda.Stream()
+    s.wait_stream(torch.cuda.current_stream())
+    with torch.cuda.stream(s):
+        for _ in range(3):
+            buffer.sample_into(
+                batch_size, static_feats, static_mask, static_targets, static_weights
+            )
+            optimizer.zero_grad(set_to_none=False)
+            w_loss = loss_fn(static_feats, static_mask, static_targets, static_weights)
+            w_loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+            optimizer.step()
+            del w_loss
+    torch.cuda.current_stream().wait_stream(s)
+    torch.cuda.synchronize()
+
+    graph = torch.cuda.CUDAGraph()
+    optimizer.zero_grad(set_to_none=False)
+    with torch.cuda.graph(graph):
+        buffer.sample_into(batch_size, static_feats, static_mask, static_targets, static_weights)
+        optimizer.zero_grad(set_to_none=False)
+        g_loss = loss_fn(static_feats, static_mask, static_targets, static_weights)
+        g_loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+        optimizer.step()
+        static_loss.copy_(g_loss.detach())
+    del g_loss
+
+    lr_schedule, warmup_steps = _build_lr_schedule(steps, lr, min_lr_ratio, device)
+
+    tail_start = _tail_start(steps)
+    tail_losses: list[float] = []
+    update_every = max(1, steps // 80)
+    for step_idx in range(steps):
+        if step_idx < warmup_steps or step_idx % update_every == 0:
+            lr_tensor.copy_(lr_schedule[step_idx])
+        graph.replay()
+        if step_idx >= tail_start:
+            tail_losses.append(float(static_loss.item()))
+    return sum(tail_losses) / len(tail_losses)
+
+
+def _train_eager(
+    model: nn.Module,
+    buffer: TrainingBuffer,
+    optimizer: torch.optim.Optimizer,
+    loss_fn: _LossFn,
+    *,
+    steps: int,
+    batch_size: int,
+    lr: float,
+    min_lr_ratio: float,
+    grad_clip: float,
+) -> float:
+    lr_schedule, _ = _build_lr_schedule(steps, lr, min_lr_ratio, torch.device("cpu"))
+    lr_values = lr_schedule.tolist()
+    tail_start = _tail_start(steps)
+    tail_losses: list[float] = []
+    for step_idx in range(steps):
+        cur_lr = lr_values[step_idx]
+        for pg in optimizer.param_groups:
+            pg["lr"] = cur_lr
+        feats, mask, targets, weights = buffer.sample(batch_size)
+        optimizer.zero_grad()
+        loss = loss_fn(feats, mask, targets, weights)
+        loss.backward()
+        torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
+        optimizer.step()
+        if step_idx >= tail_start:
+            tail_losses.append(float(loss.item()))
+    return sum(tail_losses) / len(tail_losses)
+
+
+def train_network(
     model: nn.Module,
     buffer: TrainingBuffer,
     *,
@@ -224,98 +359,28 @@ def train_network(  # noqa: C901
         capturable=use_capturable,
         fused=is_cuda,
     )
-
-    def compute_loss(
-        feats: torch.Tensor, mask: torch.Tensor, targets: torch.Tensor, weights: torch.Tensor
-    ) -> torch.Tensor:
-        if amp_bf16:
-            with torch.amp.autocast("cuda", dtype=torch.bfloat16):
-                out = model(feats)
-            out = out.to(torch.float32)
-        else:
-            out = model(feats)
-        norm_w = weights / torch.clamp(weights.mean(), min=1e-8)
-        if loss_mode == "advantage":
-            diff = torch.where(mask, out - targets, torch.zeros_like(out))
-            legal_cnt = mask.to(torch.float32).sum(dim=-1)
-            per_sample = (diff * diff).sum(dim=-1) / legal_cnt
-            return (per_sample * norm_w).mean()
-        masked_logits = torch.where(mask, out, torch.full_like(out, -1e9))
-        log_probs = F.log_softmax(masked_logits, dim=-1)
-        safe_lp = torch.where(mask, log_probs, torch.zeros_like(log_probs))
-        per_sample = -(targets * safe_lp).sum(dim=-1)
-        return (per_sample * norm_w).mean()
-
+    loss_fn = functools.partial(_training_loss, model, loss_mode=loss_mode, amp_bf16=amp_bf16)
     if use_capturable and steps >= 10:
-        static_feats = torch.empty(
-            (batch_size, buffer.feature_dim), dtype=torch.float32, device=device
+        return _train_with_cuda_graph(
+            model,
+            buffer,
+            optimizer,
+            lr_tensor,
+            loss_fn,
+            steps=steps,
+            batch_size=batch_size,
+            lr=lr,
+            min_lr_ratio=min_lr_ratio,
+            grad_clip=grad_clip,
         )
-        static_mask = torch.empty((batch_size, buffer.num_actions), dtype=torch.bool, device=device)
-        static_targets = torch.empty(
-            (batch_size, buffer.num_actions), dtype=torch.float32, device=device
-        )
-        static_weights = torch.empty((batch_size,), dtype=torch.float32, device=device)
-        static_loss = torch.zeros((), dtype=torch.float32, device=device)
-
-        # Warmup on side stream (initializes AdamW state tensors & cuBLAS handles)
-        torch.cuda.synchronize()
-        s = torch.cuda.Stream()
-        s.wait_stream(torch.cuda.current_stream())
-        with torch.cuda.stream(s):
-            for _ in range(3):
-                buffer.sample_into(
-                    batch_size, static_feats, static_mask, static_targets, static_weights
-                )
-                optimizer.zero_grad(set_to_none=False)
-                w_loss = compute_loss(static_feats, static_mask, static_targets, static_weights)
-                w_loss.backward()
-                torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
-                optimizer.step()
-                del w_loss
-        torch.cuda.current_stream().wait_stream(s)
-        torch.cuda.synchronize()
-
-        graph = torch.cuda.CUDAGraph()
-        optimizer.zero_grad(set_to_none=False)
-        with torch.cuda.graph(graph):
-            buffer.sample_into(
-                batch_size, static_feats, static_mask, static_targets, static_weights
-            )
-            optimizer.zero_grad(set_to_none=False)
-            g_loss = compute_loss(static_feats, static_mask, static_targets, static_weights)
-            g_loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
-            optimizer.step()
-            static_loss.copy_(g_loss.detach())
-        del g_loss
-
-        lr_schedule, warmup_steps = _build_lr_schedule(steps, lr, min_lr_ratio, device)
-
-        tail_start = max(0, steps - max(1, steps // 10))
-        tail_losses: list[float] = []
-        update_every = max(1, steps // 80)
-        for step_idx in range(steps):
-            if step_idx < warmup_steps or step_idx % update_every == 0:
-                lr_tensor.copy_(lr_schedule[step_idx])
-            graph.replay()
-            if step_idx >= tail_start:
-                tail_losses.append(float(static_loss.item()))
-        return sum(tail_losses) / len(tail_losses)
-
-    lr_schedule, _ = _build_lr_schedule(steps, lr, min_lr_ratio, torch.device("cpu"))
-    lr_values = lr_schedule.tolist()
-    tail_start = max(0, steps - max(1, steps // 10))
-    tail_losses = []
-    for step_idx in range(steps):
-        cur_lr = lr_values[step_idx]
-        for pg in optimizer.param_groups:
-            pg["lr"] = cur_lr
-        feats, mask, targets, weights = buffer.sample(batch_size)
-        optimizer.zero_grad()
-        loss = compute_loss(feats, mask, targets, weights)
-        loss.backward()
-        torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
-        optimizer.step()
-        if step_idx >= tail_start:
-            tail_losses.append(float(loss.item()))
-    return sum(tail_losses) / len(tail_losses)
+    return _train_eager(
+        model,
+        buffer,
+        optimizer,
+        loss_fn,
+        steps=steps,
+        batch_size=batch_size,
+        lr=lr,
+        min_lr_ratio=min_lr_ratio,
+        grad_clip=grad_clip,
+    )
