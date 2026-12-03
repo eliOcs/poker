@@ -260,61 +260,65 @@ _OPENING_CHART_RULES = _ChartValidationRules(allow_zero_sum_row=False, expected_
 _RESPONSE_CHART_RULES = _ChartValidationRules(allow_zero_sum_row=True, expected_hand_count=None)
 
 
-def _load_validated_ranges(  # noqa: C901
-    ranges_json_path: str | Path,
-) -> dict[str, tuple[list[ChartActionKind], dict[_HandClass, list[float]]]]:
+_ValidatedChart = tuple[list[ChartActionKind], dict[_HandClass, list[float]]]
+
+
+def _validate_chart_row(
+    key: str, hand_name: str, pcts: object, num_actions: int, rules: _ChartValidationRules
+) -> list[float]:
+    if not isinstance(pcts, list) or len(pcts) != num_actions:
+        raise ValueError(
+            f"chart {key!r} hand {hand_name!r} row length does not match {num_actions} actions"
+        )
+    vals: list[float] = []
+    for pct in pcts:
+        if (
+            isinstance(pct, bool)
+            or not isinstance(pct, (int, float))
+            or not math.isfinite(pct)
+            or pct < 0
+            or pct > 100
+        ):
+            raise ValueError(f"chart {key!r} hand {hand_name!r} has invalid frequency {pct!r}")
+        vals.append(float(pct))
+    row_sum = sum(vals)
+    if not (rules.allow_zero_sum_row and row_sum == 0.0) and abs(row_sum - 100.0) > 1.0:
+        expected = "0 or 100" if rules.allow_zero_sum_row else "100"
+        raise ValueError(
+            f"chart {key!r} hand {hand_name!r} frequencies sum to {row_sum}, expected {expected}"
+        )
+    return vals
+
+
+def _validate_chart(key: str, chart: object) -> _ValidatedChart:
+    if not isinstance(chart, dict):
+        raise ValueError(f"chart {key!r} must be an object")
+    actions = chart.get("actions")
+    hands = chart.get("hands")
+    if not isinstance(actions, list) or not actions or not all(isinstance(a, str) for a in actions):
+        raise ValueError(f"chart {key!r} has invalid actions")
+    classified_actions: list[ChartActionKind] = [_classify_chart_action(a) for a in actions]
+    if not isinstance(hands, dict):
+        raise ValueError(f"chart {key!r} has invalid hands map")
+    rules = _OPENING_CHART_RULES if key in _RFI_POSITIONS else _RESPONSE_CHART_RULES
+    clean_hands: dict[_HandClass, list[float]] = {}
+    for hand_name, pcts in hands.items():
+        hand_class = _parse_hand_class(hand_name)
+        clean_hands[hand_class] = _validate_chart_row(
+            key, hand_name, pcts, len(classified_actions), rules
+        )
+    if rules.expected_hand_count is not None and len(clean_hands) != rules.expected_hand_count:
+        raise ValueError(
+            f"chart {key!r} has {len(clean_hands)} hands, expected {rules.expected_hand_count}"
+        )
+    return classified_actions, clean_hands
+
+
+def _load_validated_ranges(ranges_json_path: str | Path) -> dict[str, _ValidatedChart]:
     raw = json.loads(Path(ranges_json_path).read_text())
     if not isinstance(raw, dict):
         raise ValueError("ranges JSON root must be an object")
-    validated: dict[str, tuple[list[ChartActionKind], dict[_HandClass, list[float]]]] = {}
-    for key, chart in raw.items():
-        if not isinstance(chart, dict):
-            raise ValueError(f"chart {key!r} must be an object")
-        actions = chart.get("actions")
-        hands = chart.get("hands")
-        if (
-            not isinstance(actions, list)
-            or not actions
-            or not all(isinstance(a, str) for a in actions)
-        ):
-            raise ValueError(f"chart {key!r} has invalid actions")
-        classified_actions: list[ChartActionKind] = [_classify_chart_action(a) for a in actions]
-        if not isinstance(hands, dict):
-            raise ValueError(f"chart {key!r} has invalid hands map")
-        rules = _OPENING_CHART_RULES if key in _RFI_POSITIONS else _RESPONSE_CHART_RULES
-        clean_hands: dict[_HandClass, list[float]] = {}
-        for hand_name, pcts in hands.items():
-            hand_class = _parse_hand_class(hand_name)
-            if not isinstance(pcts, list) or len(pcts) != len(classified_actions):
-                raise ValueError(
-                    f"chart {key!r} hand {hand_name!r} row length does not match {len(classified_actions)} actions"
-                )
-            vals: list[float] = []
-            for pct in pcts:
-                if (
-                    isinstance(pct, bool)
-                    or not isinstance(pct, (int, float))
-                    or not math.isfinite(pct)
-                    or pct < 0
-                    or pct > 100
-                ):
-                    raise ValueError(
-                        f"chart {key!r} hand {hand_name!r} has invalid frequency {pct!r}"
-                    )
-                vals.append(float(pct))
-            row_sum = sum(vals)
-            if not (rules.allow_zero_sum_row and row_sum == 0.0) and abs(row_sum - 100.0) > 1.0:
-                expected = "0 or 100" if rules.allow_zero_sum_row else "100"
-                raise ValueError(
-                    f"chart {key!r} hand {hand_name!r} frequencies sum to {row_sum}, expected {expected}"
-                )
-            clean_hands[hand_class] = vals
-        if rules.expected_hand_count is not None and len(clean_hands) != rules.expected_hand_count:
-            raise ValueError(
-                f"chart {key!r} has {len(clean_hands)} hands, expected {rules.expected_hand_count}"
-            )
-        validated[key] = (classified_actions, clean_hands)
-    return validated
+    return {key: _validate_chart(key, chart) for key, chart in raw.items()}
 
 
 def evaluate_acevedo_preflop(  # noqa: C901
