@@ -138,7 +138,8 @@ running. Together they check:
 - architectural rules (dependency-cruiser for JS: no cycles, no orphans, the
   frontend never imports the backend; import-linter for Python layers);
 - strict C++17 compiler warnings and clang-tidy bug checks on the native
-  traversal accelerator;
+  traversal accelerator, whose tests also run under AddressSanitizer and
+  UndefinedBehaviorSanitizer;
 - unit tests (`node:test`, web-test-runner, `pytest`), every e2e test except the
   stress tests, and the UI catalog in Docker;
 - the uncommitted changes against the

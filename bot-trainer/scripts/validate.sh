@@ -28,3 +28,10 @@ g++ -fsyntax-only -std=c++17 -fopenmp \
   src/deepcfr/native/fast_trav.cpp
 
 "$venv_bin/pytest" -q
+
+# The native tests again on a sanitized build. Python is not instrumented, so
+# AddressSanitizer must be preloaded, CPython's exit-time leaks ignored, and
+# output capture off so a sanitizer report reaches the terminal.
+CUDA_VISIBLE_DEVICES="" DEEPCFR_NATIVE_SANITIZE=1 \
+  LD_PRELOAD="$(g++ -print-file-name=libasan.so)" ASAN_OPTIONS=detect_leaks=0 \
+  "$venv_bin/pytest" -q -s tests/test_native_parity.py

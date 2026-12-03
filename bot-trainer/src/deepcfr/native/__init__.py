@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import ctypes
+import os
 import subprocess
 from collections.abc import Callable, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
@@ -22,7 +24,28 @@ from deepcfr.games.nlhe6max import BIG_BLIND, StackMode
 
 _DIR = Path(__file__).resolve().parent
 _SRC = _DIR / "fast_trav.cpp"
-_LIB_PATH = _DIR / "libfast_trav.so"
+
+
+@dataclass(frozen=True, slots=True)
+class _NativeBuild:
+    lib_name: str
+    compiler_flags: tuple[str, ...]
+
+
+_OPTIMIZED_BUILD = _NativeBuild("libfast_trav.so", ("-O3", "-march=native"))
+_SANITIZED_BUILD = _NativeBuild(
+    "libfast_trav-sanitized.so",
+    (
+        "-O1",
+        "-g",
+        "-fno-omit-frame-pointer",
+        "-fsanitize=address,undefined",
+        "-fno-sanitize-recover=all",
+        "-D_GLIBCXX_ASSERTIONS",
+    ),
+)
+_BUILD = _SANITIZED_BUILD if os.environ.get("DEEPCFR_NATIVE_SANITIZE") == "1" else _OPTIMIZED_BUILD
+_LIB_PATH = _DIR / _BUILD.lib_name
 _lib: ctypes.CDLL | None = None
 
 _INFER_CB_TYPE = ctypes.CFUNCTYPE(
@@ -51,8 +74,7 @@ def build_native(force: bool = False) -> Path:
         return _LIB_PATH
     cmd = [
         "g++",
-        "-O3",
-        "-march=native",
+        *_BUILD.compiler_flags,
         "-fopenmp",
         "-shared",
         "-fPIC",
