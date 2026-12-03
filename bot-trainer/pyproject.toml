@@ -92,7 +92,7 @@ layers = [
     "deepcfr.arena | deepcfr.offtree_eval",
     "deepcfr.export | deepcfr.serve",
     "deepcfr.trainer_nlhe | deepcfr.trainer_leduc",
-    "deepcfr.policy",
+    "deepcfr.policy | deepcfr.batched_traversal",
     "deepcfr.nlhe_train_config",
     "deepcfr.train_state | deepcfr.native",
     "deepcfr.networks | deepcfr.evaluator | deepcfr.preflop_bench",
