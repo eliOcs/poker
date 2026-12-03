@@ -166,24 +166,29 @@ def _tag_postflop_concrete(state: NLHEState, seat: int, rng: np.random.Generator
     return _fold_or_check(state, seat)
 
 
-def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:  # noqa: C901
+def _limp_trapper_unopened(
+    state: NLHEState, seat: int, s: float, r: float, to_call: int
+) -> ConcreteAction:
+    if to_call == 0:
+        if s >= 0.74:
+            return _legal_raise_to(state, seat, state.current_bet + state.pot)
+        return CALL_ACTION
+    if s >= 0.84 and r < 0.45:
+        return CALL_ACTION
+    if s >= 0.74:
+        return _legal_raise_to(state, seat, round(3.0 * state.big_blind))
+    if s >= 0.40:
+        return CALL_ACTION
+    return FOLD_ACTION
+
+
+def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:
     r = float(rng.random())
-    bb = state.big_blind
     s = _preflop_strength_score(state.hole[seat])
     to_call = max(0, state.current_bet - state.street_bets[seat])
     pot_odds = to_call / max(state.pot + to_call, 1)
     if state.raises_this_street == 0:
-        if to_call == 0:
-            if s >= 0.74:
-                return _legal_raise_to(state, seat, state.current_bet + state.pot)
-            return CALL_ACTION
-        if s >= 0.84 and r < 0.45:
-            return CALL_ACTION
-        if s >= 0.74:
-            return _legal_raise_to(state, seat, round(3.0 * bb))
-        if s >= 0.40:
-            return CALL_ACTION
-        return FOLD_ACTION
+        return _limp_trapper_unopened(state, seat, s, r, to_call)
     if state.raises_this_street == 1:
         if s >= 0.84:
             return _legal_raise_to(state, seat, round(3.2 * state.current_bet))
@@ -197,7 +202,22 @@ def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator)
     return _fold_or_check(state, seat)
 
 
-def _offtree_preflop_preflop(  # noqa: C901
+def _offtree_preflop_unopened(
+    state: NLHEState, seat: int, eff_s: float, r: float, to_call: int
+) -> ConcreteAction:
+    if eff_s >= 0.62:
+        open_mult = 2.0 if r < 0.45 else (4.5 if r < 0.75 else 5.5)
+        if state.has_preflop_call:
+            open_mult = max(open_mult, 4.0)
+        return _legal_raise_to(state, seat, round(open_mult * state.big_blind))
+    if to_call == 0:
+        return CALL_ACTION
+    if eff_s >= 0.50 and r < 0.30:
+        return CALL_ACTION
+    return FOLD_ACTION
+
+
+def _offtree_preflop_preflop(
     state: NLHEState, seat: int, rng: np.random.Generator
 ) -> ConcreteAction:
     r = float(rng.random())
@@ -209,16 +229,7 @@ def _offtree_preflop_preflop(  # noqa: C901
     to_call = max(0, state.current_bet - state.street_bets[seat])
     pot_odds = to_call / max(state.pot + to_call, 1)
     if state.raises_this_street == 0:
-        if eff_s >= 0.62:
-            open_mult = 2.0 if r < 0.45 else (4.5 if r < 0.75 else 5.5)
-            if state.has_preflop_call:
-                open_mult = max(open_mult, 4.0)
-            return _legal_raise_to(state, seat, round(open_mult * bb))
-        if to_call == 0:
-            return CALL_ACTION
-        if eff_s >= 0.50 and r < 0.30:
-            return CALL_ACTION
-        return FOLD_ACTION
+        return _offtree_preflop_unopened(state, seat, eff_s, r, to_call)
     if state.raises_this_street == 1:
         if s >= 0.78:
             if r < 0.50:
