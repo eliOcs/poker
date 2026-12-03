@@ -16,6 +16,7 @@ from deepcfr.games.cards import RANK_TO_INT, CardId
 from deepcfr.games.nlhe6max import (
     BIG_BLIND,
     FOLD_ACTION,
+    ConcreteAction,
     NLHEState,
     RaiseAction,
     apply_concrete_action,
@@ -154,60 +155,42 @@ def _parse_scenario(chart_key: str) -> _PreflopScenario:
     raise ValueError(f"Unsupported preflop chart scenario: {chart_key!r}")
 
 
-def _build_scenario_state(  # noqa: C901
+def _deal_scenario_hand(hero_seat: int, hero_hole: tuple[CardId, CardId]) -> NLHEState:
+    used = {hero_hole[0], hero_hole[1]}
+    deck = iter([CardId(c) for c in range(52) if c not in used])
+    holes = [hero_hole if s == hero_seat else (next(deck), next(deck)) for s in range(6)]
+    board = (next(deck), next(deck), next(deck), next(deck), next(deck))
+    return deal_hand(button=0, stacks=[100 * BIG_BLIND] * 6, hole=holes, board=board)
+
+
+def _actions_before_hero(scenario: _PreflopScenario) -> list[ConcreteAction]:
+    if isinstance(scenario, _RfiScenario):
+        before_hero = PREFLOP_ORDER[: PREFLOP_ORDER.index(scenario.hero_pos)]
+        return [FOLD_ACTION for _ in before_hero]
+    if isinstance(scenario, _VsOpenScenario):
+        before_hero = PREFLOP_ORDER[: PREFLOP_ORDER.index(scenario.hero_pos)]
+        open_to = 300 if scenario.villain_pos == "SB" else 250
+        return [
+            RaiseAction(to=open_to) if pos == scenario.villain_pos else FOLD_ACTION
+            for pos in before_hero
+        ]
+    raises_by_pos: dict[SixMaxPosition, RaiseAction] = {
+        scenario.hero_pos: RaiseAction(to=300 if scenario.hero_pos == "SB" else 250),
+        scenario.villain_pos: RaiseAction(to=1050 if scenario.villain_pos in ("SB", "BB") else 750),
+    }
+    return [raises_by_pos.get(pos, FOLD_ACTION) for pos in PREFLOP_ORDER]
+
+
+def _build_scenario_state(
     scenario: _PreflopScenario, hero_hole: tuple[CardId, CardId]
 ) -> NLHEState:
-    stacks = [100 * BIG_BLIND] * 6
-    used = {hero_hole[0], hero_hole[1]}
-    rem = [CardId(c) for c in range(52) if c not in used]
-    holes: list[tuple[CardId, CardId]] = []
-    ptr = 0
-
-    def make_state(hero_seat: int) -> NLHEState:
-        nonlocal ptr
-        holes.clear()
-        for s in range(6):
-            if s == hero_seat:
-                holes.append(hero_hole)
-            else:
-                holes.append((rem[ptr], rem[ptr + 1]))
-                ptr += 2
-        board = (rem[ptr], rem[ptr + 1], rem[ptr + 2], rem[ptr + 3], rem[ptr + 4])
-        return deal_hand(button=0, stacks=stacks, hole=holes, board=board)
-
-    if isinstance(scenario, _RfiScenario):
-        st = make_state(POS_SEAT[scenario.hero_pos])
-        for pos in PREFLOP_ORDER:
-            if pos == scenario.hero_pos:
-                break
-            apply_concrete_action(st, FOLD_ACTION, in_place=True)
-        return st
-
-    if isinstance(scenario, _VsOpenScenario):
-        st = make_state(POS_SEAT[scenario.hero_pos])
-        open_to = 300 if scenario.villain_pos == "SB" else 250
-        for pos in PREFLOP_ORDER:
-            if pos == scenario.hero_pos:
-                break
-            if pos == scenario.villain_pos:
-                apply_concrete_action(st, RaiseAction(to=open_to), in_place=True)
-            else:
-                apply_concrete_action(st, FOLD_ACTION, in_place=True)
-        return st
-
-    st = make_state(POS_SEAT[scenario.hero_pos])
-    open_to = 300 if scenario.hero_pos == "SB" else 250
-    threebet_to = 1050 if scenario.villain_pos in ("SB", "BB") else 750
-    for pos in PREFLOP_ORDER:
-        if pos == scenario.hero_pos:
-            apply_concrete_action(st, RaiseAction(to=open_to), in_place=True)
-        elif pos == scenario.villain_pos:
-            apply_concrete_action(st, RaiseAction(to=threebet_to), in_place=True)
-        else:
-            apply_concrete_action(st, FOLD_ACTION, in_place=True)
-    while not st.is_terminal and st.acting_seat != POS_SEAT[scenario.hero_pos]:
+    hero_seat = POS_SEAT[scenario.hero_pos]
+    st = _deal_scenario_hand(hero_seat, hero_hole)
+    for action in _actions_before_hero(scenario):
+        apply_concrete_action(st, action, in_place=True)
+    while not st.is_terminal and st.acting_seat != hero_seat:
         apply_concrete_action(st, FOLD_ACTION, in_place=True)
-    if st.is_terminal or st.acting_seat != POS_SEAT[scenario.hero_pos]:
+    if st.is_terminal or st.acting_seat != hero_seat:
         raise RuntimeError(f"Scenario {scenario!r} did not reach hero seat {scenario.hero_pos}")
     return st
 
