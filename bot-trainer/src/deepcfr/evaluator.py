@@ -31,6 +31,7 @@ from deepcfr.games.abstraction import (
     ACT_RAISE_SMALL,
     NUM_ACTIONS,
     AbstractActionId,
+    LegalActionSet,
 )
 from deepcfr.games.cards import (
     CAT_ONE_PAIR,
@@ -555,7 +556,101 @@ def evaluate_agents_head_to_head(
     )
 
 
-def evaluate_multiway_lbr_probe(  # noqa: C901
+@dataclass(frozen=True, slots=True)
+class _GreedyLBRAgent:
+    bot_policy: BatchPolicy
+    rollouts: int
+
+    def _mc_equity(
+        self,
+        st: NLHEState,
+        seat: int,
+        n_opps: int,
+        rollout_rng: np.random.Generator,
+    ) -> float:
+        vis = VISIBLE_BOARD_CARDS[st.street]
+        used = {st.hole[seat][0], st.hole[seat][1], *st.board[:vis]}
+        deck = np.array([c for c in range(52) if c not in used], dtype=np.int32)
+        need_board = 5 - vis
+        need_total = need_board + 2 * n_opps
+        hands = np.empty((self.rollouts, n_opps + 1, 7), dtype=np.int32)
+        for k in range(self.rollouts):
+            draw = rollout_rng.choice(deck, size=need_total, replace=False)
+            full_b = np.concatenate([np.array(st.board[:vis], dtype=np.int32), draw[:need_board]])
+            hands[k, 0, 0] = st.hole[seat][0]
+            hands[k, 0, 1] = st.hole[seat][1]
+            hands[k, 0, 2:7] = full_b
+            for o in range(n_opps):
+                hands[k, o + 1, 0] = draw[need_board + 2 * o]
+                hands[k, o + 1, 1] = draw[need_board + 2 * o + 1]
+                hands[k, o + 1, 2:7] = full_b
+        scores = evaluate_7cards_batch(hands)
+        hero_s = scores[:, 0:1]
+        opp_max = scores[:, 1:].max(axis=1, keepdims=True)
+        wins = (hero_s > opp_max).sum()
+        ties = (hero_s == opp_max).sum()
+        return float((wins + 0.5 * ties) / self.rollouts)
+
+    def _raise_fold_probs(self, st: NLHEState, legal: LegalActionSet) -> list[float]:
+        next_states = [
+            apply_abstract_action(st, act.action_id, legal, in_place=False)
+            for act in legal.raises()
+        ]
+        fold_probs = [0.0] * len(next_states)
+        non_term = [ns for ns in next_states if not ns.is_terminal]
+        if not non_term:
+            return fold_probs
+        resp_probs = self.bot_policy.predict_batch(non_term)
+        if not np.all(np.isfinite(resp_probs)) or np.any((resp_probs < 0.0) | (resp_probs > 1.0)):
+            raise ValueError("Policy returned invalid probabilities during LBR evaluation")
+        ptr = 0
+        for idx, ns in enumerate(next_states):
+            if not ns.is_terminal:
+                fold_probs[idx] = float(resp_probs[ptr, ACT_FOLD])
+                ptr += 1
+        return fold_probs
+
+    def _greedy_action(self, st: NLHEState, rng: np.random.Generator) -> AbstractActionId:
+        legal = st.legal_actions()
+        mask = legal.mask()
+        s = st.acting_seat
+        n_opps = sum(
+            1 for i in range(st.num_seats) if i != s and not isinstance(st.seats[i], FoldedSeat)
+        )
+        if n_opps < 1:
+            raise ValueError("Active hand must have at least one live opponent")
+        eq = self._mc_equity(st, s, n_opps, rng)
+        bb = float(st.big_blind)
+        pot_bb = st.pot / bb
+        to_call_bb = max(0, st.current_bet - st.street_bets[s]) / bb
+
+        best_act: AbstractActionId = ACT_FOLD if mask[ACT_FOLD] else ACT_CHECK_CALL
+        best_ev_bb = 0.0 if mask[ACT_FOLD] else -1e9
+
+        call_ev_bb = eq * (pot_bb + to_call_bb) - to_call_bb
+        if call_ev_bb > best_ev_bb:
+            best_ev_bb = call_ev_bb
+            best_act = ACT_CHECK_CALL
+
+        for act, fp_one in zip(legal.raises(), self._raise_fold_probs(st, legal), strict=True):
+            bet_add_bb = max(0, act.raise_to - st.street_bets[s]) / bb
+            all_fold_p = fp_one**n_opps
+            cont_eq = max(0.0, eq - 0.12 * fp_one)
+            ev_bb = all_fold_p * pot_bb + (1.0 - all_fold_p) * (
+                cont_eq * (pot_bb + 2.0 * bet_add_bb) - bet_add_bb
+            )
+            if ev_bb > best_ev_bb:
+                best_ev_bb = ev_bb
+                best_act = act.action_id
+        return best_act
+
+    def act_batch(
+        self, states: list[NLHEState], rng: np.random.Generator
+    ) -> list[AbstractActionId]:
+        return [self._greedy_action(st, rng) for st in states]
+
+
+def evaluate_multiway_lbr_probe(
     bot_policy: BatchPolicy,
     *,
     num_deals: int = 100,
@@ -571,107 +666,9 @@ def evaluate_multiway_lbr_probe(  # noqa: C901
     Reports how much the LBR wins against 5 copies of the bot (lower = less exploitable).
     """
     rng = np.random.default_rng(seed)
-    bot_agent = NeuralAgent(bot_policy)
-
-    class GreedyLBRAgent:
-        def _mc_equity(
-            self,
-            st: NLHEState,
-            seat: int,
-            n_opps: int,
-            rollout_rng: np.random.Generator,
-        ) -> float:
-            vis = VISIBLE_BOARD_CARDS[st.street]
-            used = {st.hole[seat][0], st.hole[seat][1], *st.board[:vis]}
-            deck = np.array([c for c in range(52) if c not in used], dtype=np.int32)
-            need_board = 5 - vis
-            need_total = need_board + 2 * n_opps
-            hands = np.empty((rollouts, n_opps + 1, 7), dtype=np.int32)
-            for k in range(rollouts):
-                draw = rollout_rng.choice(deck, size=need_total, replace=False)
-                full_b = np.concatenate(
-                    [np.array(st.board[:vis], dtype=np.int32), draw[:need_board]]
-                )
-                hands[k, 0, 0] = st.hole[seat][0]
-                hands[k, 0, 1] = st.hole[seat][1]
-                hands[k, 0, 2:7] = full_b
-                for o in range(n_opps):
-                    hands[k, o + 1, 0] = draw[need_board + 2 * o]
-                    hands[k, o + 1, 1] = draw[need_board + 2 * o + 1]
-                    hands[k, o + 1, 2:7] = full_b
-            scores = evaluate_7cards_batch(hands)
-            hero_s = scores[:, 0:1]
-            opp_max = scores[:, 1:].max(axis=1, keepdims=True)
-            wins = (hero_s > opp_max).sum()
-            ties = (hero_s == opp_max).sum()
-            return float((wins + 0.5 * ties) / rollouts)
-
-        def act_batch(  # noqa: C901
-            self, states: list[NLHEState], rng: np.random.Generator
-        ) -> list[AbstractActionId]:
-            chosen: list[AbstractActionId] = []
-            for st in states:
-                legal = st.legal_actions()
-                mask = legal.mask()
-                s = st.acting_seat
-                n_opps = sum(
-                    1
-                    for i in range(st.num_seats)
-                    if i != s and not isinstance(st.seats[i], FoldedSeat)
-                )
-                if n_opps < 1:
-                    raise ValueError("Active hand must have at least one live opponent")
-                eq = self._mc_equity(st, s, n_opps, rng)
-                bb = float(st.big_blind)
-                pot_bb = st.pot / bb
-                to_call_bb = max(0, st.current_bet - st.street_bets[s]) / bb
-
-                best_act: AbstractActionId = ACT_FOLD if mask[ACT_FOLD] else ACT_CHECK_CALL
-                best_ev_bb = 0.0 if mask[ACT_FOLD] else -1e9
-
-                call_ev_bb = eq * (pot_bb + to_call_bb) - to_call_bb
-                if call_ev_bb > best_ev_bb:
-                    best_ev_bb = call_ev_bb
-                    best_act = ACT_CHECK_CALL
-
-                cand_raises = legal.raises()
-                if cand_raises:
-                    next_states = [
-                        apply_abstract_action(st, act.action_id, legal, in_place=False)
-                        for act in cand_raises
-                    ]
-                    non_term = [ns for ns in next_states if not ns.is_terminal]
-                    fold_probs_map: dict[int, float] = {}
-                    if non_term:
-                        resp_probs = bot_policy.predict_batch(non_term)
-                        if not np.all(np.isfinite(resp_probs)) or np.any(
-                            (resp_probs < 0.0) | (resp_probs > 1.0)
-                        ):
-                            raise ValueError(
-                                "Policy returned invalid probabilities during LBR evaluation"
-                            )
-                        ptr = 0
-                        for idx, ns in enumerate(next_states):
-                            if not ns.is_terminal:
-                                fold_probs_map[idx] = float(resp_probs[ptr, ACT_FOLD])
-                                ptr += 1
-                    for idx, act in enumerate(cand_raises):
-                        bet_add_bb = max(0, act.raise_to - st.street_bets[s]) / bb
-                        fp_one = fold_probs_map.get(idx, 0.0)
-                        all_fold_p = fp_one**n_opps
-                        cont_eq = max(0.0, eq - 0.12 * fp_one)
-                        ev_bb = all_fold_p * pot_bb + (1.0 - all_fold_p) * (
-                            cont_eq * (pot_bb + 2.0 * bet_add_bb) - bet_add_bb
-                        )
-                        if ev_bb > best_ev_bb:
-                            best_ev_bb = ev_bb
-                            best_act = act.action_id
-                chosen.append(best_act)
-            return chosen
-
     return _run_duplicate_6max_eval(
-        hero_agent=GreedyLBRAgent(),
-        opp_pool=[bot_agent],
+        hero_agent=_GreedyLBRAgent(bot_policy, rollouts),
+        opp_pool=[NeuralAgent(bot_policy)],
         opponent_name="multiway_lbr",
         num_deals=num_deals,
         stack_mode=stack_mode,
