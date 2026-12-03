@@ -259,56 +259,52 @@ def compute_hand_strength_pct(
     return (wins + 0.5 * ties) / float(num_opp)
 
 
-def evaluate_hand_5to7(cards: Sequence[CardId] | np.ndarray) -> int:  # noqa: C901
+def _ranks_with_count(rank_counts: list[int], count: int) -> list[int]:
+    return [r for r in range(12, -1, -1) if rank_counts[r] == count]
+
+
+def _paired_hand_score(rank_counts: list[int]) -> int:
+    quads = _ranks_with_count(rank_counts, 4)
+    trips = _ranks_with_count(rank_counts, 3)
+    pairs = _ranks_with_count(rank_counts, 2)
+    k1, k2, k3 = (*_ranks_with_count(rank_counts, 1), 0, 0, 0)[:3]
+    score = 0
+    if pairs:
+        score = (CAT_ONE_PAIR << 20) | (pairs[0] << 16) | (k1 << 12) | (k2 << 8) | (k3 << 4)
+    if len(pairs) >= 2:
+        kicker = max(r for r in range(13) if rank_counts[r] > 0 and r not in pairs[:2])
+        score = (CAT_TWO_PAIR << 20) | (pairs[0] << 16) | (pairs[1] << 12) | (kicker << 8)
+    if trips:
+        score = max(score, (CAT_THREE_OF_A_KIND << 20) | (trips[0] << 16) | (k1 << 12) | (k2 << 8))
+    if trips and (len(trips) >= 2 or pairs):
+        p = max([*trips[1:2], *pairs[:1]])
+        score = (CAT_FULL_HOUSE << 20) | (trips[0] << 16) | (p << 12)
+    if quads:
+        kicker = max(r for r in range(13) if rank_counts[r] > 0 and r != quads[0])
+        score = (CAT_FOUR_OF_A_KIND << 20) | (quads[0] << 16) | (kicker << 12)
+    return score
+
+
+def evaluate_hand_5to7(cards: Sequence[CardId] | np.ndarray) -> int:
     arr = np.asarray(cards, dtype=np.int32)
     k = len(arr)
     if k == 7:
         return int(evaluate_7cards_batch(arr.reshape(1, 7))[0])
     if not (5 <= k <= 7):
         raise ValueError(f"Need 5..7 cards, got {k}")
-    ranks = arr >> 2
-    suits = arr & 3
+    ranks = (arr >> 2).tolist()
     suit_masks = [0, 0, 0, 0]
-    for r, s in zip(ranks.tolist(), suits.tolist(), strict=True):
+    for r, s in zip(ranks, (arr & 3).tolist(), strict=True):
         suit_masks[s] |= 1 << r
-    fl = max(int(_FLUSH_SCORE[m]) for m in suit_masks)
     all_mask = suit_masks[0] | suit_masks[1] | suit_masks[2] | suit_masks[3]
-    rc = [0] * 13
-    for r in ranks.tolist():
-        rc[r] += 1
-    quads = [r for r in range(12, -1, -1) if rc[r] == 4]
-    trips = [r for r in range(12, -1, -1) if rc[r] == 3]
-    pairs = [r for r in range(12, -1, -1) if rc[r] == 2]
-    sings = [r for r in range(12, -1, -1) if rc[r] == 1]
-
-    score = (CAT_HIGH_CARD << 20) | int(_TOP5_PACKED[all_mask])
-    if pairs:
-        k1 = sings[0] if len(sings) > 0 else 0
-        k2 = sings[1] if len(sings) > 1 else 0
-        k3 = sings[2] if len(sings) > 2 else 0
-        score = max(
-            score, (CAT_ONE_PAIR << 20) | (pairs[0] << 16) | (k1 << 12) | (k2 << 8) | (k3 << 4)
-        )
-    if len(pairs) >= 2:
-        rem = [r for r in range(12, -1, -1) if rc[r] > 0 and r != pairs[0] and r != pairs[1]]
-        k1 = rem[0] if rem else 0
-        score = max(score, (CAT_TWO_PAIR << 20) | (pairs[0] << 16) | (pairs[1] << 12) | (k1 << 8))
-    if trips:
-        k1 = sings[0] if len(sings) > 0 else 0
-        k2 = sings[1] if len(sings) > 1 else 0
-        score = max(score, (CAT_THREE_OF_A_KIND << 20) | (trips[0] << 16) | (k1 << 12) | (k2 << 8))
-    st = int(_STRAIGHT_HIGH[all_mask])
-    if st > 0:
-        score = max(score, (CAT_STRAIGHT << 20) | (st << 16))
-    score = max(score, fl)
-    if trips and (len(trips) >= 2 or pairs):
-        p = max(trips[1] if len(trips) >= 2 else -1, pairs[0] if pairs else -1)
-        score = max(score, (CAT_FULL_HOUSE << 20) | (trips[0] << 16) | (p << 12))
-    if quads:
-        rem = [r for r in range(12, -1, -1) if rc[r] > 0 and r != quads[0]]
-        k1 = rem[0] if rem else 0
-        score = max(score, (CAT_FOUR_OF_A_KIND << 20) | (quads[0] << 16) | (k1 << 12))
-    return score
+    rank_counts = [ranks.count(r) for r in range(13)]
+    straight_high = int(_STRAIGHT_HIGH[all_mask])
+    return max(
+        (CAT_HIGH_CARD << 20) | int(_TOP5_PACKED[all_mask]),
+        _paired_hand_score(rank_counts),
+        (CAT_STRAIGHT << 20) | (straight_high << 16) if straight_high > 0 else 0,
+        max(int(_FLUSH_SCORE[m]) for m in suit_masks),
+    )
 
 
 def canonicalize_cards_batch(hole: np.ndarray, board: np.ndarray, street: np.ndarray) -> np.ndarray:
