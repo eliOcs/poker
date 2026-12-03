@@ -26,7 +26,6 @@ _PYTHON_NON_CODE_TOKENS = {
 }
 
 FILES_STILL_TO_SPLIT = {
-    "src/deepcfr/native/fast_trav.cpp",
     "src/deepcfr/trainer_nlhe.py",
     "src/deepcfr/cli.py",
     "src/deepcfr/games/nlhe6max.py",
