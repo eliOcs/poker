@@ -109,140 +109,173 @@ class _DepthEdgeLists:
     p1_info: list[int] = field(default_factory=list)
 
 
-def compile_efg[S, A: int](  # noqa: C901
+@dataclass(slots=True)
+class _InfosetEntry:
+    iid: int
+    player: PlayerId
+    legal_actions: list[int]
+    features: list[float]
+    size: int = 0
+
+
+_InfosetTable = dict[str, _InfosetEntry]
+_NodeOwner = Literal[-2, -1, 0, 1]
+_TERMINAL_OWNER: _NodeOwner = -2
+_CHANCE_OWNER: _NodeOwner = -1
+
+
+@dataclass(slots=True)
+class _ExpandedTree:
+    node_player: list[_NodeOwner] = field(default_factory=list)
+    node_infoset: list[int] = field(default_factory=list)
+    node_chance_reach: list[float] = field(default_factory=list)
+    terminal_u0: list[float] = field(default_factory=list)
+    infosets: _InfosetTable = field(default_factory=dict)
+    levels: dict[int, _DepthEdgeLists] = field(default_factory=dict)
+    max_depth: int = 0
+
+
+def _checked_legal_actions[A: int](
+    spec: DecisionNode[A], nid: int, depth: int, max_actions: int
+) -> list[int]:
+    legal_actions: list[int] = list(spec.legal_actions)
+    if not legal_actions:
+        raise ValueError(f"decision node {nid} at depth {depth} has no legal actions")
+    if len(set(legal_actions)) != len(legal_actions):
+        raise ValueError(
+            f"decision node {nid} at depth {depth} has duplicate legal actions: {legal_actions}"
+        )
+    if any(a < 0 or a >= max_actions for a in legal_actions):
+        raise ValueError(
+            f"decision node {nid} at depth {depth} has action out of range 0..{max_actions - 1}: "
+            f"{legal_actions}"
+        )
+    return legal_actions
+
+
+def _register_infoset[A: int](
+    table: _InfosetTable, spec: DecisionNode[A], legal_actions: list[int]
+) -> int:
+    entry = table.get(spec.infoset_key)
+    if entry is None:
+        entry = _InfosetEntry(
+            iid=len(table), player=spec.player, legal_actions=legal_actions, features=spec.features
+        )
+        table[spec.infoset_key] = entry
+    elif entry.player != spec.player or entry.legal_actions != legal_actions:
+        raise ValueError(
+            f"Inconsistent infoset {spec.infoset_key!r}: got player={spec.player}, legal={legal_actions}, "
+            f"expected player={entry.player}, legal={entry.legal_actions}"
+        )
+    entry.size += 1
+    return entry.iid
+
+
+def _append_decision_edge(
+    lvl: _DepthEdgeLists, player: PlayerId, src: int, dst: int, act: int, iid: int
+) -> None:
+    if player == 0:
+        lvl.p0_src.append(src)
+        lvl.p0_dst.append(dst)
+        lvl.p0_act.append(act)
+        lvl.p0_info.append(iid)
+    else:
+        lvl.p1_src.append(src)
+        lvl.p1_dst.append(dst)
+        lvl.p1_act.append(act)
+        lvl.p1_info.append(iid)
+
+
+def _expand_tree[S, A: int](
     root_state: S,
     classify_node_fn: Callable[[S], EfgNode[S, A]],
     step_fn: Callable[[S, A], S],
     max_actions: int,
-    device: torch.device | str = "cpu",
-) -> CompiledGame:
-    """BFS-compile an extensive-form game into static depth-level GPU tensors."""
-    dev = torch.device(device)
-
-    node_player: list[int] = []
-    node_infoset: list[int] = []
-    node_chance_reach: list[float] = []
-    terminal_u0: list[float] = []
-    node_depth: list[int] = []
-
-    infoset_map: dict[str, int] = {}
-    infoset_keys: list[str] = []
-    infoset_player: list[PlayerId] = []
-    infoset_legal_actions: list[list[int]] = []
-    infoset_features: list[list[float]] = []
-    infoset_size: list[int] = []
-
-    level_edges: dict[int, _DepthEdgeLists] = {}
-
-    def get_level(d: int) -> _DepthEdgeLists:
-        lvl = level_edges.get(d)
-        if lvl is None:
-            lvl = _DepthEdgeLists()
-            level_edges[d] = lvl
-        return lvl
-
-    def register_infoset(spec: DecisionNode[A], nid: int, depth: int) -> int:
-        legal_actions: list[int] = list(spec.legal_actions)
-        if not legal_actions:
-            raise ValueError(f"decision node {nid} at depth {depth} has no legal actions")
-        if len(set(legal_actions)) != len(legal_actions):
-            raise ValueError(
-                f"decision node {nid} at depth {depth} has duplicate legal actions: {legal_actions}"
-            )
-        if any(a < 0 or a >= max_actions for a in legal_actions):
-            raise ValueError(
-                f"decision node {nid} at depth {depth} has action out of range 0..{max_actions - 1}: "
-                f"{legal_actions}"
-            )
-        iid = infoset_map.get(spec.infoset_key)
-        if iid is None:
-            iid = len(infoset_keys)
-            infoset_map[spec.infoset_key] = iid
-            infoset_keys.append(spec.infoset_key)
-            infoset_player.append(spec.player)
-            infoset_legal_actions.append(legal_actions)
-            infoset_features.append(spec.features)
-            infoset_size.append(0)
-        elif infoset_player[iid] != spec.player or infoset_legal_actions[iid] != legal_actions:
-            raise ValueError(
-                f"Inconsistent infoset {spec.infoset_key!r}: got player={spec.player}, legal={legal_actions}, "
-                f"expected player={infoset_player[iid]}, legal={infoset_legal_actions[iid]}"
-            )
-        infoset_size[iid] += 1
-        return iid
-
+) -> _ExpandedTree:
+    tree = _ExpandedTree()
     queue: list[tuple[S, int, float]] = [(root_state, 0, 1.0)]
     head = 0
-    max_depth = 0
     while head < len(queue):
         nid = head
         state, depth, c_reach = queue[head]
         head += 1
-        node_depth.append(depth)
-        node_chance_reach.append(c_reach)
+        tree.node_chance_reach.append(c_reach)
         spec = classify_node_fn(state)
         if isinstance(spec, TerminalNode):
-            node_player.append(-2)
-            node_infoset.append(-1)
-            terminal_u0.append(float(spec.utility_p0))
+            tree.node_player.append(_TERMINAL_OWNER)
+            tree.node_infoset.append(-1)
+            tree.terminal_u0.append(float(spec.utility_p0))
             continue
 
-        terminal_u0.append(0.0)
-        lvl = get_level(depth)
-        next_depth = depth + 1
-        if next_depth > max_depth:
-            max_depth = next_depth
-
+        tree.terminal_u0.append(0.0)
+        lvl = tree.levels.setdefault(depth, _DepthEdgeLists())
+        tree.max_depth = max(tree.max_depth, depth + 1)
         if isinstance(spec, ChanceNode):
             if not spec.outcomes:
                 raise ValueError(f"chance node {nid} at depth {depth} has no outcomes")
-            node_player.append(-1)
-            node_infoset.append(-1)
+            tree.node_player.append(_CHANCE_OWNER)
+            tree.node_infoset.append(-1)
             for _oid, prob, nxt in spec.outcomes:
-                cid = len(queue)
-                queue.append((nxt, next_depth, c_reach * prob))
                 lvl.c_src.append(nid)
-                lvl.c_dst.append(cid)
+                lvl.c_dst.append(len(queue))
                 lvl.c_prob.append(prob)
+                queue.append((nxt, depth + 1, c_reach * prob))
         else:
-            iid = register_infoset(spec, nid, depth)
-            node_player.append(spec.player)
-            node_infoset.append(iid)
+            legal_actions = _checked_legal_actions(spec, nid, depth, max_actions)
+            iid = _register_infoset(tree.infosets, spec, legal_actions)
+            tree.node_player.append(spec.player)
+            tree.node_infoset.append(iid)
             for act in spec.legal_actions:
-                cid = len(queue)
-                queue.append((step_fn(state, act), next_depth, c_reach))
-                if spec.player == 0:
-                    lvl.p0_src.append(nid)
-                    lvl.p0_dst.append(cid)
-                    lvl.p0_act.append(act)
-                    lvl.p0_info.append(iid)
-                else:
-                    lvl.p1_src.append(nid)
-                    lvl.p1_dst.append(cid)
-                    lvl.p1_act.append(act)
-                    lvl.p1_info.append(iid)
+                _append_decision_edge(lvl, spec.player, nid, len(queue), act, iid)
+                queue.append((step_fn(state, act), depth + 1, c_reach))
+    return tree
 
-    num_nodes = len(node_player)
-    num_infosets = len(infoset_keys)
 
-    ia_to_infoset_list: list[int] = []
-    ia_to_action_list: list[int] = []
-    uniform_strat_list: list[float] = []
-    infoset_action_to_ia_cpu = torch.full((num_infosets, max_actions), -1, dtype=torch.long)
-    infoset_legal_mask_cpu = torch.zeros((num_infosets, max_actions), dtype=torch.bool)
+@dataclass(frozen=True, slots=True)
+class _InfosetActionIndex:
+    ia_to_infoset: list[int]
+    ia_to_action: list[int]
+    uniform_strategy: list[float]
+    infoset_action_to_ia: torch.Tensor
+    infoset_legal_mask: torch.Tensor
 
+
+def _infoset_action_index(
+    infoset_legal_actions: list[list[int]], max_actions: int
+) -> _InfosetActionIndex:
+    num_infosets = len(infoset_legal_actions)
+    index = _InfosetActionIndex(
+        ia_to_infoset=[],
+        ia_to_action=[],
+        uniform_strategy=[],
+        infoset_action_to_ia=torch.full((num_infosets, max_actions), -1, dtype=torch.long),
+        infoset_legal_mask=torch.zeros((num_infosets, max_actions), dtype=torch.bool),
+    )
     for iid, acts in enumerate(infoset_legal_actions):
-        n_acts = len(acts)
-        u_prob = 1.0 / n_acts
+        u_prob = 1.0 / len(acts)
         for a in acts:
-            ia = len(ia_to_infoset_list)
-            ia_to_infoset_list.append(iid)
-            ia_to_action_list.append(a)
-            uniform_strat_list.append(u_prob)
-            infoset_action_to_ia_cpu[iid, a] = ia
-            infoset_legal_mask_cpu[iid, a] = True
+            ia = len(index.ia_to_infoset)
+            index.ia_to_infoset.append(iid)
+            index.ia_to_action.append(a)
+            index.uniform_strategy.append(u_prob)
+            index.infoset_action_to_ia[iid, a] = ia
+            index.infoset_legal_mask[iid, a] = True
+    return index
 
-    num_ia = len(ia_to_infoset_list)
+
+def _depth_level_blocks(
+    level_edges: dict[int, _DepthEdgeLists],
+    max_depth: int,
+    infoset_action_to_ia: torch.Tensor,
+    dev: torch.device,
+) -> list[DepthLevelBlock]:
+    def long_tensor(values: list[int]) -> torch.Tensor:
+        return torch.tensor(values, dtype=torch.long, device=dev)
+
+    def ia_tensor(infosets: list[int], actions: list[int]) -> torch.Tensor:
+        return long_tensor(
+            [int(infoset_action_to_ia[i, a]) for i, a in zip(infosets, actions, strict=True)]
+        )
 
     levels: list[DepthLevelBlock] = []
     for d in range(max_depth):
@@ -251,55 +284,66 @@ def compile_efg[S, A: int](  # noqa: C901
                 f"compiled game tree is missing edge block for depth {d} (< max_depth={max_depth})"
             )
         lvl = level_edges[d]
-        p0_ia = [
-            int(infoset_action_to_ia_cpu[i, a])
-            for i, a in zip(lvl.p0_info, lvl.p0_act, strict=True)
-        ]
-        p1_ia = [
-            int(infoset_action_to_ia_cpu[i, a])
-            for i, a in zip(lvl.p1_info, lvl.p1_act, strict=True)
-        ]
         levels.append(
             DepthLevelBlock(
                 depth=d,
-                chance_src=torch.tensor(lvl.c_src, dtype=torch.long, device=dev),
-                chance_dst=torch.tensor(lvl.c_dst, dtype=torch.long, device=dev),
+                chance_src=long_tensor(lvl.c_src),
+                chance_dst=long_tensor(lvl.c_dst),
                 chance_prob=torch.tensor(lvl.c_prob, dtype=torch.float32, device=dev),
-                p0_src=torch.tensor(lvl.p0_src, dtype=torch.long, device=dev),
-                p0_dst=torch.tensor(lvl.p0_dst, dtype=torch.long, device=dev),
-                p0_ia=torch.tensor(p0_ia, dtype=torch.long, device=dev),
-                p1_src=torch.tensor(lvl.p1_src, dtype=torch.long, device=dev),
-                p1_dst=torch.tensor(lvl.p1_dst, dtype=torch.long, device=dev),
-                p1_ia=torch.tensor(p1_ia, dtype=torch.long, device=dev),
+                p0_src=long_tensor(lvl.p0_src),
+                p0_dst=long_tensor(lvl.p0_dst),
+                p0_ia=ia_tensor(lvl.p0_info, lvl.p0_act),
+                p1_src=long_tensor(lvl.p1_src),
+                p1_dst=long_tensor(lvl.p1_dst),
+                p1_ia=ia_tensor(lvl.p1_info, lvl.p1_act),
             )
         )
+    return levels
 
-    node_player_t = torch.tensor(node_player, dtype=torch.int8, device=dev)
-    node_infoset_t = torch.tensor(node_infoset, dtype=torch.long, device=dev)
+
+def compile_efg[S, A: int](
+    root_state: S,
+    classify_node_fn: Callable[[S], EfgNode[S, A]],
+    step_fn: Callable[[S, A], S],
+    max_actions: int,
+    device: torch.device | str = "cpu",
+) -> CompiledGame:
+    """BFS-compile an extensive-form game into static depth-level GPU tensors."""
+    dev = torch.device(device)
+    tree = _expand_tree(root_state, classify_node_fn, step_fn, max_actions)
+    infosets = list(tree.infosets.values())
+    infoset_legal_actions = [e.legal_actions for e in infosets]
+    ia = _infoset_action_index(infoset_legal_actions, max_actions)
+    levels = _depth_level_blocks(tree.levels, tree.max_depth, ia.infoset_action_to_ia, dev)
+
+    node_player_t = torch.tensor(tree.node_player, dtype=torch.int8, device=dev)
+    node_infoset_t = torch.tensor(tree.node_infoset, dtype=torch.long, device=dev)
     p0_nodes = torch.nonzero(node_player_t == 0, as_tuple=False).squeeze(-1)
     p1_nodes = torch.nonzero(node_player_t == 1, as_tuple=False).squeeze(-1)
 
     return CompiledGame(
         device=dev,
-        num_nodes=num_nodes,
-        num_infosets=num_infosets,
-        num_ia=num_ia,
+        num_nodes=len(tree.node_player),
+        num_infosets=len(infosets),
+        num_ia=len(ia.ia_to_infoset),
         max_actions=max_actions,
-        max_depth=max_depth,
+        max_depth=tree.max_depth,
         node_player=node_player_t,
         node_infoset=node_infoset_t,
-        node_chance_reach=torch.tensor(node_chance_reach, dtype=torch.float32, device=dev),
-        terminal_u0=torch.tensor(terminal_u0, dtype=torch.float32, device=dev),
-        infoset_player=torch.tensor(infoset_player, dtype=torch.int8, device=dev),
-        infoset_size=torch.tensor(infoset_size, dtype=torch.float32, device=dev),
-        infoset_keys=infoset_keys,
+        node_chance_reach=torch.tensor(tree.node_chance_reach, dtype=torch.float32, device=dev),
+        terminal_u0=torch.tensor(tree.terminal_u0, dtype=torch.float32, device=dev),
+        infoset_player=torch.tensor([e.player for e in infosets], dtype=torch.int8, device=dev),
+        infoset_size=torch.tensor([e.size for e in infosets], dtype=torch.float32, device=dev),
+        infoset_keys=list(tree.infosets),
         infoset_legal_actions=infoset_legal_actions,
-        infoset_features=torch.tensor(infoset_features, dtype=torch.float32, device=dev),
-        ia_to_infoset=torch.tensor(ia_to_infoset_list, dtype=torch.long, device=dev),
-        ia_to_action=torch.tensor(ia_to_action_list, dtype=torch.long, device=dev),
-        infoset_action_to_ia=infoset_action_to_ia_cpu.to(dev),
-        infoset_legal_mask=infoset_legal_mask_cpu.to(dev),
-        uniform_strategy_ia=torch.tensor(uniform_strat_list, dtype=torch.float32, device=dev),
+        infoset_features=torch.tensor(
+            [e.features for e in infosets], dtype=torch.float32, device=dev
+        ),
+        ia_to_infoset=torch.tensor(ia.ia_to_infoset, dtype=torch.long, device=dev),
+        ia_to_action=torch.tensor(ia.ia_to_action, dtype=torch.long, device=dev),
+        infoset_action_to_ia=ia.infoset_action_to_ia.to(dev),
+        infoset_legal_mask=ia.infoset_legal_mask.to(dev),
+        uniform_strategy_ia=torch.tensor(ia.uniform_strategy, dtype=torch.float32, device=dev),
         p0_nodes=p0_nodes,
         p0_node_infosets=node_infoset_t.index_select(0, p0_nodes),
         p1_nodes=p1_nodes,
