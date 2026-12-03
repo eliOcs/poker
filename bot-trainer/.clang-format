@@ -3,3 +3,4 @@ ColumnLimit: 120
 AllowShortBlocksOnASingleLine: Always
 AllowShortCaseLabelsOnASingleLine: true
 AllowShortIfStatementsOnASingleLine: AllIfsAndElse
+QualifierAlignment: Left
