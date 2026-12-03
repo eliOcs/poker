@@ -6,7 +6,7 @@ import math
 
 import numpy as np
 
-from deepcfr.games.abstraction import LegalActionSet, LegalRaise
+from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet, LegalRaise
 from deepcfr.games.cards import (
     CAT_HIGH_CARD,
     CAT_ONE_PAIR,
@@ -228,7 +228,45 @@ def _hand_board_features(
     return feats, extra
 
 
-def encode_state(  # noqa: C901
+def _seat_features(state: NLHEState, hero: int, bb: float) -> np.ndarray:
+    feats = np.zeros((NUM_SEATS, 4), dtype=np.float32)
+    for k in range(state.num_seats):
+        s = (hero + k) % state.num_seats
+        seat_state = state.seats[s]
+        feats[k, 0] = _log_bb(state.seat_stack(s) / bb)
+        feats[k, 1] = _log_bb(state.street_bets[s] / bb)
+        feats[k, 2] = 0.0 if isinstance(seat_state, FoldedSeat) else 1.0
+        feats[k, 3] = 1.0 if isinstance(seat_state, AllInSeat) else 0.0
+    return feats.ravel()
+
+
+def _legal_action_features(legal: LegalActionSet, bb: float) -> np.ndarray:
+    feats = np.zeros((NUM_ACTIONS, 2), dtype=np.float32)
+    for act in legal.actions:
+        feats[act.action_id, 0] = 1.0
+        if isinstance(act, LegalRaise):
+            feats[act.action_id, 1] = _log_bb(act.raise_to / bb)
+    return feats.ravel()
+
+
+def _history_features(state: NLHEState, hero: int) -> np.ndarray:
+    n = state.num_seats
+    feats = np.zeros((HIST_SLOTS, HIST_FEAT_DIM), dtype=np.float32)
+    for idx, rec in enumerate(state.history[-HIST_SLOTS:]):
+        feats[idx, 0] = ((rec.seat - hero) % n) / max(n - 1, 1)
+        feats[idx, 1] = rec.street / 3.0
+        if isinstance(rec.action, CallRecord):
+            feats[idx, 2] = 1.0
+        elif isinstance(rec.action, RaiseRecord):
+            feats[idx, 4 if rec.action.is_all_in else 3] = 1.0
+        else:
+            continue
+        feats[idx, 5] = _log_bb(rec.action.amount_bb)
+        feats[idx, 6] = min(rec.action.pot_ratio, 3.0) / 3.0
+    return feats.ravel()
+
+
+def encode_state(
     state: NLHEState,
     legal: LegalActionSet | None = None,
 ) -> np.ndarray:
@@ -315,36 +353,9 @@ def encode_state(  # noqa: C901
         else 0.0
     )
 
-    for k in range(NUM_SEATS):
-        if k < n:
-            s = (hero + k) % n
-            seat_state = state.seats[s]
-            out[SEAT_OFFSET + k * 4 + 0] = _log_bb(state.seat_stack(s) / bb)
-            out[SEAT_OFFSET + k * 4 + 1] = _log_bb(state.street_bets[s] / bb)
-            out[SEAT_OFFSET + k * 4 + 2] = 0.0 if isinstance(seat_state, FoldedSeat) else 1.0
-            out[SEAT_OFFSET + k * 4 + 3] = 1.0 if isinstance(seat_state, AllInSeat) else 0.0
-
-    for act in legal_set.actions:
-        off = LEGAL_ACTION_OFFSET + act.action_id * 2
-        out[off + 0] = 1.0
-        if isinstance(act, LegalRaise):
-            out[off + 1] = _log_bb(act.raise_to / bb)
-
-    recent = state.history[-HIST_SLOTS:]
-    for idx, rec in enumerate(recent):
-        off = HISTORY_OFFSET + idx * HIST_FEAT_DIM
-        rel_actor = (rec.seat - hero) % n
-        out[off + 0] = rel_actor / max(n - 1, 1)
-        out[off + 1] = rec.street / 3.0
-        if isinstance(rec.action, CallRecord):
-            out[off + 2] = 1.0
-            out[off + 5] = _log_bb(rec.action.amount_bb)
-            out[off + 6] = min(rec.action.pot_ratio, 3.0) / 3.0
-        elif isinstance(rec.action, RaiseRecord):
-            out[off + (4 if rec.action.is_all_in else 3)] = 1.0
-            out[off + 5] = _log_bb(rec.action.amount_bb)
-            out[off + 6] = min(rec.action.pot_ratio, 3.0) / 3.0
-
+    out[SEAT_OFFSET:LEGAL_ACTION_OFFSET] = _seat_features(state, hero, bb)
+    out[LEGAL_ACTION_OFFSET:HISTORY_OFFSET] = _legal_action_features(legal_set, bb)
+    out[HISTORY_OFFSET:POSTFLOP_EXTRA_OFFSET] = _history_features(state, hero)
     return out
 
 
