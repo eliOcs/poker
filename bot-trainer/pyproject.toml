@@ -13,6 +13,7 @@ dev = [
     "deptry>=0.23",
     "import-linter>=2.3",
     "pytest>=8.0",
+    "vulture>=2.14",
 ]
 
 [project.scripts]
@@ -32,6 +33,19 @@ pythonpath = ["src"]
 [tool.deptry]
 known_first_party = ["deepcfr"]
 optional_dependencies_dev_groups = ["dev"]
+
+[tool.vulture]
+paths = ["src", "tests"]
+min_confidence = 60
+ignore_names = [
+    "argtypes",
+    "do_GET",
+    "do_PUT",
+    "forward",
+    "id",
+    "log_message",
+    "restype",
+]
 
 [tool.importlinter]
 root_package = "deepcfr"

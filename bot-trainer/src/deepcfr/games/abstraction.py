@@ -19,17 +19,6 @@ ACT_RAISE_POT: Literal[5] = 5
 ACT_RAISE_OVERBET: Literal[6] = 6
 ACT_ALL_IN: Literal[7] = 7
 
-ACTION_NAMES = (
-    "fold",
-    "check_call",
-    "raise_small",
-    "raise_med",
-    "raise_large",
-    "raise_pot",
-    "raise_overbet",
-    "all_in",
-)
-
 MAX_RAISES_PER_STREET = 4
 
 

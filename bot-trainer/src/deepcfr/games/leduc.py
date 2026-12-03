@@ -6,7 +6,6 @@ from dataclasses import dataclass
 from typing import Literal, TypeGuard
 
 NUM_CARDS = 6
-NUM_RANKS = 3
 NUM_ACTIONS = 3
 ACTION_FOLD: Literal[0] = 0
 ACTION_CALL: Literal[1] = 1

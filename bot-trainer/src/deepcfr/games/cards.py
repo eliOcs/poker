@@ -32,12 +32,6 @@ CAT_FOUR_OF_A_KIND = 7
 CAT_STRAIGHT_FLUSH = 8
 
 
-def make_card_id(idx: int) -> CardId:
-    if isinstance(idx, bool) or not isinstance(idx, int) or not (0 <= idx < 52):
-        raise ValueError(f"Card index out of range 0..51: {idx!r}")
-    return CardId(idx)
-
-
 def parse_card(text: str) -> CardId:
     """Parse Pluton/standard card string like 'Ah', 'Td', '2c' into 0..51."""
     s = text.strip()

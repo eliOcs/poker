@@ -134,7 +134,6 @@ class ActionRecord:
     seat: int
     street: Street
     action: RecordedAction
-    stack_after_bb: float
 
 
 @dataclass(slots=True)
@@ -252,14 +251,6 @@ def _deduct_chips(seat: ActiveSeat, paid: int) -> ActiveSeat | AllInSeat:
     if rem < 0:
         raise ValueError(f"Cannot deduct {paid} chips from stack {seat.stack}")
     return ALL_IN_SEAT if rem == 0 else ActiveSeat(stack=rem)
-
-
-def validate_stack_mode(stack_mode: str) -> StackMode:
-    if stack_mode == "fixed":
-        return "fixed"
-    if stack_mode == "variable":
-        return "variable"
-    raise ValueError(f"Unknown stack_mode: {stack_mode!r}; expected 'fixed' or 'variable'")
 
 
 def _active_seat_indices(stacks: list[int]) -> list[int]:
@@ -471,15 +462,6 @@ def _count_can_act(state: NLHEState) -> int:
     return sum(1 for seat in state.seats if isinstance(seat, ActiveSeat))
 
 
-def _all_matched(state: NLHEState) -> bool:
-    for i in range(state.num_seats):
-        if not isinstance(state.seats[i], ActiveSeat):
-            continue
-        if state.street_bets[i] != state.current_bet:
-            return False
-    return True
-
-
 def _find_next_actor(state: NLHEState, after_seat: int) -> int:
     n = state.num_seats
     for offset in range(1, n + 1):
@@ -619,7 +601,6 @@ def apply_concrete_action(
                 seat=s,
                 street=st.street,
                 action=FOLD_RECORD,
-                stack_after_bb=st.seat_stack(s) / bb,
             )
         )
     elif isinstance(action, CallAction):
@@ -641,7 +622,6 @@ def apply_concrete_action(
                     amount_bb=paid / bb,
                     pot_ratio=paid / max(pot_before, st.big_blind),
                 ),
-                stack_after_bb=st.seat_stack(s) / bb,
             )
         )
     elif isinstance(action, RaiseAction):
@@ -672,7 +652,6 @@ def apply_concrete_action(
                     amount_bb=paid / bb,
                     pot_ratio=paid / max(pot_before, st.big_blind),
                 ),
-                stack_after_bb=st.seat_stack(s) / bb,
             )
         )
     else:

@@ -11,6 +11,7 @@ if [[ ! -d "$venv_bin" ]]; then
 fi
 
 "$venv_bin/deptry" src
+"$venv_bin/vulture"
 "$venv_bin/lint-imports"
 
 g++ -fsyntax-only -std=c++17 -fopenmp \

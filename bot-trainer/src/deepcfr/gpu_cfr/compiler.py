@@ -70,11 +70,9 @@ class CompiledGame:
     node_player: torch.Tensor
     node_infoset: torch.Tensor
     node_chance_reach: torch.Tensor
-    terminal_mask: torch.Tensor
     terminal_u0: torch.Tensor
 
     infoset_player: torch.Tensor
-    infoset_num_actions: torch.Tensor
     infoset_size: torch.Tensor
     infoset_keys: list[str]
     infoset_legal_actions: list[list[int]]
@@ -229,11 +227,9 @@ def compile_efg(
     uniform_strat_list: list[float] = []
     infoset_action_to_ia_cpu = torch.full((num_infosets, max_actions), -1, dtype=torch.long)
     infoset_legal_mask_cpu = torch.zeros((num_infosets, max_actions), dtype=torch.bool)
-    infoset_num_actions_list: list[int] = []
 
     for iid, acts in enumerate(infoset_legal_actions):
         n_acts = len(acts)
-        infoset_num_actions_list.append(n_acts)
         u_prob = 1.0 / n_acts
         for a in acts:
             ia = len(ia_to_infoset_list)
@@ -284,10 +280,8 @@ def compile_efg(
         node_player=node_player_t,
         node_infoset=node_infoset_t,
         node_chance_reach=torch.tensor(node_chance_reach, dtype=torch.float32, device=dev),
-        terminal_mask=(node_player_t == -2),
         terminal_u0=torch.tensor(terminal_u0, dtype=torch.float32, device=dev),
         infoset_player=torch.tensor(infoset_player, dtype=torch.int8, device=dev),
-        infoset_num_actions=torch.tensor(infoset_num_actions_list, dtype=torch.long, device=dev),
         infoset_size=torch.tensor(infoset_size, dtype=torch.float32, device=dev),
         infoset_keys=infoset_keys,
         infoset_legal_actions=infoset_legal_actions,

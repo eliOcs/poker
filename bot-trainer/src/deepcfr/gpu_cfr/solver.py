@@ -253,12 +253,3 @@ class GpuCfrSolver:
             self.strategy_sum / torch.clamp(denom_ia, min=1e-30),
             g.uniform_strategy_ia,
         )
-
-    @torch.no_grad()
-    def average_strategy_table(self) -> torch.Tensor:
-        """Return average strategy as dense table [num_infosets, max_actions]."""
-        g = self.game
-        avg_ia = self.average_strategy_ia()
-        table = torch.zeros((g.num_infosets, g.max_actions), dtype=torch.float32, device=g.device)
-        table[g.ia_to_infoset, g.ia_to_action] = avg_ia
-        return table
