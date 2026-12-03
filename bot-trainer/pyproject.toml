@@ -53,7 +53,7 @@ combine-as-imports = true
 
 [tool.basedpyright]
 pythonVersion = "3.12"
-include = ["src"]
+include = ["src", "scripts"]
 typeCheckingMode = "standard"
 reportImportCycles = "error"
 reportUnnecessaryTypeIgnoreComment = "error"
@@ -68,7 +68,7 @@ known_first_party = ["deepcfr"]
 optional_dependencies_dev_groups = ["dev"]
 
 [tool.vulture]
-paths = ["src", "tests"]
+paths = ["src", "tests", "scripts"]
 min_confidence = 60
 ignore_names = [
     "argtypes",

@@ -133,6 +133,9 @@ running. Together they check:
   marked `linguist-generated` in `.gitattributes` do not count;
 - formatting (Prettier for the web app, Ruff for Python, clang-format for C++),
   linting (ESLint and Stylelint for JS and CSS, Ruff for Python) and types;
+- function complexity (ESLint for JS, Ruff for Python, clang-tidy for C++) and
+  file length, not counting blank and comment lines (ESLint for JS, a script
+  for `bot-trainer` that lists the files still to split);
 - unused code and dependencies (Knip for JS, Vulture and deptry for Python) and
   duplication (jscpd);
 - architectural rules (dependency-cruiser for JS: no cycles, no orphans, the

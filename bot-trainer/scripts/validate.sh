@@ -10,12 +10,13 @@ if [[ ! -d "$venv_bin" ]]; then
   exit 1
 fi
 
-"$venv_bin/ruff" format --check src tests
-"$venv_bin/ruff" check src tests
+"$venv_bin/ruff" format --check src tests scripts
+"$venv_bin/ruff" check src tests scripts
 "$venv_bin/basedpyright"
 "$venv_bin/deptry" src
 "$venv_bin/vulture"
 "$venv_bin/lint-imports"
+"$venv_bin/python" scripts/check_file_length.py
 
 "$venv_bin/clang-format" --dry-run --Werror src/deepcfr/native/fast_trav.cpp
 "$venv_bin/clang-tidy" --quiet src/deepcfr/native/fast_trav.cpp -- -std=c++17 -fopenmp
