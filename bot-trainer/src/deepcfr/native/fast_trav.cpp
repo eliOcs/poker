@@ -164,6 +164,7 @@ EvalTables build_eval_tables() noexcept {
 
 const EvalTables EVAL_TABLES = build_eval_tables();
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 inline int32_t eval_from_masks(const int suit_masks[4], const int rc[13]) {
   const int fl = std::max(std::max(EVAL_TABLES.flush_score[suit_masks[0]], EVAL_TABLES.flush_score[suit_masks[1]]),
                           std::max(EVAL_TABLES.flush_score[suit_masks[2]], EVAL_TABLES.flush_score[suit_masks[3]]));
@@ -324,6 +325,7 @@ float compute_single_hand_strength_pct(int32_t c0, int32_t c1, const int32_t* vi
   return static_cast<float>((wins + (0.5 * ties)) / static_cast<double>(total));
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void compute_board_hs_all_seats(const int32_t hole[NUM_SEATS][2], const int32_t* vis_board, int vis,
                                 float out_hs[NUM_SEATS]) {
   int suit_masks[4] = {0, 0, 0, 0};
@@ -664,6 +666,7 @@ inline int find_next_actor(const HandState& st, int after_seat) {
   return -1;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void resolve_showdown_with_ranks(const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS],
                                  int32_t payoffs[NUM_SEATS]) {
   int live_idx[NUM_SEATS];
@@ -746,6 +749,7 @@ inline void finish_hand(HandState& st, const DealData& deal) {
   st.phase = term;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void finish_allin_raoblackwell(HandState& st, const DealData& deal, int vis) {
   int live_idx[NUM_SEATS];
   int n_live = 0;
@@ -836,6 +840,7 @@ inline void advance_street(HandState& st, const DealData& deal) {
   st.phase = ActivePhase{static_cast<int8_t>(nxt)};
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void compute_legal_actions(const HandState& st, const DealData& deal, uint8_t mask[NUM_ACTIONS],
                            int32_t amounts[NUM_ACTIONS]) {
   std::memset(mask, 0, NUM_ACTIONS);
@@ -1019,6 +1024,7 @@ inline float log_bb(float v) {
   return std::log1p(v) / LOG_SCALE;
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t mask[NUM_ACTIONS],
                       const int32_t amounts[NUM_ACTIONS], float* out) {
   std::memset(out, 0, sizeof(float) * FEATURE_DIM);
@@ -1440,6 +1446,7 @@ void populate_deal_board(DealData& d, int b_idx, const int32_t rem40[40], uint8_
   }
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, int32_t deal_offset,
                              int32_t chance_branches, int32_t turn_chance_branches, int32_t open_limp_pct,
                              int32_t sizing_jitter_pct, uint64_t seed, StackMode stack_mode, double log_min,
@@ -1568,6 +1575,7 @@ inline void spawn_chance_children(int32_t chance_nid, ChanceSplitKind kind, cons
   nodes[chance_nid].expansion = ChanceExpansion{child_ids[0], child_ids[1]};
 }
 
+// NOLINTNEXTLINE(readability-function-cognitive-complexity)
 bool expand_wave_frontier(const std::vector<DealData>& deals, std::vector<TreeNode>& nodes,
                           std::vector<int32_t>& hand_node_counts, std::vector<int32_t>& frontier,
                           std::vector<int32_t>& next_frontier, std::vector<int32_t>& active_ids,

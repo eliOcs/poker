@@ -14,6 +14,7 @@ Checks: >
   modernize-loop-convert,
   performance-*,
   portability-*,
+  readability-function-cognitive-complexity,
   readability-implicit-bool-conversion,
   readability-isolate-declaration,
   readability-math-missing-parentheses,
