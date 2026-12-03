@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import functools
 import time
 from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
@@ -31,7 +32,7 @@ from deepcfr.games.nlhe6max import (
     sample_random_hands,
 )
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching, train_network
-from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
+from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer, TrainingBuffer
 from deepcfr.train_state import (
     TRAIN_STATE_FILENAME,
     BaseIterLogDict,
@@ -850,6 +851,85 @@ def _ingest_traversal_samples(
         )
 
 
+def _sdcfr_snapshot_iters(iterations: int, distill_cfg: DistilledCheckpoints) -> frozenset[int]:
+    snapshot_iters = frozenset(
+        it
+        for it in range(1, iterations + 1)
+        if it % distill_cfg.snapshot_every == 0 or it == iterations
+    )
+    if len(snapshot_iters) < 2:
+        raise ValueError(
+            f"SD-CFR distillation requires at least 2 snapshots across {iterations} iterations "
+            f"(snapshot_every={distill_cfg.snapshot_every} yields {len(snapshot_iters)})"
+        )
+    return snapshot_iters
+
+
+def _make_reservoir(
+    cfg: NLHETrainConfig, capacity: int, dev: torch.device
+) -> ReservoirBuffer | StratifiedReservoirBuffer:
+    # Store features in float16 on CUDA to maximize reservoir capacity inside 8 GB VRAM
+    feat_dtype = torch.float16 if dev.type == "cuda" else torch.float32
+    if isinstance(cfg.storage, StratifiedReservoir):
+        spec = _STRAT_PROFILES[cfg.storage.profile]
+        return StratifiedReservoirBuffer(
+            _split_bucket_capacities(capacity, spec.cap_ratios),
+            spec.sample_weights,
+            spec.bucket_fn,
+            NLHE_FEATURE_DIM,
+            NUM_ACTIONS,
+            device=dev,
+            feature_dtype=feat_dtype,
+            weighted=cfg.weighted_reservoir,
+        )
+    return ReservoirBuffer(
+        capacity,
+        NLHE_FEATURE_DIM,
+        NUM_ACTIONS,
+        device=dev,
+        feature_dtype=feat_dtype,
+        weighted=cfg.weighted_reservoir,
+    )
+
+
+def _make_net(cfg: NLHETrainConfig, dev: torch.device) -> NLHEDeepCFRNet:
+    return NLHEDeepCFRNet(
+        feature_dim=NLHE_FEATURE_DIM,
+        num_actions=NUM_ACTIONS,
+        hidden_dim=cfg.hidden_dim,
+        card_embed_dim=cfg.card_embed_dim,
+        num_blocks=cfg.num_blocks,
+    ).to(dev)
+
+
+def _train_strategy_net(cfg: NLHETrainConfig, net: NLHEDeepCFRNet, buffer: TrainingBuffer) -> float:
+    return train_network(
+        net,
+        buffer,
+        steps=cfg.strat_train_steps,
+        batch_size=min(cfg.batch_size, max(64, buffer.size)),
+        lr=cfg.lr,
+        min_lr_ratio=cfg.min_lr_ratio,
+        weight_decay=cfg.weight_decay,
+        loss_mode="strategy",
+        use_cuda_graph=cfg.use_cuda_graph,
+        use_amp=cfg.use_amp,
+    )
+
+
+def _check_warm_start_arch(cfg: NLHETrainConfig, meta: CheckpointMetadata) -> None:
+    if (
+        meta.hidden_dim != cfg.hidden_dim
+        or meta.card_embed_dim != cfg.card_embed_dim
+        or meta.num_blocks != cfg.num_blocks
+    ):
+        raise ValueError(
+            f"resume checkpoint arch ({meta.hidden_dim}x{meta.num_blocks}, "
+            f"card={meta.card_embed_dim}) does not match config "
+            f"({cfg.hidden_dim}x{cfg.num_blocks}, card={cfg.card_embed_dim})"
+        )
+
+
 def train_deep_cfr_nlhe(  # noqa: C901
     cfg: NLHETrainConfig,
     *,
@@ -859,59 +939,16 @@ def train_deep_cfr_nlhe(  # noqa: C901
     """Train a 6-max variable-stack NLHE Deep CFR bot on GPU."""
     checkpoints = cfg.storage.checkpoints
     distill_cfg = checkpoints if isinstance(checkpoints, DistilledCheckpoints) else None
-    sdcfr_snapshot_iters: frozenset[int] = frozenset()
-    if distill_cfg is not None:
-        sdcfr_snapshot_iters = frozenset(
-            it
-            for it in range(1, cfg.iterations + 1)
-            if it % distill_cfg.snapshot_every == 0 or it == cfg.iterations
-        )
-        if len(sdcfr_snapshot_iters) < 2:
-            raise ValueError(
-                f"SD-CFR distillation requires at least 2 snapshots across {cfg.iterations} iterations "
-                f"(snapshot_every={distill_cfg.snapshot_every} yields {len(sdcfr_snapshot_iters)})"
-            )
+    sdcfr_snapshot_iters = (
+        frozenset() if distill_cfg is None else _sdcfr_snapshot_iters(cfg.iterations, distill_cfg)
+    )
     torch.manual_seed(cfg.seed)
     rng = np.random.default_rng(cfg.seed)
     dev = torch.device(cfg.device)
 
-    # Store features in float16 on CUDA to maximize reservoir capacity inside 8 GB VRAM
-    feat_dtype = torch.float16 if dev.type == "cuda" else torch.float32
-
-    def make_buffer(capacity: int) -> ReservoirBuffer | StratifiedReservoirBuffer:
-        if isinstance(cfg.storage, StratifiedReservoir):
-            spec = _STRAT_PROFILES[cfg.storage.profile]
-            return StratifiedReservoirBuffer(
-                _split_bucket_capacities(capacity, spec.cap_ratios),
-                spec.sample_weights,
-                spec.bucket_fn,
-                NLHE_FEATURE_DIM,
-                NUM_ACTIONS,
-                device=dev,
-                feature_dtype=feat_dtype,
-                weighted=cfg.weighted_reservoir,
-            )
-        return ReservoirBuffer(
-            capacity,
-            NLHE_FEATURE_DIM,
-            NUM_ACTIONS,
-            device=dev,
-            feature_dtype=feat_dtype,
-            weighted=cfg.weighted_reservoir,
-        )
-
-    adv_buffer = make_buffer(cfg.adv_buffer_capacity)
-    strat_buffer = make_buffer(cfg.strat_buffer_capacity)
-
-    def make_net() -> NLHEDeepCFRNet:
-        return NLHEDeepCFRNet(
-            feature_dim=NLHE_FEATURE_DIM,
-            num_actions=NUM_ACTIONS,
-            hidden_dim=cfg.hidden_dim,
-            card_embed_dim=cfg.card_embed_dim,
-            num_blocks=cfg.num_blocks,
-        ).to(dev)
-
+    adv_buffer = _make_reservoir(cfg, cfg.adv_buffer_capacity, dev)
+    strat_buffer = _make_reservoir(cfg, cfg.strat_buffer_capacity, dev)
+    make_net = functools.partial(_make_net, cfg, dev)
     adv_net = make_net()
     strat_net = make_net()
 
@@ -1020,16 +1057,7 @@ def train_deep_cfr_nlhe(  # noqa: C901
     elif isinstance(cfg.resume, WarmStartCheckpoint):
         resume_adv, resume_meta = load_policy(cfg.resume.path, device=dev, mode="advantage")
         resume_strat, _ = load_policy(cfg.resume.path, device=dev, mode="strategy")
-        if (
-            resume_meta.hidden_dim != cfg.hidden_dim
-            or resume_meta.card_embed_dim != cfg.card_embed_dim
-            or resume_meta.num_blocks != cfg.num_blocks
-        ):
-            raise ValueError(
-                f"resume checkpoint arch ({resume_meta.hidden_dim}x{resume_meta.num_blocks}, "
-                f"card={resume_meta.card_embed_dim}) does not match config "
-                f"({cfg.hidden_dim}x{cfg.num_blocks}, card={cfg.card_embed_dim})"
-            )
+        _check_warm_start_arch(cfg, resume_meta)
         adv_net.load_state_dict(resume_adv.model.state_dict())
         strat_net.load_state_dict(resume_strat.model.state_dict())
         del resume_adv, resume_strat
@@ -1100,18 +1128,7 @@ def train_deep_cfr_nlhe(  # noqa: C901
         if checkpoints is not None and (it % checkpoints.save_every == 0 or it == cfg.iterations):
             t_ck = time.perf_counter()
             strat_net = make_net()
-            strat_loss = train_network(
-                strat_net,
-                strat_buffer,
-                steps=cfg.strat_train_steps,
-                batch_size=min(cfg.batch_size, max(64, strat_buffer.size)),
-                lr=cfg.lr,
-                min_lr_ratio=cfg.min_lr_ratio,
-                weight_decay=cfg.weight_decay,
-                loss_mode="strategy",
-                use_cuda_graph=cfg.use_cuda_graph,
-                use_amp=cfg.use_amp,
-            )
+            strat_loss = _train_strategy_net(cfg, strat_net, strat_buffer)
             last_strat = _TrainedStrategy(
                 iteration=it,
                 loss=strat_loss,
@@ -1144,18 +1161,7 @@ def train_deep_cfr_nlhe(  # noqa: C901
                 )
                 distill_view = _DistilledBufferView(strat_buffer, distill_targets)
                 sdcfr_net = make_net()
-                sdcfr_loss = train_network(
-                    sdcfr_net,
-                    distill_view,
-                    steps=cfg.strat_train_steps,
-                    batch_size=min(cfg.batch_size, max(64, distill_view.size)),
-                    lr=cfg.lr,
-                    min_lr_ratio=cfg.min_lr_ratio,
-                    weight_decay=cfg.weight_decay,
-                    loss_mode="strategy",
-                    use_cuda_graph=cfg.use_cuda_graph,
-                    use_amp=cfg.use_amp,
-                )
+                sdcfr_loss = _train_strategy_net(cfg, sdcfr_net, distill_view)
                 distill_log: DistilledIterLogDict = {**strat_log, "sdcfr_loss": sdcfr_loss}
                 iter_logs[-1] = distill_log
                 save_checkpoint(
@@ -1205,18 +1211,7 @@ def train_deep_cfr_nlhe(  # noqa: C901
     else:
         t_s0 = time.perf_counter()
         strat_net = make_net()
-        final_strat_loss = train_network(
-            strat_net,
-            strat_buffer,
-            steps=cfg.strat_train_steps,
-            batch_size=min(cfg.batch_size, max(64, strat_buffer.size)),
-            lr=cfg.lr,
-            min_lr_ratio=cfg.min_lr_ratio,
-            weight_decay=cfg.weight_decay,
-            loss_mode="strategy",
-            use_cuda_graph=cfg.use_cuda_graph,
-            use_amp=cfg.use_amp,
-        )
+        final_strat_loss = _train_strategy_net(cfg, strat_net, strat_buffer)
         t_strat = time.perf_counter() - t_s0
 
     completed_summary: CompletedTrainSummaryDict = {
