@@ -563,7 +563,44 @@ def _expand_batched_frontier(
         frontier = next_frontier
 
 
-def run_batched_external_traversals(  # noqa: C901
+def _root_nodes(roots: list[NLHEState], hand_offset: int) -> list[_TreeNode]:
+    return [
+        _TreeNode(hand_idx=i, traverser=(hand_offset + i) % NUM_SEATS, state=st)
+        for i, st in enumerate(roots)
+    ]
+
+
+def _traverser_value_and_regrets(
+    nodes: list[_TreeNode], exp: _TraverserExpansion
+) -> tuple[float, np.ndarray]:
+    action_vals = np.zeros(NUM_ACTIONS, dtype=np.float32)
+    node_val = 0.0
+    for a, cid in exp.children:
+        v_a = nodes[cid].value
+        action_vals[a] = v_a
+        node_val += float(exp.probs[a]) * v_a
+    regrets = np.zeros(NUM_ACTIONS, dtype=np.float32)
+    for a, _cid in exp.children:
+        regrets[a] = action_vals[a] - node_val
+    return node_val, regrets
+
+
+def _backpropagate_values(nodes: list[_TreeNode], adv_samples: list[_Sample]) -> None:
+    for nid in range(len(nodes) - 1, -1, -1):
+        node = nodes[nid]
+        if isinstance(node.state.phase, TerminalPhase):
+            continue
+        match node.expansion:
+            case _TraverserExpansion() as exp:
+                node.value, regrets = _traverser_value_and_regrets(nodes, exp)
+                adv_samples.append((exp.features, exp.legal_mask, regrets))
+            case _OpponentExpansion(child_id=child_id):
+                node.value = nodes[child_id].value
+            case _Unexpanded():
+                raise RuntimeError(f"non-terminal traversal node {nid} was never expanded")
+
+
+def run_batched_external_traversals(
     adv_net: NLHEDeepCFRNet,
     *,
     num_traversals: int,
@@ -612,27 +649,13 @@ def run_batched_external_traversals(  # noqa: C901
             max_stack_bb=max_stack_bb,
         )
 
-        nodes: list[_TreeNode] = []
-        hand_node_counts = [1] * cur_b
-        frontier: list[int] = []
-
-        for i, st in enumerate(roots):
-            trav = (hand_offset + i) % NUM_SEATS
-            nid = len(nodes)
-            nodes.append(
-                _TreeNode(
-                    hand_idx=i,
-                    traverser=trav,
-                    state=st,
-                )
-            )
-            frontier.append(nid)
+        nodes = _root_nodes(roots, hand_offset)
         hand_offset += cur_b
 
         _expand_batched_frontier(
             nodes=nodes,
-            frontier=frontier,
-            hand_node_counts=hand_node_counts,
+            frontier=list(range(len(nodes))),
+            hand_node_counts=[1] * cur_b,
             adv_net=adv_net,
             device=device,
             max_nodes_per_hand=max_nodes_per_hand,
@@ -642,28 +665,7 @@ def run_batched_external_traversals(  # noqa: C901
 
         total_nodes += len(nodes)
 
-        for nid in range(len(nodes) - 1, -1, -1):
-            node = nodes[nid]
-            if isinstance(node.state.phase, TerminalPhase):
-                continue
-            exp = node.expansion
-            if isinstance(exp, _TraverserExpansion):
-                action_vals = np.zeros(NUM_ACTIONS, dtype=np.float32)
-                node_val = 0.0
-                for a, cid in exp.children:
-                    v_a = nodes[cid].value
-                    action_vals[a] = v_a
-                    node_val += float(exp.probs[a]) * v_a
-                node.value = node_val
-
-                regrets = np.zeros(NUM_ACTIONS, dtype=np.float32)
-                for a, _cid in exp.children:
-                    regrets[a] = action_vals[a] - node_val
-                adv_samples.append((exp.features, exp.legal_mask, regrets))
-            elif isinstance(exp, _OpponentExpansion):
-                node.value = nodes[exp.child_id].value
-            else:
-                raise RuntimeError(f"non-terminal traversal node {nid} was never expanded")
+        _backpropagate_values(nodes, adv_samples)
 
     adv_data = _stack_samples(adv_samples)
     strat_data = _stack_samples(strat_samples)
