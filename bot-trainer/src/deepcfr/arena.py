@@ -47,6 +47,7 @@ from deepcfr.games.nlhe6max import (
     sample_random_hands,
     validate_concrete_action_for_state,
 )
+from deepcfr.policy import DeepCFRPolicy
 from deepcfr.preflop_bench import PreflopBenchmarkReport, evaluate_acevedo_preflop
 from deepcfr.serve import (
     SEAT_INDEX_BY_INT,
@@ -54,7 +55,6 @@ from deepcfr.serve import (
     ProtocolActionDict,
     decode_protocol_action,
 )
-from deepcfr.trainer_nlhe import DeepCFRPolicy
 
 
 @dataclass(frozen=True, slots=True)

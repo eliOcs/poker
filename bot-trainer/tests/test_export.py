@@ -23,8 +23,8 @@ from deepcfr.games.nlhe6max import (
     sample_random_hands,
 )
 from deepcfr.networks import NLHEDeepCFRNet
+from deepcfr.policy import load_policy
 from deepcfr.serve import EngineRequestDict, ProtocolActionDict, SeatIndex, decide_request
-from deepcfr.trainer_nlhe import load_policy
 
 NODE_SERVE_SCRIPT = Path(__file__).resolve().parents[2] / "src" / "backend" / "deepcfr" / "serve.js"
 _SEAT_INDICES: tuple[SeatIndex, ...] = (0, 1, 2, 3, 4, 5)

@@ -34,8 +34,8 @@ from deepcfr.games.nlhe6max import (
     apply_concrete_action,
     sample_random_hands,
 )
+from deepcfr.policy import DeepCFRPolicy
 from deepcfr.serve import PROB_CUTOFF
-from deepcfr.trainer_nlhe import DeepCFRPolicy
 
 OffTreeStyle = Literal[
     "limp_trapper",

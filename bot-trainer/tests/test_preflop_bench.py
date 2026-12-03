@@ -5,8 +5,8 @@ from pathlib import Path
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.networks import NLHEDeepCFRNet
+from deepcfr.policy import DeepCFRPolicy
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
-from deepcfr.trainer_nlhe import DeepCFRPolicy
 
 
 def test_acevedo_preflop_benchmark_runs_against_pluton_ranges() -> None:

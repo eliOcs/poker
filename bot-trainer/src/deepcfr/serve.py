@@ -29,7 +29,7 @@ from deepcfr.games.nlhe6max import (
     apply_concrete_action,
     deal_hand,
 )
-from deepcfr.trainer_nlhe import DeepCFRPolicy, load_policy
+from deepcfr.policy import DeepCFRPolicy, load_policy
 
 
 class FoldActionDict(TypedDict):

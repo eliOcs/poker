@@ -45,19 +45,18 @@ from deepcfr.offtree_eval import (
     evaluate_offtree_pool,
     parse_offtree_pool_name,
 )
+from deepcfr.policy import DeepCFRPolicy, load_policy
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
 from deepcfr.serve import run_serve_loop
 from deepcfr.train_state import TRAIN_STATE_FILENAME, IterLogDict
 from deepcfr.trainer_leduc import LeducDeepCFRConfig, train_deep_cfr_leduc
 from deepcfr.trainer_nlhe import (
-    DeepCFRPolicy,
     DistilledCheckpoints,
     StandardCheckpoints,
     StoragePlan,
     StratifiedReservoir,
     TrainSummaryDict,
     UniformReservoir,
-    load_policy,
     train_deep_cfr_nlhe,
 )
 

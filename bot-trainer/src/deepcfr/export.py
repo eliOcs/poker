@@ -6,7 +6,7 @@ import json
 import struct
 from pathlib import Path
 
-from deepcfr.trainer_nlhe import load_policy
+from deepcfr.policy import load_policy
 
 DCP_MAGIC = b"DEEPCFR1"
 DCP_FORMAT_VERSION = 1
