@@ -68,29 +68,6 @@ resource "aws_s3_bucket_lifecycle_configuration" "checkpoints" {
   }
 }
 
-resource "aws_budgets_budget" "trainer" {
-  name         = "poker-bot-trainer-monthly"
-  budget_type  = "COST"
-  limit_amount = tostring(var.monthly_budget_usd)
-  limit_unit   = "USD"
-  time_unit    = "MONTHLY"
-  dynamic "notification" {
-    for_each = [
-      { threshold = 50, type = "ACTUAL" },
-      { threshold = 80, type = "ACTUAL" },
-      { threshold = 100, type = "ACTUAL" },
-      { threshold = 100, type = "FORECASTED" },
-    ]
-    content {
-      comparison_operator        = "GREATER_THAN"
-      threshold                  = notification.value.threshold
-      threshold_type             = "PERCENTAGE"
-      notification_type          = notification.value.type
-      subscriber_email_addresses = [var.budget_notification_email]
-    }
-  }
-}
-
 resource "aws_iam_role" "trainer" {
   name = "poker-bot-trainer-ec2"
   assume_role_policy = jsonencode({

@@ -1,6 +1,4 @@
-budget_notification_email = "alerts@example.com"
 # instance_type          = "g6e.4xlarge" # or "g6.4xlarge" / "g5.4xlarge"
 # use_spot               = true
 # max_runtime_hours      = 14
-# monthly_budget_usd     = 50
 # allowed_ssh_cidrs      = ["203.0.113.10/32"]

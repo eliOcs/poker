@@ -34,23 +34,6 @@ variable "availability_zone" {
   type    = string
   default = null
 }
-
-variable "monthly_budget_usd" {
-  type    = number
-  default = 50
-  validation {
-    condition     = var.monthly_budget_usd > 0
-    error_message = "monthly_budget_usd must be positive."
-  }
-}
-variable "budget_notification_email" {
-  type      = string
-  sensitive = true
-  validation {
-    condition     = can(regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$", var.budget_notification_email))
-    error_message = "budget_notification_email must be a valid email address."
-  }
-}
 variable "max_runtime_hours" {
   type    = number
   default = 14

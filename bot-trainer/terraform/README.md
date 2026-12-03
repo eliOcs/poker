@@ -1,7 +1,7 @@
 # AWS Spot GPU Training Infrastructure
 
 Ephemeral NVIDIA GPU EC2 training stack with durable S3 checkpoint storage,
-automated Spot interruption recovery, and layered cost protection.
+automated Spot interruption recovery, and a runtime cap.
 
 ## Design
 
@@ -14,10 +14,10 @@ automated Spot interruption recovery, and layered cost protection.
   IMDSv2 for Spot notices and stops `deepcfr-train.service`, letting
   `deepcfr train` finish its active iteration and upload `train_state.pt` to S3
   before termination.
-- **Layered budget protection.** Monthly AWS Budgets alerts monitor account
-  spend, while a local systemd timer armed at the very start of boot enforces a
-  real-time wall-clock runtime cap—flushing state to S3 and terminating the
-  instance (`instance_initiated_shutdown_behavior = "terminate"`).
+- **Runtime cap.** A local systemd timer armed at the very start of boot
+  enforces a wall-clock runtime cap, flushing state to S3 and terminating the
+  instance (`instance_initiated_shutdown_behavior = "terminate"`). Spend alerts
+  come from the account-wide AWS budget, which this stack does not manage.
 - **No open inbound ports by default.** Access uses AWS SSM Session Manager;
   SSH can be opted in via `allowed_ssh_cidrs` and `ssh_key_name`.
 
@@ -39,7 +39,7 @@ Run from the repository root:
 
 ```bash
 cp bot-trainer/terraform/terraform.tfvars.example bot-trainer/terraform/terraform.tfvars
-# Edit terraform.tfvars to set budget_notification_email
+# Edit terraform.tfvars to override instance type, Spot, or runtime cap
 ./bot-trainer/terraform/train-aws.sh init
 
 # Start a resumable Spot GPU run (packs bot-trainer code + args to S3)
