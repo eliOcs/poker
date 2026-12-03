@@ -688,75 +688,97 @@ inline int find_next_actor(const HandState& st, int after_seat) {
   return -1;
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void resolve_showdown_with_ranks(const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS],
-                                 int32_t payoffs[NUM_SEATS]) {
-  int live_idx[NUM_SEATS];
-  int n_live = 0;
-  int winnings[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
-  int total_pot = 0;
-  for (int i = 0; i < NUM_SEATS; ++i) {
-    total_pot += st.total_bets[i];
-    if (!is_folded_seat(st.seats[i])) live_idx[n_live++] = i;
-  }
-  if (n_live == 1) {
-    winnings[live_idx[0]] = total_pot;
-    for (int i = 0; i < NUM_SEATS; ++i) payoffs[i] = winnings[i] - st.total_bets[i];
-    return;
-  }
+struct LiveSeats {
+  int idx[NUM_SEATS]{};
+  int count = 0;
+};
 
-  int levels[NUM_SEATS];
+LiveSeats live_seats(const HandState& st) {
+  LiveSeats live;
+  for (int i = 0; i < NUM_SEATS; ++i) {
+    if (!is_folded_seat(st.seats[i])) live.idx[live.count++] = i;
+  }
+  return live;
+}
+
+int distinct_bet_levels(const HandState& st, int levels[NUM_SEATS]) {
   int n_lvl = 0;
   for (const int total_bet : st.total_bets) {
     if (total_bet > 0) levels[n_lvl++] = total_bet;
   }
   std::sort(levels, levels + n_lvl);
-  n_lvl = static_cast<int>(std::unique(levels, levels + n_lvl) - levels);
+  return static_cast<int>(std::unique(levels, levels + n_lvl) - levels);
+}
 
+int layer_chips(const HandState& st, int lvl, int prev) {
+  int chips = 0;
+  for (const int total_bet : st.total_bets) {
+    const int contrib = std::min(total_bet, lvl) - prev;
+    if (contrib > 0) chips += contrib;
+  }
+  return chips;
+}
+
+void split_odd_chips(int rem, uint8_t win_mask, int32_t button, int winnings[NUM_SEATS]) {
+  for (int off = 1; off <= NUM_SEATS && rem > 0; ++off) {
+    const int s = (button + off) % NUM_SEATS;
+    if (bit_get(win_mask, s)) {
+      winnings[s] += 1;
+      --rem;
+    }
+  }
+}
+
+void award_layer(const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS], const LiveSeats& live,
+                 int lvl, int chips, int winnings[NUM_SEATS]) {
+  int best_rank = -1;
+  bool any_eligible = false;
+  for (int j = 0; j < live.count; ++j) {
+    const int s = live.idx[j];
+    if (st.total_bets[s] >= lvl) {
+      any_eligible = true;
+      best_rank = std::max(hand_ranks[s], best_rank);
+    }
+  }
+  if (!any_eligible) std::abort();
+  int n_win = 0;
+  uint8_t win_mask = 0;
+  for (int j = 0; j < live.count; ++j) {
+    const int s = live.idx[j];
+    if (st.total_bets[s] >= lvl && hand_ranks[s] == best_rank) {
+      n_win++;
+      bit_set(win_mask, s);
+    }
+  }
+  const int share = chips / n_win;
+  for (int s = 0; s < NUM_SEATS; ++s) {
+    if (bit_get(win_mask, s)) winnings[s] += share;
+  }
+  split_odd_chips(chips % n_win, win_mask, button, winnings);
+}
+
+void award_side_pots(const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS], const LiveSeats& live,
+                     int winnings[NUM_SEATS]) {
+  int levels[NUM_SEATS];
+  const int n_lvl = distinct_bet_levels(st, levels);
   int prev = 0;
   for (int li = 0; li < n_lvl; ++li) {
-    const int lvl = levels[li];
-    int layer_chips = 0;
-    for (const int total_bet : st.total_bets) {
-      const int contrib = std::min(total_bet, lvl) - prev;
-      if (contrib > 0) layer_chips += contrib;
-    }
-    int best_rank = -1;
-    int elig[NUM_SEATS];
-    int n_elig = 0;
-    for (int j = 0; j < n_live; ++j) {
-      const int s = live_idx[j];
-      if (st.total_bets[s] >= lvl) {
-        elig[n_elig++] = s;
-        best_rank = std::max(hand_ranks[s], best_rank);
-      }
-    }
-    if (layer_chips > 0) {
-      if (n_elig == 0) std::abort();
-      int winners[NUM_SEATS];
-      int n_win = 0;
-      uint8_t win_mask = 0;
-      for (int j = 0; j < n_elig; ++j) {
-        const int s = elig[j];
-        if (hand_ranks[s] == best_rank) {
-          winners[n_win++] = s;
-          bit_set(win_mask, s);
-        }
-      }
-      const int share = layer_chips / n_win;
-      int rem = layer_chips % n_win;
-      for (int j = 0; j < n_win; ++j) winnings[winners[j]] += share;
-      if (rem > 0) {
-        for (int off = 1; off <= NUM_SEATS && rem > 0; ++off) {
-          const int s = (button + off) % NUM_SEATS;
-          if (bit_get(win_mask, s)) {
-            winnings[s] += 1;
-            --rem;
-          }
-        }
-      }
-    }
-    prev = lvl;
+    const int chips = layer_chips(st, levels[li], prev);
+    if (chips > 0) award_layer(st, button, hand_ranks, live, levels[li], chips, winnings);
+    prev = levels[li];
+  }
+}
+
+void resolve_showdown_with_ranks(const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS],
+                                 int32_t payoffs[NUM_SEATS]) {
+  const LiveSeats live = live_seats(st);
+  int winnings[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
+  if (live.count == 1) {
+    int total_pot = 0;
+    for (const int total_bet : st.total_bets) total_pot += total_bet;
+    winnings[live.idx[0]] = total_pot;
+  } else {
+    award_side_pots(st, button, hand_ranks, live, winnings);
   }
   for (int i = 0; i < NUM_SEATS; ++i) payoffs[i] = winnings[i] - st.total_bets[i];
 }
