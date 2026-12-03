@@ -164,88 +164,94 @@ EvalTables build_eval_tables() noexcept {
 
 const EvalTables EVAL_TABLES = build_eval_tables();
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+template <int N>
+class TopRanks {
+ public:
+  void keep(int r) {
+    if (count_ < N) ranks_[count_++] = r;
+  }
+  int count() const { return count_; }
+  int at_or(int i, int fallback) const { return i < count_ ? ranks_[i] : fallback; }
+
+ private:
+  int ranks_[N]{};
+  int count_ = 0;
+};
+
+struct RankGroups {
+  TopRanks<1> quads;
+  TopRanks<2> trips;
+  TopRanks<2> pairs;
+  TopRanks<3> singles;
+};
+
+inline RankGroups group_ranks(const int rc[13]) {
+  RankGroups g;
+  for (int r = 12; r >= 0; --r) {
+    switch (rc[r]) {
+      case 1: g.singles.keep(r); break;
+      case 2: g.pairs.keep(r); break;
+      case 3: g.trips.keep(r); break;
+      case 4: g.quads.keep(r); break;
+      default: break;
+    }
+  }
+  return g;
+}
+
+inline int highest_rank_in(int mask) {
+  for (int r = 12; r >= 0; --r) {
+    if (((mask >> r) & 1) != 0) return r;
+  }
+  return 0;
+}
+
+inline int32_t one_pair_score(const RankGroups& g) {
+  if (g.pairs.count() == 0) return 0;
+  return (CAT_ONE_PAIR << 20) | (g.pairs.at_or(0, 0) << 16) | (g.singles.at_or(0, 0) << 12) |
+         (g.singles.at_or(1, 0) << 8) | (g.singles.at_or(2, 0) << 4);
+}
+
+inline int32_t two_pair_score(const RankGroups& g, int all_mask) {
+  if (g.pairs.count() < 2) return 0;
+  const int high = g.pairs.at_or(0, 0);
+  const int low = g.pairs.at_or(1, 0);
+  const int kicker = highest_rank_in(all_mask & ~((1 << high) | (1 << low)));
+  return (CAT_TWO_PAIR << 20) | (high << 16) | (low << 12) | (kicker << 8);
+}
+
+inline int32_t trips_score(const RankGroups& g) {
+  if (g.trips.count() == 0) return 0;
+  return (CAT_THREE_OF_A_KIND << 20) | (g.trips.at_or(0, 0) << 16) | (g.singles.at_or(0, 0) << 12) |
+         (g.singles.at_or(1, 0) << 8);
+}
+
+inline int32_t full_house_score(const RankGroups& g) {
+  const int filler = std::max(g.trips.at_or(1, -1), g.pairs.at_or(0, -1));
+  if (g.trips.count() == 0 || filler < 0) return 0;
+  return (CAT_FULL_HOUSE << 20) | (g.trips.at_or(0, 0) << 16) | (filler << 12);
+}
+
+inline int32_t quads_score(const RankGroups& g, int all_mask) {
+  if (g.quads.count() == 0) return 0;
+  const int quad = g.quads.at_or(0, 0);
+  const int kicker = highest_rank_in(all_mask & ~(1 << quad));
+  return (CAT_FOUR_OF_A_KIND << 20) | (quad << 16) | (kicker << 12);
+}
+
+inline int32_t straight_score(int all_mask) {
+  const int high = EVAL_TABLES.straight_high[all_mask];
+  return high > 0 ? ((CAT_STRAIGHT << 20) | (high << 16)) : 0;
+}
+
 inline int32_t eval_from_masks(const int suit_masks[4], const int rc[13]) {
   const int fl = std::max(std::max(EVAL_TABLES.flush_score[suit_masks[0]], EVAL_TABLES.flush_score[suit_masks[1]]),
                           std::max(EVAL_TABLES.flush_score[suit_masks[2]], EVAL_TABLES.flush_score[suit_masks[3]]));
   const int all_mask = suit_masks[0] | suit_masks[1] | suit_masks[2] | suit_masks[3];
-
-  int quad_r = -1;
-  int trip1 = -1;
-  int trip2 = -1;
-  int pair1 = -1;
-  int pair2 = -1;
-  int sing1 = -1;
-  int sing2 = -1;
-  int sing3 = -1;
-  for (int r = 12; r >= 0; --r) {
-    const int cnt = rc[r];
-    if (cnt == 1) {
-      if (sing1 < 0) sing1 = r;
-      else if (sing2 < 0) sing2 = r;
-      else if (sing3 < 0) sing3 = r;
-    } else if (cnt == 2) {
-      if (pair1 < 0) pair1 = r;
-      else if (pair2 < 0) pair2 = r;
-    } else if (cnt == 3) {
-      if (trip1 < 0) trip1 = r;
-      else if (trip2 < 0) trip2 = r;
-    } else if (cnt == 4) {
-      if (quad_r < 0) quad_r = r;
-    }
-  }
-
-  int32_t score = (CAT_HIGH_CARD << 20) | EVAL_TABLES.top5_packed[all_mask];
-  if (pair1 >= 0) {
-    const int k1 = sing1 >= 0 ? sing1 : 0;
-    const int k2 = sing2 >= 0 ? sing2 : 0;
-    const int k3 = sing3 >= 0 ? sing3 : 0;
-    const int32_t s1p = (CAT_ONE_PAIR << 20) | (pair1 << 16) | (k1 << 12) | (k2 << 8) | (k3 << 4);
-    score = std::max(s1p, score);
-  }
-  if (pair2 >= 0) {
-    const int rem_mask = all_mask & ~((1 << pair1) | (1 << pair2));
-    int k1 = 0;
-    for (int r = 12; r >= 0; --r) {
-      if (((rem_mask >> r) & 1) != 0) {
-        k1 = r;
-        break;
-      }
-    }
-    const int32_t s2p = (CAT_TWO_PAIR << 20) | (pair1 << 16) | (pair2 << 12) | (k1 << 8);
-    score = std::max(s2p, score);
-  }
-  if (trip1 >= 0) {
-    const int k1 = sing1 >= 0 ? sing1 : 0;
-    const int k2 = sing2 >= 0 ? sing2 : 0;
-    const int32_t s3k = (CAT_THREE_OF_A_KIND << 20) | (trip1 << 16) | (k1 << 12) | (k2 << 8);
-    score = std::max(s3k, score);
-  }
-  const int st = EVAL_TABLES.straight_high[all_mask];
-  if (st > 0) {
-    const int32_t sst = (CAT_STRAIGHT << 20) | (st << 16);
-    score = std::max(sst, score);
-  }
-  score = std::max(fl, score);
-  if (trip1 >= 0 && (trip2 >= 0 || pair1 >= 0)) {
-    const int p = std::max(trip2, pair1);
-    const int32_t sfh = (CAT_FULL_HOUSE << 20) | (trip1 << 16) | (p << 12);
-    score = std::max(sfh, score);
-  }
-  if (quad_r >= 0) {
-    const int rem_mask = all_mask & ~(1 << quad_r);
-    int k1 = 0;
-    for (int r = 12; r >= 0; --r) {
-      if (((rem_mask >> r) & 1) != 0) {
-        k1 = r;
-        break;
-      }
-    }
-    const int32_t s4k = (CAT_FOUR_OF_A_KIND << 20) | (quad_r << 16) | (k1 << 12);
-    score = std::max(s4k, score);
-  }
-  score = std::max(fl, score);
-  return score;
+  const RankGroups g = group_ranks(rc);
+  return std::max({(CAT_HIGH_CARD << 20) | EVAL_TABLES.top5_packed[all_mask], one_pair_score(g),
+                   two_pair_score(g, all_mask), trips_score(g), straight_score(all_mask), fl, full_house_score(g),
+                   quads_score(g, all_mask)});
 }
 
 inline int32_t eval_hand_5to7(const int32_t* cards, int k) {
