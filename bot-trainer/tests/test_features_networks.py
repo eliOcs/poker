@@ -17,12 +17,8 @@ from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import load_policy
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
-from deepcfr.trainer_nlhe import (
-    StandardCheckpoints,
-    StratifiedReservoir,
-    nlhe_infoset_bucket_v8,
-    train_deep_cfr_nlhe,
-)
+from deepcfr.trainer_nlhe import StandardCheckpoints, StratifiedReservoir, train_deep_cfr_nlhe
+from deepcfr.training_reservoirs import nlhe_infoset_bucket_v8
 
 
 def test_untrained_network_distributes_probability_uniformly_over_legal_actions() -> None:

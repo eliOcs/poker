@@ -278,7 +278,7 @@ def test_v7_reservoir_stratification_separates_preflop_spots_and_streets() -> No
         deal_hand,
         sample_random_hands,
     )
-    from deepcfr.trainer_nlhe import nlhe_infoset_bucket_v7
+    from deepcfr.training_reservoirs import nlhe_infoset_bucket_v7
 
     rng = np.random.default_rng(123)
     short_deals = sample_random_hands(
