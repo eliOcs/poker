@@ -99,7 +99,7 @@ def state_to_engine_request(state: NLHEState, req_id: int) -> EngineRequestDict:
 _VALID_ENGINE_SOURCES = frozenset({"blueprint", "unseen", "capped", "search"})
 
 
-def _validate_engine_response(
+def _validate_engine_response(  # noqa: C901
     resp: object,
     *,
     expected_id: int,

@@ -92,7 +92,7 @@ def min_raise_to_amount(current_bet: int, last_raise_size: int, big_blind: int) 
     return current_bet + max(big_blind, last_raise_size)
 
 
-def compute_legal_actions(
+def compute_legal_actions(  # noqa: C901
     *,
     street: Street,
     pot: int,

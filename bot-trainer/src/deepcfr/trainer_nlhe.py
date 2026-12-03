@@ -437,7 +437,7 @@ def _infer_regret_probs(
     return probs.cpu().numpy()
 
 
-def _expand_batched_frontier(
+def _expand_batched_frontier(  # noqa: C901
     *,
     nodes: list[_TreeNode],
     frontier: list[int],
@@ -539,7 +539,7 @@ def _expand_batched_frontier(
         frontier = next_frontier
 
 
-def run_batched_external_traversals(
+def run_batched_external_traversals(  # noqa: C901
     adv_net: NLHEDeepCFRNet,
     *,
     num_traversals: int,
@@ -844,7 +844,7 @@ def _ingest_traversal_samples(
         )
 
 
-def train_deep_cfr_nlhe(
+def train_deep_cfr_nlhe(  # noqa: C901
     cfg: NLHETrainConfig,
     *,
     on_iter: Callable[[IterLogDict], None] | None = None,

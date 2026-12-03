@@ -109,7 +109,7 @@ def _validate_weight_power_for_iters(name: str, power: float, iterations: int) -
         raise ValueError(f"--{name} {power} overflows float32 weights for --iters {iterations}")
 
 
-def _cmd_train(args: argparse.Namespace) -> None:
+def _cmd_train(args: argparse.Namespace) -> None:  # noqa: C901
     _validate_weight_power_for_iters("adv-weight-power", args.adv_weight_power, args.iters)
     _validate_weight_power_for_iters("strat-weight-power", args.strat_weight_power, args.iters)
     if args.min_stack_bb > args.max_stack_bb:
@@ -314,7 +314,7 @@ def _cmd_eval(args: argparse.Namespace) -> None:
                 )
 
 
-def _cmd_eval_offtree(args: argparse.Namespace) -> None:
+def _cmd_eval_offtree(args: argparse.Namespace) -> None:  # noqa: C901
     if args.min_stack_bb < 2.0 or args.min_stack_bb > args.max_stack_bb:
         raise ValueError(
             f"Expected 2.0 <= --min-stack-bb <= --max-stack-bb, got {args.min_stack_bb}..{args.max_stack_bb}"

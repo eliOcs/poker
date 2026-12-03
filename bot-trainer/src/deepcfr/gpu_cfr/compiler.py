@@ -109,7 +109,7 @@ class _DepthEdgeLists:
     p1_info: list[int] = field(default_factory=list)
 
 
-def compile_efg[S, A: int](
+def compile_efg[S, A: int](  # noqa: C901
     root_state: S,
     classify_node_fn: Callable[[S], EfgNode[S, A]],
     step_fn: Callable[[S, A], S],

@@ -238,7 +238,7 @@ def _view_sample_triplet(
     return f, m, v
 
 
-def _invoke_native_traversals(
+def _invoke_native_traversals(  # noqa: C901
     infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
     wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None] | None,
     *,

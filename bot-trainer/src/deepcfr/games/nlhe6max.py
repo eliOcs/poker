@@ -375,7 +375,7 @@ def deal_hand(
     )
 
 
-def sample_random_hands(
+def sample_random_hands(  # noqa: C901
     rng: np.random.Generator,
     count: int,
     *,

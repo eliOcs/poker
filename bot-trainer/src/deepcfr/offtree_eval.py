@@ -166,7 +166,7 @@ def _tag_postflop_concrete(state: NLHEState, seat: int, rng: np.random.Generator
     return _fold_or_check(state, seat)
 
 
-def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:
+def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:  # noqa: C901
     r = float(rng.random())
     bb = state.big_blind
     s = _preflop_strength_score(state.hole[seat])
@@ -197,7 +197,7 @@ def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator)
     return _fold_or_check(state, seat)
 
 
-def _offtree_preflop_preflop(
+def _offtree_preflop_preflop(  # noqa: C901
     state: NLHEState, seat: int, rng: np.random.Generator
 ) -> ConcreteAction:
     r = float(rng.random())

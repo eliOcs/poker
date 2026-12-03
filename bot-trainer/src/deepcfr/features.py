@@ -228,7 +228,7 @@ def _hand_board_features(
     return feats, extra
 
 
-def encode_state(
+def encode_state(  # noqa: C901
     state: NLHEState,
     legal: LegalActionSet | None = None,
 ) -> np.ndarray:

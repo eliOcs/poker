@@ -259,7 +259,7 @@ def compute_hand_strength_pct(
     return (wins + 0.5 * ties) / float(num_opp)
 
 
-def evaluate_hand_5to7(cards: Sequence[CardId] | np.ndarray) -> int:
+def evaluate_hand_5to7(cards: Sequence[CardId] | np.ndarray) -> int:  # noqa: C901
     arr = np.asarray(cards, dtype=np.int32)
     k = len(arr)
     if k == 7:

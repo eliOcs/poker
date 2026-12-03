@@ -154,7 +154,7 @@ def _parse_scenario(chart_key: str) -> _PreflopScenario:
     raise ValueError(f"Unsupported preflop chart scenario: {chart_key!r}")
 
 
-def _build_scenario_state(
+def _build_scenario_state(  # noqa: C901
     scenario: _PreflopScenario, hero_hole: tuple[CardId, CardId]
 ) -> NLHEState:
     stacks = [100 * BIG_BLIND] * 6
@@ -277,7 +277,7 @@ _OPENING_CHART_RULES = _ChartValidationRules(allow_zero_sum_row=False, expected_
 _RESPONSE_CHART_RULES = _ChartValidationRules(allow_zero_sum_row=True, expected_hand_count=None)
 
 
-def _load_validated_ranges(
+def _load_validated_ranges(  # noqa: C901
     ranges_json_path: str | Path,
 ) -> dict[str, tuple[list[ChartActionKind], dict[_HandClass, list[float]]]]:
     raw = json.loads(Path(ranges_json_path).read_text())
@@ -334,7 +334,7 @@ def _load_validated_ranges(
     return validated
 
 
-def evaluate_acevedo_preflop(
+def evaluate_acevedo_preflop(  # noqa: C901
     policy_fn: Callable[[list[NLHEState]], np.ndarray],
     ranges_json_path: str | Path,
     spots: tuple[str, ...] = DEFAULT_BENCHMARK_SPOTS,

@@ -188,7 +188,7 @@ def _build_lr_schedule(
     return lr * torch.where(step_idx_f < warmup_steps, warmup_mult, cosine_mult), warmup_steps
 
 
-def train_network(
+def train_network(  # noqa: C901
     model: nn.Module,
     buffer: TrainingBuffer,
     *,

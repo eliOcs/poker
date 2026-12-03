@@ -165,7 +165,7 @@ def _preflop_strength_score(hole: tuple[CardId, CardId]) -> float:
     return max(0.0, min(1.0, score))
 
 
-def _postflop_heuristic_strength(state: NLHEState, seat: int) -> float:
+def _postflop_heuristic_strength(state: NLHEState, seat: int) -> float:  # noqa: C901
     """Fast heuristic postflop strength in [0, 1] (made hand + draws) for ABC recreational bot."""
     vis = VISIBLE_BOARD_CARDS[state.street]
     c0, c1 = state.hole[seat]
@@ -405,7 +405,7 @@ class BatchActor(Protocol[_ActT_co]):
     ) -> Sequence[_ActT_co]: ...
 
 
-def run_duplicate_6max_games[ActT](
+def run_duplicate_6max_games[ActT](  # noqa: C901
     *,
     base_deals: Sequence[NLHEState],
     hero_agent: BatchActor[ActT],
@@ -544,7 +544,7 @@ def evaluate_agents_head_to_head(
     )
 
 
-def evaluate_multiway_lbr_probe(
+def evaluate_multiway_lbr_probe(  # noqa: C901
     bot_policy: BatchPolicy,
     *,
     num_deals: int = 100,
@@ -595,7 +595,7 @@ def evaluate_multiway_lbr_probe(
             ties = (hero_s == opp_max).sum()
             return float((wins + 0.5 * ties) / rollouts)
 
-        def act_batch(
+        def act_batch(  # noqa: C901
             self, states: list[NLHEState], rng: np.random.Generator
         ) -> list[AbstractActionId]:
             chosen: list[AbstractActionId] = []

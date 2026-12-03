@@ -14,7 +14,7 @@ from deepcfr.games.cards import (
 )
 
 
-def _naive_eval_5(cards: tuple[int, ...]) -> tuple[int, ...]:
+def _naive_eval_5(cards: tuple[int, ...]) -> tuple[int, ...]:  # noqa: C901
     ranks = sorted((c // 4 for c in cards), reverse=True)
     suits = [c % 4 for c in cards]
     is_flush = len(set(suits)) == 1
