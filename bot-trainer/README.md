@@ -191,7 +191,15 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 | Concrete H2H vs `v6` (24k var / 24k fixed) | baseline | **`+12.1 ± 80.5`** / `-29.0 ± 95.2` mbb/h |
 | Node.js river refinement (exact duplicate river EV) | `+197 ± 124` mbb/river-hand vs pure `v6` (heuristic ranges) | HU: **`+407 ± 218` mbb/river-hand** vs pure `v7` (600 spots; `+446` vs 6 off-tree bots) and **`+180 ± 171`** on 500 non-`v7` pre-river spots (`+413` vs 6 off-tree bots). 3-way: **`+461 ± 306` mbb/3way-river** vs 2× `v7` (`+577` vs 6 off-tree bots) across 360 spots (`v7`, `donk_multiway`, `limp_trapper`) |
 
-### 6. Promising Follow-ups
+### 6. Scaling Plateau Experiment (`v9_768x8_600` on AWS `g6.2xlarge`)
 
-1. **Adversarial exploiter mixing (PSRO):** GPU best-response exploiter diagnostics against frozen `v7` identified BB over-folding vs CO/BTN opens and turn medium-bet over-aggression as the largest remaining blueprint leaks alongside multiway postflop under-representation (addressed by `--reservoir-strat v8`) — all fixable without reducing traversal deal throughput.
-2. **Deeper BB defense alignment:** Pushing `BB_VS_BTN_OPEN` and `BB_VS_LJ_OPEN` VPIP closer to Acevedo 100 BB GTO while preserving `v7`'s strong off-tree postflop and limping-trap defense.
+To test whether `v7_512x8_500` was capacity- or compute-limited, we scaled up to `v9_768x8_600` (`768×8` ResNet = 2.25× parameters, `8M` reservoirs = 2.67× buffer, `600` iterations, `25.7M` traversals, `11.53B` nodes, `adv_steps=2400`, `strat_steps=16000`, `--reservoir-strat v8`, `strat_loss = 0.3494`, `sdcfr_loss = 0.3466`, exported `.dcp = 41.85 MB`):
+
+- **Head-to-head vs `v7_512x8_500` (102,000 duplicate hands):** statistically tied across abstract variable (`-5.2 ± 71.2 mbb/h`, 36k hands), abstract fixed 100 BB (`-51.9 ± 84.8 mbb/h`, 36k hands), concrete fixed (`-28.4 ± 135.3`, 12k), concrete variable (`-9.5 ± 103.8`, 12k), and concrete short-stack 5–15 BB (`+12.4 ± 44.1`, 6k). SD-CFR distillation (`ckpt_iter_0600_sdcfr.pt`) trailed standard `ckpt_iter_0600.pt` on both Acevedo (`0.335` vs `0.318`) and concrete fixed H2H (`-136.3 ± 134.9 mbb/h`).
+- **Off-tree pools & Acevedo 100 BB:** Acevedo `mean_L1 = 0.318` / `top1 = 85.2%` matched `v7` (`0.321` / `86.3%`), with the exact same dominant preflop leak — BB over-folding vs opens (`BB_VS_BTN_OPEN` VPIP `29.2%` vs `v7 34.2%` vs GTO `56.9%`; `BB_VS_LJ_OPEN` `12.7%` vs `v7 14.3%` vs GTO `28.7%`).
+- **Decision & takeaway:** Kept `deepcfr-v7.dcp` (`18.97 MB`) in production. Pure network/buffer/iteration scaling has plateaued under vanilla External-Sampling Deep CFR; further gains require **algorithmic** improvements rather than larger blueprint networks.
+
+### 7. Promising Algorithmic Follow-ups
+
+1. **Depth-limited real-time turn subgame search (Node.js):** Extending our proven river DCFR+piKL refinement (`+407` to `+461 mbb/hand`) back to heads-up turn decisions, targeting turn medium-bet over-aggression and high-SPR turn/river play without increasing blueprint size.
+2. **Variance reduction & adversarial training (VR-MCCFR / PSRO):** Adding baseline subtraction during external-sampling traversal (cutting OOP postflop regret variance that drives BB over-folding) and/or mixing adversarial exploiters into training opponents to close BB defense and turn leaks directly in the blueprint.
