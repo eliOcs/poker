@@ -856,7 +856,82 @@ inline void advance_street(HandState& st, const DealData& deal) {
   st.phase = ActivePhase{static_cast<int8_t>(nxt)};
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
+struct RaiseCandidates {
+  int amount[NUM_ACTIONS]{};
+  bool present[NUM_ACTIONS]{};
+};
+
+enum class RaiseSize : uint8_t {
+  Small = ACT_RAISE_SMALL,
+  Med = ACT_RAISE_MED,
+  Large = ACT_RAISE_LARGE,
+  Pot = ACT_RAISE_POT,
+  Overbet = ACT_RAISE_OVERBET,
+};
+
+void add_candidate(RaiseCandidates& c, RaiseSize size, int amount) {
+  const int a = static_cast<int>(size);
+  c.amount[a] = amount;
+  c.present[a] = true;
+}
+
+int pot_fraction_raise(const HandState& st, float frac, int pot_after_call) {
+  return st.current_bet + static_cast<int>(std::llrint(frac * pot_after_call));
+}
+
+RaiseCandidates preflop_raise_candidates(const HandState& st, const DealSizing& sz, int pot_after_call) {
+  RaiseCandidates c;
+  if (st.raises_this_street == 0) {
+    add_candidate(c, RaiseSize::Small, static_cast<int>(std::llrint(sz.pf_open_small_bb * BIG_BLIND)));
+    add_candidate(c, RaiseSize::Pot, pot_fraction_raise(st, sz.pf_open_pot_mult, pot_after_call));
+  } else if (st.raises_this_street == 1) {
+    add_candidate(c, RaiseSize::Small, static_cast<int>(std::llrint(sz.pf_3bet_small_mult * st.current_bet)));
+    add_candidate(c, RaiseSize::Large, static_cast<int>(std::llrint(sz.pf_3bet_large_mult * st.current_bet)));
+  } else {
+    add_candidate(c, RaiseSize::Small, static_cast<int>(std::llrint(sz.pf_4bet_small_mult * st.current_bet)));
+  }
+  return c;
+}
+
+RaiseCandidates raise_candidates(const HandState& st, const DealSizing& sz, int pot_after_call) {
+  if (st.street == Street::Preflop) return preflop_raise_candidates(st, sz, pot_after_call);
+  RaiseCandidates c;
+  if (st.street == Street::Flop) {
+    add_candidate(c, RaiseSize::Small, pot_fraction_raise(st, sz.flop_frac[0], pot_after_call));
+    add_candidate(c, RaiseSize::Large, pot_fraction_raise(st, sz.flop_frac[1], pot_after_call));
+    add_candidate(c, RaiseSize::Overbet, pot_fraction_raise(st, sz.flop_frac[2], pot_after_call));
+  } else {
+    const float* fr = (st.street == Street::Turn) ? sz.turn_frac : sz.river_frac;
+    add_candidate(c, RaiseSize::Med, pot_fraction_raise(st, fr[0], pot_after_call));
+    add_candidate(c, RaiseSize::Pot, pot_fraction_raise(st, fr[1], pot_after_call));
+    add_candidate(c, RaiseSize::Overbet, pot_fraction_raise(st, fr[2], pot_after_call));
+  }
+  return c;
+}
+
+bool near_accepted_raise(int amt, const int accepted[], int n_acc) {
+  for (int j = 0; j < n_acc; ++j) {
+    const int prev = accepted[j];
+    const int tol = std::max(BIG_BLIND / 2, static_cast<int>(0.12 * prev));
+    if (std::abs(amt - prev) <= tol) return true;
+  }
+  return false;
+}
+
+void accept_distinct_raises(const RaiseCandidates& c, int min_raise_to, int all_in_thresh, int all_in_to,
+                            uint8_t mask[NUM_ACTIONS], int32_t amounts[NUM_ACTIONS]) {
+  int accepted[6];
+  int n_acc = 0;
+  for (int a = ACT_RAISE_SMALL; a <= ACT_RAISE_OVERBET; ++a) {
+    if (!c.present[a]) continue;
+    const int amt = std::max(min_raise_to, c.amount[a]);
+    if (amt >= all_in_thresh || amt >= all_in_to || near_accepted_raise(amt, accepted, n_acc)) continue;
+    mask[a] = 1;
+    amounts[a] = amt;
+    accepted[n_acc++] = amt;
+  }
+}
+
 void compute_legal_actions(const HandState& st, const DealData& deal, uint8_t mask[NUM_ACTIONS],
                            int32_t amounts[NUM_ACTIONS]) {
   std::memset(mask, 0, NUM_ACTIONS);
@@ -879,72 +954,11 @@ void compute_legal_actions(const HandState& st, const DealData& deal, uint8_t ma
 
   const int min_inc = std::max(BIG_BLIND, st.last_raise_size);
   const int min_raise_to = (st.current_bet == 0) ? BIG_BLIND : (st.current_bet + min_inc);
-  if (all_in_to <= min_raise_to) {
-    mask[ACT_ALL_IN] = 1;
-    amounts[ACT_ALL_IN] = all_in_to;
-    return;
+  if (all_in_to > min_raise_to) {
+    const RaiseCandidates cand = raise_candidates(st, deal.sizing, st.pot + to_call);
+    const int all_in_thresh = st.street_bets[s] + static_cast<int>(std::llrint(0.85 * actor_stack));
+    accept_distinct_raises(cand, min_raise_to, all_in_thresh, all_in_to, mask, amounts);
   }
-
-  const int pot_after_call = st.pot + to_call;
-  int cand[NUM_ACTIONS];
-  bool has_cand[NUM_ACTIONS] = {false, false, false, false, false, false, false, false};
-  const DealSizing& sz = deal.sizing;
-
-  if (st.street == Street::Preflop) {
-    if (st.raises_this_street == 0) {
-      cand[ACT_RAISE_SMALL] = static_cast<int>(std::llrint(sz.pf_open_small_bb * BIG_BLIND));
-      has_cand[ACT_RAISE_SMALL] = true;
-      cand[ACT_RAISE_POT] = st.current_bet + static_cast<int>(std::llrint(sz.pf_open_pot_mult * pot_after_call));
-      has_cand[ACT_RAISE_POT] = true;
-    } else if (st.raises_this_street == 1) {
-      cand[ACT_RAISE_SMALL] = static_cast<int>(std::llrint(sz.pf_3bet_small_mult * st.current_bet));
-      has_cand[ACT_RAISE_SMALL] = true;
-      cand[ACT_RAISE_LARGE] = static_cast<int>(std::llrint(sz.pf_3bet_large_mult * st.current_bet));
-      has_cand[ACT_RAISE_LARGE] = true;
-    } else {
-      cand[ACT_RAISE_SMALL] = static_cast<int>(std::llrint(sz.pf_4bet_small_mult * st.current_bet));
-      has_cand[ACT_RAISE_SMALL] = true;
-    }
-  } else if (st.street == Street::Flop) {
-    cand[ACT_RAISE_SMALL] = st.current_bet + static_cast<int>(std::llrint(sz.flop_frac[0] * pot_after_call));
-    has_cand[ACT_RAISE_SMALL] = true;
-    cand[ACT_RAISE_LARGE] = st.current_bet + static_cast<int>(std::llrint(sz.flop_frac[1] * pot_after_call));
-    has_cand[ACT_RAISE_LARGE] = true;
-    cand[ACT_RAISE_OVERBET] = st.current_bet + static_cast<int>(std::llrint(sz.flop_frac[2] * pot_after_call));
-    has_cand[ACT_RAISE_OVERBET] = true;
-  } else {
-    const float* fr = (st.street == Street::Turn) ? sz.turn_frac : sz.river_frac;
-    cand[ACT_RAISE_MED] = st.current_bet + static_cast<int>(std::llrint(fr[0] * pot_after_call));
-    has_cand[ACT_RAISE_MED] = true;
-    cand[ACT_RAISE_POT] = st.current_bet + static_cast<int>(std::llrint(fr[1] * pot_after_call));
-    has_cand[ACT_RAISE_POT] = true;
-    cand[ACT_RAISE_OVERBET] = st.current_bet + static_cast<int>(std::llrint(fr[2] * pot_after_call));
-    has_cand[ACT_RAISE_OVERBET] = true;
-  }
-
-  int accepted[6];
-  int n_acc = 0;
-  const int all_in_thresh = st.street_bets[s] + static_cast<int>(std::llrint(0.85 * actor_stack));
-
-  for (int a = ACT_RAISE_SMALL; a <= ACT_RAISE_OVERBET; ++a) {
-    if (!has_cand[a]) continue;
-    const int amt = std::max(min_raise_to, cand[a]);
-    if (amt >= all_in_thresh || amt >= all_in_to) continue;
-    bool dup = false;
-    for (int j = 0; j < n_acc; ++j) {
-      const int prev = accepted[j];
-      const int tol = std::max(BIG_BLIND / 2, static_cast<int>(0.12 * prev));
-      if (std::abs(amt - prev) <= tol) {
-        dup = true;
-        break;
-      }
-    }
-    if (dup) continue;
-    mask[a] = 1;
-    amounts[a] = amt;
-    accepted[n_acc++] = amt;
-  }
-
   mask[ACT_ALL_IN] = 1;
   amounts[ACT_ALL_IN] = all_in_to;
 }
