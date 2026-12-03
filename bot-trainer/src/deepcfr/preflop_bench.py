@@ -321,7 +321,84 @@ def _load_validated_ranges(ranges_json_path: str | Path) -> dict[str, _Validated
     return {key: _validate_chart(key, chart) for key, chart in raw.items()}
 
 
-def evaluate_acevedo_preflop(  # noqa: C901
+_FoldCallRaise = tuple[float, float, float]
+
+
+@dataclass(frozen=True, slots=True)
+class _WeightedReference:
+    fold_call_raise: _FoldCallRaise
+    combos: int
+
+
+def _reference_fold_call_raise(
+    actions_order: list[ChartActionKind], pcts: list[float]
+) -> _FoldCallRaise | None:
+    f_p, c_p, r_p = 0.0, 0.0, 0.0
+    for act_kind, pct in zip(actions_order, pcts, strict=True):
+        p = pct / 100.0
+        if act_kind == "fold":
+            f_p += p
+        elif act_kind == "call":
+            c_p += p
+        else:
+            r_p += p
+    tot = f_p + c_p + r_p
+    if tot <= 1e-6:
+        return None
+    return f_p / tot, c_p / tot, r_p / tot
+
+
+def _validate_policy_probs(key: str, probs: np.ndarray, num_states: int) -> None:
+    if probs.shape != (num_states, NUM_ACTIONS):
+        raise ValueError(
+            f"Expected policy output shape {(num_states, NUM_ACTIONS)}, got {probs.shape}"
+        )
+    if not np.isfinite(probs).all() or bool((probs < 0.0).any()):
+        raise ValueError(
+            f"Policy output for spot {key!r} contains negative or non-finite probabilities"
+        )
+    if not np.allclose(probs.sum(axis=1), 1.0, atol=1e-3):
+        raise ValueError(f"Policy output for spot {key!r} rows do not sum to 1")
+
+
+def _spot_alignment(key: str, probs: np.ndarray, refs: list[_WeightedReference]) -> SpotAlignment:
+    total_w = float(sum(ref.combos for ref in refs))
+    l1_sum = 0.0
+    top1_sum = 0.0
+    bot_vpip_sum = 0.0
+    ref_vpip_sum = 0.0
+    allin_sum = 0.0
+
+    for idx, ref in enumerate(refs):
+        ref_f, ref_c, ref_r = ref.fold_call_raise
+        w = float(ref.combos)
+        row = probs[idx]
+        bot_f = float(row[ACT_FOLD])
+        bot_c = float(row[ACT_CHECK_CALL])
+        bot_r = float(row[2:].sum())
+        bot_ai = float(row[ACT_ALL_IN])
+
+        l1 = abs(bot_f - ref_f) + abs(bot_c - ref_c) + abs(bot_r - ref_r)
+        bot_top = int(np.argmax([bot_f, bot_c, bot_r]))
+        ref_top = int(np.argmax([ref_f, ref_c, ref_r]))
+
+        l1_sum += w * l1
+        top1_sum += w * (1.0 if bot_top == ref_top else 0.0)
+        bot_vpip_sum += w * (bot_c + bot_r)
+        ref_vpip_sum += w * (ref_c + ref_r)
+        allin_sum += w * bot_ai
+
+    return SpotAlignment(
+        chart_key=key,
+        mean_l1=l1_sum / total_w,
+        top1_agreement=top1_sum / total_w,
+        bot_vpip=bot_vpip_sum / total_w,
+        ref_vpip=ref_vpip_sum / total_w,
+        bot_allin_freq=allin_sum / total_w,
+    )
+
+
+def evaluate_acevedo_preflop(
     policy_fn: Callable[[list[NLHEState]], np.ndarray],
     ranges_json_path: str | Path,
     spots: tuple[str, ...] = DEFAULT_BENCHMARK_SPOTS,
@@ -340,78 +417,21 @@ def evaluate_acevedo_preflop(  # noqa: C901
 
     for key, scenario, actions_order, hands_map in selected:
         states: list[NLHEState] = []
-        ref_triples: list[tuple[float, float, float]] = []
-        combos: list[int] = []
+        refs: list[_WeightedReference] = []
 
         for hand_class, pcts in hands_map.items():
-            f_p, c_p, r_p = 0.0, 0.0, 0.0
-            for act_kind, pct in zip(actions_order, pcts, strict=True):
-                p = pct / 100.0
-                if act_kind == "fold":
-                    f_p += p
-                elif act_kind == "call":
-                    c_p += p
-                else:
-                    r_p += p
-            tot = f_p + c_p + r_p
-            if tot <= 1e-6:
+            ref = _reference_fold_call_raise(actions_order, pcts)
+            if ref is None:
                 continue
-            f_p, c_p, r_p = f_p / tot, c_p / tot, r_p / tot
-
-            st = _build_scenario_state(scenario, hand_class.representative_hole())
-            states.append(st)
-            ref_triples.append((f_p, c_p, r_p))
-            combos.append(hand_class.combos)
+            states.append(_build_scenario_state(scenario, hand_class.representative_hole()))
+            refs.append(_WeightedReference(ref, hand_class.combos))
 
         if not states:
             raise ValueError(f"Preflop chart {key!r} contains no active hands")
 
         probs = np.asarray(policy_fn(states), dtype=np.float64)
-        if probs.shape != (len(states), NUM_ACTIONS):
-            raise ValueError(
-                f"Expected policy output shape {(len(states), NUM_ACTIONS)}, got {probs.shape}"
-            )
-        if not np.isfinite(probs).all() or bool((probs < 0.0).any()):
-            raise ValueError(
-                f"Policy output for spot {key!r} contains negative or non-finite probabilities"
-            )
-        if not np.allclose(probs.sum(axis=1), 1.0, atol=1e-3):
-            raise ValueError(f"Policy output for spot {key!r} rows do not sum to 1")
-        total_w = float(sum(combos))
-        l1_sum = 0.0
-        top1_sum = 0.0
-        bot_vpip_sum = 0.0
-        ref_vpip_sum = 0.0
-        allin_sum = 0.0
-
-        for idx, (ref_f, ref_c, ref_r) in enumerate(ref_triples):
-            w = float(combos[idx])
-            row = probs[idx]
-            bot_f = float(row[ACT_FOLD])
-            bot_c = float(row[ACT_CHECK_CALL])
-            bot_r = float(row[2:].sum())
-            bot_ai = float(row[ACT_ALL_IN])
-
-            l1 = abs(bot_f - ref_f) + abs(bot_c - ref_c) + abs(bot_r - ref_r)
-            bot_top = int(np.argmax([bot_f, bot_c, bot_r]))
-            ref_top = int(np.argmax([ref_f, ref_c, ref_r]))
-
-            l1_sum += w * l1
-            top1_sum += w * (1.0 if bot_top == ref_top else 0.0)
-            bot_vpip_sum += w * (bot_c + bot_r)
-            ref_vpip_sum += w * (ref_c + ref_r)
-            allin_sum += w * bot_ai
-
-        spot_results.append(
-            SpotAlignment(
-                chart_key=key,
-                mean_l1=l1_sum / total_w,
-                top1_agreement=top1_sum / total_w,
-                bot_vpip=bot_vpip_sum / total_w,
-                ref_vpip=ref_vpip_sum / total_w,
-                bot_allin_freq=allin_sum / total_w,
-            )
-        )
+        _validate_policy_probs(key, probs, len(states))
+        spot_results.append(_spot_alignment(key, probs, refs))
 
     if not spot_results:
         raise ValueError("no benchmark spots matched ranges JSON")
