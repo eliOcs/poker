@@ -21,12 +21,13 @@ fi
 "$venv_bin/clang-format" --dry-run --Werror src/deepcfr/native/*.cpp src/deepcfr/native/*.hpp
 "$venv_bin/clang-tidy" --quiet src/deepcfr/native/*.cpp -- -std=c++17 -fopenmp
 
+# Each header is also compiled on its own, so it must include what it uses.
 g++ -fsyntax-only -std=c++17 -fopenmp \
   -Wall -Wextra -Wpedantic -Wshadow -Wnull-dereference -Wformat=2 \
   -Wcast-align -Woverloaded-virtual -Wmisleading-indentation \
   -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wundef \
   -Werror \
-  src/deepcfr/native/*.cpp
+  src/deepcfr/native/*.cpp src/deepcfr/native/*.hpp
 
 "$venv_bin/pytest" -q
 
