@@ -237,7 +237,7 @@ class _ArchetypePolicy:
 
 
 def _act_random(ctx: _DecisionCtx) -> AbstractActionId:
-    legal = [a for a in ABSTRACT_ACTION_IDS if ctx.mask[a]]
+    legal: list[AbstractActionId] = [a for a in ABSTRACT_ACTION_IDS if ctx.mask[a]]
     return legal[int(ctx.rng.integers(0, len(legal)))]
 
 
@@ -369,11 +369,12 @@ class EvalResult:
     stack_mode: StackMode
 
 
+_ActT_co = TypeVar("_ActT_co", covariant=True)
 _ActT = TypeVar("_ActT")
 
 
-class BatchActor(Protocol[_ActT]):
-    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[_ActT]: ...
+class BatchActor(Protocol[_ActT_co]):
+    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> Sequence[_ActT_co]: ...
 
 
 def run_duplicate_6max_games(
@@ -381,7 +382,7 @@ def run_duplicate_6max_games(
     base_deals: Sequence[NLHEState],
     hero_agent: BatchActor[_ActT],
     opp_pool: Sequence[BatchActor[_ActT]],
-    apply_action: Callable[[NLHEState, _ActT], None],
+    apply_action: Callable[[NLHEState, _ActT], object],
     rng: np.random.Generator,
 ) -> np.ndarray:
     num_deals = len(base_deals)
@@ -534,7 +535,13 @@ def evaluate_multiway_lbr_probe(
     bot_agent = NeuralAgent(bot_policy)
 
     class GreedyLBRAgent:
-        def _mc_equity(self, st: NLHEState, seat: int, n_opps: int) -> float:
+        def _mc_equity(
+            self,
+            st: NLHEState,
+            seat: int,
+            n_opps: int,
+            rollout_rng: np.random.Generator,
+        ) -> float:
             vis = VISIBLE_BOARD_CARDS[st.street]
             used = {st.hole[seat][0], st.hole[seat][1], *st.board[:vis]}
             deck = np.array([c for c in range(52) if c not in used], dtype=np.int32)
@@ -542,7 +549,7 @@ def evaluate_multiway_lbr_probe(
             need_total = need_board + 2 * n_opps
             hands = np.empty((rollouts, n_opps + 1, 7), dtype=np.int32)
             for k in range(rollouts):
-                draw = rng.choice(deck, size=need_total, replace=False)
+                draw = rollout_rng.choice(deck, size=need_total, replace=False)
                 full_b = np.concatenate([np.array(st.board[:vis], dtype=np.int32), draw[:need_board]])
                 hands[k, 0, 0] = st.hole[seat][0]
                 hands[k, 0, 1] = st.hole[seat][1]
@@ -558,7 +565,7 @@ def evaluate_multiway_lbr_probe(
             ties = (hero_s == opp_max).sum()
             return float((wins + 0.5 * ties) / rollouts)
 
-        def act_batch(self, states: list[NLHEState], _rng: np.random.Generator) -> list[AbstractActionId]:
+        def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[AbstractActionId]:
             chosen: list[AbstractActionId] = []
             for st in states:
                 legal = st.legal_actions()
@@ -567,7 +574,7 @@ def evaluate_multiway_lbr_probe(
                 n_opps = sum(1 for i in range(st.num_seats) if i != s and not isinstance(st.seats[i], FoldedSeat))
                 if n_opps < 1:
                     raise ValueError("Active hand must have at least one live opponent")
-                eq = self._mc_equity(st, s, n_opps)
+                eq = self._mc_equity(st, s, n_opps, rng)
                 bb = float(st.big_blind)
                 pot_bb = st.pot / bb
                 to_call_bb = max(0, st.current_bet - st.street_bets[s]) / bb

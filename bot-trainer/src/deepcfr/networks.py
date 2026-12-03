@@ -263,7 +263,7 @@ def train_network(
                 w_loss.backward()
                 torch.nn.utils.clip_grad_norm_(model.parameters(), grad_clip)
                 optimizer.step()
-            del w_loss
+                del w_loss
         torch.cuda.current_stream().wait_stream(s)
         torch.cuda.synchronize()
 

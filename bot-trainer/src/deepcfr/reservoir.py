@@ -303,7 +303,7 @@ class ReservoirBuffer:
             "targets": self.targets[:n].detach().cpu().clone(), "weights": self.weights[:n].detach().cpu().clone(),
         }
 
-    def _validate_state_dict(self, state: dict[str, Any]) -> tuple[int, int, float, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
+    def _validate_state_dict(self, state: object) -> tuple[int, int, float, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         if not isinstance(state, dict) or state.get("kind") != "reservoir":
             raise ValueError("Expected reservoir state dict with kind='reservoir'")
         if (_require_int(state, "capacity"), _require_int(state, "feature_dim"), _require_int(state, "num_actions"), state.get("weighted")) != (
@@ -340,7 +340,7 @@ class ReservoirBuffer:
         self.size, self.total_seen, self._weight_scale = size, total_seen, ws
 
     @torch.no_grad()
-    def load_state_dict(self, state: dict[str, Any]) -> None:
+    def load_state_dict(self, state: object) -> None:
         self._apply_validated_state(self._validate_state_dict(state))
 
 
@@ -481,7 +481,7 @@ class StratifiedReservoirBuffer:
         return {"kind": "stratified", "buckets": [b.state_dict() for b in self.buckets]}
 
     @torch.no_grad()
-    def load_state_dict(self, state: dict[str, Any]) -> None:
+    def load_state_dict(self, state: object) -> None:
         if not isinstance(state, dict) or state.get("kind") != "stratified":
             raise ValueError("Expected stratified reservoir state dict with kind='stratified'")
         raw_buckets = state.get("buckets")

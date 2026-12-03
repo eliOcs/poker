@@ -146,9 +146,10 @@ running. Together they check:
 CI runs the same checks except the size check and the review, with the UI
 catalog running natively on Ubuntu instead of in Docker.
 
-Type checking uses the TypeScript 7 native compiler (`@typescript/native`). The
-`typescript` dependency is an alias for TypeScript 6 because ESLint still needs
-its compiler API. This follows Microsoft's
+Type checking for JavaScript uses the TypeScript 7 native compiler
+(`@typescript/native`); `bot-trainer` Python code is checked with Basedpyright.
+The `typescript` dependency is an alias for TypeScript 6 because ESLint still
+needs its compiler API. This follows Microsoft's
 [side-by-side setup](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0).
 
 `npm run deps` regenerates the dependency graphs in `doc/deps-*.svg`.

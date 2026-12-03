@@ -5,7 +5,7 @@ from __future__ import annotations
 import math, os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any, Literal, Protocol
+from typing import Any, Literal, Protocol, TypedDict
 
 import numpy as np, torch
 
@@ -85,6 +85,51 @@ TRAIN_STATE_FILENAME, _TRAIN_STATE_VERSION = "train_state.pt", 1
 _Buffer = ReservoirBuffer | StratifiedReservoirBuffer
 
 
+BaseIterLogDict = TypedDict(
+    "BaseIterLogDict",
+    {
+        "iter": int,
+        "trav_sec": float,
+        "train_sec": float,
+        "nodes": int,
+        "nodes_per_sec": float,
+        "adv_buf": int,
+        "strat_buf": int,
+        "adv_loss": float,
+    },
+)
+StratIterLogDict = TypedDict(
+    "StratIterLogDict",
+    {
+        "iter": int,
+        "trav_sec": float,
+        "train_sec": float,
+        "nodes": int,
+        "nodes_per_sec": float,
+        "adv_buf": int,
+        "strat_buf": int,
+        "adv_loss": float,
+        "strat_loss": float,
+    },
+)
+DistilledIterLogDict = TypedDict(
+    "DistilledIterLogDict",
+    {
+        "iter": int,
+        "trav_sec": float,
+        "train_sec": float,
+        "nodes": int,
+        "nodes_per_sec": float,
+        "adv_buf": int,
+        "strat_buf": int,
+        "adv_loss": float,
+        "strat_loss": float,
+        "sdcfr_loss": float,
+    },
+)
+IterLogDict = BaseIterLogDict | StratIterLogDict | DistilledIterLogDict
+
+
 @dataclass(frozen=True, slots=True)
 class SavedStrategyRecord:
     iteration: int
@@ -94,7 +139,7 @@ class SavedStrategyRecord:
 @dataclass(frozen=True, slots=True)
 class RestoredTrainingState:
     iteration: int; total_nodes: int; total_traversals: int; prior_elapsed_sec: float
-    iter_logs: list[dict[str, Any]]; adv_snapshots: list[tuple[float, dict[str, torch.Tensor]]]
+    iter_logs: list[IterLogDict]; adv_snapshots: list[tuple[float, dict[str, torch.Tensor]]]
     last_strat: SavedStrategyRecord | None = None
 
 
@@ -184,6 +229,64 @@ def save_training_state(
     }, path)
 
 
+def _parse_iter_logs(raw: object, expected_iterations: int) -> list[IterLogDict]:
+    if not isinstance(raw, list) or len(raw) != expected_iterations:
+        raise ValueError(f"training state iter_logs must cover iterations 1..{expected_iterations}")
+    parsed: list[IterLogDict] = []
+    for idx, row in enumerate(raw, 1):
+        if not isinstance(row, dict) or type(row.get("iter")) is not int or row["iter"] != idx:
+            raise ValueError(f"training state iter_logs must cover iterations 1..{expected_iterations}")
+        trav_sec = _req_finite(row.get("trav_sec"), f"iter_logs[{idx}].trav_sec", min_val=0.0)
+        train_sec = _req_finite(row.get("train_sec"), f"iter_logs[{idx}].train_sec", min_val=0.0)
+        nodes = _req_non_neg_int(row, "nodes")
+        nodes_per_sec = _req_finite(row.get("nodes_per_sec"), f"iter_logs[{idx}].nodes_per_sec", min_val=0.0)
+        adv_buf = _req_non_neg_int(row, "adv_buf")
+        strat_buf = _req_non_neg_int(row, "strat_buf")
+        adv_loss = _req_finite(row.get("adv_loss"), f"iter_logs[{idx}].adv_loss")
+        has_strat = "strat_loss" in row
+        has_sdcfr = "sdcfr_loss" in row
+        if has_sdcfr and not has_strat:
+            raise ValueError(f"iter_logs[{idx}] has sdcfr_loss without strat_loss")
+        if has_strat and has_sdcfr:
+            entry: IterLogDict = {
+                "iter": idx,
+                "trav_sec": trav_sec,
+                "train_sec": train_sec,
+                "nodes": nodes,
+                "nodes_per_sec": nodes_per_sec,
+                "adv_buf": adv_buf,
+                "strat_buf": strat_buf,
+                "adv_loss": adv_loss,
+                "strat_loss": _req_finite(row["strat_loss"], f"iter_logs[{idx}].strat_loss"),
+                "sdcfr_loss": _req_finite(row["sdcfr_loss"], f"iter_logs[{idx}].sdcfr_loss"),
+            }
+        elif has_strat:
+            entry = {
+                "iter": idx,
+                "trav_sec": trav_sec,
+                "train_sec": train_sec,
+                "nodes": nodes,
+                "nodes_per_sec": nodes_per_sec,
+                "adv_buf": adv_buf,
+                "strat_buf": strat_buf,
+                "adv_loss": adv_loss,
+                "strat_loss": _req_finite(row["strat_loss"], f"iter_logs[{idx}].strat_loss"),
+            }
+        else:
+            entry = {
+                "iter": idx,
+                "trav_sec": trav_sec,
+                "train_sec": train_sec,
+                "nodes": nodes,
+                "nodes_per_sec": nodes_per_sec,
+                "adv_buf": adv_buf,
+                "strat_buf": strat_buf,
+                "adv_loss": adv_loss,
+            }
+        parsed.append(entry)
+    return parsed
+
+
 def load_training_state(
     path: str | Path, cfg: TrainStateConfig, adv_net: NLHEDeepCFRNet,
     adv_buffer: _Buffer, strat_buffer: _Buffer, rng: np.random.Generator, device: torch.device,
@@ -197,9 +300,7 @@ def load_training_state(
     prior_elapsed = _req_finite(state.get("prior_elapsed_sec"), "prior_elapsed_sec", min_val=0.0)
     if state.get("arch") != _expected_arch(cfg) or (state.get("storage_kind"), state.get("storage_profile"), state.get("weighted_reservoir")) != (*_storage_sig(cfg), cfg.weighted_reservoir):
         raise ValueError("training state architecture or storage configuration does not match current config")
-    iter_logs = state.get("iter_logs")
-    if not isinstance(iter_logs, list) or len(iter_logs) != iteration or not all(isinstance(r, dict) and type(r.get("iter")) is int and r["iter"] == idx for idx, r in enumerate(iter_logs, 1)):
-        raise ValueError(f"training state iter_logs must cover iterations 1..{iteration}")
+    iter_logs = _parse_iter_logs(state.get("iter_logs"), iteration)
     ref_sd = adv_net.state_dict()
     adv_sd = _check_sd(ref_sd, state.get("advantage_state_dict"), "advantage_state_dict")
     s_iter, s_loss, s_sd = state.get("last_strat_iter"), state.get("last_strat_loss"), state.get("strategy_state_dict")
@@ -224,4 +325,4 @@ def load_training_state(
     torch.set_rng_state(rng_cpu.to(dtype=torch.uint8, device="cpu"))
     if device.type == "cuda" and isinstance(rng_cuda, torch.Tensor):
         torch.cuda.set_rng_state(rng_cuda.to(dtype=torch.uint8, device="cpu"), device)
-    return RestoredTrainingState(iteration, total_nodes, total_traversals, prior_elapsed, list(iter_logs), adv_snapshots, last_strat)
+    return RestoredTrainingState(iteration, total_nodes, total_traversals, prior_elapsed, iter_logs, adv_snapshots, last_strat)

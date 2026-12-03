@@ -264,8 +264,8 @@ def compute_hand_strength_pct(
         hands[:, 2 + b_idx] = int(bc)
     opp_scores = evaluate_5to7_batch(hands)
     hs = evaluate_hand_5to7([hole[0], hole[1], *vis_board]) if hero_score is None else hero_score
-    wins = int((hs > opp_scores).sum())
-    ties = int((hs == opp_scores).sum())
+    wins = int(np.sum(opp_scores < hs))
+    ties = int(np.sum(opp_scores == hs))
     return (wins + 0.5 * ties) / float(num_opp)
 
 

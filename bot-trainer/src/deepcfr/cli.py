@@ -37,7 +37,7 @@ from deepcfr.offtree_eval import (
 )
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
 from deepcfr.serve import run_serve_loop
-from deepcfr.train_state import TRAIN_STATE_FILENAME
+from deepcfr.train_state import IterLogDict, TRAIN_STATE_FILENAME
 from deepcfr.trainer_leduc import LeducDeepCFRConfig, train_deep_cfr_leduc
 from deepcfr.trainer_nlhe import (
     DistilledCheckpoints,
@@ -200,7 +200,7 @@ def _cmd_train(args: argparse.Namespace) -> None:
         use_cuda_graph=not args.no_cuda_graph,
     )
 
-    def on_iter(log: dict) -> None:
+    def on_iter(log: IterLogDict) -> None:
         print(
             f"iter {log['iter']:4d}/{cfg.iterations} | "
             f"trav={log['trav_sec']:.2f}s ({log['nodes_per_sec']:,.0f} nodes/s) | "

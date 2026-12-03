@@ -10,6 +10,7 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "basedpyright>=1.29",
     "deptry>=0.23",
     "import-linter>=2.3",
     "pytest>=8.0",
@@ -29,6 +30,18 @@ packages = ["src/deepcfr"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.basedpyright]
+pythonVersion = "3.12"
+include = ["src"]
+typeCheckingMode = "standard"
+reportImportCycles = "error"
+reportUnnecessaryTypeIgnoreComment = "error"
+reportUnusedImport = "error"
+reportUnusedVariable = "error"
+reportPossiblyUnboundVariable = "error"
+reportMissingTypeArgument = "error"
+reportConstantRedefinition = "error"
 
 [tool.deptry]
 known_first_party = ["deepcfr"]

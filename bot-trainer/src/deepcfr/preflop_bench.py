@@ -286,7 +286,7 @@ def _load_validated_ranges(
         hands = chart.get("hands")
         if not isinstance(actions, list) or not actions or not all(isinstance(a, str) for a in actions):
             raise ValueError(f"chart {key!r} has invalid actions")
-        classified_actions = [_classify_chart_action(a) for a in actions]
+        classified_actions: list[ChartActionKind] = [_classify_chart_action(a) for a in actions]
         if not isinstance(hands, dict):
             raise ValueError(f"chart {key!r} has invalid hands map")
         rules = _OPENING_CHART_RULES if key in _RFI_POSITIONS else _RESPONSE_CHART_RULES

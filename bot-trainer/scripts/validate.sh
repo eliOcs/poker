@@ -10,6 +10,7 @@ if [[ ! -d "$venv_bin" ]]; then
   exit 1
 fi
 
+"$venv_bin/basedpyright"
 "$venv_bin/deptry" src
 "$venv_bin/vulture"
 "$venv_bin/lint-imports"

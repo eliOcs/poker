@@ -8,6 +8,7 @@ for CUDA Graph Replay.
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import Callable, Generic, Literal, TypeVar
 
@@ -16,6 +17,7 @@ import torch
 from deepcfr.games import leduc
 
 S = TypeVar("S")
+A = TypeVar("A", bound=int)
 PlayerId = Literal[0, 1]
 
 
@@ -30,14 +32,14 @@ class ChanceNode(Generic[S]):
 
 
 @dataclass(frozen=True, slots=True)
-class DecisionNode:
+class DecisionNode(Generic[A]):
     player: PlayerId
     infoset_key: str
-    legal_actions: list[int]
+    legal_actions: Sequence[A]
     features: list[float]
 
 
-EfgNode = TerminalNode | ChanceNode[S] | DecisionNode
+EfgNode = TerminalNode | ChanceNode[S] | DecisionNode[A]
 
 
 @dataclass
@@ -109,8 +111,8 @@ class _DepthEdgeLists:
 
 def compile_efg(
     root_state: S,
-    classify_node_fn: Callable[[S], EfgNode[S]],
-    step_fn: Callable[[S, int], S],
+    classify_node_fn: Callable[[S], EfgNode[S, A]],
+    step_fn: Callable[[S, A], S],
     max_actions: int,
     device: torch.device | str = "cpu",
 ) -> CompiledGame:
@@ -139,17 +141,18 @@ def compile_efg(
             level_edges[d] = lvl
         return lvl
 
-    def register_infoset(spec: DecisionNode, nid: int, depth: int) -> int:
-        if not spec.legal_actions:
+    def register_infoset(spec: DecisionNode[A], nid: int, depth: int) -> int:
+        legal_actions: list[int] = list(spec.legal_actions)
+        if not legal_actions:
             raise ValueError(f"decision node {nid} at depth {depth} has no legal actions")
-        if len(set(spec.legal_actions)) != len(spec.legal_actions):
+        if len(set(legal_actions)) != len(legal_actions):
             raise ValueError(
-                f"decision node {nid} at depth {depth} has duplicate legal actions: {spec.legal_actions}"
+                f"decision node {nid} at depth {depth} has duplicate legal actions: {legal_actions}"
             )
-        if any(a < 0 or a >= max_actions for a in spec.legal_actions):
+        if any(a < 0 or a >= max_actions for a in legal_actions):
             raise ValueError(
                 f"decision node {nid} at depth {depth} has action out of range 0..{max_actions - 1}: "
-                f"{spec.legal_actions}"
+                f"{legal_actions}"
             )
         iid = infoset_map.get(spec.infoset_key)
         if iid is None:
@@ -157,12 +160,12 @@ def compile_efg(
             infoset_map[spec.infoset_key] = iid
             infoset_keys.append(spec.infoset_key)
             infoset_player.append(spec.player)
-            infoset_legal_actions.append(spec.legal_actions)
+            infoset_legal_actions.append(legal_actions)
             infoset_features.append(spec.features)
             infoset_size.append(0)
-        elif infoset_player[iid] != spec.player or infoset_legal_actions[iid] != spec.legal_actions:
+        elif infoset_player[iid] != spec.player or infoset_legal_actions[iid] != legal_actions:
             raise ValueError(
-                f"Inconsistent infoset {spec.infoset_key!r}: got player={spec.player}, legal={spec.legal_actions}, "
+                f"Inconsistent infoset {spec.infoset_key!r}: got player={spec.player}, legal={legal_actions}, "
                 f"expected player={infoset_player[iid]}, legal={infoset_legal_actions[iid]}"
             )
         infoset_size[iid] += 1
@@ -299,7 +302,7 @@ def compile_efg(
     )
 
 
-def _classify_leduc_node(s: leduc.LeducState) -> EfgNode[leduc.LeducState]:
+def _classify_leduc_node(s: leduc.LeducState) -> EfgNode[leduc.LeducState, leduc.LeducAction]:
     if s.is_terminal:
         return TerminalNode(utility_p0=float(s.terminal_utility_p0()))
     if s.is_chance:

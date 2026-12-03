@@ -110,12 +110,21 @@ def test_cli_sigterm_graceful_stop_auto_resume_and_validation(tmp_path: Path) ->
 
     raw = torch.load(run_dir / TRAIN_STATE_FILENAME, map_location="cpu", weights_only=True)
     overflow_sd = {k: (v.to(torch.float64).fill_(1e300) if i == 0 else v) for i, (k, v) in enumerate(raw["advantage_state_dict"].items())}
-    for key, val, pattern in [
-        ("prior_elapsed_sec", None, "prior_elapsed_sec"), ("iter_logs", [], "iter_logs"),
-        ("adv_snapshots", [(1.0, {"bad": torch.zeros(1)})], "adv_snapshots"),
-        ("advantage_state_dict", overflow_sd, "non-finite"), ("rng_torch_cuda", torch.zeros(4, dtype=torch.uint8), "device RNG"),
+    bad_loss_logs = [{**raw["iter_logs"][0], "adv_loss": float("nan")}, *raw["iter_logs"][1:]]
+    orphan_sdcfr_logs = [
+        {k: v for k, v in raw["iter_logs"][0].items() if k != "strat_loss"} | {"sdcfr_loss": 0.5},
+        *raw["iter_logs"][1:],
+    ]
+    for name, key, val, pattern in [
+        ("prior_elapsed_sec", "prior_elapsed_sec", None, "prior_elapsed_sec"),
+        ("iter_logs_empty", "iter_logs", [], "iter_logs"),
+        ("iter_logs_nan_loss", "iter_logs", bad_loss_logs, "adv_loss"),
+        ("iter_logs_orphan_sdcfr", "iter_logs", orphan_sdcfr_logs, "sdcfr_loss without strat_loss"),
+        ("adv_snapshots", "adv_snapshots", [(1.0, {"bad": torch.zeros(1)})], "adv_snapshots"),
+        ("advantage_state_dict", "advantage_state_dict", overflow_sd, "non-finite"),
+        ("rng_torch_cuda", "rng_torch_cuda", torch.zeros(4, dtype=torch.uint8), "device RNG"),
     ]:
-        corrupt = tmp_path / f"corrupt_{key}.pt"
+        corrupt = tmp_path / f"corrupt_{name}.pt"
         torch.save({**raw, key: val}, corrupt)
         with pytest.raises(ValueError, match=pattern):
             train_deep_cfr_nlhe(_tiny_cfg(run_dir, iterations=target_iters, resume=ExactStateResume(str(corrupt))))

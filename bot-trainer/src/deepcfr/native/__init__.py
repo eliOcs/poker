@@ -6,7 +6,12 @@ import ctypes
 import subprocess
 from collections.abc import Sequence
 from pathlib import Path
-from typing import Callable, Literal
+from typing import TYPE_CHECKING, Callable, Literal
+
+if TYPE_CHECKING:
+    from ctypes import _Pointer as CPointer
+else:
+    CPointer = object
 
 import numpy as np
 
@@ -18,7 +23,7 @@ from deepcfr.games.nlhe6max import BIG_BLIND, StackMode
 _DIR = Path(__file__).resolve().parent
 _SRC = _DIR / "fast_trav.cpp"
 _LIB_PATH = _DIR / "libfast_trav.so"
-_LIB: ctypes.CDLL | None = None
+_lib: ctypes.CDLL | None = None
 
 _INFER_CB_TYPE = ctypes.CFUNCTYPE(
     ctypes.c_int32,
@@ -61,9 +66,9 @@ def build_native(force: bool = False) -> Path:
 
 
 def get_native_lib() -> ctypes.CDLL:
-    global _LIB
-    if _LIB is not None:
-        return _LIB
+    global _lib
+    if _lib is not None:
+        return _lib
     so_path = build_native(force=False)
     lib = ctypes.CDLL(str(so_path))
 
@@ -135,7 +140,7 @@ def get_native_lib() -> ctypes.CDLL:
     lib.free_batch_result_c.argtypes = [ctypes.c_void_p]
     lib.free_batch_result_c.restype = None
 
-    _LIB = lib
+    _lib = lib
     return lib
 
 
@@ -189,9 +194,9 @@ _STACK_MODE_TO_INT: dict[StackMode, int] = {"fixed": 0, "variable": 1}
 
 def _view_sample_triplet(
     n: int,
-    feats_ptr: ctypes.POINTER(ctypes.c_float),
-    masks_ptr: ctypes.POINTER(ctypes.c_uint8),
-    vals_ptr: ctypes.POINTER(ctypes.c_float),
+    feats_ptr: CPointer[ctypes.c_float],
+    masks_ptr: CPointer[ctypes.c_uint8],
+    vals_ptr: CPointer[ctypes.c_float],
     *,
     copy: bool,
 ) -> _SampleTriplet:
@@ -249,9 +254,9 @@ def _invoke_native_traversals(
 
     def _infer_cb(
         n: int,
-        feats_ptr: ctypes.POINTER(ctypes.c_float),
-        masks_ptr: ctypes.POINTER(ctypes.c_uint8),
-        probs_ptr: ctypes.POINTER(ctypes.c_float),
+        feats_ptr: CPointer[ctypes.c_float],
+        masks_ptr: CPointer[ctypes.c_uint8],
+        probs_ptr: CPointer[ctypes.c_float],
     ) -> int:
         try:
             feats_view = np.ctypeslib.as_array(feats_ptr, shape=(n, NLHE_FEATURE_DIM))
@@ -286,13 +291,13 @@ def _invoke_native_traversals(
     if wave_fn is not None:
         def _wave_cb(
             adv_n: int,
-            adv_f: ctypes.POINTER(ctypes.c_float),
-            adv_m: ctypes.POINTER(ctypes.c_uint8),
-            adv_r: ctypes.POINTER(ctypes.c_float),
+            adv_f: CPointer[ctypes.c_float],
+            adv_m: CPointer[ctypes.c_uint8],
+            adv_r: CPointer[ctypes.c_float],
             strat_n: int,
-            strat_f: ctypes.POINTER(ctypes.c_float),
-            strat_m: ctypes.POINTER(ctypes.c_uint8),
-            strat_p: ctypes.POINTER(ctypes.c_float),
+            strat_f: CPointer[ctypes.c_float],
+            strat_m: CPointer[ctypes.c_uint8],
+            strat_p: CPointer[ctypes.c_float],
         ) -> int:
             try:
                 wave_fn(

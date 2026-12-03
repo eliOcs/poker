@@ -8,7 +8,6 @@ import numpy as np
 
 from deepcfr.games.abstraction import LegalActionSet, LegalRaise
 from deepcfr.games.cards import (
-    ABSENT_CARD,
     CAT_HIGH_CARD,
     CAT_ONE_PAIR,
     CAT_STRAIGHT_FLUSH,

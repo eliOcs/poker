@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import subprocess
+from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
@@ -49,6 +50,7 @@ from deepcfr.preflop_bench import PreflopBenchmarkReport, evaluate_acevedo_prefl
 from deepcfr.serve import (
     EngineRequestDict,
     ProtocolActionDict,
+    SEAT_INDEX_BY_INT,
     decode_protocol_action,
 )
 from deepcfr.trainer_nlhe import DeepCFRPolicy
@@ -69,6 +71,8 @@ def state_to_engine_request(state: NLHEState, req_id: int) -> EngineRequestDict:
         raise ValueError(
             f"Expected {NUM_SEATS} stacks for engine request, got {len(state.initial_stacks)}"
         )
+    if isinstance(state.button, bool) or state.button not in SEAT_INDEX_BY_INT:
+        raise ValueError(f"Expected 6-max button in 0..{NUM_SEATS - 1}, got {state.button!r}")
     s0, s1, s2, s3, s4, s5 = state.initial_stacks
     hero = state.acting_seat
     vis = VISIBLE_BOARD_CARDS[state.street]
@@ -82,9 +86,9 @@ def state_to_engine_request(state: NLHEState, req_id: int) -> EngineRequestDict:
             actions.append({"type": "raise", "to": rec.action.to})
     return {
         "id": req_id,
-        "button": state.button,
+        "button": SEAT_INDEX_BY_INT[state.button],
         "stacks": (s0, s1, s2, s3, s4, s5),
-        "seat": hero,
+        "seat": SEAT_INDEX_BY_INT[hero],
         "hole": (format_card(state.hole[hero][0]), format_card(state.hole[hero][1])),
         "board": [format_card(c) for c in state.board[:vis]],
         "actions": actions,
@@ -250,7 +254,7 @@ class HeadToHeadResult:
 
 def play_duplicate_match(
     focal: ConcretePlayer,
-    field: ConcretePlayer | list[ConcretePlayer],
+    field: ConcretePlayer | Sequence[ConcretePlayer],
     *,
     focal_name: str,
     field_name: str,
@@ -259,7 +263,7 @@ def play_duplicate_match(
     seed: int = 123,
 ) -> HeadToHeadResult:
     rng = np.random.default_rng(seed)
-    field_list = field if isinstance(field, list) else [field] * (NUM_SEATS - 1)
+    field_list: Sequence[ConcretePlayer] = field if isinstance(field, Sequence) else [field] * (NUM_SEATS - 1)
     base_deals = sample_random_hands(rng, num_deals, num_seats=NUM_SEATS, stack_mode=stack_mode)
     deal_net_bb = np.zeros((num_deals, NUM_SEATS), dtype=np.float64)
 

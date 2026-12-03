@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import time
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Callable, Literal
+from typing import Callable, Literal, TypedDict
 
 import numpy as np
 import torch
@@ -25,19 +26,57 @@ from deepcfr.games.nlhe6max import (
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching, train_network
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.train_state import (
-    DistilledCheckpoints,
-    ReservoirStratProfile,
+    BaseIterLogDict,
+    DistilledCheckpoints as DistilledCheckpoints,
+    DistilledIterLogDict,
+    IterLogDict as IterLogDict,
+    ReservoirStratProfile as ReservoirStratProfile,
     RestoredTrainingState,
     SavedStrategyRecord,
-    StandardCheckpoints,
-    StoragePlan,
-    StratifiedReservoir,
+    StandardCheckpoints as StandardCheckpoints,
+    StoragePlan as StoragePlan,
+    StratIterLogDict,
+    StratifiedReservoir as StratifiedReservoir,
     TRAIN_STATE_FILENAME,
-    UniformReservoir,
+    UniformReservoir as UniformReservoir,
     atomic_torch_save,
     load_training_state,
     save_training_state,
 )
+
+CompletedTrainSummaryDict = TypedDict(
+    "CompletedTrainSummaryDict",
+    {
+        "completed_iteration": int,
+        "target_iterations": int,
+        "stopped_early": Literal[False],
+        "total_sec": float,
+        "strat_train_sec": float,
+        "final_strat_loss": float,
+        "total_traversals": int,
+        "total_nodes": int,
+        "adv_buf_size": int,
+        "strat_buf_size": int,
+        "iter_logs": list[IterLogDict],
+    },
+)
+StoppedTrainSummaryDict = TypedDict(
+    "StoppedTrainSummaryDict",
+    {
+        "completed_iteration": int,
+        "target_iterations": int,
+        "stopped_early": Literal[True],
+        "total_sec": float,
+        "strat_train_sec": float,
+        "final_strat_loss": float | None,
+        "total_traversals": int,
+        "total_nodes": int,
+        "adv_buf_size": int,
+        "strat_buf_size": int,
+        "iter_logs": list[IterLogDict],
+    },
+)
+TrainSummaryDict = CompletedTrainSummaryDict | StoppedTrainSummaryDict
 
 PolicyMode = Literal["strategy", "advantage"]
 StateDictKey = Literal["strategy_state_dict", "advantage_state_dict"]
@@ -654,7 +693,7 @@ class DeepCFRPolicy:
         return probs, legal
 
 
-def _require_pos_int(d: dict, key: str) -> int:
+def _require_pos_int(d: Mapping[str, object], key: str) -> int:
     v = d.get(key)
     if isinstance(v, bool) or not isinstance(v, int) or v <= 0:
         raise ValueError(f"checkpoint arch.{key} must be a positive integer, got {v!r}")
@@ -668,7 +707,7 @@ def save_checkpoint(
     advantage_net: NLHEDeepCFRNet,
     config: NLHETrainConfig,
     iteration: int,
-    metrics: dict | None = None,
+    metrics: dict[str, object] | None = None,
 ) -> None:
     atomic_torch_save(
         {
@@ -790,9 +829,9 @@ def _ingest_traversal_samples(
 def train_deep_cfr_nlhe(
     cfg: NLHETrainConfig,
     *,
-    on_iter: Callable[[dict], None] | None = None,
+    on_iter: Callable[[IterLogDict], None] | None = None,
     should_stop: Callable[[], bool] | None = None,
-) -> tuple[DeepCFRPolicy | None, dict]:
+) -> tuple[DeepCFRPolicy | None, TrainSummaryDict]:
     """Train a 6-max variable-stack NLHE Deep CFR bot on GPU."""
     checkpoints = cfg.storage.checkpoints
     distill_cfg = checkpoints if isinstance(checkpoints, DistilledCheckpoints) else None
@@ -857,7 +896,7 @@ def train_deep_cfr_nlhe(
     start_iter = 0
     total_nodes = 0
     total_traversals = 0
-    iter_logs: list[dict] = []
+    iter_logs: list[IterLogDict] = []
     last_strat: _TrainedStrategy | None = None
     adv_snapshots: list[tuple[float, dict[str, torch.Tensor]]] = []
     stopped_early = False
@@ -991,7 +1030,7 @@ def train_deep_cfr_nlhe(
             if len(adv_snapshots) > distill_cfg.max_snapshots:
                 adv_snapshots.pop(0)
 
-        log = {
+        base_log: BaseIterLogDict = {
             "iter": it,
             "trav_sec": t_trav,
             "train_sec": t_train,
@@ -1001,11 +1040,11 @@ def train_deep_cfr_nlhe(
             "strat_buf": strat_buffer.size,
             "adv_loss": adv_loss,
         }
-        iter_logs.append(log)
+        iter_logs.append(base_log)
         completed_iter = it
 
         if on_iter is not None:
-            on_iter(log)
+            on_iter(base_log)
 
         if checkpoints is not None and (it % checkpoints.save_every == 0 or it == cfg.iterations):
             t_ck = time.perf_counter()
@@ -1027,7 +1066,8 @@ def train_deep_cfr_nlhe(
                 loss=strat_loss,
                 elapsed_sec=time.perf_counter() - t_ck,
             )
-            log["strat_loss"] = strat_loss
+            strat_log: StratIterLogDict = {**base_log, "strat_loss": strat_loss}
+            iter_logs[-1] = strat_log
             ckpt_dir = Path(checkpoints.out_dir)
             save_checkpoint(
                 ckpt_dir / f"ckpt_iter_{it:04d}.pt",
@@ -1035,7 +1075,7 @@ def train_deep_cfr_nlhe(
                 advantage_net=adv_net,
                 config=cfg,
                 iteration=it,
-                metrics={"last_log": log},
+                metrics={"last_log": strat_log},
             )
             save_checkpoint(
                 ckpt_dir / "latest.pt",
@@ -1043,7 +1083,7 @@ def train_deep_cfr_nlhe(
                 advantage_net=adv_net,
                 config=cfg,
                 iteration=it,
-                metrics={"last_log": log},
+                metrics={"last_log": strat_log},
             )
             if distill_cfg is not None and len(adv_snapshots) >= 2:
                 if not isinstance(strat_buffer, StratifiedReservoirBuffer):
@@ -1065,14 +1105,15 @@ def train_deep_cfr_nlhe(
                     use_cuda_graph=cfg.use_cuda_graph,
                     use_amp=cfg.use_amp,
                 )
-                log["sdcfr_loss"] = sdcfr_loss
+                distill_log: DistilledIterLogDict = {**strat_log, "sdcfr_loss": sdcfr_loss}
+                iter_logs[-1] = distill_log
                 save_checkpoint(
                     ckpt_dir / f"ckpt_iter_{it:04d}_sdcfr.pt",
                     strategy_net=sdcfr_net,
                     advantage_net=adv_net,
                     config=cfg,
                     iteration=it,
-                    metrics={"last_log": log},
+                    metrics={"last_log": distill_log},
                 )
                 del distill_targets, distill_view, sdcfr_net
 
@@ -1085,9 +1126,23 @@ def train_deep_cfr_nlhe(
             break
 
     if stopped_early:
-        final_strat_loss: float | None = last_strat.loss if last_strat is not None else None
-        t_strat = 0.0
-    elif last_strat is not None and last_strat.iteration == cfg.iterations:
+        stopped_summary: StoppedTrainSummaryDict = {
+            "completed_iteration": completed_iter,
+            "target_iterations": cfg.iterations,
+            "stopped_early": True,
+            "total_sec": prior_elapsed_sec + (time.perf_counter() - t_start),
+            "strat_train_sec": 0.0,
+            "final_strat_loss": last_strat.loss if last_strat is not None else None,
+            "total_traversals": total_traversals,
+            "total_nodes": total_nodes,
+            "adv_buf_size": adv_buffer.size,
+            "strat_buf_size": strat_buffer.size,
+            "iter_logs": iter_logs,
+        }
+        policy = None if last_strat is None else DeepCFRPolicy(strat_net, mode="strategy", device=dev)
+        return policy, stopped_summary
+
+    if last_strat is not None and last_strat.iteration == cfg.iterations:
         final_strat_loss = last_strat.loss
         t_strat = last_strat.elapsed_sec
     else:
@@ -1107,10 +1162,10 @@ def train_deep_cfr_nlhe(
         )
         t_strat = time.perf_counter() - t_s0
 
-    summary = {
+    completed_summary: CompletedTrainSummaryDict = {
         "completed_iteration": completed_iter,
         "target_iterations": cfg.iterations,
-        "stopped_early": stopped_early,
+        "stopped_early": False,
         "total_sec": prior_elapsed_sec + (time.perf_counter() - t_start),
         "strat_train_sec": t_strat,
         "final_strat_loss": final_strat_loss,
@@ -1120,5 +1175,4 @@ def train_deep_cfr_nlhe(
         "strat_buf_size": strat_buffer.size,
         "iter_logs": iter_logs,
     }
-    policy = None if (stopped_early and last_strat is None) else DeepCFRPolicy(strat_net, mode="strategy", device=dev)
-    return policy, summary
+    return DeepCFRPolicy(strat_net, mode="strategy", device=dev), completed_summary

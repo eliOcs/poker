@@ -211,7 +211,7 @@ def chance_outcomes(state: LeducState) -> list[tuple[int, float, LeducState]]:
     if isinstance(state.node, DealBoardChance):
         hole = state.node.hole
         r0_hist = state.node.r0_history
-        rem = [c for c in LEDUC_DECK if c != hole[0] and c != hole[1]]
+        rem: list[LeducCard] = [c for c in LEDUC_DECK if c != hole[0] and c != hole[1]]
         prob = 1.0 / len(rem)
         return [
             (

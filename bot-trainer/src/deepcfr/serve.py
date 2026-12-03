@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import sys
+from collections.abc import Mapping
 from pathlib import Path
 from typing import Literal, TextIO, TypedDict
 
@@ -49,6 +50,7 @@ ProtocolActionDict = FoldActionDict | CallActionDict | RaiseActionDict
 
 SeatIndex = Literal[0, 1, 2, 3, 4, 5]
 _SEAT_INDICES: tuple[SeatIndex, ...] = (0, 1, 2, 3, 4, 5)
+SEAT_INDEX_BY_INT: dict[int, SeatIndex] = {s: s for s in _SEAT_INDICES}
 SixStacks = tuple[int, int, int, int, int, int]
 
 
@@ -99,7 +101,7 @@ def _require_strict_int(value: object, name: str) -> int:
     return value
 
 
-def decode_protocol_action(raw: dict) -> ConcreteAction:
+def decode_protocol_action(raw: Mapping[str, object]) -> ConcreteAction:
     atype = raw.get("type")
     if atype == "fold":
         return FOLD_ACTION
@@ -115,15 +117,16 @@ def decode_protocol_action(raw: dict) -> ConcreteAction:
 
 def _require_seat_index(value: object, name: str) -> SeatIndex:
     idx = _require_strict_int(value, name)
-    if not (0 <= idx < NUM_SEATS):
+    seat = SEAT_INDEX_BY_INT.get(idx)
+    if seat is None:
         raise ValueError(f"{name} out of range: {idx}")
-    return _SEAT_INDICES[idx]
+    return seat
 
 
 def _validate_request(
     req: object,
 ) -> tuple[int, SeatIndex, SixStacks, SeatIndex, tuple[CardId, CardId], list[CardId], list[ConcreteAction]]:
-    if not isinstance(req, dict):
+    if not isinstance(req, Mapping):
         raise ValueError("request must be a JSON object")
     req_id = _require_strict_int(req.get("id"), "id")
 
@@ -156,7 +159,7 @@ def _validate_request(
         raise ValueError("duplicate card in hole/board")
 
     raw_actions = req.get("actions")
-    if not isinstance(raw_actions, list) or not all(isinstance(a, dict) for a in raw_actions):
+    if not isinstance(raw_actions, list) or not all(isinstance(a, Mapping) for a in raw_actions):
         raise ValueError("actions must be a list of objects")
     actions = [decode_protocol_action(a) for a in raw_actions]
 
@@ -208,7 +211,7 @@ def reconstruct_state_from_request(req: object) -> tuple[int, NLHEState]:
     return req_id, state
 
 
-def decide_request(policy: DeepCFRPolicy, req: dict) -> DecisionResponseDict:
+def decide_request(policy: DeepCFRPolicy, req: Mapping[str, object]) -> DecisionResponseDict:
     req_id, state = reconstruct_state_from_request(req)
     probs, legal = policy.predict_one(state)
 
