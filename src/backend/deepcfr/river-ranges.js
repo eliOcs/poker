@@ -9,24 +9,27 @@ import { VISIBLE_BOARD_CARDS, seatAtOffset } from "./state.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {1081 | 1128} ComboCount
+ * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[] }} ComboPairs
  * @typedef {import("./state.js").ActionRecord} ActionRecord
  * @typedef {import("./state.js").FiveCardBoard} FiveCardBoard
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  * @typedef {{ callCutScale: number, drawBoost: number, bluffWeight: number }} PostflopStreetParams
- * @typedef {object} RiverCombos
- * @property {number} count
+ * @typedef {object} BoardCombos
+ * @property {1081} count
  * @property {CardId[]} c0
  * @property {CardId[]} c1
  * @property {Int32Array} score
- * @property {number} heroIdx
  * @property {Int32Array} groupStarts
  * @property {Int32Array} groupEnds
  * @property {number} numGroups
+ * @typedef {BoardCombos & { heroIdx: number }} RiverCombos
  */
 
 export const NUM_CARDS = 52;
 export const RIVER_COMBOS = 1081;
+export const TURN_COMBOS = 1128;
 
 /** @type {Record<SeatIndex, number>} */
 const OPEN_RAISE_THRESHOLDS = {
@@ -176,39 +179,36 @@ function enumerateUnsortedCombos(board) {
   return { rawC0, rawC1, rawScore, order };
 }
 
+/** @param {FiveCardBoard} board @returns {BoardCombos} */
+export function buildBoardCombos(board) {
+  const { rawC0, rawC1, rawScore, order } = enumerateUnsortedCombos(board);
+  order.sort((i, j) => i32At(rawScore, i) - i32At(rawScore, j));
+  /** @type {CardId[]} */
+  const c0 = [];
+  /** @type {CardId[]} */
+  const c1 = [];
+  const score = new Int32Array(RIVER_COMBOS);
+  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    const src = i32At(order, i);
+    c0.push(cardAt(rawC0, src));
+    c1.push(cardAt(rawC1, src));
+    score[i] = i32At(rawScore, src);
+  }
+  return { count: RIVER_COMBOS, c0, c1, score, ...buildScoreGroups(score) };
+}
+
 /**
  * @param {FiveCardBoard} board
  * @param {readonly [CardId, CardId]} heroHole
  * @returns {RiverCombos}
  */
 export function buildRiverCombos(board, heroHole) {
-  const { rawC0, rawC1, rawScore, order } = enumerateUnsortedCombos(board);
-  order.sort((i, j) => i32At(rawScore, i) - i32At(rawScore, j));
-
-  /** @type {CardId[]} */
-  const c0 = [];
-  /** @type {CardId[]} */
-  const c1 = [];
-  const score = new Int32Array(RIVER_COMBOS);
-  const hLo = Math.min(heroHole[0], heroHole[1]);
-  const hHi = Math.max(heroHole[0], heroHole[1]);
-  let heroIdx = -1;
-
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
-    const src = i32At(order, i);
-    const a = cardAt(rawC0, src);
-    const b = cardAt(rawC1, src);
-    c0.push(a);
-    c1.push(b);
-    score[i] = i32At(rawScore, src);
-    if (a === hLo && b === hHi) heroIdx = i;
-  }
-  if (heroIdx < 0) {
-    throw new Error("Hero hole cards collide with river board");
-  }
-
-  const groups = buildScoreGroups(score);
-  return { count: RIVER_COMBOS, c0, c1, score, heroIdx, ...groups };
+  const bc = buildBoardCombos(board);
+  const [hLo, hHi] =
+    heroHole[0] < heroHole[1] ? heroHole : [heroHole[1], heroHole[0]];
+  const heroIdx = bc.c0.findIndex((c, i) => c === hLo && bc.c1[i] === hHi);
+  if (heroIdx < 0) throw new Error("Hero hole cards collide with river board");
+  return { ...bc, heroIdx };
 }
 
 /**
@@ -235,14 +235,15 @@ function flushDrawIndicator(boardSuitCnt, a, b) {
  * @param {Int32Array} order
  */
 function scoresToPercentiles(scores, order) {
+  const n = scores.length;
   order.sort((i, j) => i32At(scores, i) - i32At(scores, j));
-  const pct = new Float32Array(RIVER_COMBOS);
+  const pct = new Float32Array(n);
   let i = 0;
-  while (i < RIVER_COMBOS) {
+  while (i < n) {
     const s = i32At(scores, i32At(order, i));
     let j = i + 1;
-    while (j < RIVER_COMBOS && i32At(scores, i32At(order, j)) === s) j += 1;
-    const mid = (i + j - 1) / (2 * (RIVER_COMBOS - 1));
+    while (j < n && i32At(scores, i32At(order, j)) === s) j += 1;
+    const mid = (i + j - 1) / (2 * (n - 1));
     for (let k = i; k < j; k += 1) pct[i32At(order, k)] = mid;
     i = j;
   }
@@ -250,14 +251,14 @@ function scoresToPercentiles(scores, order) {
 }
 
 /**
- * @param {RiverCombos} combos
+ * @param {ComboPairs} combos
  * @param {FiveCardBoard} board
  * @param {3 | 4} boardLen
  */
 function computeStreetStrengthAndDraws(combos, board, boardLen) {
-  const scores = new Int32Array(RIVER_COMBOS);
-  const order = new Int32Array(RIVER_COMBOS);
-  const draws = new Float32Array(RIVER_COMBOS);
+  const scores = new Int32Array(combos.count);
+  const order = new Int32Array(combos.count);
+  const draws = new Float32Array(combos.count);
   const boardSuitCnt = new Int32Array(4);
   let boardRankMask = 0;
   /** @type {CardId[]} */
@@ -270,7 +271,7 @@ function computeStreetStrengthAndDraws(combos, board, boardLen) {
     boardRankMask |= 1 << (card >> 2);
   }
 
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < combos.count; i += 1) {
     const a = cardAt(combos.c0, i);
     const b = cardAt(combos.c1, i);
     cards[0] = a;
@@ -289,14 +290,14 @@ function computeStreetStrengthAndDraws(combos, board, boardLen) {
 
 /**
  * @param {Float32Array} range
- * @param {RiverCombos} combos
+ * @param {ComboPairs} combos
  * @param {number} pfRaises
  * @param {SeatIndex} relPos
  */
 function applyPreflopRaiseUpdate(range, combos, pfRaises, relPos) {
   if (pfRaises === 0) {
     const thresh = OPEN_RAISE_THRESHOLDS[relPos];
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    for (let i = 0; i < range.length; i += 1) {
       const s = f32At(
         PREFLOP_SCORE,
         cardAt(combos.c0, i) * NUM_CARDS + cardAt(combos.c1, i),
@@ -306,7 +307,7 @@ function applyPreflopRaiseUpdate(range, combos, pfRaises, relPos) {
     return;
   }
   if (pfRaises === 1) {
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    for (let i = 0; i < range.length; i += 1) {
       const a = cardAt(combos.c0, i);
       const b = cardAt(combos.c1, i);
       const s = f32At(PREFLOP_SCORE, a * NUM_CARDS + b);
@@ -317,7 +318,7 @@ function applyPreflopRaiseUpdate(range, combos, pfRaises, relPos) {
     }
     return;
   }
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < range.length; i += 1) {
     const s = f32At(
       PREFLOP_SCORE,
       cardAt(combos.c0, i) * NUM_CARDS + cardAt(combos.c1, i),
@@ -351,13 +352,13 @@ function preflopCallParams(pfRaises, isBb) {
 
 /**
  * @param {Float32Array} range
- * @param {RiverCombos} combos
+ * @param {ComboPairs} combos
  * @param {number} pfRaises
  * @param {boolean} isBb
  */
 function applyPreflopCallUpdate(range, combos, pfRaises, isBb) {
   if (pfRaises === 0) {
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    for (let i = 0; i < range.length; i += 1) {
       const s = f32At(
         PREFLOP_SCORE,
         cardAt(combos.c0, i) * NUM_CARDS + cardAt(combos.c1, i),
@@ -372,7 +373,7 @@ function applyPreflopCallUpdate(range, combos, pfRaises, isBb) {
     pfRaises,
     isBb,
   );
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < range.length; i += 1) {
     const s = f32At(
       PREFLOP_SCORE,
       cardAt(combos.c0, i) * NUM_CARDS + cardAt(combos.c1, i),
@@ -388,7 +389,7 @@ function applyPreflopCallUpdate(range, combos, pfRaises, isBb) {
  * @param {Float32Array} pct
  */
 function applyPostflopCheckUpdate(range, pct) {
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < range.length; i += 1) {
     const trapDown = 1 - 0.247 * sigmoid((f32At(pct, i) - 0.88) * 10.0);
     range[i] = f32At(range, i) * trapDown;
   }
@@ -405,7 +406,7 @@ function applyPostflopCallUpdate(range, pct, draws, params, potRatio) {
   const pr = Math.min(2.5, Math.max(0.1, potRatio));
   const mdf = 1 / (1 + pr);
   const cut = Math.max(0.12, Math.min(0.82, (1 - mdf) * params.callCutScale));
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < range.length; i += 1) {
     const p = f32At(pct, i);
     const eq = Math.min(1, p + params.drawBoost * f32At(draws, i));
     const cont = sigmoid((eq - cut) * 4.5);
@@ -435,7 +436,7 @@ function applyPostflopRaiseUpdate(
     streetRaises === 0
       ? Math.min(0.82, 0.56 + 0.18 * Math.min(pr, 1.5))
       : Math.min(0.88, 0.72 + 0.1 * Math.min(pr, 1.5));
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < range.length; i += 1) {
     const val = sigmoid((f32At(pct, i) - valCut) * 5.5);
     const semiBluff = params.bluffWeight * f32At(draws, i);
     const w = Math.min(1, Math.max(val, semiBluff));
@@ -491,7 +492,7 @@ function normalizeRangeInPlace(range) {
 
 /**
  * @param {NLHEState} state
- * @param {RiverCombos} combos
+ * @param {ComboPairs} combos
  * @param {Map<SeatIndex, Float32Array>} rangeBySeat
  */
 function replayPreflopRanges(state, combos, rangeBySeat) {
@@ -515,7 +516,7 @@ function replayPreflopRanges(state, combos, rangeBySeat) {
 
 /**
  * @param {NLHEState} state
- * @param {RiverCombos} combos
+ * @param {ComboPairs} combos
  * @param {Map<SeatIndex, Float32Array>} rangeBySeat
  * @param {1 | 2} street
  */
@@ -550,7 +551,7 @@ const HEURISTIC_RANGE_WEIGHT = 1 - DISTILLED_RANGE_WEIGHT;
  * @param {Float32Array} distilled
  */
 function blendRangeInPlace(target, distilled) {
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < target.length; i += 1) {
     target[i] =
       Math.pow(f32At(distilled, i), DISTILLED_RANGE_WEIGHT) *
       Math.pow(f32At(target, i), HEURISTIC_RANGE_WEIGHT);
@@ -581,5 +582,22 @@ export function estimateRiverEntryRanges(state, combos, seats) {
     blendRangeInPlace(ranges[2], distilled[2]);
   }
   for (const range of ranges) normalizeRangeInPlace(range);
+  return ranges;
+}
+
+/** @param {NLHEState} state @param {ComboPairs} combos @param {readonly [SeatIndex, SeatIndex]} seats @returns {[Float32Array, Float32Array]} */
+export function estimateTurnEntryRanges(state, combos, seats) {
+  /** @type {[Float32Array, Float32Array]} */
+  const ranges = [
+    new Float32Array(combos.count).fill(1),
+    new Float32Array(combos.count).fill(1),
+  ];
+  const bySeat = new Map([
+    [seats[0], ranges[0]],
+    [seats[1], ranges[1]],
+  ]);
+  replayPreflopRanges(state, combos, bySeat);
+  replayPostflopStreet(state, combos, bySeat, 1);
+  for (const r of ranges) normalizeRangeInPlace(r);
   return ranges;
 }

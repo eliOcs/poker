@@ -10,12 +10,18 @@ import {
   decideRequest,
   loadPolicyModel,
 } from "../../src/backend/deepcfr/model.js";
+import { reconstructStateFromRequest } from "../../src/backend/deepcfr/request.js";
 import { loadRiverRangeNet } from "../../src/backend/deepcfr/river-range-net.js";
 import {
   RIVER_COMBOS,
   buildRiverCombos,
 } from "../../src/backend/deepcfr/river-ranges.js";
 import { evalRiverTerminal } from "../../src/backend/deepcfr/river-terminals.js";
+import {
+  NUM_ACTIONS,
+  computeLegalActions,
+} from "../../src/backend/deepcfr/state.js";
+import { refineTurnProbs } from "../../src/backend/deepcfr/turn-search.js";
 
 const SERVE_PATH = new URL(
   "../../src/backend/deepcfr/serve.js",
@@ -506,5 +512,51 @@ describe("Node Deep CFR inference engine", () => {
     nanBytes.writeFloatLE(Number.NaN, 8);
     fs.writeFileSync(nanPath, nanBytes);
     assert.throws(() => loadRiverRangeNet(nanPath), /Non-finite/);
+  });
+
+  it("refines heads-up turn decisions without peeking at future river cards and falls back multiway", () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-turn-"));
+    tmpDirs.push(dir);
+    const modelPath = path.join(dir, "uniform.dcp");
+    writeSyntheticDcp(modelPath, { headBias: [0, 0, 0, 0, 0, 0, 0, 0] });
+    const model = loadPolicyModel(modelPath);
+    const [f, c] = [{ type: "fold" }, { type: "call" }];
+    const r = (/** @type {Cents} */ to) => ({ type: "raise", to });
+    const req = {
+      id: 105,
+      button: 0,
+      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+      seat: 0,
+      hole: ["As", "Ks"],
+      board: ["Qs", "Js", "Ts", "2c"],
+      actions: [f, f, f, r(250), f, c, c, c, r(1100)],
+    };
+    const nuts = decideRequest(model, req);
+    assert.strictEqual(nuts.source, "search");
+    assert.strictEqual(
+      nuts.strategy.some((a) => a.type === "fold"),
+      false,
+    );
+    const raiseP = nuts.strategy
+      .filter((a) => a.type === "raise")
+      .reduce((s, a) => s + a.p, 0);
+    assert.ok(raiseP > 0.5);
+    const air = decideRequest(model, {
+      ...req,
+      hole: ["7c", "2d"],
+      board: ["As", "Ks", "Qs", "Jc"],
+    });
+    assert.strictEqual(air.source, "search");
+    assert.ok((air.strategy.find((a) => a.type === "fold")?.p ?? 0) > 0.7);
+    const { state } = reconstructStateFromRequest(req);
+    const legal = computeLegalActions(state);
+    const bp = new Float32Array(NUM_ACTIONS).fill(1 / legal.length);
+    const [b0, b1, b2, b3] = state.board;
+    assert.deepStrictEqual(
+      refineTurnProbs({ ...state, board: [b0, b1, b2, b3, 5] }, legal, bp),
+      refineTurnProbs({ ...state, board: [b0, b1, b2, b3, 33] }, legal, bp),
+    );
+    const mw = { ...req, seat: 1, actions: [f, f, f, r(250), c, c, c, c, c] };
+    assert.strictEqual(decideRequest(model, mw).source, "blueprint");
   });
 });

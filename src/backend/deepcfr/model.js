@@ -4,6 +4,7 @@ import { NLHE_FEATURE_DIM, encodeState } from "./features.js";
 import { reconstructStateFromRequest } from "./request.js";
 import { refineRiverProbs } from "./river-search.js";
 import { NUM_ACTIONS, computeLegalActions } from "./state.js";
+import { refineTurnProbs } from "./turn-search.js";
 
 /**
  * @typedef {import("../poker/types.js").Cents} Cents
@@ -624,7 +625,9 @@ export function decideRequest(model, rawReq) {
   for (const act of legal) mask[act.actionId] = true;
 
   const blueprintProbs = maskedSoftmax(forwardLogits(model, features), mask);
-  const refinedProbs = refineRiverProbs(state, legal, blueprintProbs);
+  const refinedProbs =
+    refineRiverProbs(state, legal, blueprintProbs) ??
+    refineTurnProbs(state, legal, blueprintProbs);
   return {
     id,
     strategy: buildStrategyChoices(legal, refinedProbs ?? blueprintProbs),

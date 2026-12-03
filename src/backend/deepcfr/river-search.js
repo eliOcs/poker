@@ -1,5 +1,6 @@
 import {
   RIVER_COMBOS,
+  TURN_COMBOS,
   buildRiverCombos,
   estimateRiverEntryRanges,
 } from "./river-ranges.js";
@@ -14,12 +15,16 @@ import { NUM_ACTIONS } from "./state.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
- * @typedef {import("./river-ranges.js").RiverCombos} RiverCombos
+ * @typedef {import("./river-ranges.js").ComboCount} ComboCount
  * @typedef {import("./river-tree.js").DecisionNode} DecisionNode
+ * @typedef {import("./river-tree.js").FoldNode} FoldNode
  * @typedef {import("./river-tree.js").RiverNode} RiverNode
  * @typedef {import("./river-tree.js").RiverPlayer} RiverPlayer
+ * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
+ * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[], heroIdx: number }} SubgameCombos
+ * @typedef {(node: FoldNode | ShowdownNode, reaches: RiverReaches, player: RiverPlayer, outEv: Float32Array) => void} LeafEvaluator
  */
 
 const DCFR_ITERS_HU = 16;
@@ -37,24 +42,23 @@ const MIN_VILLAIN_MASS = 1e-12;
 
 const REACH_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
-  () => new Float32Array(RIVER_COMBOS),
+  () => new Float32Array(TURN_COMBOS),
 );
 const EV_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
-  () => new Float32Array(RIVER_COMBOS),
+  () => new Float32Array(TURN_COMBOS),
 );
 const STRAT_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
-  () => new Float32Array(MAX_NODE_ACTIONS * RIVER_COMBOS),
+  () => new Float32Array(MAX_NODE_ACTIONS * TURN_COMBOS),
 );
 const CHILD_EV_BUFS = Array.from({ length: MAX_CFR_DEPTH }, () =>
-  Array.from(
-    { length: MAX_NODE_ACTIONS },
-    () => new Float32Array(RIVER_COMBOS),
-  ),
+  Array.from({ length: MAX_NODE_ACTIONS }, () => new Float32Array(TURN_COMBOS)),
 );
-const REGRET_SUM = new Float32Array(RIVER_COMBOS);
-const ROOT_EV = new Float32Array(RIVER_COMBOS);
+const REGRET_SUM = new Float32Array(TURN_COMBOS);
+const ROOT_EV = new Float32Array(TURN_COMBOS);
+/** @type {ComboCount} */
+let activeCombos = RIVER_COMBOS;
 
 /** @param {Float32Array} a @param {number} i */
 function f32(a, i) {
@@ -98,7 +102,7 @@ function itemAt(arr, idx) {
  * @param {number} base
  */
 function scaleReach(dst, reach, strat, base) {
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < activeCombos; i += 1) {
     dst[i] = f32(reach, i) * f32(strat, base + i);
   }
 }
@@ -108,7 +112,7 @@ function scaleReach(dst, reach, strat, base) {
  * @param {Float32Array} src
  */
 function addInPlace(dst, src) {
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < activeCombos; i += 1) {
     dst[i] = f32(dst, i) + f32(src, i);
   }
 }
@@ -120,7 +124,7 @@ function addInPlace(dst, src) {
  * @param {Float32Array} childEv
  */
 function addWeightedEv(dst, strat, base, childEv) {
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < activeCombos; i += 1) {
     dst[i] = f32(dst, i) + f32(strat, base + i) * f32(childEv, i);
   }
 }
@@ -133,16 +137,16 @@ function addWeightedEv(dst, strat, base, childEv) {
 function regretMatchInto(values, numActions, outStrat) {
   REGRET_SUM.fill(0);
   for (let a = 0; a < numActions; a += 1) {
-    const base = a * RIVER_COMBOS;
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    const base = a * activeCombos;
+    for (let i = 0; i < activeCombos; i += 1) {
       const r = f32(values, base + i);
       if (r > 0) REGRET_SUM[i] = f32(REGRET_SUM, i) + r;
     }
   }
   const uniform = 1 / numActions;
   for (let a = 0; a < numActions; a += 1) {
-    const base = a * RIVER_COMBOS;
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    const base = a * activeCombos;
+    for (let i = 0; i < activeCombos; i += 1) {
       const sum = f32(REGRET_SUM, i);
       const r = f32(values, base + i);
       outStrat[base + i] = sum > 0 ? (r > 0 ? r / sum : 0) : uniform;
@@ -171,14 +175,14 @@ function updateTraverserRegrets(
   const numActions = node.children.length;
   outEv.fill(0);
   for (let a = 0; a < numActions; a += 1) {
-    addWeightedEv(outEv, strat, a * RIVER_COMBOS, itemAt(childEvs, a));
+    addWeightedEv(outEv, strat, a * activeCombos, itemAt(childEvs, a));
   }
 
   const reg = node.regrets;
   for (let a = 0; a < numActions; a += 1) {
-    const base = a * RIVER_COMBOS;
+    const base = a * activeCombos;
     const ce = itemAt(childEvs, a);
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    for (let i = 0; i < activeCombos; i += 1) {
       const next = f32(reg, base + i) * posDisc + (f32(ce, i) - f32(outEv, i));
       reg[base + i] = next > 0 ? next : 0;
     }
@@ -187,8 +191,8 @@ function updateTraverserRegrets(
   if (stratW <= 0) return;
   const ss = node.stratSum;
   for (let a = 0; a < numActions; a += 1) {
-    const base = a * RIVER_COMBOS;
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    const base = a * activeCombos;
+    for (let i = 0; i < activeCombos; i += 1) {
       ss[base + i] =
         f32(ss, base + i) + stratW * f32(myReach, i) * f32(strat, base + i);
     }
@@ -197,7 +201,7 @@ function updateTraverserRegrets(
 
 /**
  * @typedef {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]} RiverReaches
- * @typedef {{ reaches: RiverReaches, traverser: RiverPlayer, posDisc: number, stratW: number, combos: RiverCombos }} TraverseCtx
+ * @typedef {{ reaches: RiverReaches, traverser: RiverPlayer, posDisc: number, stratW: number, evalLeaf: LeafEvaluator }} TraverseCtx
  */
 
 /** @param {RiverReaches} reaches @param {RiverPlayer} player */
@@ -233,19 +237,19 @@ function sumOpponentChildren(node, reaches, strat, depth, outEv, visit) {
   const childEv = itemAt(EV_BUFS, depth);
   const oppR = reachAt(reaches, node.player);
   for (let a = 0; a < node.children.length; a += 1) {
-    scaleReach(nextR, oppR, strat, a * RIVER_COMBOS);
+    scaleReach(nextR, oppR, strat, a * activeCombos);
     withReplacedReach(reaches, node.player, nextR, () => {
       visit(itemAt(node.children, a), childEv);
     });
-    if (a === 0) outEv.set(childEv);
+    if (a === 0) outEv.set(childEv.subarray(0, activeCombos));
     else addInPlace(outEv, childEv);
   }
 }
 
-/** @param {RiverNode} node @param {RiverReaches} reaches @param {RiverPlayer} player @param {RiverCombos} combos @param {Float32Array} outEv @param {(decision: DecisionNode) => void} onDecision */
-function dispatchRiverNode(node, reaches, player, combos, outEv, onDecision) {
+/** @param {RiverNode} node @param {RiverReaches} reaches @param {RiverPlayer} player @param {LeafEvaluator} evalLeaf @param {Float32Array} outEv @param {(decision: DecisionNode) => void} onDecision */
+function dispatchRiverNode(node, reaches, player, evalLeaf, outEv, onDecision) {
   if (node.kind !== "decision") {
-    evalRiverTerminal(outEv, node, reaches, player, combos);
+    evalLeaf(node, reaches, player, outEv);
     return;
   }
   onDecision(node);
@@ -257,7 +261,7 @@ function dcfrTraverse(node, ctx, depth, outEv) {
     node,
     ctx.reaches,
     ctx.traverser,
-    ctx.combos,
+    ctx.evalLeaf,
     outEv,
     (decision) => {
       const strat = itemAt(STRAT_BUFS, depth);
@@ -279,7 +283,7 @@ function dcfrTraverse(node, ctx, depth, outEv) {
       const childEvs = itemAt(CHILD_EV_BUFS, depth);
       const myR = reachAt(ctx.reaches, ctx.traverser);
       for (let a = 0; a < decision.children.length; a += 1) {
-        scaleReach(nextR, myR, strat, a * RIVER_COMBOS);
+        scaleReach(nextR, myR, strat, a * activeCombos);
         withReplacedReach(ctx.reaches, ctx.traverser, nextR, () => {
           dcfrTraverse(
             itemAt(decision.children, a),
@@ -303,7 +307,7 @@ function dcfrTraverse(node, ctx, depth, outEv) {
 }
 
 /**
- * @param {RiverCombos} combos
+ * @param {SubgameCombos} combos
  * @param {Float32Array} oppReach
  */
 function sumDisjointOppMass(combos, oppReach) {
@@ -311,7 +315,7 @@ function sumDisjointOppMass(combos, oppReach) {
   const hc0 = cardAt(combos.c0, heroIdx);
   const hc1 = cardAt(combos.c1, heroIdx);
   let mass = 0;
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < activeCombos; i += 1) {
     const a = cardAt(combos.c0, i);
     const b = cardAt(combos.c1, i);
     if (a === hc0 || a === hc1 || b === hc0 || b === hc1) continue;
@@ -320,7 +324,7 @@ function sumDisjointOppMass(combos, oppReach) {
   return mass;
 }
 
-/** @param {RiverCombos} combos @param {RiverReaches} reaches @param {RiverPlayer} hero */
+/** @param {SubgameCombos} combos @param {RiverReaches} reaches @param {RiverPlayer} hero */
 function sumOpponentProductMass(combos, reaches, hero) {
   if (reaches.length === 2) {
     return sumDisjointOppMass(combos, reaches[hero === 0 ? 1 : 0]);
@@ -330,8 +334,8 @@ function sumOpponentProductMass(combos, reaches, hero) {
   return sumDisjointOppMass(combos, rU) * sumDisjointOppMass(combos, rV);
 }
 
-/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverCombos} combos @param {RiverReaches} initReaches @returns {{ heroActionEv: Float64Array, villainMass: number }} */
-function evaluateHeroActionValues(root, target, combos, initReaches) {
+/** @param {DecisionNode} root @param {DecisionNode} target @param {SubgameCombos} combos @param {RiverReaches} initReaches @param {LeafEvaluator} evalLeaf */
+function evaluateHeroActionValues(root, target, combos, initReaches, evalLeaf) {
   const heroPlayer = target.player;
   const heroIdx = combos.heroIdx;
   const heroActionEv = new Float64Array(target.children.length);
@@ -347,7 +351,7 @@ function evaluateHeroActionValues(root, target, combos, initReaches) {
     }
     outEv.fill(0);
     for (let a = 0; a < node.children.length; a += 1) {
-      const base = a * RIVER_COMBOS;
+      const base = a * activeCombos;
       scaleReach(nextR, myR, strat, base);
       withReplacedReach(reaches, heroPlayer, nextR, () => {
         traverseAvg(itemAt(node.children, a), reaches, depth + 1, childEv);
@@ -361,24 +365,31 @@ function evaluateHeroActionValues(root, target, combos, initReaches) {
 
   /** @param {RiverNode} node @param {RiverReaches} reaches @param {number} depth @param {Float32Array} outEv */
   function traverseAvg(node, reaches, depth, outEv) {
-    dispatchRiverNode(node, reaches, heroPlayer, combos, outEv, (decision) => {
-      const strat = itemAt(STRAT_BUFS, depth);
-      regretMatchInto(decision.stratSum, decision.children.length, strat);
-      if (decision.player !== heroPlayer) {
-        sumOpponentChildren(
-          decision,
-          reaches,
-          strat,
-          depth,
-          outEv,
-          (c, out) => {
-            traverseAvg(c, reaches, depth + 1, out);
-          },
-        );
-        return;
-      }
-      visitHeroActions(decision, reaches, strat, depth, outEv);
-    });
+    dispatchRiverNode(
+      node,
+      reaches,
+      heroPlayer,
+      evalLeaf,
+      outEv,
+      (decision) => {
+        const strat = itemAt(STRAT_BUFS, depth);
+        regretMatchInto(decision.stratSum, decision.children.length, strat);
+        if (decision.player !== heroPlayer) {
+          sumOpponentChildren(
+            decision,
+            reaches,
+            strat,
+            depth,
+            outEv,
+            (c, out) => {
+              traverseAvg(c, reaches, depth + 1, out);
+            },
+          );
+          return;
+        }
+        visitHeroActions(decision, reaches, strat, depth, outEv);
+      },
+    );
   }
 
   traverseAvg(root, initReaches, 0, ROOT_EV);
@@ -389,16 +400,20 @@ function evaluateHeroActionValues(root, target, combos, initReaches) {
  * @param {LegalAction[]} legal
  * @param {Float32Array} blueprintProbs
  * @param {Float64Array} heroActionEv
- * @param {number} potScale
- * @param {boolean} facingBet
+ * @param {NLHEState} state
+ * @param {import("./river-tree.js").SubgameInfo} info
+ * @param {number} etaCheck
+ * @param {number} etaBet
  * @returns {Float32Array}
  */
-function applyPiklRegularization(
+export function applyPiklRegularization(
   legal,
   blueprintProbs,
   heroActionEv,
-  potScale,
-  facingBet,
+  state,
+  info,
+  etaCheck,
+  etaBet,
 ) {
   let maxQ = -Infinity;
   for (let i = 0; i < legal.length; i += 1) {
@@ -406,8 +421,10 @@ function applyPiklRegularization(
     if (q > maxQ) maxQ = q;
   }
 
-  const eta = facingBet ? PIKL_ETA_BET : PIKL_ETA_CHECK;
-  const eps = facingBet ? PIKL_EPS_BET : PIKL_EPS_CHECK;
+  const potScale = Math.max(1, state.pot / info.pot0);
+  const facing = state.currentBet > state.streetBets[info.actingSeat];
+  const eta = facing ? etaBet : etaCheck;
+  const eps = facing ? PIKL_EPS_BET : PIKL_EPS_CHECK;
   const refined = new Float32Array(NUM_ACTIONS);
   let sum = 0;
 
@@ -430,12 +447,7 @@ function applyPiklRegularization(
   return refined;
 }
 
-/**
- * @param {NLHEState} state
- * @param {LegalAction[]} legal
- * @param {Float32Array} blueprintProbs
- * @returns {Float32Array | undefined}
- */
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {Float32Array} blueprintProbs @returns {Float32Array | undefined} */
 export function refineRiverProbs(state, legal, blueprintProbs) {
   if (legal.length <= 1) return undefined;
   const info = identifyRiverSubgame(state);
@@ -445,40 +457,51 @@ export function refineRiverProbs(state, legal, blueprintProbs) {
   const combos = buildRiverCombos(state.board, state.hole[actingSeat]);
   const reaches = estimateRiverEntryRanges(state, combos, info.seats);
   const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
-
-  const isThreeWay = info.seats.length === 3;
-  const iters = isThreeWay ? DCFR_ITERS_MW : DCFR_ITERS_HU;
-  const warmup = isThreeWay ? DCFR_WARMUP_MW : DCFR_WARMUP_HU;
-  const players = isThreeWay ? RIVER_PLAYERS_MW : RIVER_PLAYERS_HU;
-  for (let t = 1; t <= iters; t += 1) {
-    const t15 = Math.pow(t, 1.5);
-    const posDisc = t15 / (t15 + 1);
-    const stratW = t > warmup ? t * t * t : 0;
-    for (const traverser of players) {
-      dcfrTraverse(
-        root,
-        { reaches, traverser, posDisc, stratW, combos },
-        0,
-        ROOT_EV,
-      );
-    }
-  }
-
-  const { heroActionEv, villainMass } = evaluateHeroActionValues(
-    root,
-    targetNode,
-    combos,
-    reaches,
-  );
-  if (villainMass <= MIN_VILLAIN_MASS) return undefined;
-
-  const potScale = Math.max(1, state.pot / info.pot0);
-  const facingBet = state.currentBet > state.streetBets[actingSeat];
+  const mw = info.seats.length === 3;
+  const heroActionEv = solveSubgameDcfr(root, targetNode, reaches, combos, {
+    iters: mw ? DCFR_ITERS_MW : DCFR_ITERS_HU,
+    warmup: mw ? DCFR_WARMUP_MW : DCFR_WARMUP_HU,
+    players: mw ? RIVER_PLAYERS_MW : RIVER_PLAYERS_HU,
+    evalLeaf: (node, r, p, out) => {
+      evalRiverTerminal(out, node, r, p, combos);
+    },
+  });
+  if (!heroActionEv) return undefined;
   return applyPiklRegularization(
     legal,
     blueprintProbs,
     heroActionEv,
-    potScale,
-    facingBet,
+    state,
+    info,
+    PIKL_ETA_CHECK,
+    PIKL_ETA_BET,
   );
+}
+
+/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts */
+export function solveSubgameDcfr(root, target, reaches, combos, opts) {
+  activeCombos = combos.count;
+  for (let t = 1; t <= opts.iters; t += 1) {
+    const t15 = Math.pow(t, 1.5);
+    const posDisc = t15 / (t15 + 1);
+    const stratW = t > opts.warmup ? t * t * t : 0;
+    for (const traverser of opts.players) {
+      const ctx = {
+        reaches,
+        traverser,
+        posDisc,
+        stratW,
+        evalLeaf: opts.evalLeaf,
+      };
+      dcfrTraverse(root, ctx, 0, ROOT_EV);
+    }
+  }
+  const { heroActionEv, villainMass } = evaluateHeroActionValues(
+    root,
+    target,
+    combos,
+    reaches,
+    opts.evalLeaf,
+  );
+  return villainMass > MIN_VILLAIN_MASS ? heroActionEv : undefined;
 }

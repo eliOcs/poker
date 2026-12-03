@@ -1,4 +1,4 @@
-import { RIVER_COMBOS } from "./river-ranges.js";
+import { RIVER_COMBOS, TURN_COMBOS } from "./river-ranges.js";
 import {
   NUM_SEATS,
   buildRaiseCandidates,
@@ -32,7 +32,10 @@ import {
  * @typedef {{ kind: "decision", player: RiverPlayer, children: [RiverNode, ...RiverNode[]], regrets: Float32Array, stratSum: Float32Array, isTarget: boolean }} DecisionNode
  * @typedef {FoldNode | ShowdownNode | DecisionNode} RiverNode
  * @typedef {{ arity: 2, player: 0 | 1, bets: RiverCentsPair, rems: RiverCentsPair, folded: readonly [boolean, boolean], statuses: readonly [RiverActionStatus, RiverActionStatus], lastRaiseSize: Cents, raises: number, histIdx: number } | { arity: 3, player: RiverPlayer, bets: RiverCentsTriple, rems: RiverCentsTriple, folded: ThreeFolded, statuses: ThreeStatuses, lastRaiseSize: Cents, raises: number, histIdx: number }} NodeCursor
- * @typedef {{ actingSeat: SeatIndex, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair } | { actingSeat: SeatIndex, seats: ThreeSeats, pot0: Cents, stacks0: RiverCentsTriple }} RiverSubgameInfo
+ * @typedef {import("./river-ranges.js").ComboCount} ComboCount
+ * @typedef {{ street: 3, actingSeat: SeatIndex, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair } | { street: 3, actingSeat: SeatIndex, seats: ThreeSeats, pot0: Cents, stacks0: RiverCentsTriple }} RiverSubgameInfo
+ * @typedef {{ street: 2, actingSeat: SeatIndex, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair }} TurnSubgameInfo
+ * @typedef {RiverSubgameInfo | TurnSubgameInfo} SubgameInfo
  */
 
 /** @type {readonly [0, 1]} */
@@ -56,12 +59,12 @@ function playerAt(idx) {
   return itemAt(RIVER_PLAYERS_MW, idx);
 }
 
-/** @param {NLHEState} state @returns {RiverSeats | undefined} */
-function findRiverEntrySeats(state) {
+/** @param {NLHEState} state @param {2 | 3} street @returns {RiverSeats | undefined} */
+function findRiverEntrySeats(state, street) {
   /** @type {Set<SeatIndex>} */
   const foldedPreRiver = new Set();
   for (const rec of state.history) {
-    if (rec.street < 3 && rec.action.kind === "fold")
+    if (rec.street < street && rec.action.kind === "fold")
       foldedPreRiver.add(rec.seat);
   }
   /** @type {SeatIndex[]} */
@@ -98,17 +101,12 @@ function buildThreeWayInfo(state, actingSeat, seats) {
     seatStack(state.seats[s2]) + p2,
   ];
   return stacks0.every((s) => s > 0)
-    ? { actingSeat, seats, pot0, stacks0 }
+    ? { street: 3, actingSeat, seats, pot0, stacks0 }
     : undefined;
 }
 
-/** @param {NLHEState} state @returns {RiverSubgameInfo | undefined} */
-export function identifyRiverSubgame(state) {
-  if (state.street !== 3 || state.phase.kind !== "active") return undefined;
-  const seats = findRiverEntrySeats(state);
-  if (!seats) return undefined;
-  if (seats.length === 3)
-    return buildThreeWayInfo(state, state.phase.actingSeat, seats);
+/** @param {NLHEState} state @param {SeatIndex} actingSeat @param {readonly [SeatIndex, SeatIndex]} seats */
+function buildTwoWayState(state, actingSeat, seats) {
   const paid0 = state.streetBets[seats[0]];
   const paid1 = state.streetBets[seats[1]];
   const pot0 = state.pot - paid0 - paid1;
@@ -119,10 +117,31 @@ export function identifyRiverSubgame(state) {
   ];
   if (pot0 <= 0 || stacks0[0] <= 0 || stacks0[1] <= 0) {
     throw new Error(
-      `Invalid river-entry state (pot0=${pot0}, stacks=${stacks0.join(",")})`,
+      `Invalid street-entry state (pot0=${pot0}, stacks=${stacks0.join(",")})`,
     );
   }
-  return { actingSeat: state.phase.actingSeat, seats, pot0, stacks0 };
+  return { actingSeat, seats, pot0, stacks0 };
+}
+
+/** @param {NLHEState} state @returns {RiverSubgameInfo | undefined} */
+export function identifyRiverSubgame(state) {
+  if (state.street !== 3 || state.phase.kind !== "active") return undefined;
+  const seats = findRiverEntrySeats(state, 3);
+  if (!seats) return undefined;
+  return seats.length === 3
+    ? buildThreeWayInfo(state, state.phase.actingSeat, seats)
+    : { street: 3, ...buildTwoWayState(state, state.phase.actingSeat, seats) };
+}
+
+/** @param {NLHEState} state @returns {TurnSubgameInfo | undefined} */
+export function identifyTurnSubgame(state) {
+  if (state.street !== 2 || state.phase.kind !== "active") return undefined;
+  const seats = findRiverEntrySeats(state, 2);
+  if (!seats || seats.length !== 2) return undefined;
+  return {
+    street: 2,
+    ...buildTwoWayState(state, state.phase.actingSeat, seats),
+  };
 }
 
 /**
@@ -132,6 +151,7 @@ export function identifyRiverSubgame(state) {
  * @param {Cents} bigBlind
  * @param {number} raises
  * @param {boolean} offPath
+ * @param {2 | 3} street
  * @returns {Cents[]}
  */
 function rawRaiseTargets(
@@ -141,11 +161,12 @@ function rawRaiseTargets(
   bigBlind,
   raises,
   offPath,
+  street,
 ) {
   if (!offPath) {
     return [
       ...buildRaiseCandidates(
-        3,
+        street,
         raises,
         currentBet,
         potAfterCall,
@@ -156,7 +177,10 @@ function rawRaiseTargets(
   if (currentBet === 0) {
     return [currentBet + roundHalfEven(0.65 * potAfterCall)];
   }
-  if (allInTo > currentBet + roundHalfEven(1.8 * potAfterCall)) {
+  if (
+    street === 3 &&
+    allInTo > currentBet + roundHalfEven(1.8 * potAfterCall)
+  ) {
     return [currentBet + roundHalfEven(0.85 * potAfterCall)];
   }
   return [];
@@ -171,6 +195,7 @@ function rawRaiseTargets(
  * @param {Cents} stack
  * @param {number} raises
  * @param {boolean} offPath
+ * @param {2 | 3} street
  * @returns {Cents[]}
  */
 function buildRiverRaiseSizes(
@@ -182,6 +207,7 @@ function buildRiverRaiseSizes(
   stack,
   raises,
   offPath,
+  street,
 ) {
   const allInTo = seatBet + stack;
   const minRaiseTo = minRaiseToAmount(currentBet, lastRaiseSize, bigBlind);
@@ -194,6 +220,7 @@ function buildRiverRaiseSizes(
     bigBlind,
     raises,
     offPath,
+    street,
   ).map((rawTo, idx) => ({ key: idx, rawTo }));
   const accepted = filterDistinctRaiseTargets(
     entries,
@@ -262,7 +289,14 @@ function canStatusReopen(status, currentBet, bigBlind) {
   );
 }
 
-/** @typedef {{ pot0: Cents, bigBlind: Cents, isThreeWay: boolean, riverHist: ActionRecord[], targetLegal: LegalAction[] }} TreeEnv */
+/** @typedef {{ street: 2 | 3, comboCount: ComboCount, pot0: Cents, bigBlind: Cents, isThreeWay: boolean, riverHist: ActionRecord[], targetLegal: LegalAction[] }} TreeEnv */
+
+/** @param {TreeEnv} env */
+function maxOffRaises(env) {
+  return env.isThreeWay || env.street === 2
+    ? MAX_OFF_PATH_RAISES_MW
+    : MAX_OFF_PATH_RAISES_HU;
+}
 
 /** @param {NodeCursor} cur @param {Cents} currentBet @param {TreeEnv} env @param {boolean} offPath @param {TreeAction[]} actions */
 function appendRaiseActions(cur, currentBet, env, offPath, actions) {
@@ -270,10 +304,7 @@ function appendRaiseActions(cur, currentBet, env, offPath, actions) {
   const myRem = itemAt(cur.rems, cur.player);
   const myStatus = itemAt(cur.statuses, cur.player);
   const toCall = Math.max(0, currentBet - myBet);
-  const maxOff = env.isThreeWay
-    ? MAX_OFF_PATH_RAISES_MW
-    : MAX_OFF_PATH_RAISES_HU;
-  const maxRaises = offPath ? maxOff : MAX_ON_PATH_RAISES;
+  const maxRaises = offPath ? maxOffRaises(env) : MAX_ON_PATH_RAISES;
   const canRaise =
     canStatusReopen(myStatus, currentBet, env.bigBlind) &&
     myRem > toCall &&
@@ -292,6 +323,7 @@ function appendRaiseActions(cur, currentBet, env, offPath, actions) {
     myRem,
     cur.raises,
     offPath || env.isThreeWay,
+    env.street,
   )) {
     actions.push({ kind: "raise", to });
   }
@@ -475,13 +507,16 @@ function applyCursorAction(cur, act, nextHistIdx, pot0) {
   };
 }
 
-/** @param {NLHEState} state @param {RiverSubgameInfo} info @param {LegalAction[]} targetLegal @returns {{ root: DecisionNode, targetNode: DecisionNode }} */
+/** @param {NLHEState} state @param {SubgameInfo} info @param {LegalAction[]} targetLegal @returns {{ root: DecisionNode, targetNode: DecisionNode }} */
 export function buildRiverSubgameTree(state, info, targetLegal) {
+  /** @type {TreeEnv} */
   const env = {
+    street: info.street,
+    comboCount: info.street === 2 ? TURN_COMBOS : RIVER_COMBOS,
     pot0: info.pot0,
     bigBlind: state.bigBlind,
     isThreeWay: info.seats.length === 3,
-    riverHist: state.history.filter((h) => h.street === 3),
+    riverHist: state.history.filter((h) => h.street === info.street),
     targetLegal,
   };
   /** @type {Map<SeatIndex, RiverPlayer>} */
@@ -525,8 +560,8 @@ export function buildRiverSubgameTree(state, info, targetLegal) {
       kind: "decision",
       player: cur.player,
       children: nonEmptyChildren,
-      regrets: new Float32Array(nonEmptyChildren.length * RIVER_COMBOS),
-      stratSum: new Float32Array(nonEmptyChildren.length * RIVER_COMBOS),
+      regrets: new Float32Array(nonEmptyChildren.length * env.comboCount),
+      stratSum: new Float32Array(nonEmptyChildren.length * env.comboCount),
       isTarget,
     };
     if (isTarget) targetNode = node;

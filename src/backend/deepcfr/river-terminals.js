@@ -1,11 +1,14 @@
-import { NUM_CARDS, RIVER_COMBOS } from "./river-ranges.js";
+import { NUM_CARDS, RIVER_COMBOS, TURN_COMBOS } from "./river-ranges.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {import("./river-ranges.js").ComboCount} ComboCount
  * @typedef {import("./river-ranges.js").RiverCombos} RiverCombos
  * @typedef {import("./river-tree.js").FoldNode} FoldNode
  * @typedef {import("./river-tree.js").RiverPlayer} RiverPlayer
  * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
+ * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[] }} ComboPairs
+ * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[], groupStarts: Int32Array, groupEnds: Int32Array, numGroups: number }} GroupedCombos
  * @typedef {readonly [Float32Array, Float32Array]} TwoReaches
  * @typedef {readonly [Float32Array, Float32Array, Float32Array]} ThreeReaches
  * @typedef {{ cardAll: Float32Array, cardPref: Float32Array, cardGrp: Float32Array, valid: Float32Array, win: Float32Array, tie: Float32Array, lose: Float32Array }} OppBuffers
@@ -19,10 +22,10 @@ function createOppBuffers() {
     cardAll: new Float32Array(NUM_CARDS),
     cardPref: new Float32Array(NUM_CARDS),
     cardGrp: new Float32Array(NUM_CARDS),
-    valid: new Float32Array(RIVER_COMBOS),
-    win: new Float32Array(RIVER_COMBOS),
-    tie: new Float32Array(RIVER_COMBOS),
-    lose: new Float32Array(RIVER_COMBOS),
+    valid: new Float32Array(TURN_COMBOS),
+    win: new Float32Array(TURN_COMBOS),
+    tie: new Float32Array(TURN_COMBOS),
+    lose: new Float32Array(TURN_COMBOS),
   };
 }
 
@@ -75,7 +78,7 @@ function accumulateCardMass(cardSum, reach, c0, c1, start, end) {
 
 /**
  * @param {Float32Array} reach
- * @param {RiverCombos} combos
+ * @param {ComboPairs} combos
  * @param {OppBuffers} buf
  * @returns {number}
  */
@@ -83,9 +86,9 @@ function computeValidOnly(reach, combos, buf) {
   const c0 = combos.c0;
   const c1 = combos.c1;
   buf.cardAll.fill(0);
-  const total = accumulateCardMass(buf.cardAll, reach, c0, c1, 0, RIVER_COMBOS);
+  const total = accumulateCardMass(buf.cardAll, reach, c0, c1, 0, combos.count);
   if (total === 0) return 0;
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < combos.count; i += 1) {
     const a = cardAt(c0, i);
     const b = cardAt(c1, i);
     buf.valid[i] =
@@ -117,7 +120,7 @@ function flushGroupIntoPrefix(reach, c0, c1, start, end, buf) {
 
 /**
  * @param {Float32Array} reach
- * @param {RiverCombos} combos
+ * @param {GroupedCombos} combos
  * @param {OppBuffers} buf
  * @returns {number}
  */
@@ -125,7 +128,7 @@ function computeShowdownStats(reach, combos, buf) {
   const c0 = combos.c0;
   const c1 = combos.c1;
   buf.cardAll.fill(0);
-  const total = accumulateCardMass(buf.cardAll, reach, c0, c1, 0, RIVER_COMBOS);
+  const total = accumulateCardMass(buf.cardAll, reach, c0, c1, 0, combos.count);
   if (total === 0) return 0;
 
   buf.cardPref.fill(0);
@@ -249,45 +252,54 @@ function evalThreeWayTerminal(outEv, node, reaches, traverser, combos) {
   }
 }
 
+/** @param {Float32Array} out @param {FoldNode | ShowdownNode} node @param {TwoReaches | ThreeReaches} reaches @param {RiverPlayer} p @param {ComboPairs} combos @param {(o: Float32Array, r: Float32Array, h: number) => void} evalSd */
+export function dispatchTwoWayTerminal(out, node, reaches, p, combos, evalSd) {
+  if (reaches.length !== 2 || node.arity !== 2 || p === 2) {
+    throw new Error("Mismatched terminal arity and reach vector");
+  }
+  evalTwoWayTerminalWith(out, node, reaches, p, combos, evalSd);
+}
+
 /** @param {Float32Array} outEv @param {FoldNode | ShowdownNode} node @param {TwoReaches | ThreeReaches} reaches @param {RiverPlayer} traverser @param {RiverCombos} combos */
 export function evalRiverTerminal(outEv, node, reaches, traverser, combos) {
   if (reaches.length === 3 && node.arity === 3) {
     evalThreeWayTerminal(outEv, node, reaches, traverser, combos);
     return;
   }
-  if (reaches.length === 2 && node.arity === 2 && traverser !== 2) {
-    evalTwoWayTerminal(outEv, node, reaches, traverser, combos);
-    return;
-  }
-  throw new Error("Mismatched river terminal arity and reach vector");
+  dispatchTwoWayTerminal(outEv, node, reaches, traverser, combos, (o, r, h) => {
+    evalTwoWayShowdown(o, r, h, combos);
+  });
 }
 
-/** @param {Float32Array} outEv @param {Extract<FoldNode | ShowdownNode, { arity: 2 }>} node @param {TwoReaches} reaches @param {0 | 1} traverser @param {RiverCombos} combos */
-function evalTwoWayTerminal(outEv, node, reaches, traverser, combos) {
-  /** @type {0 | 1} */
-  const opp = traverser === 0 ? 1 : 0;
-  const rOpp = reaches[opp];
-  const cT = node.contribs[traverser];
-  const cOpp = node.contribs[opp];
-  if (node.kind === "fold") {
-    const val = node.winner === traverser ? 1 + cOpp : -cT;
-    if (computeValidOnly(rOpp, combos, OPP_U) === 0) {
-      outEv.fill(0);
-      return;
-    }
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
-      outEv[i] = val * f32(OPP_U.valid, i);
-    }
-    return;
-  }
+/** @param {Float32Array} outEv @param {Float32Array} rOpp @param {number} halfTotal @param {GroupedCombos} combos */
+export function evalTwoWayShowdown(outEv, rOpp, halfTotal, combos) {
   if (computeShowdownStats(rOpp, combos, OPP_U) === 0) {
-    outEv.fill(0);
-    return;
+    outEv.fill(0, 0, combos.count);
+    return false;
   }
-  const halfTotal = 0.5 + Math.min(cT, cOpp);
-  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < combos.count; i += 1) {
     outEv[i] =
       0.5 * f32(OPP_U.valid, i) +
       halfTotal * (f32(OPP_U.win, i) - f32(OPP_U.lose, i));
   }
+  return true;
+}
+
+/** @param {Float32Array} out @param {Extract<FoldNode | ShowdownNode, { arity: 2 }>} node @param {TwoReaches} reaches @param {0 | 1} p @param {ComboPairs} combos @param {(o: Float32Array, r: Float32Array, h: number) => void} evalSd */
+function evalTwoWayTerminalWith(out, node, reaches, p, combos, evalSd) {
+  /** @type {0 | 1} */
+  const opp = p === 0 ? 1 : 0;
+  const rOpp = reaches[opp];
+  const [cT, cOpp] = [node.contribs[p], node.contribs[opp]];
+  if (node.kind === "fold") {
+    const val = node.winner === p ? 1 + cOpp : -cT;
+    if (computeValidOnly(rOpp, combos, OPP_U) === 0) {
+      out.fill(0, 0, combos.count);
+      return;
+    }
+    for (let i = 0; i < combos.count; i += 1)
+      out[i] = val * f32(OPP_U.valid, i);
+    return;
+  }
+  evalSd(out, rOpp, 0.5 + Math.min(cT, cOpp));
 }
