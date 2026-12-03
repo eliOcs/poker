@@ -73,7 +73,9 @@ _NATIVE_SOURCES = tuple(
     for name in (
         "fast_trav.cpp",
         "hand_eval.cpp",
+        "hand_rules.cpp",
         "hand_eval.hpp",
+        "hand_rules.hpp",
         "hand_state.hpp",
         "poker.hpp",
         "rng.hpp",
