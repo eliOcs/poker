@@ -28,6 +28,15 @@ from deepcfr.evaluator import (
 from deepcfr.export import export_policy_dcp
 from deepcfr.games.nlhe6max import BIG_BLIND, StackMode
 from deepcfr.gpu_cfr import GpuCfrSolver, compile_leduc, compute_exploitability
+from deepcfr.nlhe_train_config import (
+    ExactStateResume,
+    NativeTraversal,
+    NLHETrainConfig,
+    PythonTraversal,
+    ResumePlan,
+    TraversalBackend,
+    WarmStartCheckpoint,
+)
 from deepcfr.offtree_eval import (
     DetailedEvalResult,
     NeuralConcreteAgent,
@@ -43,18 +52,11 @@ from deepcfr.trainer_leduc import LeducDeepCFRConfig, train_deep_cfr_leduc
 from deepcfr.trainer_nlhe import (
     DeepCFRPolicy,
     DistilledCheckpoints,
-    ExactStateResume,
-    NativeTraversal,
-    NLHETrainConfig,
-    PythonTraversal,
-    ResumePlan,
     StandardCheckpoints,
     StoragePlan,
     StratifiedReservoir,
     TrainSummaryDict,
-    TraversalBackend,
     UniformReservoir,
-    WarmStartCheckpoint,
     load_policy,
     train_deep_cfr_nlhe,
 )

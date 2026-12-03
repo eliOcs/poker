@@ -143,13 +143,9 @@ def test_native_streamed_training_handles_overflowing_weighted_reservoirs() -> N
     import torch
 
     from deepcfr.games.nlhe6max import sample_random_hands
+    from deepcfr.nlhe_train_config import NativeTraversal, NLHETrainConfig
     from deepcfr.reservoir import ReservoirBuffer
-    from deepcfr.trainer_nlhe import (
-        NativeTraversal,
-        NLHETrainConfig,
-        UniformReservoir,
-        train_deep_cfr_nlhe,
-    )
+    from deepcfr.trainer_nlhe import UniformReservoir, train_deep_cfr_nlhe
 
     torch.manual_seed(11)
     cap, n_waves, wave_n = 200, 6, 80

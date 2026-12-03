@@ -9,8 +9,9 @@ import torch
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.networks import NLHEDeepCFRNet
+from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.serve import decide_request, run_serve_loop
-from deepcfr.trainer_nlhe import DeepCFRPolicy, NLHETrainConfig, save_checkpoint
+from deepcfr.trainer_nlhe import DeepCFRPolicy, save_checkpoint
 
 
 def test_serve_variable_stacks_and_off_tree_bet() -> None:

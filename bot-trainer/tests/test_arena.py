@@ -6,7 +6,8 @@ from deepcfr.arena import PolicyConcretePlayer, SubprocessEnginePlayer, play_dup
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.networks import NLHEDeepCFRNet
-from deepcfr.trainer_nlhe import DeepCFRPolicy, NLHETrainConfig, save_checkpoint
+from deepcfr.nlhe_train_config import NLHETrainConfig
+from deepcfr.trainer_nlhe import DeepCFRPolicy, save_checkpoint
 
 
 def test_head_to_head_subprocess_arena_roundtrip(tmp_path) -> None:

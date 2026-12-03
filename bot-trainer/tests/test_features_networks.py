@@ -14,9 +14,9 @@ from deepcfr.games.abstraction import (
 )
 from deepcfr.games.nlhe6max import NLHEState, apply_abstract_action, sample_random_hands
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
+from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.trainer_nlhe import (
-    NLHETrainConfig,
     StandardCheckpoints,
     StratifiedReservoir,
     load_policy,

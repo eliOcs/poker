@@ -13,17 +13,15 @@ import pytest
 import torch
 
 from deepcfr.cli import main as cli_main
-from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
-from deepcfr.train_state import TRAIN_STATE_FILENAME
-from deepcfr.trainer_nlhe import (
+from deepcfr.nlhe_train_config import (
     ExactStateResume,
     NativeTraversal,
     NLHETrainConfig,
     PythonTraversal,
-    StandardCheckpoints,
-    StratifiedReservoir,
-    train_deep_cfr_nlhe,
 )
+from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
+from deepcfr.train_state import TRAIN_STATE_FILENAME
+from deepcfr.trainer_nlhe import StandardCheckpoints, StratifiedReservoir, train_deep_cfr_nlhe
 
 
 def _tiny_cfg(
