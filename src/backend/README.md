@@ -217,10 +217,11 @@ remains compatible as a benchmark baseline):
   using first-order opponent card removal in three-way pots (enumerating all
   1,081 combos per player while approximating joint opponent-vs-opponent card
   removal), injecting any observed off-tree river bet sizes into the subgame
-  tree. On heads-up turn decisions, it similarly solves the 1,128-combo turn
-  subgame across deterministic river runouts (`source: "search"`); preflop,
-  flop, multiway turns, and four-or-more-way rivers answer directly from the
-  blueprint (`source: "blueprint"`).
+  tree. On heads-up turn decisions, it similarly blends the distilled range net
+  with preflop/flop heuristics and solves the 1,128-combo turn subgame across
+  texture-stratified river runouts (`source: "search"`); preflop, flop,
+  multiway turns, and four-or-more-way rivers answer directly from the blueprint
+  (`source: "blueprint"`).
 - **Training PyTorch server ([`bot-trainer/`](../../bot-trainer/README.md)):**
   serves `.pt` checkpoints directly during training and evaluation.
 

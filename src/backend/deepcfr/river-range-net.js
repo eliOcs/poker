@@ -9,7 +9,6 @@ import {
   RANGE_NUM_CARDS,
   RANGE_PREFLOP_CLASSES,
   RANGE_PREFLOP_FEAT_DIM,
-  RANGE_RIVER_COMBOS,
   buildStreetHandStrengthMap,
   fillPostflopComboFeatures,
   flopOrTurnBoard,
@@ -32,7 +31,9 @@ import {
  * @typedef {LegalAction["actionId"]} ActionId
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
- * @typedef {{ count: number, c0: readonly CardId[], c1: readonly CardId[] }} ComboPairs
+ * @typedef {1081 | 1128} ComboCount
+ * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[] }} ComboPairs
+ * @typedef {{ street: 2, combos: { count: 1128, c0: readonly CardId[], c1: readonly CardId[] } } | { street: 3, combos: { count: 1081, c0: readonly CardId[], c1: readonly CardId[] } }} StreetEntryCombos
  * @typedef {object} RiverRangeNet
  * @property {Float32Array} ctxW1
  * @property {Float32Array} ctxB1
@@ -182,9 +183,9 @@ function projectComboRow(cw, feat, dst, outOff, featLen) {
  * @param {ComboPairs} combos
  */
 function precomputePreflopProj(rnet, combos) {
-  const proj = new Float32Array(RANGE_RIVER_COMBOS * HIDDEN_DIM);
+  const proj = new Float32Array(combos.count * HIDDEN_DIM);
   const cw = rnet.comboW1;
-  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < combos.count; i += 1) {
     const pfOff =
       (cardAt(combos.c0, i) * RANGE_NUM_CARDS + cardAt(combos.c1, i)) *
       RANGE_PREFLOP_FEAT_DIM;
@@ -214,10 +215,10 @@ function precomputePostflopProj(rnet, combos, board, street) {
   const bs = summarizeBoard(visBoard);
   /** @type {CardId[]} */
   const cards = [cardAt(board, 0), cardAt(board, 0), ...visBoard];
-  const proj = new Float32Array(RANGE_RIVER_COMBOS * HIDDEN_DIM);
+  const proj = new Float32Array(combos.count * HIDDEN_DIM);
   const cw = rnet.comboW1;
 
-  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < combos.count; i += 1) {
     const a = cardAt(combos.c0, i);
     const b = cardAt(combos.c1, i);
     cards[0] = a;
@@ -321,7 +322,7 @@ function applyActionLikelihood(
   const legalIds = legal.map((act) => act.actionId);
   if (isPreflop) PF_CLASS_SEEN.fill(0);
 
-  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < combos.count; i += 1) {
     if (isPreflop) {
       const cls = u8(
         PF_CLASS,
@@ -437,7 +438,7 @@ function updateActorRangeForRecord(
 /** @param {Float32Array} range */
 function normalizeRange(range) {
   let sum = 0;
-  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < range.length; i += 1) {
     const val = f32(range, i);
     if (!Number.isFinite(val)) {
       throw new Error("Non-finite distilled river range weight");
@@ -448,19 +449,16 @@ function normalizeRange(range) {
     throw new Error("Distilled river range collapsed to zero");
   }
   const inv = 1 / sum;
-  for (let i = 0; i < RANGE_RIVER_COMBOS; i += 1) {
+  for (let i = 0; i < range.length; i += 1) {
     range[i] = f32(range, i) * inv;
   }
 }
 
-/** @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats */
-export function createSeatRanges(seats) {
-  const r0 = new Float32Array(RANGE_RIVER_COMBOS).fill(1);
-  const r1 = new Float32Array(RANGE_RIVER_COMBOS).fill(1);
-  const r2 =
-    seats.length === 3
-      ? new Float32Array(RANGE_RIVER_COMBOS).fill(1)
-      : undefined;
+/** @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats @param {ComboCount} n */
+export function createSeatRanges(seats, n) {
+  const r0 = new Float32Array(n).fill(1);
+  const r1 = new Float32Array(n).fill(1);
+  const r2 = seats.length === 3 ? new Float32Array(n).fill(1) : undefined;
   /** @type {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]} */
   const ranges = r2 ? [r0, r1, r2] : [r0, r1];
   const rangeBySeat = new Map([
@@ -473,12 +471,13 @@ export function createSeatRanges(seats) {
 
 /**
  * @param {NLHEState} state
- * @param {ComboPairs} combos
+ * @param {StreetEntryCombos} entry
  * @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats
  * @returns {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]}
  */
-export function estimateDistilledRiverRanges(state, combos, seats) {
-  const { ranges, rangeBySeat } = createSeatRanges(seats);
+export function estimateDistilledEntryRanges(state, entry, seats) {
+  const { combos } = entry;
+  const { ranges, rangeBySeat } = createSeatRanges(seats, combos.count);
   const sim = dealInitialState(
     state.button,
     state.initialStacks,
@@ -490,16 +489,9 @@ export function estimateDistilledRiverRanges(state, combos, seats) {
   let pfRaises = 0;
 
   for (const rec of state.history) {
-    if (rec.street === 3) break;
-    if (sim.phase.kind === "terminal") {
-      throw new Error(
-        `Unexpected terminal state while replaying street ${rec.street}`,
-      );
-    }
-    if (sim.street !== rec.street) {
-      throw new Error(
-        `Street mismatch during river range replay: expected ${rec.street}, got ${sim.street}`,
-      );
+    if (rec.street === 3 || rec.street >= entry.street) break;
+    if (sim.phase.kind === "terminal" || sim.street !== rec.street) {
+      throw new Error(`Range replay mismatch on street ${rec.street}`);
     }
     const preRiverSim = { ...sim, street: rec.street };
     const actor = sim.phase.actingSeat;

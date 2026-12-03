@@ -28,7 +28,6 @@ import { seatAtOffset, seatStack } from "./state.js";
  */
 
 export const RANGE_NUM_CARDS = 52;
-export const RANGE_RIVER_COMBOS = 1081;
 export const RANGE_CTX_DIM = 33;
 export const RANGE_COMBO_DIM = 16;
 export const RANGE_PREFLOP_CLASSES = 169;

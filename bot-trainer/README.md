@@ -201,5 +201,5 @@ To test whether `v7_512x8_500` was capacity- or compute-limited, we scaled up to
 
 ### 7. Promising Algorithmic Follow-ups
 
-1. **Richer real-time turn subgame search (Node.js):** Production now runs real-time 1,128-combo DCFR+piKL refinement on heads-up turn decisions across deterministic river runouts; follow-ups include blending the distilled range net on turn entry, texture-stratified river runouts, and unified one-bet mini-river continuation leaves.
+1. **Richer real-time turn subgame search (Node.js):** Production now runs real-time 1,128-combo DCFR+piKL refinement on heads-up turn decisions using blended distilled+heuristic turn entry ranges and texture-stratified river runouts; the next follow-up is adding unified one-bet mini-river continuation leaves when stacks remain behind.
 2. **Variance reduction & adversarial training (VR-MCCFR / PSRO):** Adding baseline subtraction during external-sampling traversal (cutting OOP postflop regret variance that drives BB over-folding) and/or mixing adversarial exploiters into training opponents to close BB defense and turn leaks directly in the blueprint.
