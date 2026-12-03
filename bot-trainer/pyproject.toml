@@ -10,6 +10,8 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "deptry>=0.23",
+    "import-linter>=2.3",
     "pytest>=8.0",
 ]
 
@@ -26,6 +28,28 @@ packages = ["src/deepcfr"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.deptry]
+known_first_party = ["deepcfr"]
+optional_dependencies_dev_groups = ["dev"]
+
+[tool.importlinter]
+root_package = "deepcfr"
+include_external_packages = false
+
+[[tool.importlinter.contracts]]
+name = "Deep CFR layered architecture"
+type = "layers"
+layers = [
+    "deepcfr.cli",
+    "deepcfr.arena | deepcfr.offtree_eval",
+    "deepcfr.export | deepcfr.serve",
+    "deepcfr.trainer_nlhe | deepcfr.trainer_leduc",
+    "deepcfr.train_state | deepcfr.native",
+    "deepcfr.networks | deepcfr.evaluator | deepcfr.preflop_bench",
+    "deepcfr.features | deepcfr.gpu_cfr | deepcfr.reservoir",
+    "deepcfr.games",
+]
 
 [tool.uv.sources]
 torch = [

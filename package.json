@@ -12,6 +12,7 @@
     "deps": "dependency-cruiser --config .dependency-cruiser.cjs --output-type dot --include-only '^src/backend' src/backend/index.js | dot -T svg > doc/deps-backend.svg && dependency-cruiser --config .dependency-cruiser.cjs --output-type dot --include-only '^src/frontend' src/frontend/app.js | dot -T svg > doc/deps-frontend.svg",
     "deps:check": "dependency-cruiser --config .dependency-cruiser.cjs src/ test/",
     "duplicates": "jscpd src test --min-tokens 100 --threshold 5 --max-size 100kb",
+    "duplicates:bot": "jscpd bot-trainer/src bot-trainer/tests --min-tokens 100 --threshold 5 --max-size 100kb",
     "fix": "npm run format:fix && npm run lint:fix",
     "format": "prettier --check .",
     "generate:preflop-odds": "node scripts/generate-preflop-river-outcomes.js && prettier --write src/backend/poker/preflop-river-outcomes.json",
@@ -45,7 +46,10 @@
     "test:ui-catalog:update:docker": "bash scripts/test-ui-catalog-docker.sh --update-snapshots",
     "upload:blueprint": "bash scripts/upload-blueprint.sh",
     "typecheck": "tsc",
-    "validate": "npm run slice-size && npm run format && npm run lint && npm run typecheck && npm run knip && npm run duplicates && npm run deps:check && npm run test && npm run test:e2e && npm run test:ui-catalog:docker && npm run review"
+    "validate": "node scripts/validate.js",
+    "validate:all": "npm run slice-size && npm run validate:web && npm run validate:bot && npm run review",
+    "validate:bot": "bash bot-trainer/scripts/validate.sh && npm run duplicates:bot",
+    "validate:web": "npm run format && npm run lint && npm run typecheck && npm run knip && npm run duplicates && npm run deps:check && npm run test && npm run test:e2e && npm run test:ui-catalog:docker"
   },
   "devDependencies": {
     "@eslint/compat": "2.1.1",

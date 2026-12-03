@@ -15,8 +15,8 @@ Requires Python 3.12 via `uv` and an NVIDIA CUDA GPU for training (inference run
 cd bot-trainer
 uv sync --extra dev
 
-# 1. Run the test suite
-.venv/bin/pytest -v
+# 1. Run static checks and the test suite (or `npm run validate:bot` from repo root)
+bash scripts/validate.sh
 
 # 2. Verify GPU-CFR (2609.11923) exact Nash + Deep CFR (1811.00164) convergence on Leduc
 .venv/bin/deepcfr leduc-verify --device cuda

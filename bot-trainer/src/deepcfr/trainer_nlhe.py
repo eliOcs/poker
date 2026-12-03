@@ -25,7 +25,18 @@ from deepcfr.games.nlhe6max import (
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching, train_network
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.train_state import (
-    RestoredTrainingState, SavedStrategyRecord, TRAIN_STATE_FILENAME, atomic_torch_save, load_training_state, save_training_state,
+    DistilledCheckpoints,
+    ReservoirStratProfile,
+    RestoredTrainingState,
+    SavedStrategyRecord,
+    StandardCheckpoints,
+    StoragePlan,
+    StratifiedReservoir,
+    TRAIN_STATE_FILENAME,
+    UniformReservoir,
+    atomic_torch_save,
+    load_training_state,
+    save_training_state,
 )
 
 PolicyMode = Literal["strategy", "advantage"]
@@ -67,42 +78,6 @@ TraversalBackend = NativeTraversal | PythonTraversal
 
 
 @dataclass(frozen=True, slots=True)
-class StandardCheckpoints:
-    out_dir: str
-    save_every: int = 10
-    save_state_every: int = 0
-
-    def __post_init__(self) -> None:
-        if not self.out_dir.strip():
-            raise ValueError("out_dir must be a non-empty path")
-        if self.save_every <= 0:
-            raise ValueError(f"save_every must be positive, got {self.save_every}")
-        if self.save_state_every < 0:
-            raise ValueError(f"save_state_every must be non-negative, got {self.save_state_every}")
-
-
-@dataclass(frozen=True, slots=True)
-class DistilledCheckpoints:
-    out_dir: str
-    save_every: int = 10
-    snapshot_every: int = 20
-    max_snapshots: int = 24
-    save_state_every: int = 0
-
-    def __post_init__(self) -> None:
-        if not self.out_dir.strip():
-            raise ValueError("out_dir must be a non-empty path")
-        if self.save_every <= 0:
-            raise ValueError(f"save_every must be positive, got {self.save_every}")
-        if self.snapshot_every <= 0:
-            raise ValueError(f"snapshot_every must be positive, got {self.snapshot_every}")
-        if self.max_snapshots < 2:
-            raise ValueError(f"max_snapshots must be >= 2, got {self.max_snapshots}")
-        if self.save_state_every < 0:
-            raise ValueError(f"save_state_every must be non-negative, got {self.save_state_every}")
-
-
-@dataclass(frozen=True, slots=True)
 class WarmStartCheckpoint:
     path: str
     warm_passes: int = 6
@@ -122,23 +97,6 @@ class ExactStateResume:
 
 
 ResumePlan = WarmStartCheckpoint | ExactStateResume | None
-
-
-@dataclass(frozen=True, slots=True)
-class UniformReservoir:
-    checkpoints: StandardCheckpoints | None = None
-
-
-ReservoirStratProfile = Literal["v6", "v7", "v8"]
-
-
-@dataclass(frozen=True, slots=True)
-class StratifiedReservoir:
-    checkpoints: StandardCheckpoints | DistilledCheckpoints | None = None
-    profile: ReservoirStratProfile = "v6"
-
-
-StoragePlan = UniformReservoir | StratifiedReservoir
 
 
 @dataclass

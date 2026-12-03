@@ -65,13 +65,36 @@ jobs:
         run: npm run knip
 
       - name: Check for duplication
-        run: npm run duplicates
+        run: npm run duplicates && npm run duplicates:bot
 
       - name: Check dependency rules
         run: npm run deps:check
 
       - name: Run unit tests
         run: npm run test
+
+  bot-trainer:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: "26"
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v6
+        with:
+          enable-cache: true
+          cache-dependency-glob: "bot-trainer/uv.lock"
+
+      - name: Install Python dependencies
+        run: uv sync --directory bot-trainer --frozen --extra dev
+
+      - name: Validate bot-trainer
+        run: bash bot-trainer/scripts/validate.sh
 
   e2e:
     runs-on: ubuntu-latest

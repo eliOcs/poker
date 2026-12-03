@@ -119,19 +119,25 @@ npm test                # backend + frontend unit tests
 npm run test:e2e        # Playwright end-to-end tests, except the stress tests
 npm run test:e2e:stress # the slow stress tests only
 npm run fix             # Prettier + ESLint/Stylelint autofix
-npm run validate        # every check below; also the pre-commit hook
+npm run validate        # path-scoped checks below; also the pre-commit hook
+npm run validate:bot    # bot-trainer Python/C++ checks + duplication
+npm run validate:all    # both web and bot-trainer checks unconditionally
 ```
 
-`npm run validate` needs Docker running. It checks:
+`npm run validate` scopes checks to the changed project (web app, `bot-trainer`,
+or both on a clean tree or shared-contract change). Web checks need Docker
+running. Together they check:
 
 - the size of the staged change, so each commit stays a small slice; files
   marked `linguist-generated` in `.gitattributes` do not count;
 - formatting, linting and types;
-- unused files, exports and dependencies (Knip) and duplication (jscpd);
-- architectural rules (dependency-cruiser): no cycles, no orphans, the
-  frontend never imports the backend;
-- unit tests, every e2e test except the stress tests, and the UI catalog in
-  Docker;
+- unused files, exports and dependencies (Knip for JS, deptry for Python) and
+  duplication (jscpd);
+- architectural rules (dependency-cruiser for JS: no cycles, no orphans, the
+  frontend never imports the backend; import-linter for Python layers);
+- strict C++17 compiler warnings on the native traversal accelerator;
+- unit tests (`node:test`, web-test-runner, `pytest`), every e2e test except the
+  stress tests, and the UI catalog in Docker;
 - the uncommitted changes against the
   [semantic review rules](scripts/review/rules.md), using the Codex CLI
   (`npm run review`). A failed review resumes its session on retry; a pass is

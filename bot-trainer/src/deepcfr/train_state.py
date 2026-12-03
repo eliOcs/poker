@@ -5,7 +5,7 @@ from __future__ import annotations
 import math, os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Any
+from typing import Any, Literal, Protocol
 
 import numpy as np, torch
 
@@ -14,8 +14,72 @@ from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 
-if TYPE_CHECKING:
-    from deepcfr.trainer_nlhe import NLHETrainConfig
+@dataclass(frozen=True, slots=True)
+class StandardCheckpoints:
+    out_dir: str
+    save_every: int = 10
+    save_state_every: int = 0
+
+    def __post_init__(self) -> None:
+        if not self.out_dir.strip():
+            raise ValueError("out_dir must be a non-empty path")
+        if self.save_every <= 0:
+            raise ValueError(f"save_every must be positive, got {self.save_every}")
+        if self.save_state_every < 0:
+            raise ValueError(f"save_state_every must be non-negative, got {self.save_state_every}")
+
+
+@dataclass(frozen=True, slots=True)
+class DistilledCheckpoints:
+    out_dir: str
+    save_every: int = 10
+    snapshot_every: int = 20
+    max_snapshots: int = 24
+    save_state_every: int = 0
+
+    def __post_init__(self) -> None:
+        if not self.out_dir.strip():
+            raise ValueError("out_dir must be a non-empty path")
+        if self.save_every <= 0:
+            raise ValueError(f"save_every must be positive, got {self.save_every}")
+        if self.snapshot_every <= 0:
+            raise ValueError(f"snapshot_every must be positive, got {self.snapshot_every}")
+        if self.max_snapshots < 2:
+            raise ValueError(f"max_snapshots must be >= 2, got {self.max_snapshots}")
+        if self.save_state_every < 0:
+            raise ValueError(f"save_state_every must be non-negative, got {self.save_state_every}")
+
+
+@dataclass(frozen=True, slots=True)
+class UniformReservoir:
+    checkpoints: StandardCheckpoints | None = None
+
+
+ReservoirStratProfile = Literal["v6", "v7", "v8"]
+
+
+@dataclass(frozen=True, slots=True)
+class StratifiedReservoir:
+    checkpoints: StandardCheckpoints | DistilledCheckpoints | None = None
+    profile: ReservoirStratProfile = "v6"
+
+
+StoragePlan = UniformReservoir | StratifiedReservoir
+
+
+class TrainStateConfig(Protocol):
+    @property
+    def hidden_dim(self) -> int: ...
+    @property
+    def card_embed_dim(self) -> int: ...
+    @property
+    def num_blocks(self) -> int: ...
+    @property
+    def storage(self) -> StoragePlan: ...
+    @property
+    def weighted_reservoir(self) -> bool: ...
+    @property
+    def iterations(self) -> int: ...
 
 TRAIN_STATE_FILENAME, _TRAIN_STATE_VERSION = "train_state.pt", 1
 _Buffer = ReservoirBuffer | StratifiedReservoirBuffer
@@ -46,13 +110,16 @@ def atomic_torch_save(payload: dict[str, Any], path: str | Path) -> None:
         raise
 
 
-def _expected_arch(cfg: NLHETrainConfig) -> dict[str, int]:
+def _expected_arch(cfg: TrainStateConfig) -> dict[str, int]:
     return {"feature_dim": NLHE_FEATURE_DIM, "num_actions": NUM_ACTIONS, "hidden_dim": cfg.hidden_dim, "card_embed_dim": cfg.card_embed_dim, "num_blocks": cfg.num_blocks}
 
 
-def _storage_sig(cfg: NLHETrainConfig) -> tuple[str, str | None]:
-    profile = getattr(cfg.storage, "profile", None)
-    return ("stratified", str(profile)) if profile is not None else ("uniform", None)
+def _storage_sig(cfg: TrainStateConfig) -> tuple[Literal["uniform"], None] | tuple[Literal["stratified"], ReservoirStratProfile]:
+    if isinstance(cfg.storage, StratifiedReservoir):
+        return ("stratified", cfg.storage.profile)
+    if isinstance(cfg.storage, UniformReservoir):
+        return ("uniform", None)
+    raise TypeError(f"Unsupported storage plan: {cfg.storage!r}")
 
 
 def _req_non_neg_int(d: dict[str, Any], key: str) -> int:
@@ -98,7 +165,7 @@ def _parse_snapshots(raw: Any, ref_sd: dict[str, torch.Tensor]) -> list[tuple[fl
 
 
 def save_training_state(
-    path: str | Path, cfg: NLHETrainConfig, adv_net: NLHEDeepCFRNet, adv_buffer: _Buffer,
+    path: str | Path, cfg: TrainStateConfig, adv_net: NLHEDeepCFRNet, adv_buffer: _Buffer,
     strat_buffer: _Buffer, restored: RestoredTrainingState, rng: np.random.Generator, device: torch.device,
 ) -> None:
     storage_kind, storage_profile = _storage_sig(cfg)
@@ -118,7 +185,7 @@ def save_training_state(
 
 
 def load_training_state(
-    path: str | Path, cfg: NLHETrainConfig, adv_net: NLHEDeepCFRNet,
+    path: str | Path, cfg: TrainStateConfig, adv_net: NLHEDeepCFRNet,
     adv_buffer: _Buffer, strat_buffer: _Buffer, rng: np.random.Generator, device: torch.device,
 ) -> RestoredTrainingState:
     state = torch.load(Path(path), map_location="cpu", weights_only=True)

@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+bot_dir=$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
+cd "$bot_dir"
+
+venv_bin="$bot_dir/.venv/bin"
+if [[ ! -d "$venv_bin" ]]; then
+  echo "Missing $bot_dir/.venv. Run: uv sync --directory bot-trainer --extra dev" >&2
+  exit 1
+fi
+
+"$venv_bin/deptry" src
+"$venv_bin/lint-imports"
+
+g++ -fsyntax-only -std=c++17 -fopenmp \
+  -Wall -Wextra -Wpedantic -Wshadow -Wnull-dereference -Wformat=2 \
+  -Wcast-align -Woverloaded-virtual -Wmisleading-indentation \
+  -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wundef \
+  -Werror \
+  src/deepcfr/native/fast_trav.cpp
+
+"$venv_bin/pytest" -q
