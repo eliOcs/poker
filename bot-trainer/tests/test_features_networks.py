@@ -30,7 +30,9 @@ def test_untrained_network_distributes_probability_uniformly_over_legal_actions(
     states = sample_random_hands(rng, 8, stack_mode="variable")
     feats = np.stack([encode_state(st) for st in states], axis=0)
 
-    net = NLHEDeepCFRNet(NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2)
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2
+    )
     out = net(torch.from_numpy(feats))
 
     masks = torch.tensor([st.legal_actions().mask() for st in states], dtype=torch.bool)
@@ -97,7 +99,9 @@ def test_reservoir_batch_updates_preserve_uniform_retention() -> None:
     counts = {0: 0, 1: 0, 2: 0}
     trials = 900
     for _ in range(trials):
-        buf = ReservoirBuffer(capacity=1, feature_dim=2, num_actions=2, device="cpu", feature_dtype=torch.float32)
+        buf = ReservoirBuffer(
+            capacity=1, feature_dim=2, num_actions=2, device="cpu", feature_dtype=torch.float32
+        )
         buf.add_batch(first_feat, mask1, first_targ, first_w)
         buf.add_batch(batch_feats, mask2, batch_targs, batch_w)
         feats, _, _, _ = buf.sample(1)
@@ -142,7 +146,9 @@ def test_weighted_reservoir_preserves_unbiased_weighted_mean_and_evicts_early_sa
     sampled_vals = sampled_targs[:, 0].to(torch.float64)
     sampled_w64 = sampled_wts.to(torch.float64)
     est_mean = float((sampled_vals * sampled_w64).sum().item() / sampled_w64.sum().item())
-    assert abs(est_mean - expected_mean) < 0.6, f"weighted mean {est_mean:.3f} drifted from {expected_mean:.3f}"
+    assert abs(est_mean - expected_mean) < 0.6, (
+        f"weighted mean {est_mean:.3f} drifted from {expected_mean:.3f}"
+    )
 
     early_frac = float((sampled_vals <= 5.0).to(torch.float32).mean().item())
     late_frac = float((sampled_vals >= 16.0).to(torch.float32).mean().item())
@@ -167,8 +173,12 @@ def test_normalized_advantage_training_scales_down_loss_and_preserves_legal_poli
         "device": "cpu",
         "use_cuda_graph": False,
     }
-    raw_policy, raw_summary = train_deep_cfr_nlhe(NLHETrainConfig(**base_kwargs, normalize_advantages=False))
-    norm_policy, norm_summary = train_deep_cfr_nlhe(NLHETrainConfig(**base_kwargs, normalize_advantages=True))
+    raw_policy, raw_summary = train_deep_cfr_nlhe(
+        NLHETrainConfig(**base_kwargs, normalize_advantages=False)
+    )
+    norm_policy, norm_summary = train_deep_cfr_nlhe(
+        NLHETrainConfig(**base_kwargs, normalize_advantages=True)
+    )
 
     raw_loss = raw_summary["iter_logs"][-1]["adv_loss"]
     norm_loss = norm_summary["iter_logs"][-1]["adv_loss"]
@@ -219,7 +229,9 @@ def test_stratified_reservoir_balances_rare_buckets_and_preserves_per_bucket_mea
 
     expected_t = sum((t * t) * t for t in range(1, 11)) / sum(t * t for t in range(1, 11))
     rare_mean = float((targs[is_rare, 0] * wts[is_rare]).sum().item() / wts[is_rare].sum().item())
-    common_mean = float((targs[~is_rare, 0] * wts[~is_rare]).sum().item() / wts[~is_rare].sum().item())
+    common_mean = float(
+        (targs[~is_rare, 0] * wts[~is_rare]).sum().item() / wts[~is_rare].sum().item()
+    )
     assert abs(rare_mean - expected_t) < 0.5
     assert abs(common_mean - expected_t * 10.0) < 5.0
 
@@ -264,7 +276,9 @@ def test_v8_stratification_routes_multiway_postflop_to_dedicated_bucket() -> Non
         mw_turn,
         mw_river,
     ]
-    feats = torch.from_numpy(np.stack([encode_state(st) for st in states], axis=0)).to(torch.float16)
+    feats = torch.from_numpy(np.stack([encode_state(st) for st in states], axis=0)).to(
+        torch.float16
+    )
     buckets = nlhe_infoset_bucket_v8(feats).tolist()
     assert len(set(buckets[:7])) == 7
     assert buckets[7] == buckets[8] == buckets[9]

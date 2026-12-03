@@ -119,9 +119,13 @@ def test_stream_native_traversals_matches_batched_output_and_propagates_errors()
     assert len(waves_adv) == 3 and stream_counts == batched_counts
     for idx in range(3):
         assert np.array_equal(np.concatenate([w[idx] for w in waves_adv], axis=0), batched_adv[idx])
-        assert np.array_equal(np.concatenate([w[idx] for w in waves_strat], axis=0), batched_strat[idx])
+        assert np.array_equal(
+            np.concatenate([w[idx] for w in waves_strat], axis=0), batched_strat[idx]
+        )
 
-    def failing_wave(_a: tuple[np.ndarray, np.ndarray, np.ndarray], _s: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+    def failing_wave(
+        _a: tuple[np.ndarray, np.ndarray, np.ndarray], _s: tuple[np.ndarray, np.ndarray, np.ndarray]
+    ) -> None:
         raise RuntimeError("wave boom")
 
     with pytest.raises(RuntimeError, match="wave boom"):
@@ -251,8 +255,16 @@ def test_concrete_offtree_pools_produce_valid_duplicate_evals() -> None:
     from deepcfr.offtree_eval import ConcreteScriptedAgent, evaluate_offtree_pool
 
     hero = ConcreteScriptedAgent("offtree_postflop")
-    for pool in ("limp_trapper", "offtree_preflop", "offtree_postflop", "donk_multiway", "home_game_mix"):
-        res = evaluate_offtree_pool(hero, pool, num_deals=10, min_stack_bb=5.0, max_stack_bb=50.0, seed=7)
+    for pool in (
+        "limp_trapper",
+        "offtree_preflop",
+        "offtree_postflop",
+        "donk_multiway",
+        "home_game_mix",
+    ):
+        res = evaluate_offtree_pool(
+            hero, pool, num_deals=10, min_stack_bb=5.0, max_stack_bb=50.0, seed=7
+        )
         assert res.hands_played == 60
         assert np.isfinite(res.mbb_per_hand) and np.isfinite(res.bb_seat_mbb)
 
@@ -273,8 +285,12 @@ def test_v7_reservoir_stratification_separates_preflop_spots_and_streets() -> No
     from deepcfr.trainer_nlhe import nlhe_infoset_bucket_v7
 
     rng = np.random.default_rng(123)
-    short_deals = sample_random_hands(rng, 25, stack_mode="variable", min_stack_bb=5.0, max_stack_bb=15.0)
-    assert all(5 * BIG_BLIND <= st <= 15 * BIG_BLIND for d in short_deals for st in d.initial_stacks)
+    short_deals = sample_random_hands(
+        rng, 25, stack_mode="variable", min_stack_bb=5.0, max_stack_bb=15.0
+    )
+    assert all(
+        5 * BIG_BLIND <= st <= 15 * BIG_BLIND for d in short_deals for st in d.initial_stacks
+    )
 
     holes = [(CardId(i * 2), CardId(i * 2 + 1)) for i in range(6)]
     board = (CardId(20), CardId(24), CardId(28), CardId(32), CardId(36))

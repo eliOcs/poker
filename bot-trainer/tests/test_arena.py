@@ -10,7 +10,9 @@ from deepcfr.trainer_nlhe import DeepCFRPolicy, NLHETrainConfig, save_checkpoint
 
 
 def test_head_to_head_subprocess_arena_roundtrip(tmp_path) -> None:
-    net = NLHEDeepCFRNet(NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2)
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2
+    )
     ckpt = tmp_path / "model.pt"
     save_checkpoint(
         ckpt,

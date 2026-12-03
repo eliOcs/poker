@@ -61,7 +61,9 @@ def _state_to_protocol_request(state: NLHEState, req_id: int) -> EngineRequestDi
 
 def test_dcp_export_and_nodejs_parity_against_pytorch(tmp_path: Path) -> None:
     torch.manual_seed(123)
-    net = NLHEDeepCFRNet(NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2)
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2
+    )
     with torch.no_grad():
         net.head.weight.normal_(0.0, 0.25)
         net.head.bias.normal_(0.0, 0.1)
@@ -91,7 +93,9 @@ def test_dcp_export_and_nodejs_parity_against_pytorch(tmp_path: Path) -> None:
 
     rng = np.random.default_rng(2026)
     requests: list[EngineRequestDict] = []
-    hands = sample_random_hands(rng, 25, stack_mode="variable", min_stack_bb=15.0, max_stack_bb=200.0)
+    hands = sample_random_hands(
+        rng, 25, stack_mode="variable", min_stack_bb=15.0, max_stack_bb=200.0
+    )
     req_id = 1
     for st in hands:
         steps = 0

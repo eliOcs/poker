@@ -21,7 +21,9 @@ def test_gpu_cfr_leduc_converges_to_nash() -> None:
 
     res = compute_exploitability(game, solver.average_strategy_ia())
     leduc_nash_value_p0 = -0.08565
-    assert abs(res.game_value_p0 - leduc_nash_value_p0) < 0.005, f"Unexpected game value: {res.game_value_p0}"
+    assert abs(res.game_value_p0 - leduc_nash_value_p0) < 0.005, (
+        f"Unexpected game value: {res.game_value_p0}"
+    )
     assert res.exploitability < 0.005, f"Exploitability too high: {res.exploitability}"
 
 

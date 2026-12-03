@@ -18,7 +18,9 @@ from deepcfr.games.nlhe6max import (
 
 def test_fuzz_variable_stack_hands_always_zero_sum() -> None:
     rng = np.random.default_rng(2026)
-    hands = sample_random_hands(rng, 1000, stack_mode="variable", min_stack_bb=10.0, max_stack_bb=250.0)
+    hands = sample_random_hands(
+        rng, 1000, stack_mode="variable", min_stack_bb=10.0, max_stack_bb=250.0
+    )
     for st in hands:
         steps = 0
         while not st.is_terminal:

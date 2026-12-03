@@ -98,8 +98,20 @@ def test_canonicalization_suit_isomorphism() -> None:
     )
     board = np.array(
         [
-            [parse_card("2c"), parse_card("Qh"), parse_card("Jh"), parse_card("9d"), parse_card("3s")],
-            [parse_card("Qs"), parse_card("2d"), parse_card("Js"), parse_card("9c"), parse_card("3h")],
+            [
+                parse_card("2c"),
+                parse_card("Qh"),
+                parse_card("Jh"),
+                parse_card("9d"),
+                parse_card("3s"),
+            ],
+            [
+                parse_card("Qs"),
+                parse_card("2d"),
+                parse_card("Js"),
+                parse_card("9c"),
+                parse_card("3h"),
+            ],
         ],
         dtype=np.int32,
     )

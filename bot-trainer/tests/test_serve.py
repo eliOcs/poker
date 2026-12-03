@@ -14,7 +14,9 @@ from deepcfr.trainer_nlhe import DeepCFRPolicy, NLHETrainConfig, save_checkpoint
 
 
 def test_serve_variable_stacks_and_off_tree_bet() -> None:
-    net = NLHEDeepCFRNet(NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2)
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2
+    )
     policy = DeepCFRPolicy(net, mode="strategy", device="cpu")
 
     req = {
@@ -38,7 +40,9 @@ def test_serve_variable_stacks_and_off_tree_bet() -> None:
 
 
 def test_serve_stdio_roundtrip(tmp_path) -> None:
-    net = NLHEDeepCFRNet(NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2)
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2
+    )
     ckpt_path = tmp_path / "model.pt"
     save_checkpoint(
         ckpt_path,
@@ -74,7 +78,9 @@ def test_serve_stdio_roundtrip(tmp_path) -> None:
 
 
 def test_serve_rejects_mismatched_board_and_fractional_inputs() -> None:
-    net = NLHEDeepCFRNet(NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2)
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2
+    )
     policy = DeepCFRPolicy(net, mode="strategy", device="cpu")
 
     with pytest.raises(ValueError, match="board length"):
@@ -107,7 +113,9 @@ def test_serve_rejects_mismatched_board_and_fractional_inputs() -> None:
 
 
 def test_serve_prunes_low_probability_softmax_tails_and_renormalizes() -> None:
-    net = NLHEDeepCFRNet(NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2)
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2
+    )
     with torch.no_grad():
         net.head.weight.zero_()
         net.head.bias.copy_(torch.tensor([3.0, 2.0, -2.0, -3.0, -4.0, -5.0, -5.0, -6.0]))
