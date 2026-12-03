@@ -92,7 +92,41 @@ def min_raise_to_amount(current_bet: int, last_raise_size: int, big_blind: int) 
     return current_bet + max(big_blind, last_raise_size)
 
 
-def compute_legal_actions(  # noqa: C901
+def _preflop_raise_sizes(
+    raises_this_street: int, current_bet: int, pot_after_call: int, big_blind: int
+) -> dict[RaiseActionId, int]:
+    if raises_this_street == 0:
+        return {
+            ACT_RAISE_SMALL: round(2.5 * big_blind),
+            ACT_RAISE_POT: current_bet + pot_after_call,
+        }
+    if raises_this_street == 1:
+        return {
+            ACT_RAISE_SMALL: round(3.0 * current_bet),
+            ACT_RAISE_LARGE: round(4.2 * current_bet),
+        }
+    return {ACT_RAISE_SMALL: round(2.4 * current_bet)}
+
+
+def _raise_size_candidates(
+    street: Street, raises_this_street: int, current_bet: int, pot_after_call: int, big_blind: int
+) -> dict[RaiseActionId, int]:
+    if street == 0:
+        return _preflop_raise_sizes(raises_this_street, current_bet, pot_after_call, big_blind)
+    if street == 1:
+        return {
+            ACT_RAISE_SMALL: current_bet + round(0.33 * pot_after_call),
+            ACT_RAISE_LARGE: current_bet + round(0.75 * pot_after_call),
+            ACT_RAISE_OVERBET: current_bet + round(1.50 * pot_after_call),
+        }
+    return {
+        ACT_RAISE_MED: current_bet + round(0.40 * pot_after_call),
+        ACT_RAISE_POT: current_bet + round(0.85 * pot_after_call),
+        ACT_RAISE_OVERBET: current_bet + round(1.50 * pot_after_call),
+    }
+
+
+def compute_legal_actions(
     *,
     street: Street,
     pot: int,
@@ -135,26 +169,9 @@ def compute_legal_actions(  # noqa: C901
         actions.append(LegalRaise(action_id=ACT_ALL_IN, raise_to=all_in_to))
         return LegalActionSet(tuple(actions))
 
-    pot_after_call = pot + to_call
-
-    candidates: dict[RaiseActionId, int] = {}
-    if street == 0:
-        if raises_this_street == 0:
-            candidates[ACT_RAISE_SMALL] = round(2.5 * big_blind)
-            candidates[ACT_RAISE_POT] = current_bet + pot_after_call
-        elif raises_this_street == 1:
-            candidates[ACT_RAISE_SMALL] = round(3.0 * current_bet)
-            candidates[ACT_RAISE_LARGE] = round(4.2 * current_bet)
-        else:
-            candidates[ACT_RAISE_SMALL] = round(2.4 * current_bet)
-    elif street == 1:
-        candidates[ACT_RAISE_SMALL] = current_bet + round(0.33 * pot_after_call)
-        candidates[ACT_RAISE_LARGE] = current_bet + round(0.75 * pot_after_call)
-        candidates[ACT_RAISE_OVERBET] = current_bet + round(1.50 * pot_after_call)
-    else:
-        candidates[ACT_RAISE_MED] = current_bet + round(0.40 * pot_after_call)
-        candidates[ACT_RAISE_POT] = current_bet + round(0.85 * pot_after_call)
-        candidates[ACT_RAISE_OVERBET] = current_bet + round(1.50 * pot_after_call)
+    candidates = _raise_size_candidates(
+        street, raises_this_street, current_bet, pot + to_call, big_blind
+    )
 
     accepted_amounts: list[int] = []
     near_all_in_threshold = seat_bet + round(0.85 * seat_stack)
