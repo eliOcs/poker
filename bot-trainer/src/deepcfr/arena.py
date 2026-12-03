@@ -99,7 +99,21 @@ def state_to_engine_request(state: NLHEState, req_id: int) -> EngineRequestDict:
 _VALID_ENGINE_SOURCES = frozenset({"blueprint", "unseen", "capped", "search"})
 
 
-def _validate_engine_response(  # noqa: C901
+def _validate_engine_choice(choice: object, state: NLHEState) -> EngineChoice:
+    if not isinstance(choice, dict):
+        raise RuntimeError(f"Invalid strategy choice: {choice!r}")
+    p = choice.get("p")
+    if isinstance(p, bool) or not isinstance(p, (int, float)) or not math.isfinite(p) or p < 0:
+        raise RuntimeError(f"Invalid strategy probability: {choice!r}")
+    try:
+        action = decode_protocol_action(choice)
+        validate_concrete_action_for_state(state, action)
+    except ValueError as exc:
+        raise RuntimeError(f"Invalid strategy choice {choice!r}: {exc}") from exc
+    return EngineChoice(action=action, p=float(p))
+
+
+def _validate_engine_response(
     resp: object,
     *,
     expected_id: int,
@@ -119,21 +133,8 @@ def _validate_engine_response(  # noqa: C901
     if not isinstance(strategy, list) or not strategy:
         raise RuntimeError(f"Bot engine returned empty/invalid strategy: {resp!r}")
 
-    validated: list[EngineChoice] = []
-    total_p = 0.0
-    for choice in strategy:
-        if not isinstance(choice, dict):
-            raise RuntimeError(f"Invalid strategy choice: {choice!r}")
-        p = choice.get("p")
-        if isinstance(p, bool) or not isinstance(p, (int, float)) or not math.isfinite(p) or p < 0:
-            raise RuntimeError(f"Invalid strategy probability: {choice!r}")
-        try:
-            action = decode_protocol_action(choice)
-            validate_concrete_action_for_state(state, action)
-        except ValueError as exc:
-            raise RuntimeError(f"Invalid strategy choice {choice!r}: {exc}") from exc
-        validated.append(EngineChoice(action=action, p=float(p)))
-        total_p += float(p)
+    validated = [_validate_engine_choice(choice, state) for choice in strategy]
+    total_p = sum(choice.p for choice in validated)
     if not math.isfinite(total_p) or total_p <= 0.0:
         raise RuntimeError(f"Bot engine strategy has invalid total probability: {total_p}")
     return validated
