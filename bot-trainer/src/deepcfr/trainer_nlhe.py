@@ -10,6 +10,7 @@ from typing import Literal, TypedDict
 
 import numpy as np
 import torch
+from numpy.typing import NDArray
 
 from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import (
@@ -398,7 +399,7 @@ class _OpponentExpansion:
 @dataclass(frozen=True, slots=True)
 class _TraverserExpansion:
     features: np.ndarray
-    legal_mask: list[bool]
+    legal_mask: NDArray[np.bool_]
     probs: np.ndarray
     children: list[tuple[AbstractActionId, int]]
 
@@ -437,7 +438,94 @@ def _infer_regret_probs(
     return probs.cpu().numpy()
 
 
-def _expand_batched_frontier(  # noqa: C901
+_Sample = tuple[np.ndarray, NDArray[np.bool_], np.ndarray]
+
+
+def _stack_samples(samples: list[_Sample]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    if not samples:
+        return (
+            np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
+            np.empty((0, NUM_ACTIONS), dtype=np.bool_),
+            np.empty((0, NUM_ACTIONS), dtype=np.float32),
+        )
+    feats, masks, targets = zip(*samples, strict=True)
+    return np.stack(feats, axis=0), np.stack(masks, axis=0), np.stack(targets, axis=0)
+
+
+def _check_regret_probs(probs_np: np.ndarray, masks_np: np.ndarray) -> None:
+    if not np.isfinite(probs_np).all() or bool((probs_np < 0.0).any()):
+        raise ValueError("Advantage network produced negative or non-finite action probabilities")
+    if bool((probs_np[~masks_np] > 0.0).any()):
+        raise ValueError("Advantage network assigned probability to an illegal action")
+    if not np.allclose(probs_np.sum(axis=1), 1.0, atol=1e-4):
+        raise ValueError("Advantage network action probabilities do not sum to 1")
+
+
+def _append_child(nodes: list[_TreeNode], parent: _TreeNode, state: NLHEState) -> int:
+    cid = len(nodes)
+    nodes.append(_TreeNode(hand_idx=parent.hand_idx, traverser=parent.traverser, state=state))
+    return cid
+
+
+@dataclass(frozen=True, slots=True)
+class _FrontierDecision:
+    nid: int
+    legal: LegalActionSet
+    features: np.ndarray
+    legal_mask: NDArray[np.bool_]
+    probs: np.ndarray
+    sampled_action: AbstractActionId
+
+
+def _frontier_decisions(
+    nodes: list[_TreeNode],
+    frontier: list[int],
+    adv_net: NLHEDeepCFRNet,
+    device: torch.device,
+    rng: np.random.Generator,
+) -> list[_FrontierDecision]:
+    active: list[tuple[int, LegalActionSet]] = []
+    states: list[NLHEState] = []
+    for nid in frontier:
+        node = nodes[nid]
+        st = node.state
+        if isinstance(st.phase, TerminalPhase):
+            node.value = float(st.phase.payoffs[node.traverser]) / float(BIG_BLIND)
+            continue
+        active.append((nid, st.legal_actions()))
+        states.append(st)
+    if not active:
+        return []
+
+    legals = [legal for _, legal in active]
+    feats_np = encode_states_batch(states, legals)
+    masks_np = np.asarray([legal.mask() for legal in legals], dtype=np.bool_)
+    probs_np = _infer_regret_probs(adv_net, feats_np, masks_np, device)
+    _check_regret_probs(probs_np, masks_np)
+    sampled_actions = sample_abstract_actions(probs_np, rng)
+    return [
+        _FrontierDecision(nid, legal, features, mask, probs, sampled)
+        for (nid, legal), features, mask, probs, sampled in zip(
+            active, feats_np, masks_np, probs_np, sampled_actions, strict=True
+        )
+    ]
+
+
+def _expand_every_action(
+    nodes: list[_TreeNode], node: _TreeNode, legal: LegalActionSet
+) -> list[tuple[AbstractActionId, int]]:
+    return [
+        (
+            act.action_id,
+            _append_child(
+                nodes, node, apply_abstract_action(node.state, act.action_id, legal, in_place=False)
+            ),
+        )
+        for act in legal.actions
+    ]
+
+
+def _expand_batched_frontier(
     *,
     nodes: list[_TreeNode],
     frontier: list[int],
@@ -446,96 +534,32 @@ def _expand_batched_frontier(  # noqa: C901
     device: torch.device,
     max_nodes_per_hand: int,
     rng: np.random.Generator,
-    strat_feats_list: list[np.ndarray],
-    strat_masks_list: list[np.ndarray],
-    strat_targs_list: list[np.ndarray],
+    strat_samples: list[_Sample],
 ) -> None:
-    while frontier:
-        active_ids: list[int] = []
-        active_states: list[NLHEState] = []
-        active_legals: list[LegalActionSet] = []
-        active_masks: list[list[bool]] = []
-
-        for nid in frontier:
-            node = nodes[nid]
-            st = node.state
-            if isinstance(st.phase, TerminalPhase):
-                node.value = float(st.phase.payoffs[node.traverser]) / float(BIG_BLIND)
-                continue
-            legal = st.legal_actions()
-            active_ids.append(nid)
-            active_states.append(st)
-            active_legals.append(legal)
-            active_masks.append(legal.mask())
-
-        if not active_ids:
-            break
-
-        feats_np = encode_states_batch(active_states, active_legals)
-        masks_np = np.asarray(active_masks, dtype=np.bool_)
-        probs_np = _infer_regret_probs(adv_net, feats_np, masks_np, device)
-        if not np.isfinite(probs_np).all() or bool((probs_np < 0.0).any()):
-            raise ValueError(
-                "Advantage network produced negative or non-finite action probabilities"
-            )
-        if bool((probs_np[~masks_np] > 0.0).any()):
-            raise ValueError("Advantage network assigned probability to an illegal action")
-        if not np.allclose(probs_np.sum(axis=1), 1.0, atol=1e-4):
-            raise ValueError("Advantage network action probabilities do not sum to 1")
-
-        sampled_actions = sample_abstract_actions(probs_np, rng)
+    while decisions := _frontier_decisions(nodes, frontier, adv_net, device, rng):
         next_frontier: list[int] = []
-
-        for k, nid in enumerate(active_ids):
-            node = nodes[nid]
-            st = node.state
-            legal = active_legals[k]
-            mask = active_masks[k]
-            p_row = probs_np[k]
-
-            h_idx = node.hand_idx
-            is_trav = st.acting_seat == node.traverser
-            if is_trav and hand_node_counts[h_idx] < max_nodes_per_hand:
-                children: list[tuple[AbstractActionId, int]] = []
-                for act in legal.actions:
-                    child_st = apply_abstract_action(st, act.action_id, legal, in_place=False)
-                    cid = len(nodes)
-                    nodes.append(
-                        _TreeNode(
-                            hand_idx=h_idx,
-                            traverser=node.traverser,
-                            state=child_st,
-                        )
-                    )
-                    children.append((act.action_id, cid))
-                    next_frontier.append(cid)
-                    hand_node_counts[h_idx] += 1
+        for decision in decisions:
+            node = nodes[decision.nid]
+            is_trav = node.state.acting_seat == node.traverser
+            if is_trav and hand_node_counts[node.hand_idx] < max_nodes_per_hand:
+                children = _expand_every_action(nodes, node, decision.legal)
+                hand_node_counts[node.hand_idx] += len(children)
+                next_frontier.extend(cid for _, cid in children)
                 node.expansion = _TraverserExpansion(
-                    features=feats_np[k],
-                    legal_mask=mask,
-                    probs=p_row,
+                    features=decision.features,
+                    legal_mask=decision.legal_mask,
+                    probs=decision.probs,
                     children=children,
                 )
-            else:
-                if not is_trav:
-                    strat_feats_list.append(feats_np[k])
-                    strat_masks_list.append(masks_np[k])
-                    strat_targs_list.append(p_row)
-
-                chosen = sampled_actions[k]
-
-                child_st = apply_abstract_action(st, chosen, legal, in_place=False)
-                cid = len(nodes)
-                nodes.append(
-                    _TreeNode(
-                        hand_idx=h_idx,
-                        traverser=node.traverser,
-                        state=child_st,
-                    )
-                )
-                node.expansion = _OpponentExpansion(child_id=cid)
-                next_frontier.append(cid)
-
+                continue
+            if not is_trav:
+                strat_samples.append((decision.features, decision.legal_mask, decision.probs))
+            child_st = apply_abstract_action(
+                node.state, decision.sampled_action, decision.legal, in_place=False
+            )
+            cid = _append_child(nodes, node, child_st)
+            node.expansion = _OpponentExpansion(child_id=cid)
+            next_frontier.append(cid)
         frontier = next_frontier
 
 
@@ -568,13 +592,8 @@ def run_batched_external_traversals(  # noqa: C901
         raise ValueError(f"batch_size must be positive, got {batch_size}")
     if max_nodes_per_hand <= 0:
         raise ValueError(f"max_nodes_per_hand must be positive, got {max_nodes_per_hand}")
-    adv_feats_list: list[np.ndarray] = []
-    adv_masks_list: list[np.ndarray] = []
-    adv_targs_list: list[np.ndarray] = []
-
-    strat_feats_list: list[np.ndarray] = []
-    strat_masks_list: list[np.ndarray] = []
-    strat_targs_list: list[np.ndarray] = []
+    adv_samples: list[_Sample] = []
+    strat_samples: list[_Sample] = []
 
     total_nodes = 0
     remaining = num_traversals
@@ -618,9 +637,7 @@ def run_batched_external_traversals(  # noqa: C901
             device=device,
             max_nodes_per_hand=max_nodes_per_hand,
             rng=rng,
-            strat_feats_list=strat_feats_list,
-            strat_masks_list=strat_masks_list,
-            strat_targs_list=strat_targs_list,
+            strat_samples=strat_samples,
         )
 
         total_nodes += len(nodes)
@@ -642,27 +659,14 @@ def run_batched_external_traversals(  # noqa: C901
                 regrets = np.zeros(NUM_ACTIONS, dtype=np.float32)
                 for a, _cid in exp.children:
                     regrets[a] = action_vals[a] - node_val
-                adv_feats_list.append(exp.features)
-                adv_masks_list.append(np.asarray(exp.legal_mask, dtype=np.bool_))
-                adv_targs_list.append(regrets)
+                adv_samples.append((exp.features, exp.legal_mask, regrets))
             elif isinstance(exp, _OpponentExpansion):
                 node.value = nodes[exp.child_id].value
             else:
                 raise RuntimeError(f"non-terminal traversal node {nid} was never expanded")
 
-    def _stack_or_empty(
-        f_list: list[np.ndarray], m_list: list[np.ndarray], t_list: list[np.ndarray]
-    ) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-        if not f_list:
-            return (
-                np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
-                np.empty((0, NUM_ACTIONS), dtype=np.bool_),
-                np.empty((0, NUM_ACTIONS), dtype=np.float32),
-            )
-        return np.stack(f_list, axis=0), np.stack(m_list, axis=0), np.stack(t_list, axis=0)
-
-    adv_data = _stack_or_empty(adv_feats_list, adv_masks_list, adv_targs_list)
-    strat_data = _stack_or_empty(strat_feats_list, strat_masks_list, strat_targs_list)
+    adv_data = _stack_samples(adv_samples)
+    strat_data = _stack_samples(strat_samples)
     return (
         adv_data,
         strat_data,
