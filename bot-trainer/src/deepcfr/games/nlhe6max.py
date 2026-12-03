@@ -400,7 +400,7 @@ def sample_random_hands(
         raw = int(round(depth_bb * BIG_BLIND / 50.0) * 50)
         if min_chips <= raw <= max_chips:
             return raw
-        return max(min_chips, min(max_chips, int(round(depth_bb * BIG_BLIND))))
+        return max(min_chips, min(max_chips, round(depth_bb * BIG_BLIND)))
     cards_needed = num_seats * 2 + 5
     decks = np.empty((count, cards_needed), dtype=np.int32)
     for i in range(count):
@@ -419,11 +419,11 @@ def sample_random_hands(
 
     for i in range(count):
         if stack_mode == "fixed":
-            st = [int(round(fixed_stack_bb * BIG_BLIND))] * num_seats
+            st = [round(fixed_stack_bb * BIG_BLIND)] * num_seats
         else:
             r = float(rng.random())
             if min_stack_bb <= 100.0 <= max_stack_bb and r < 0.30:
-                st = [int(round(100.0 * BIG_BLIND))] * num_seats
+                st = [round(100.0 * BIG_BLIND)] * num_seats
             elif r < 0.50:
                 depth_bb = float(np.exp(rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb))))
                 st = [_snap_chip(depth_bb)] * num_seats

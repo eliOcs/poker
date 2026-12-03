@@ -238,7 +238,7 @@ def apply_action(state: LeducState, action: LeducAction) -> LeducState:
     hole = decision.hole
     if isinstance(decision, FlopDecision):
         r0_hist = decision.r0_history
-        r1_hist = decision.r1_history + (action,)
+        r1_hist = (*decision.r1_history, action)
         round_hist = r1_hist
         board = decision.board
         bet_size = BET_SIZES[1]
@@ -252,7 +252,7 @@ def apply_action(state: LeducState, action: LeducAction) -> LeducState:
             acting=opp, hole=hole, board=board, r0_history=r0_hist, r1_history=r1_hist
         )
     else:
-        r0_hist = decision.r0_history + (action,)
+        r0_hist = (*decision.r0_history, action)
         round_hist = r0_hist
         bet_size = BET_SIZES[0]
         fold_node = PreflopFoldTerminal(winner=opp, hole=hole, r0_history=r0_hist)

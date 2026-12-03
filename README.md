@@ -130,7 +130,8 @@ running. Together they check:
 
 - the size of the staged change, so each commit stays a small slice; files
   marked `linguist-generated` in `.gitattributes` do not count;
-- formatting, linting and types;
+- formatting, linting (ESLint and Stylelint for JS and CSS, Ruff for Python) and
+  types;
 - unused code and dependencies (Knip for JS, Vulture and deptry for Python) and
   duplication (jscpd);
 - architectural rules (dependency-cruiser for JS: no cycles, no orphans, the

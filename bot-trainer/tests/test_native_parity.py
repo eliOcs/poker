@@ -137,9 +137,15 @@ def test_stream_native_traversals_matches_batched_output_and_propagates_errors()
 
 def test_native_streamed_training_handles_overflowing_weighted_reservoirs() -> None:
     import torch
+
     from deepcfr.games.nlhe6max import sample_random_hands
     from deepcfr.reservoir import ReservoirBuffer
-    from deepcfr.trainer_nlhe import NLHETrainConfig, NativeTraversal, UniformReservoir, train_deep_cfr_nlhe
+    from deepcfr.trainer_nlhe import (
+        NativeTraversal,
+        NLHETrainConfig,
+        UniformReservoir,
+        train_deep_cfr_nlhe,
+    )
 
     torch.manual_seed(11)
     cap, n_waves, wave_n = 200, 6, 80
@@ -155,9 +161,13 @@ def test_native_streamed_training_handles_overflowing_weighted_reservoirs() -> N
             t = torch.full((wave_n, 2), it)
             w = torch.full((wave_n,), w_val)
             buf_stream.add_batch(f, m, t, w)
-            it_f.append(f); it_m.append(m); it_t.append(t); it_w.append(w)
+            it_f.append(f)
+            it_m.append(m)
+            it_t.append(t)
+            it_w.append(w)
         buf_batch.add_batch(torch.cat(it_f), torch.cat(it_m), torch.cat(it_t), torch.cat(it_w))
-        all_t.extend(it_t); all_w.extend(it_w)
+        all_t.extend(it_t)
+        all_w.extend(it_w)
 
     exact_mean = float((torch.cat(all_t)[:, 0] * torch.cat(all_w)).sum() / torch.cat(all_w).sum())
     _, _, s_t, s_w = buf_stream.sample(4096)
@@ -249,6 +259,7 @@ def test_concrete_offtree_pools_produce_valid_duplicate_evals() -> None:
 
 def test_v7_reservoir_stratification_separates_preflop_spots_and_streets() -> None:
     import torch
+
     from deepcfr.features import encode_state
     from deepcfr.games.nlhe6max import (
         BIG_BLIND,

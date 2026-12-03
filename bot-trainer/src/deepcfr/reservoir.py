@@ -7,7 +7,8 @@ so Advantage (M_V) and Strategy (M_Pi) training runs with zero host-device copie
 from __future__ import annotations
 
 import math
-from typing import Any, Callable, Protocol
+from collections.abc import Callable
+from typing import Any, Protocol
 
 import torch
 
@@ -193,7 +194,7 @@ class ReservoirBuffer:
             return
 
         m_target = self.capacity * (batch_weight / total_weight)
-        m = max(1, min(n, self.capacity - 1, int(round(m_target))))
+        m = max(1, min(n, self.capacity - 1, round(m_target)))
 
         evict_slots = torch.randperm(self.capacity, device=self.device)[:m]
         if m == n:
@@ -487,6 +488,6 @@ class StratifiedReservoirBuffer:
         raw_buckets = state.get("buckets")
         if not isinstance(raw_buckets, list) or len(raw_buckets) != len(self.buckets):
             raise ValueError(f"Expected {len(self.buckets)} reservoir buckets")
-        validated = [buf._validate_state_dict(b_state) for buf, b_state in zip(self.buckets, raw_buckets)]
-        for buf, item in zip(self.buckets, validated):
+        validated = [buf._validate_state_dict(b_state) for buf, b_state in zip(self.buckets, raw_buckets, strict=True)]
+        for buf, item in zip(self.buckets, validated, strict=True):
             buf._apply_validated_state(item)

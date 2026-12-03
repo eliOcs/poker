@@ -3,8 +3,9 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Callable, Literal, Protocol, Sequence
+from typing import Literal, Protocol
 
 import numpy as np
 
@@ -132,7 +133,7 @@ def _legal_raise_to(state: NLHEState, seat: int, desired_to: int) -> ConcreteAct
     if all_in_to <= min_to:
         return RaiseAction(to=all_in_to)
     snapped = max(min_to, int(round(desired_to / 50.0) * 50))
-    if snapped >= int(round(seat_bet + 0.88 * seat_st.stack)) or snapped >= all_in_to:
+    if snapped >= round(seat_bet + 0.88 * seat_st.stack) or snapped >= all_in_to:
         return RaiseAction(to=all_in_to)
     return RaiseAction(to=snapped)
 
@@ -152,12 +153,12 @@ def _tag_postflop_concrete(state: NLHEState, seat: int, rng: np.random.Generator
 
     if to_call == 0:
         if strength >= 0.72:
-            return _legal_raise_to(state, seat, int(round(0.75 * state.pot)))
+            return _legal_raise_to(state, seat, round(0.75 * state.pot))
         if strength >= 0.56 or (strength >= 0.44 and r < 0.35) or r < 0.12:
-            return _legal_raise_to(state, seat, int(round(0.45 * state.pot)))
+            return _legal_raise_to(state, seat, round(0.45 * state.pot))
         return CALL_ACTION
     if strength >= 0.80 and r < 0.60:
-        return _legal_raise_to(state, seat, state.current_bet + int(round(0.75 * pot_after_call)))
+        return _legal_raise_to(state, seat, state.current_bet + round(0.75 * pot_after_call))
     if strength >= pot_odds + 0.14:
         return CALL_ACTION
     return _fold_or_check(state, seat)
@@ -177,13 +178,13 @@ def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator)
         if s >= 0.84 and r < 0.45:
             return CALL_ACTION
         if s >= 0.74:
-            return _legal_raise_to(state, seat, int(round(3.0 * bb)))
+            return _legal_raise_to(state, seat, round(3.0 * bb))
         if s >= 0.40:
             return CALL_ACTION
         return FOLD_ACTION
     if state.raises_this_street == 1:
         if s >= 0.84:
-            return _legal_raise_to(state, seat, int(round(3.2 * state.current_bet)))
+            return _legal_raise_to(state, seat, round(3.2 * state.current_bet))
         if s >= 0.50 and pot_odds <= 0.38:
             return CALL_ACTION
         return _fold_or_check(state, seat)
@@ -208,7 +209,7 @@ def _offtree_preflop_preflop(state: NLHEState, seat: int, rng: np.random.Generat
             open_mult = 2.0 if r < 0.45 else (4.5 if r < 0.75 else 5.5)
             if state.has_preflop_call:
                 open_mult = max(open_mult, 4.0)
-            return _legal_raise_to(state, seat, int(round(open_mult * bb)))
+            return _legal_raise_to(state, seat, round(open_mult * bb))
         if to_call == 0:
             return CALL_ACTION
         if eff_s >= 0.50 and r < 0.30:
@@ -219,7 +220,7 @@ def _offtree_preflop_preflop(state: NLHEState, seat: int, rng: np.random.Generat
             if r < 0.50:
                 target = min_raise_to_amount(state.current_bet, state.last_raise_size, bb)
             else:
-                target = max(int(round(4.5 * state.current_bet)), state.current_bet + state.pot + to_call)
+                target = max(round(4.5 * state.current_bet), state.current_bet + state.pot + to_call)
             return _legal_raise_to(state, seat, target)
         if eff_s >= 0.55 and pot_odds <= 0.40:
             return CALL_ACTION
@@ -246,13 +247,13 @@ def _standard_tag_preflop(state: NLHEState, seat: int, _rng: np.random.Generator
     pot_odds = to_call / max(state.pot + to_call, 1)
     if state.raises_this_street == 0:
         if eff_s >= 0.64:
-            return _legal_raise_to(state, seat, int(round(2.5 * bb)))
+            return _legal_raise_to(state, seat, round(2.5 * bb))
         if to_call == 0:
             return CALL_ACTION
         return FOLD_ACTION
     if state.raises_this_street == 1:
         if s >= 0.80:
-            return _legal_raise_to(state, seat, int(round(3.0 * state.current_bet)))
+            return _legal_raise_to(state, seat, round(3.0 * state.current_bet))
         if eff_s >= 0.58 and pot_odds <= 0.36:
             return CALL_ACTION
         return _fold_or_check(state, seat)
@@ -274,17 +275,17 @@ def _offtree_postflop_postflop(state: NLHEState, seat: int, rng: np.random.Gener
     if to_call == 0:
         if strength >= 0.72:
             if r < 0.35:
-                return _legal_raise_to(state, seat, max(bb, int(round(0.20 * state.pot))))
-            return _legal_raise_to(state, seat, int(round(0.66 * state.pot)))
+                return _legal_raise_to(state, seat, max(bb, round(0.20 * state.pot)))
+            return _legal_raise_to(state, seat, round(0.66 * state.pot))
         if strength >= 0.45 or r < 0.30:
             if r < 0.50:
                 return _legal_raise_to(state, seat, bb)
-            return _legal_raise_to(state, seat, max(bb, int(round(0.20 * state.pot))))
+            return _legal_raise_to(state, seat, max(bb, round(0.20 * state.pot)))
         return CALL_ACTION
 
     if (strength >= 0.72 and r < 0.65) or (strength >= 0.46 and state.street <= 2 and r < 0.22):
         min_to = min_raise_to_amount(state.current_bet, state.last_raise_size, bb)
-        target = min_to if r < 0.75 else state.current_bet + int(round(0.75 * pot_after_call))
+        target = min_to if r < 0.75 else state.current_bet + round(0.75 * pot_after_call)
         return _legal_raise_to(state, seat, target)
     if strength >= pot_odds + 0.12:
         return CALL_ACTION
@@ -301,7 +302,7 @@ def _donk_multiway_preflop(state: NLHEState, seat: int, _rng: np.random.Generato
     pot_odds = to_call / max(state.pot + to_call, 1)
     if state.raises_this_street == 0:
         if eff_s >= 0.66:
-            return _legal_raise_to(state, seat, int(round(2.5 * bb)))
+            return _legal_raise_to(state, seat, round(2.5 * bb))
         if to_call == 0:
             return CALL_ACTION
         if eff_s >= 0.46:
@@ -309,7 +310,7 @@ def _donk_multiway_preflop(state: NLHEState, seat: int, _rng: np.random.Generato
         return FOLD_ACTION
     if state.raises_this_street == 1:
         if s >= 0.84:
-            return _legal_raise_to(state, seat, int(round(3.0 * state.current_bet)))
+            return _legal_raise_to(state, seat, round(3.0 * state.current_bet))
         if eff_s >= 0.46 and pot_odds <= 0.42:
             return CALL_ACTION
         return _fold_or_check(state, seat)
@@ -330,14 +331,13 @@ def _donk_multiway_postflop(state: NLHEState, seat: int, rng: np.random.Generato
     is_pfr = isinstance(state.aggressors, WithPreflopAggressor) and state.aggressors.preflop == seat
 
     if to_call == 0:
-        if not is_pfr and state.street in (1, 2):
-            if strength >= 0.44 or r < 0.25:
-                frac = 0.33 if r < 0.35 else (0.66 if r < 0.75 else 1.00)
-                return _legal_raise_to(state, seat, max(bb, int(round(frac * state.pot))))
+        if not is_pfr and state.street in (1, 2) and (strength >= 0.44 or r < 0.25):
+            frac = 0.33 if r < 0.35 else (0.66 if r < 0.75 else 1.00)
+            return _legal_raise_to(state, seat, max(bb, round(frac * state.pot)))
         return _tag_postflop_concrete(state, seat, rng)
 
     if strength >= 0.78 and r < 0.55:
-        return _legal_raise_to(state, seat, state.current_bet + int(round(0.75 * pot_after_call)))
+        return _legal_raise_to(state, seat, state.current_bet + round(0.75 * pot_after_call))
     if strength >= pot_odds + 0.12:
         return CALL_ACTION
     return _fold_or_check(state, seat)

@@ -17,16 +17,16 @@ from deepcfr.games.cards import (
     evaluate_hand_5to7,
 )
 from deepcfr.games.nlhe6max import (
+    NUM_SEATS,
+    VISIBLE_BOARD_CARDS,
     ActiveSeat,
     AllInSeat,
     CallRecord,
     FoldedSeat,
     NLHEState,
-    NUM_SEATS,
     NoAggressor,
     RaiseRecord,
     Street,
-    VISIBLE_BOARD_CARDS,
     WithPreflopAggressor,
 )
 from deepcfr.games.preflop_equity import PREFLOP_EQUITY_6MAX, PREFLOP_EQUITY_HU, preflop_hand_index

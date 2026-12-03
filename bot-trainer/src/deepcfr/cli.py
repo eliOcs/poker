@@ -37,13 +37,13 @@ from deepcfr.offtree_eval import (
 )
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
 from deepcfr.serve import run_serve_loop
-from deepcfr.train_state import IterLogDict, TRAIN_STATE_FILENAME
+from deepcfr.train_state import TRAIN_STATE_FILENAME, IterLogDict
 from deepcfr.trainer_leduc import LeducDeepCFRConfig, train_deep_cfr_leduc
 from deepcfr.trainer_nlhe import (
     DistilledCheckpoints,
     ExactStateResume,
-    NLHETrainConfig,
     NativeTraversal,
+    NLHETrainConfig,
     PythonTraversal,
     ResumePlan,
     StandardCheckpoints,

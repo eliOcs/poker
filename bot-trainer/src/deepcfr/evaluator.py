@@ -14,8 +14,9 @@ Plus a multiway greedy Local Best Response (LBR) exploitability lower-bound prob
 from __future__ import annotations
 
 import math
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
-from typing import Callable, Literal, Protocol, Sequence, TypeVar
+from typing import Literal, Protocol, TypeVar
 
 import numpy as np
 
@@ -28,8 +29,8 @@ from deepcfr.games.abstraction import (
     ACT_RAISE_MED,
     ACT_RAISE_POT,
     ACT_RAISE_SMALL,
-    AbstractActionId,
     NUM_ACTIONS,
+    AbstractActionId,
 )
 from deepcfr.games.cards import (
     CAT_ONE_PAIR,
@@ -42,12 +43,12 @@ from deepcfr.games.cards import (
 )
 from deepcfr.games.nlhe6max import (
     BIG_BLIND,
+    NUM_SEATS,
+    VISIBLE_BOARD_CARDS,
     FoldedSeat,
     NLHEState,
-    NUM_SEATS,
     StackMode,
     TerminalPhase,
-    VISIBLE_BOARD_CARDS,
     apply_abstract_action,
     deal_hand,
     sample_random_hands,
@@ -206,7 +207,7 @@ def _call_or_open(mask: list[bool]) -> AbstractActionId:
 
 
 class _DecisionCtx:
-    __slots__ = ("st", "mask", "seat", "to_call", "pot_odds", "r", "rng")
+    __slots__ = ("mask", "pot_odds", "r", "rng", "seat", "st", "to_call")
 
     def __init__(
         self,
@@ -370,19 +371,18 @@ class EvalResult:
 
 
 _ActT_co = TypeVar("_ActT_co", covariant=True)
-_ActT = TypeVar("_ActT")
 
 
 class BatchActor(Protocol[_ActT_co]):
     def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> Sequence[_ActT_co]: ...
 
 
-def run_duplicate_6max_games(
+def run_duplicate_6max_games[ActT](
     *,
     base_deals: Sequence[NLHEState],
-    hero_agent: BatchActor[_ActT],
-    opp_pool: Sequence[BatchActor[_ActT]],
-    apply_action: Callable[[NLHEState, _ActT], object],
+    hero_agent: BatchActor[ActT],
+    opp_pool: Sequence[BatchActor[ActT]],
+    apply_action: Callable[[NLHEState, ActT], object],
     rng: np.random.Generator,
 ) -> np.ndarray:
     num_deals = len(base_deals)
@@ -423,7 +423,7 @@ def run_duplicate_6max_games(
         if not still_active:
             break
 
-        chosen_actions: list[_ActT | None] = [None] * len(still_active)
+        chosen_actions: list[ActT | None] = [None] * len(still_active)
         if hero_states:
             h_acts = hero_agent.act_batch(hero_states, rng)
             for pos, act in zip(hero_batch_idx, h_acts, strict=True):

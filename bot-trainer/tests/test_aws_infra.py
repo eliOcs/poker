@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-import base64, http.server, signal, stat, subprocess, tarfile, threading, time
+import base64
+import http.server
+import signal
+import stat
+import subprocess
+import tarfile
+import threading
+import time
 from pathlib import Path
 
 TF_DIR = Path(__file__).resolve().parents[1] / "terraform"
@@ -70,7 +77,8 @@ def _render_userdata(tmp_path: Path) -> Path:
 def test_userdata_arms_budget_guard_before_bootstrap_dependencies(tmp_path: Path) -> None:
     script = _render_userdata(tmp_path)
     fake_bin, state_dir = tmp_path / "bin", tmp_path / "systemd-state"
-    fake_bin.mkdir(); state_dir.mkdir()
+    fake_bin.mkdir()
+    state_dir.mkdir()
     _write_exe(
         fake_bin / "systemctl",
         f'cmd="$1"; shift; now=0; units=()\nfor a in "$@"; do [ "$a" = "--now" ] && now=1 || units+=("$a"); done\n'
@@ -126,12 +134,14 @@ def test_userdata_reuses_dlami_premounted_nvme_and_skips_formatted_disks(tmp_pat
     assert str(nvme_swap) in swap_active.read_text().splitlines()
     assert subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=15).returncode == 0
 
-    swap_init.unlink(); swap_active.unlink()
+    swap_init.unlink()
+    swap_active.unlink()
     res_retry = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True, timeout=15)
     assert res_retry.returncode == 0, res_retry.stderr
     assert str(nvme_swap) in swap_active.read_text().splitlines()
 
-    swap_init.unlink(); swap_active.unlink()
+    swap_init.unlink()
+    swap_active.unlink()
     _write_exe(fake_bin / "mountpoint", "exit 1")
     _write_exe(
         fake_bin / "lsblk",
@@ -163,7 +173,8 @@ def test_run_worker_drains_on_sigterm_and_uploads_saved_checkpoint_without_power
         _, stderr = proc.communicate(timeout=15)
     finally:
         if proc.poll() is None:
-            proc.kill(); proc.wait(timeout=5)
+            proc.kill()
+            proc.wait(timeout=5)
     assert proc.returncode == 143, stderr
     assert (s3_run / "train_state.pt").read_text().strip() == "saved-state"
     assert (work_dir / "last_sync_ok").exists()
@@ -204,12 +215,15 @@ def test_spot_watcher_handles_404_401_200_and_fails_loudly_on_500(tmp_path: Path
         class Handler(http.server.BaseHTTPRequestHandler):
             def do_PUT(self) -> None:
                 tokens[0] += 1
-                self.send_response(200); self.end_headers(); self.wfile.write(f"tok-{tokens[0]}".encode())
+                self.send_response(200)
+                self.end_headers()
+                self.wfile.write(f"tok-{tokens[0]}".encode())
             def do_GET(self) -> None:
                 expected_tok, code = plan[min(idx[0], len(plan) - 1)]
                 idx[0] += 1
                 got_tok = self.headers.get("X-aws-ec2-metadata-token")
-                self.send_response(code if got_tok == expected_tok else 401); self.end_headers()
+                self.send_response(code if got_tok == expected_tok else 401)
+                self.end_headers()
             def log_message(self, *_args: object) -> None:
                 return
         srv = http.server.ThreadingHTTPServer(("127.0.0.1", 0), Handler)
@@ -223,7 +237,9 @@ def test_spot_watcher_handles_404_401_200_and_fails_loudly_on_500(tmp_path: Path
             }
             res = subprocess.run(["bash", str(TF_DIR / "spot-watcher.sh")], env=env, capture_output=True, text=True, timeout=15)
         finally:
-            srv.shutdown(); srv.server_close(); t.join(timeout=5)
+            srv.shutdown()
+            srv.server_close()
+            t.join(timeout=5)
         return res, stop_flag, tokens
 
     ok_res, stop_flag, tokens = run_watcher([("tok-1", 404), ("tok-1", 401), ("tok-2", 200)])
@@ -236,7 +252,8 @@ def test_spot_watcher_handles_404_401_200_and_fails_loudly_on_500(tmp_path: Path
 def test_train_aws_launcher_parses_outputs_rejects_abbreviations_and_checks_sync_marker(tmp_path: Path) -> None:
     fake_bin, ssm_params, tf_apply_log = tmp_path / "bin", tmp_path / "ssm_params.json", tmp_path / "tf_apply.log"
     work_dir, env_file, stop_sentinel, svc_file, start_state = tmp_path / "work", tmp_path / "deepcfr.env", tmp_path / "stop_requested", tmp_path / "deepcfr-train.service", tmp_path / "start_attempts"
-    work_dir.mkdir(); fake_bin.mkdir()
+    work_dir.mkdir()
+    fake_bin.mkdir()
     svc_file.write_text("[Unit]\n")
     env_file.write_text(f"BUCKET=bkt\nRUN_ID=v8\nSAVE_STATE_EVERY=10\nAUTO_TERMINATE=false\nWORK_DIR={work_dir}\n")
     _write_exe(fake_bin / "terraform", f'if [ "$2" = "output" ]; then echo \'{{"bucket_name":{{"value":"bkt"}},"aws_profile":{{"value":"p"}},"aws_region":{{"value":"eu-central-1"}},"instance_id":{{"value":"i-123"}}}}\'; exit 0; fi\nprintf "%s\\n" "$*" >> "{tf_apply_log}"; exit 0')

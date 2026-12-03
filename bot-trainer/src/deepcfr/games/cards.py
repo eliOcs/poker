@@ -279,7 +279,7 @@ def evaluate_hand_5to7(cards: Sequence[CardId] | np.ndarray) -> int:
     ranks = arr >> 2
     suits = arr & 3
     suit_masks = [0, 0, 0, 0]
-    for r, s in zip(ranks.tolist(), suits.tolist()):
+    for r, s in zip(ranks.tolist(), suits.tolist(), strict=True):
         suit_masks[s] |= 1 << r
     fl = max(int(_FLUSH_SCORE[m]) for m in suit_masks)
     all_mask = suit_masks[0] | suit_masks[1] | suit_masks[2] | suit_masks[3]

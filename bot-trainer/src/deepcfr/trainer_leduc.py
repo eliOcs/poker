@@ -70,7 +70,7 @@ def _build_strategy_cache(
         p_mask = mask.index_select(0, p_idx)
         preds = adv_nets[p](p_feats)
         probs = regret_matching(preds, p_mask).cpu().tolist()
-        for iid, prob_row in zip(p_idx.cpu().tolist(), probs):
+        for iid, prob_row in zip(p_idx.cpu().tolist(), probs, strict=True):
             cache[compiled.infoset_keys[iid]] = prob_row
     return cache
 

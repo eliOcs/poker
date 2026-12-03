@@ -14,11 +14,11 @@ from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.games.cards import format_card
 from deepcfr.games.nlhe6max import (
+    VISIBLE_BOARD_CARDS,
     CallRecord,
     FoldRecord,
     NLHEState,
     RaiseRecord,
-    VISIBLE_BOARD_CARDS,
     apply_abstract_action,
     sample_random_hands,
 )

@@ -2,16 +2,27 @@
 
 from __future__ import annotations
 
-import json, os, signal, subprocess, sys
+import json
+import os
+import signal
+import subprocess
+import sys
 from pathlib import Path
 
-import pytest, torch
+import pytest
+import torch
 
 from deepcfr.cli import main as cli_main
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.train_state import TRAIN_STATE_FILENAME
 from deepcfr.trainer_nlhe import (
-    ExactStateResume, NLHETrainConfig, NativeTraversal, PythonTraversal, StandardCheckpoints, StratifiedReservoir, train_deep_cfr_nlhe,
+    ExactStateResume,
+    NativeTraversal,
+    NLHETrainConfig,
+    PythonTraversal,
+    StandardCheckpoints,
+    StratifiedReservoir,
+    train_deep_cfr_nlhe,
 )
 
 
@@ -40,9 +51,12 @@ def test_reservoir_buffers_round_trip_behavior_and_reject_invalid_state() -> Non
     restored = ReservoirBuffer(capacity=8, feature_dim=4, num_actions=3, weighted=True)
     restored.load_state_dict(saved)
     next_batch = (torch.randn(4, 4), torch.ones((4, 3), dtype=torch.bool), torch.randn(4, 3), torch.full((4,), 16.0))
-    torch.manual_seed(99); buf.add_batch(*next_batch); orig_sample = buf.sample(16)
-    torch.manual_seed(99); restored.add_batch(*next_batch)
-    for a, b in zip(orig_sample, restored.sample(16)):
+    torch.manual_seed(99)
+    buf.add_batch(*next_batch)
+    orig_sample = buf.sample(16)
+    torch.manual_seed(99)
+    restored.add_batch(*next_batch)
+    for a, b in zip(orig_sample, restored.sample(16), strict=True):
         assert torch.equal(a, b)
 
     with pytest.raises(ValueError, match="metadata"):

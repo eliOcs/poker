@@ -140,24 +140,24 @@ def compute_legal_actions(
     candidates: dict[RaiseActionId, int] = {}
     if street == 0:
         if raises_this_street == 0:
-            candidates[ACT_RAISE_SMALL] = int(round(2.5 * big_blind))
+            candidates[ACT_RAISE_SMALL] = round(2.5 * big_blind)
             candidates[ACT_RAISE_POT] = current_bet + pot_after_call
         elif raises_this_street == 1:
-            candidates[ACT_RAISE_SMALL] = int(round(3.0 * current_bet))
-            candidates[ACT_RAISE_LARGE] = int(round(4.2 * current_bet))
+            candidates[ACT_RAISE_SMALL] = round(3.0 * current_bet)
+            candidates[ACT_RAISE_LARGE] = round(4.2 * current_bet)
         else:
-            candidates[ACT_RAISE_SMALL] = int(round(2.4 * current_bet))
+            candidates[ACT_RAISE_SMALL] = round(2.4 * current_bet)
     elif street == 1:
-        candidates[ACT_RAISE_SMALL] = current_bet + int(round(0.33 * pot_after_call))
-        candidates[ACT_RAISE_LARGE] = current_bet + int(round(0.75 * pot_after_call))
-        candidates[ACT_RAISE_OVERBET] = current_bet + int(round(1.50 * pot_after_call))
+        candidates[ACT_RAISE_SMALL] = current_bet + round(0.33 * pot_after_call)
+        candidates[ACT_RAISE_LARGE] = current_bet + round(0.75 * pot_after_call)
+        candidates[ACT_RAISE_OVERBET] = current_bet + round(1.50 * pot_after_call)
     else:
-        candidates[ACT_RAISE_MED] = current_bet + int(round(0.40 * pot_after_call))
-        candidates[ACT_RAISE_POT] = current_bet + int(round(0.85 * pot_after_call))
-        candidates[ACT_RAISE_OVERBET] = current_bet + int(round(1.50 * pot_after_call))
+        candidates[ACT_RAISE_MED] = current_bet + round(0.40 * pot_after_call)
+        candidates[ACT_RAISE_POT] = current_bet + round(0.85 * pot_after_call)
+        candidates[ACT_RAISE_OVERBET] = current_bet + round(1.50 * pot_after_call)
 
     accepted_amounts: list[int] = []
-    near_all_in_threshold = seat_bet + int(round(0.85 * seat_stack))
+    near_all_in_threshold = seat_bet + round(0.85 * seat_stack)
 
     raise_slots: tuple[RaiseActionId, ...] = (
         ACT_RAISE_SMALL,

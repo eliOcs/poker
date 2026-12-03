@@ -8,9 +8,9 @@ for CUDA Graph Replay.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
-from typing import Callable, Generic, Literal, TypeVar
+from typing import Literal, TypeVar
 
 import torch
 
@@ -27,12 +27,12 @@ class TerminalNode:
 
 
 @dataclass(frozen=True, slots=True)
-class ChanceNode(Generic[S]):
+class ChanceNode[S]:
     outcomes: list[tuple[int, float, S]]
 
 
 @dataclass(frozen=True, slots=True)
-class DecisionNode(Generic[A]):
+class DecisionNode[A: int]:
     player: PlayerId
     infoset_key: str
     legal_actions: Sequence[A]
@@ -109,7 +109,7 @@ class _DepthEdgeLists:
     p1_info: list[int] = field(default_factory=list)
 
 
-def compile_efg(
+def compile_efg[S, A: int](
     root_state: S,
     classify_node_fn: Callable[[S], EfgNode[S, A]],
     step_fn: Callable[[S, A], S],
@@ -251,8 +251,8 @@ def compile_efg(
                 f"compiled game tree is missing edge block for depth {d} (< max_depth={max_depth})"
             )
         lvl = level_edges[d]
-        p0_ia = [int(infoset_action_to_ia_cpu[i, a]) for i, a in zip(lvl.p0_info, lvl.p0_act)]
-        p1_ia = [int(infoset_action_to_ia_cpu[i, a]) for i, a in zip(lvl.p1_info, lvl.p1_act)]
+        p0_ia = [int(infoset_action_to_ia_cpu[i, a]) for i, a in zip(lvl.p0_info, lvl.p0_act, strict=True)]
+        p1_ia = [int(infoset_action_to_ia_cpu[i, a]) for i, a in zip(lvl.p1_info, lvl.p1_act, strict=True)]
         levels.append(
             DepthLevelBlock(
                 depth=d,

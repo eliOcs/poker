@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import json
 import math
 import subprocess
@@ -48,9 +49,9 @@ from deepcfr.games.nlhe6max import (
 )
 from deepcfr.preflop_bench import PreflopBenchmarkReport, evaluate_acevedo_preflop
 from deepcfr.serve import (
+    SEAT_INDEX_BY_INT,
     EngineRequestDict,
     ProtocolActionDict,
-    SEAT_INDEX_BY_INT,
     decode_protocol_action,
 )
 from deepcfr.trainer_nlhe import DeepCFRPolicy
@@ -163,10 +164,8 @@ class SubprocessEnginePlayer:
     def close(self) -> None:
         if self._proc.poll() is None:
             if self._proc.stdin and not self._proc.stdin.closed:
-                try:
+                with contextlib.suppress(BrokenPipeError):
                     self._proc.stdin.close()
-                except BrokenPipeError:
-                    pass
             try:
                 self._proc.wait(timeout=3)
             except subprocess.TimeoutExpired:

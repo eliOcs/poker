@@ -2,17 +2,20 @@
 
 from __future__ import annotations
 
-import math, os
+import math
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Literal, Protocol, TypedDict
 
-import numpy as np, torch
+import numpy as np
+import torch
 
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
+
 
 @dataclass(frozen=True, slots=True)
 class StandardCheckpoints:
@@ -138,8 +141,12 @@ class SavedStrategyRecord:
 
 @dataclass(frozen=True, slots=True)
 class RestoredTrainingState:
-    iteration: int; total_nodes: int; total_traversals: int; prior_elapsed_sec: float
-    iter_logs: list[IterLogDict]; adv_snapshots: list[tuple[float, dict[str, torch.Tensor]]]
+    iteration: int
+    total_nodes: int
+    total_traversals: int
+    prior_elapsed_sec: float
+    iter_logs: list[IterLogDict]
+    adv_snapshots: list[tuple[float, dict[str, torch.Tensor]]]
     last_strat: SavedStrategyRecord | None = None
 
 

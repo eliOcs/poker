@@ -9,8 +9,8 @@ from deepcfr.games.abstraction import (
     ACT_CHECK_CALL,
     ACT_FOLD,
     ACT_RAISE_SMALL,
-    AbstractActionId,
     NUM_ACTIONS,
+    AbstractActionId,
 )
 from deepcfr.games.nlhe6max import NLHEState, apply_abstract_action, sample_random_hands
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
@@ -151,22 +151,22 @@ def test_weighted_reservoir_preserves_unbiased_weighted_mean_and_evicts_early_sa
 
 
 def test_normalized_advantage_training_scales_down_loss_and_preserves_legal_policy() -> None:
-    base_kwargs = dict(
-        iterations=2,
-        traversals_per_iter=32,
-        traversal_batch_size=16,
-        adv_train_steps=15,
-        strat_train_steps=15,
-        batch_size=32,
-        hidden_dim=64,
-        card_embed_dim=16,
-        num_blocks=2,
-        adv_buffer_capacity=10_000,
-        strat_buffer_capacity=10_000,
-        seed=13,
-        device="cpu",
-        use_cuda_graph=False,
-    )
+    base_kwargs = {
+        "iterations": 2,
+        "traversals_per_iter": 32,
+        "traversal_batch_size": 16,
+        "adv_train_steps": 15,
+        "strat_train_steps": 15,
+        "batch_size": 32,
+        "hidden_dim": 64,
+        "card_embed_dim": 16,
+        "num_blocks": 2,
+        "adv_buffer_capacity": 10_000,
+        "strat_buffer_capacity": 10_000,
+        "seed": 13,
+        "device": "cpu",
+        "use_cuda_graph": False,
+    }
     raw_policy, raw_summary = train_deep_cfr_nlhe(NLHETrainConfig(**base_kwargs, normalize_advantages=False))
     norm_policy, norm_summary = train_deep_cfr_nlhe(NLHETrainConfig(**base_kwargs, normalize_advantages=True))
 

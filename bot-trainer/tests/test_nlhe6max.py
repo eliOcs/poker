@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from deepcfr.games.abstraction import ACT_CHECK_CALL, ACT_FOLD, ACT_RAISE_OVERBET, NUM_ACTIONS
+from deepcfr.games.abstraction import ACT_CHECK_CALL, ACT_FOLD, ACT_RAISE_OVERBET
 from deepcfr.games.cards import parse_card
 from deepcfr.games.nlhe6max import (
     CALL_ACTION,

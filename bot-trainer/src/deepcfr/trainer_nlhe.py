@@ -3,21 +3,27 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Callable, Literal, TypedDict
+from typing import Literal, TypedDict
 
 import numpy as np
 import torch
 
 from deepcfr.evaluator import sample_abstract_actions
-from deepcfr.features import NLHE_FEATURE_DIM, POSITION_OFFSET, SCALAR_OFFSET, STREET_OFFSET, encode_states_batch
-from deepcfr.games.abstraction import AbstractActionId, LegalActionSet, NUM_ACTIONS
+from deepcfr.features import (
+    NLHE_FEATURE_DIM,
+    POSITION_OFFSET,
+    SCALAR_OFFSET,
+    STREET_OFFSET,
+    encode_states_batch,
+)
+from deepcfr.games.abstraction import NUM_ACTIONS, AbstractActionId, LegalActionSet
 from deepcfr.games.nlhe6max import (
     BIG_BLIND,
-    NLHEState,
     NUM_SEATS,
+    NLHEState,
     StackMode,
     TerminalPhase,
     apply_abstract_action,
@@ -26,6 +32,7 @@ from deepcfr.games.nlhe6max import (
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching, train_network
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.train_state import (
+    TRAIN_STATE_FILENAME,
     BaseIterLogDict,
     DistilledCheckpoints as DistilledCheckpoints,
     DistilledIterLogDict,
@@ -35,9 +42,8 @@ from deepcfr.train_state import (
     SavedStrategyRecord,
     StandardCheckpoints as StandardCheckpoints,
     StoragePlan as StoragePlan,
-    StratIterLogDict,
     StratifiedReservoir as StratifiedReservoir,
-    TRAIN_STATE_FILENAME,
+    StratIterLogDict,
     UniformReservoir as UniformReservoir,
     atomic_torch_save,
     load_training_state,
@@ -254,7 +260,7 @@ def _split_bucket_capacities(
     num_buckets = len(ratios)
     if total_capacity < num_buckets:
         raise ValueError(f"stratified reservoir requires capacity >= {num_buckets}, got {total_capacity}")
-    caps = [max(1, int(round(total_capacity * r))) for r in ratios]
+    caps = [max(1, round(total_capacity * r)) for r in ratios]
     while sum(caps) > total_capacity:
         largest = max(range(num_buckets), key=lambda i: caps[i])
         caps[largest] -= 1
