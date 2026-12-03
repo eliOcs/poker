@@ -109,18 +109,15 @@ constexpr int CAT_FULL_HOUSE = 6;
 constexpr int CAT_FOUR_OF_A_KIND = 7;
 constexpr int CAT_STRAIGHT_FLUSH = 8;
 
-int32_t STRAIGHT_HIGH[8192];
-int32_t FLUSH_SCORE[8192];
-int32_t TOP5_PACKED[8192];
-int32_t STRAIGHT_WINDOW_MASKS[10];
-bool TABLES_INIT = false;
+struct EvalTables {
+  std::array<int32_t, 8192> straight_high{};
+  std::array<int32_t, 8192> flush_score{};
+  std::array<int32_t, 8192> top5_packed{};
+  std::array<int32_t, 10> straight_window_masks{};
+};
 
-void init_tables() {
-  if (TABLES_INIT) return;
-  std::memset(STRAIGHT_HIGH, 0, sizeof(STRAIGHT_HIGH));
-  std::memset(FLUSH_SCORE, 0, sizeof(FLUSH_SCORE));
-  std::memset(TOP5_PACKED, 0, sizeof(TOP5_PACKED));
-
+EvalTables build_eval_tables() noexcept {
+  EvalTables t;
   struct SM {
     int mask;
     int hi;
@@ -131,10 +128,10 @@ void init_tables() {
     int m = 0;
     for (int k = 0; k < 5; ++k) m |= (1 << (hi - k));
     sms[i] = {m, hi};
-    STRAIGHT_WINDOW_MASKS[i] = m;
+    t.straight_window_masks[i] = m;
   }
   sms[9] = {(1 << 12) | 0b1111, 3};  // wheel A2345
-  STRAIGHT_WINDOW_MASKS[9] = (1 << 12) | 0b1111;
+  t.straight_window_masks[9] = (1 << 12) | 0b1111;
 
   for (int mask = 0; mask < 8192; ++mask) {
     int sh = 0;
@@ -144,7 +141,7 @@ void init_tables() {
         break;
       }
     }
-    STRAIGHT_HIGH[mask] = sh;
+    t.straight_high[mask] = sh;
 
     int top[5] = {0, 0, 0, 0, 0};
     int cnt = 0;
@@ -153,20 +150,22 @@ void init_tables() {
     }
     if (cnt >= 5) {
       const int p5 = (top[0] << 16) | (top[1] << 12) | (top[2] << 8) | (top[3] << 4) | top[4];
-      TOP5_PACKED[mask] = p5;
+      t.top5_packed[mask] = p5;
       if (sh > 0) {
-        FLUSH_SCORE[mask] = (CAT_STRAIGHT_FLUSH << 20) | (sh << 16);
+        t.flush_score[mask] = (CAT_STRAIGHT_FLUSH << 20) | (sh << 16);
       } else {
-        FLUSH_SCORE[mask] = (CAT_FLUSH << 20) | p5;
+        t.flush_score[mask] = (CAT_FLUSH << 20) | p5;
       }
     }
   }
-  TABLES_INIT = true;
+  return t;
 }
 
+const EvalTables EVAL_TABLES = build_eval_tables();
+
 inline int32_t eval_from_masks(const int suit_masks[4], const int rc[13]) {
-  const int fl = std::max(std::max(FLUSH_SCORE[suit_masks[0]], FLUSH_SCORE[suit_masks[1]]),
-                          std::max(FLUSH_SCORE[suit_masks[2]], FLUSH_SCORE[suit_masks[3]]));
+  const int fl = std::max(std::max(EVAL_TABLES.flush_score[suit_masks[0]], EVAL_TABLES.flush_score[suit_masks[1]]),
+                          std::max(EVAL_TABLES.flush_score[suit_masks[2]], EVAL_TABLES.flush_score[suit_masks[3]]));
   const int all_mask = suit_masks[0] | suit_masks[1] | suit_masks[2] | suit_masks[3];
 
   int quad_r = -1;
@@ -194,7 +193,7 @@ inline int32_t eval_from_masks(const int suit_masks[4], const int rc[13]) {
     }
   }
 
-  int32_t score = (CAT_HIGH_CARD << 20) | TOP5_PACKED[all_mask];
+  int32_t score = (CAT_HIGH_CARD << 20) | EVAL_TABLES.top5_packed[all_mask];
   if (pair1 >= 0) {
     const int k1 = sing1 >= 0 ? sing1 : 0;
     const int k2 = sing2 >= 0 ? sing2 : 0;
@@ -220,7 +219,7 @@ inline int32_t eval_from_masks(const int suit_masks[4], const int rc[13]) {
     const int32_t s3k = (CAT_THREE_OF_A_KIND << 20) | (trip1 << 16) | (k1 << 12) | (k2 << 8);
     score = std::max(s3k, score);
   }
-  const int st = STRAIGHT_HIGH[all_mask];
+  const int st = EVAL_TABLES.straight_high[all_mask];
   if (st > 0) {
     const int32_t sst = (CAT_STRAIGHT << 20) | (st << 16);
     score = std::max(sst, score);
@@ -1116,7 +1115,7 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
       for (int cand = 0; cand < 13; ++cand) {
         if (((present_mask >> cand) & 1) != 0) continue;
         const int m = present_mask | (1 << cand);
-        if (STRAIGHT_HIGH[m] > 0) outs++;
+        if (EVAL_TABLES.straight_high[m] > 0) outs++;
       }
       out[24] = std::min(outs, 4) / 4.0f;
 
@@ -1159,7 +1158,7 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
     out[POSTFLOP_EXTRA_OFFSET + 2] = ((sc >> 12) & 0xF) / 12.0f;
 
     int max_win = 0;
-    for (const int w : STRAIGHT_WINDOW_MASKS) {
+    for (const int w : EVAL_TABLES.straight_window_masks) {
       const int cnt = __builtin_popcount(static_cast<unsigned int>(b_rank_mask & w));
       max_win = std::max(cnt, max_win);
     }
@@ -1731,7 +1730,6 @@ void backup_wave_values(std::vector<TreeNode>& nodes, const std::vector<float>& 
 extern "C" {
 
 void eval_7cards_c(const int32_t* cards, int32_t n, int32_t* out_scores) {
-  init_tables();
 #pragma omp parallel for schedule(static) if (n > 256)
   for (int32_t i = 0; i < n; ++i) { out_scores[i] = eval_hand_5to7(cards + (static_cast<ptrdiff_t>(i) * 7), 7); }
 }
@@ -1747,7 +1745,6 @@ float hand_strength_pct_c(int32_t c0, int32_t c1, const int32_t* vis_board, int3
     if (bc < 0 || bc >= 52 || (seen[bc] != 0u)) std::abort();
     seen[bc] = 1;
   }
-  init_tables();
   return compute_single_hand_strength_pct(c0, c1, vis_board, vis);
 }
 
@@ -1766,7 +1763,6 @@ bool run_traversals_impl(int32_t num_traversals, int32_t batch_size, int32_t sta
     return false;
   }
   const StackMode mode = (stack_mode == 0) ? StackMode::Fixed : StackMode::Variable;
-  init_tables();
 
   const float log_min = std::log(min_stack_bb);
   const float log_max = std::log(max_stack_bb);
