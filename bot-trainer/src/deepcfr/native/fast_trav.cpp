@@ -1060,20 +1060,26 @@ inline float log_bb(float v) {
   return std::log1p(v) / LOG_SCALE;
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t mask[NUM_ACTIONS],
-                      const int32_t amounts[NUM_ACTIONS], float* out) {
-  std::memset(out, 0, sizeof(float) * FEATURE_DIM);
-  const int hero = acting_seat(st);
-  const float bb = static_cast<float>(BIG_BLIND);
+struct HoleSummary {
+  HoleSummary(const DealData& deal, int hero)
+      : c0(deal.hole[hero][0]),
+        c1(deal.hole[hero][1]),
+        s0(c0 & 3),
+        s1(c1 & 3),
+        hi(std::max(c0 >> 2, c1 >> 2)),
+        lo(std::min(c0 >> 2, c1 >> 2)) {}
+  const int c0;
+  const int c1;
+  const int s0;
+  const int s1;
+  const int hi;
+  const int lo;
+};
 
-  int32_t raw_c[7];
-  const int c0 = deal.hole[hero][0];
-  const int c1 = deal.hole[hero][1];
+void collect_canonical_cards(const HandState& st, const DealData& deal, const HoleSummary& hole, int32_t raw_c[7]) {
   const int32_t* cur_board = deal.board[st.board_idx];
-  const RiverRunout& river = st.river;
-  raw_c[0] = std::max(c0, c1);
-  raw_c[1] = std::min(c0, c1);
+  raw_c[0] = std::max(hole.c0, hole.c1);
+  raw_c[1] = std::min(hole.c0, hole.c1);
   if (st.street != Street::Preflop) {
     int f[3] = {cur_board[0], cur_board[1], cur_board[2]};
     if (f[0] < f[1]) std::swap(f[0], f[1]);
@@ -1086,8 +1092,12 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
     raw_c[2] = raw_c[3] = raw_c[4] = ABSENT_CARD;
   }
   raw_c[5] = (st.street == Street::Turn || st.street == Street::River) ? cur_board[3] : ABSENT_CARD;
-  raw_c[6] = (st.street == Street::River) ? river.card : ABSENT_CARD;
+  raw_c[6] = (st.street == Street::River) ? st.river.card : ABSENT_CARD;
+}
 
+void encode_canonical_cards(const HandState& st, const DealData& deal, const HoleSummary& hole, float* out) {
+  int32_t raw_c[7];
+  collect_canonical_cards(st, deal, hole, raw_c);
   int suit_map[4] = {-1, -1, -1, -1};
   int next_s = 0;
   for (int i = 0; i < 7; ++i) {
@@ -1101,154 +1111,178 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
       out[i] = static_cast<float>(ABSENT_CARD);
     }
   }
+}
 
-  const int r0 = c0 >> 2;
-  const int s0 = c0 & 3;
-  const int r1 = c1 >> 2;
-  const int s1 = c1 & 3;
-  const int hi = std::max(r0, r1);
-  const int lo = std::min(r0, r1);
-  const int gap = hi - lo;
-  out[7] = hi / 12.0f;
-  out[8] = lo / 12.0f;
-  out[9] = (hi == lo) ? 1.0f : 0.0f;
-  out[10] = (s0 == s1) ? 1.0f : 0.0f;
+void encode_hole_features(const HoleSummary& hole, float* out) {
+  const int gap = hole.hi - hole.lo;
+  out[7] = hole.hi / 12.0f;
+  out[8] = hole.lo / 12.0f;
+  out[9] = (hole.hi == hole.lo) ? 1.0f : 0.0f;
+  out[10] = (hole.s0 == hole.s1) ? 1.0f : 0.0f;
   out[11] = gap / 12.0f;
   out[12] = (gap == 1) ? 1.0f : 0.0f;
-  out[13] = (hi >= 8 && lo >= 8) ? 1.0f : 0.0f;
+  out[13] = (hole.hi >= 8 && hole.lo >= 8) ? 1.0f : 0.0f;
+}
 
-  const int vis = visible_board_cards(st.street);
-  if (vis == 0) {
-    const int cat = (hi == lo) ? CAT_ONE_PAIR : CAT_HIGH_CARD;
-    out[14 + cat] = 1.0f;
-  } else {
-    int32_t all_c[7];
-    all_c[0] = c0;
-    all_c[1] = c1;
-    int max_b_rank = -1;
-    int b_rc[13] = {0};
-    int b_sc[4] = {0};
-    int b_rank_mask = 0;
-    uint8_t on_board[52] = {0};
-    for (int i = 0; i < vis; ++i) {
-      const int bc = (i == 4) ? river.card : cur_board[i];
-      all_c[2 + i] = bc;
-      const int br = bc >> 2;
-      max_b_rank = std::max(br, max_b_rank);
-      b_rc[br]++;
-      b_sc[bc & 3]++;
-      b_rank_mask |= (1 << br);
-      on_board[bc] = 1;
+class VisibleBoard {
+ public:
+  VisibleBoard(const HandState& st, const DealData& deal, const HoleSummary& hole)
+      : n_cards(2 + visible_board_cards(st.street)) {
+    const int32_t* cur_board = deal.board[st.board_idx];
+    all_c[0] = hole.c0;
+    all_c[1] = hole.c1;
+    for (int i = 0; i < n_cards - 2; ++i) {
+      const int card = (i == 4) ? st.river.card : cur_board[i];
+      all_c[2 + i] = card;
+      const int br = card >> 2;
+      rank_counts[br]++;
+      suit_counts[card & 3]++;
+      rank_mask |= (1 << br);
+      on_board[card] = 1;
+      max_rank = std::max(br, max_rank);
     }
-    const int32_t sc = eval_hand_5to7(all_c, 2 + vis);
-    const int cat = sc >> 20;
-    if (cat < CAT_HIGH_CARD || cat > CAT_STRAIGHT_FLUSH) std::abort();
-    out[14 + cat] = 1.0f;
-
-    if (st.street == Street::Flop || st.street == Street::Turn) {
-      int suit_cnt[4] = {0, 0, 0, 0};
-      int present_mask = 0;
-      for (int i = 0; i < 2 + vis; ++i) {
-        suit_cnt[all_c[i] & 3]++;
-        present_mask |= (1 << (all_c[i] >> 2));
-      }
-      if ((suit_cnt[s0] == 4) || (suit_cnt[s1] == 4)) out[23] = 1.0f;
-
-      int outs = 0;
-      for (int cand = 0; cand < 13; ++cand) {
-        if (((present_mask >> cand) & 1) != 0) continue;
-        const int m = present_mask | (1 << cand);
-        if (EVAL_TABLES.straight_high[m] > 0) outs++;
-      }
-      out[24] = std::min(outs, 4) / 4.0f;
-
-      for (int su = 0; su < 4; ++su) {
-        if (suit_cnt[su] == 4 && (s0 == su || s1 == su)) {
-          const int nut_card = highest_unseen_card_of_suit(on_board, su);
-          if (c0 == nut_card || c1 == nut_card) {
-            out[POSTFLOP_EXTRA_OFFSET + 7] = 1.0f;
-            break;
-          }
-        }
-      }
-    }
-
-    const bool has_top_pair = (hi == max_b_rank || lo == max_b_rank);
-    const bool is_overpair = (hi == lo && hi > max_b_rank);
-    out[25] = (has_top_pair || is_overpair) ? 1.0f : 0.0f;
-    out[26] = is_overpair ? 1.0f : 0.0f;
-
-    int max_mult = 0;
-    for (const int r : b_rc) max_mult = std::max(r, max_mult);
-    int max_suit = 0;
-    int flush_suit = 0;
-    for (int su = 0; su < 4; ++su) {
-      if (b_sc[su] > max_suit) {
-        max_suit = b_sc[su];
-        flush_suit = su;
-      }
-    }
-    out[27] = (max_mult >= 2) ? 1.0f : 0.0f;
-    out[28] = (max_mult >= 3) ? 1.0f : 0.0f;
-    out[29] = (max_suit >= 3) ? 1.0f : 0.0f;
-    out[30] = (max_suit == 2) ? 1.0f : 0.0f;
-    out[31] = max_b_rank / 12.0f;
-
-    out[POSTFLOP_EXTRA_OFFSET + 0] = (st.street == Street::River)
-                                         ? river.hs[hero]
-                                         : deal.hs_flop_turn[st.board_idx][hero][st.street == Street::Flop ? 0 : 1];
-    out[POSTFLOP_EXTRA_OFFSET + 1] = ((sc >> 16) & 0xF) / 12.0f;
-    out[POSTFLOP_EXTRA_OFFSET + 2] = ((sc >> 12) & 0xF) / 12.0f;
-
-    int max_win = 0;
-    for (const int w : EVAL_TABLES.straight_window_masks) {
-      const int cnt = __builtin_popcount(static_cast<unsigned int>(b_rank_mask & w));
-      max_win = std::max(cnt, max_win);
-    }
-    out[POSTFLOP_EXTRA_OFFSET + 3] = (max_suit >= 4) ? 1.0f : 0.0f;
-    out[POSTFLOP_EXTRA_OFFSET + 4] = (max_win >= 3) ? 1.0f : 0.0f;
-    out[POSTFLOP_EXTRA_OFFSET + 5] = (max_win >= 4) ? 1.0f : 0.0f;
-
-    if (max_suit >= 3) {
-      const int nut_card = highest_unseen_card_of_suit(on_board, flush_suit);
-      if (c0 == nut_card || c1 == nut_card) {
-        out[POSTFLOP_EXTRA_OFFSET + 6] = 1.0f;
-      } else if (s0 == flush_suit || s1 == flush_suit) {
-        out[POSTFLOP_EXTRA_OFFSET + 6] = 0.5f;
-      }
-    }
-
-    if (vis == 5) { out[POSTFLOP_EXTRA_OFFSET + 8] = (sc == river.board_score) ? 1.0f : 0.0f; }
   }
+  int32_t all_c[7]{};
+  int n_cards;
+  int max_rank = -1;
+  int rank_counts[13]{};
+  int suit_counts[4]{};
+  int rank_mask = 0;
+  uint8_t on_board[52]{};
+};
 
-  out[32 + street_index(st.street)] = 1.0f;
-  const int rel_pos = (hero - deal.button + NUM_SEATS) % NUM_SEATS;
-  out[36 + rel_pos] = 1.0f;
+int32_t encode_made_hand(const VisibleBoard& b, float* out) {
+  const int32_t sc = eval_hand_5to7(b.all_c, b.n_cards);
+  const int cat = sc >> 20;
+  if (cat < CAT_HIGH_CARD || cat > CAT_STRAIGHT_FLUSH) std::abort();
+  out[14 + cat] = 1.0f;
+  return sc;
+}
 
+int count_straight_outs(int present_mask) {
+  int outs = 0;
+  for (int cand = 0; cand < 13; ++cand) {
+    if (((present_mask >> cand) & 1) != 0) continue;
+    if (EVAL_TABLES.straight_high[present_mask | (1 << cand)] > 0) outs++;
+  }
+  return outs;
+}
+
+bool holds_nut_card(const VisibleBoard& b, const HoleSummary& hole, int suit) {
+  const int nut_card = highest_unseen_card_of_suit(b.on_board, suit);
+  return hole.c0 == nut_card || hole.c1 == nut_card;
+}
+
+bool holds_nut_flush_draw(const VisibleBoard& b, const HoleSummary& hole, const int suit_cnt[4]) {
+  for (int su = 0; su < 4; ++su) {
+    if (suit_cnt[su] == 4 && (hole.s0 == su || hole.s1 == su) && holds_nut_card(b, hole, su)) return true;
+  }
+  return false;
+}
+
+void encode_draws(const VisibleBoard& b, const HoleSummary& hole, float* out) {
+  int suit_cnt[4] = {0, 0, 0, 0};
+  int present_mask = 0;
+  for (int i = 0; i < b.n_cards; ++i) {
+    suit_cnt[b.all_c[i] & 3]++;
+    present_mask |= (1 << (b.all_c[i] >> 2));
+  }
+  if ((suit_cnt[hole.s0] == 4) || (suit_cnt[hole.s1] == 4)) out[23] = 1.0f;
+  out[24] = std::min(count_straight_outs(present_mask), 4) / 4.0f;
+  if (holds_nut_flush_draw(b, hole, suit_cnt)) out[POSTFLOP_EXTRA_OFFSET + 7] = 1.0f;
+}
+
+void encode_pair_strength(const VisibleBoard& b, const HoleSummary& hole, float* out) {
+  const bool has_top_pair = (hole.hi == b.max_rank || hole.lo == b.max_rank);
+  const bool is_overpair = (hole.hi == hole.lo && hole.hi > b.max_rank);
+  out[25] = (has_top_pair || is_overpair) ? 1.0f : 0.0f;
+  out[26] = is_overpair ? 1.0f : 0.0f;
+}
+
+int longest_straight_window(int rank_mask) {
+  int max_win = 0;
+  for (const int w : EVAL_TABLES.straight_window_masks) {
+    const int cnt = __builtin_popcount(static_cast<unsigned int>(rank_mask & w));
+    max_win = std::max(cnt, max_win);
+  }
+  return max_win;
+}
+
+float flush_holding(const VisibleBoard& b, const HoleSummary& hole, int flush_suit) {
+  if (holds_nut_card(b, hole, flush_suit)) return 1.0f;
+  return (hole.s0 == flush_suit || hole.s1 == flush_suit) ? 0.5f : 0.0f;
+}
+
+void encode_board_shape(const VisibleBoard& b, const HoleSummary& hole, float* out) {
+  int max_mult = 0;
+  for (const int r : b.rank_counts) max_mult = std::max(r, max_mult);
+  int max_suit = 0;
+  int flush_suit = 0;
+  for (int su = 0; su < 4; ++su) {
+    if (b.suit_counts[su] > max_suit) {
+      max_suit = b.suit_counts[su];
+      flush_suit = su;
+    }
+  }
+  out[27] = (max_mult >= 2) ? 1.0f : 0.0f;
+  out[28] = (max_mult >= 3) ? 1.0f : 0.0f;
+  out[29] = (max_suit >= 3) ? 1.0f : 0.0f;
+  out[30] = (max_suit == 2) ? 1.0f : 0.0f;
+  out[31] = b.max_rank / 12.0f;
+
+  const int max_win = longest_straight_window(b.rank_mask);
+  out[POSTFLOP_EXTRA_OFFSET + 3] = (max_suit >= 4) ? 1.0f : 0.0f;
+  out[POSTFLOP_EXTRA_OFFSET + 4] = (max_win >= 3) ? 1.0f : 0.0f;
+  out[POSTFLOP_EXTRA_OFFSET + 5] = (max_win >= 4) ? 1.0f : 0.0f;
+  if (max_suit >= 3) out[POSTFLOP_EXTRA_OFFSET + 6] = flush_holding(b, hole, flush_suit);
+}
+
+void encode_postflop_features(const HandState& st, const DealData& deal, int hero, const HoleSummary& hole,
+                              float* out) {
+  const VisibleBoard b(st, deal, hole);
+  const int32_t sc = encode_made_hand(b, out);
+  if (st.street == Street::Flop || st.street == Street::Turn) encode_draws(b, hole, out);
+  encode_pair_strength(b, hole, out);
+  encode_board_shape(b, hole, out);
+  out[POSTFLOP_EXTRA_OFFSET + 0] = (st.street == Street::River)
+                                       ? st.river.hs[hero]
+                                       : deal.hs_flop_turn[st.board_idx][hero][st.street == Street::Flop ? 0 : 1];
+  out[POSTFLOP_EXTRA_OFFSET + 1] = ((sc >> 16) & 0xF) / 12.0f;
+  out[POSTFLOP_EXTRA_OFFSET + 2] = ((sc >> 12) & 0xF) / 12.0f;
+  if (st.street == Street::River) { out[POSTFLOP_EXTRA_OFFSET + 8] = (sc == st.river.board_score) ? 1.0f : 0.0f; }
+}
+
+struct TableCounts {
+  int live = 0;
+  int can_act = 0;
+  int live_opps = 0;
+  int behind_opps = 0;
+  int max_opp_stack = 0;
+};
+
+TableCounts count_table(const HandState& st, const DealData& deal, int hero) {
+  TableCounts t;
+  const int hero_ord = (hero - deal.button - 1 + NUM_SEATS) % NUM_SEATS;
+  for (int i = 0; i < NUM_SEATS; ++i) {
+    if (is_folded_seat(st.seats[i])) continue;
+    t.live++;
+    if (is_active_seat(st.seats[i])) t.can_act++;
+    if (i == hero) continue;
+    t.max_opp_stack = std::max(seat_stack(st.seats[i]), t.max_opp_stack);
+    t.live_opps++;
+    const int ord = (i - deal.button - 1 + NUM_SEATS) % NUM_SEATS;
+    if (ord < hero_ord) t.behind_opps++;
+  }
+  return t;
+}
+
+void encode_bet_context(const HandState& st, const DealData& deal, int hero, const TableCounts& t, float* out) {
+  const float bb = static_cast<float>(BIG_BLIND);
   const float pot_bb = st.pot / bb;
   const int to_call = std::max(0, st.current_bet - st.street_bets[hero]);
   const float to_call_bb = to_call / bb;
   const float hero_stack_bb = seat_stack(st.seats[hero]) / bb;
-  int max_opp_stack = 0;
-  int live_cnt = 0;
-  int can_act_cnt = 0;
-  const int hero_ord = (hero - deal.button - 1 + NUM_SEATS) % NUM_SEATS;
-  int live_opps = 0;
-  int behind_opps = 0;
-  for (int i = 0; i < NUM_SEATS; ++i) {
-    if (!is_folded_seat(st.seats[i])) {
-      live_cnt++;
-      if (is_active_seat(st.seats[i])) can_act_cnt++;
-      if (i != hero) {
-        const int opp_stack = seat_stack(st.seats[i]);
-        max_opp_stack = std::max(opp_stack, max_opp_stack);
-        live_opps++;
-        const int ord = (i - deal.button - 1 + NUM_SEATS) % NUM_SEATS;
-        if (ord < hero_ord) behind_opps++;
-      }
-    }
-  }
-  const float eff_stack_bb = std::min(hero_stack_bb, max_opp_stack / bb);
+  const float eff_stack_bb = std::min(hero_stack_bb, t.max_opp_stack / bb);
   const float spr = eff_stack_bb / std::max(pot_bb, 1.0f);
 
   out[42] = log_bb(pot_bb);
@@ -1260,16 +1294,14 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
   out[47] = std::log1p(spr) / 4.0f;
   out[48] = static_cast<float>(st.total_bets[hero]) / static_cast<float>(std::max(deal.initial_stacks[hero], 1));
   out[49] = st.raises_this_street / 4.0f;
-  out[50] = live_cnt / 6.0f;
-  out[51] = can_act_cnt / 6.0f;
+  out[50] = t.live / 6.0f;
+  out[51] = t.can_act / 6.0f;
   out[52] = (to_call > 0) ? 1.0f : 0.0f;
-  if (live_opps == 0) std::abort();
-  out[53] = behind_opps / static_cast<float>(live_opps);
+  if (t.live_opps == 0) std::abort();
+  out[53] = t.behind_opps / static_cast<float>(t.live_opps);
+}
 
-  const int pf_idx = (s0 == s1) ? ((hi * 13) + lo) : ((lo * 13) + hi);
-  out[V6_EXTRA_OFFSET + 0] = (vis > 0) ? std::pow(out[POSTFLOP_EXTRA_OFFSET + 0], static_cast<float>(live_opps)) : 0.0f;
-  out[V6_EXTRA_OFFSET + 1] = PREFLOP_EQUITY_HU[pf_idx];
-  out[V6_EXTRA_OFFSET + 2] = PREFLOP_EQUITY_6MAX[pf_idx];
+void encode_aggressor_flags(const HandState& st, int hero, float* out) {
   bool is_pfr = false;
   bool is_last_agg = false;
   if (const auto* wp = std::get_if<WithPreflopAggressor>(&st.aggressors)) {
@@ -1280,7 +1312,17 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
   }
   out[V6_EXTRA_OFFSET + 3] = is_pfr ? 1.0f : 0.0f;
   out[V6_EXTRA_OFFSET + 4] = is_last_agg ? 1.0f : 0.0f;
+}
 
+void encode_equity_features(const HoleSummary& hole, int vis, int live_opps, float* out) {
+  const int pf_idx = (hole.s0 == hole.s1) ? ((hole.hi * 13) + hole.lo) : ((hole.lo * 13) + hole.hi);
+  out[V6_EXTRA_OFFSET + 0] = (vis > 0) ? std::pow(out[POSTFLOP_EXTRA_OFFSET + 0], static_cast<float>(live_opps)) : 0.0f;
+  out[V6_EXTRA_OFFSET + 1] = PREFLOP_EQUITY_HU[pf_idx];
+  out[V6_EXTRA_OFFSET + 2] = PREFLOP_EQUITY_6MAX[pf_idx];
+}
+
+void encode_seats(const HandState& st, int hero, float* out) {
+  const float bb = static_cast<float>(BIG_BLIND);
   for (int k = 0; k < NUM_SEATS; ++k) {
     const int s = (hero + k) % NUM_SEATS;
     const int off = 54 + (k * 4);
@@ -1289,31 +1331,65 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
     out[off + 2] = is_folded_seat(st.seats[s]) ? 0.0f : 1.0f;
     out[off + 3] = is_all_in_seat(st.seats[s]) ? 1.0f : 0.0f;
   }
+}
 
+void encode_legal_action_features(const uint8_t mask[NUM_ACTIONS], const int32_t amounts[NUM_ACTIONS], float* out) {
+  const float bb = static_cast<float>(BIG_BLIND);
   for (int a = 0; a < NUM_ACTIONS; ++a) {
     const int off = 78 + (a * 2);
     out[off + 0] = (mask[a] != 0u) ? 1.0f : 0.0f;
     out[off + 1] = ((mask[a] != 0u) && amounts[a] > 0) ? log_bb(amounts[a] / bb) : 0.0f;
   }
+}
 
+void encode_history_record(const ActionRec& rec, int hero, float* rec_out) {
+  const int rel_actor = (rec.seat - hero + NUM_SEATS) % NUM_SEATS;
+  rec_out[0] = rel_actor / 5.0f;
+  rec_out[1] = street_index(rec.street) / 3.0f;
+  if (const auto* call = std::get_if<CallActionRec>(&rec.payload)) {
+    rec_out[2] = 1.0f;
+    rec_out[5] = log_bb(call->amount_bb);
+    rec_out[6] = std::min(call->pot_ratio, 3.0f) / 3.0f;
+  } else if (const auto* raise = std::get_if<RaiseActionRec>(&rec.payload)) {
+    rec_out[raise->is_all_in ? 4 : 3] = 1.0f;
+    rec_out[5] = log_bb(raise->amount_bb);
+    rec_out[6] = std::min(raise->pot_ratio, 3.0f) / 3.0f;
+  }
+}
+
+void encode_history(const HandState& st, int hero, float* out) {
   const int n_rec = std::min<int>(st.hist_count, HIST_SLOTS);
   const int start_idx = (st.hist_count <= HIST_SLOTS) ? 0 : (st.hist_count % HIST_SLOTS);
   for (int idx = 0; idx < n_rec; ++idx) {
-    const ActionRec& rec = st.hist[(start_idx + idx) % HIST_SLOTS];
-    const int off = 94 + (idx * HIST_FEAT_DIM);
-    const int rel_actor = (rec.seat - hero + NUM_SEATS) % NUM_SEATS;
-    out[off + 0] = rel_actor / 5.0f;
-    out[off + 1] = street_index(rec.street) / 3.0f;
-    if (const auto* call = std::get_if<CallActionRec>(&rec.payload)) {
-      out[off + 2] = 1.0f;
-      out[off + 5] = log_bb(call->amount_bb);
-      out[off + 6] = std::min(call->pot_ratio, 3.0f) / 3.0f;
-    } else if (const auto* raise = std::get_if<RaiseActionRec>(&rec.payload)) {
-      out[off + (raise->is_all_in ? 4 : 3)] = 1.0f;
-      out[off + 5] = log_bb(raise->amount_bb);
-      out[off + 6] = std::min(raise->pot_ratio, 3.0f) / 3.0f;
-    }
+    encode_history_record(st.hist[(start_idx + idx) % HIST_SLOTS], hero,
+                          out + 94 + (static_cast<ptrdiff_t>(idx) * HIST_FEAT_DIM));
   }
+}
+
+void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t mask[NUM_ACTIONS],
+                      const int32_t amounts[NUM_ACTIONS], float* out) {
+  std::memset(out, 0, sizeof(float) * FEATURE_DIM);
+  const int hero = acting_seat(st);
+  const HoleSummary hole(deal, hero);
+  encode_canonical_cards(st, deal, hole, out);
+  encode_hole_features(hole, out);
+
+  const int vis = visible_board_cards(st.street);
+  if (vis == 0) {
+    out[14 + ((hole.hi == hole.lo) ? CAT_ONE_PAIR : CAT_HIGH_CARD)] = 1.0f;
+  } else {
+    encode_postflop_features(st, deal, hero, hole, out);
+  }
+  out[32 + street_index(st.street)] = 1.0f;
+  out[36 + ((hero - deal.button + NUM_SEATS) % NUM_SEATS)] = 1.0f;
+
+  const TableCounts table = count_table(st, deal, hero);
+  encode_bet_context(st, deal, hero, table, out);
+  encode_equity_features(hole, vis, table.live_opps, out);
+  encode_aggressor_flags(st, hero, out);
+  encode_seats(st, hero, out);
+  encode_legal_action_features(mask, amounts, out);
+  encode_history(st, hero, out);
 }
 
 void init_root_state(HandState& st, const DealData& deal, int deal_idx) {
