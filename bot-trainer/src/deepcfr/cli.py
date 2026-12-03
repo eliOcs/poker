@@ -51,6 +51,7 @@ from deepcfr.trainer_nlhe import (
     StandardCheckpoints,
     StoragePlan,
     StratifiedReservoir,
+    TrainSummaryDict,
     TraversalBackend,
     UniformReservoir,
     WarmStartCheckpoint,
@@ -111,45 +112,42 @@ def _validate_weight_power_for_iters(name: str, power: float, iterations: int) -
         raise ValueError(f"--{name} {power} overflows float32 weights for --iters {iterations}")
 
 
-def _cmd_train(args: argparse.Namespace) -> None:  # noqa: C901
-    _validate_weight_power_for_iters("adv-weight-power", args.adv_weight_power, args.iters)
-    _validate_weight_power_for_iters("strat-weight-power", args.strat_weight_power, args.iters)
-    if args.min_stack_bb > args.max_stack_bb:
-        raise ValueError(
-            f"--min-stack-bb ({args.min_stack_bb}) must be <= --max-stack-bb ({args.max_stack_bb})"
-        )
-    traversal: TraversalBackend
-    if args.no_native:
-        if (
-            args.chance_branches is not None
-            or args.turn_chance_branches != 1
-            or args.open_limp_pct is not None
-            or args.sizing_jitter_pct > 0
-        ):
-            raise ValueError(
-                "--chance-branches, --turn-chance-branches, --open-limp-pct, "
-                "and --sizing-jitter-pct require native traversal"
-            )
-        traversal = PythonTraversal()
-    else:
-        traversal = NativeTraversal(
+def _traversal_backend(args: argparse.Namespace) -> TraversalBackend:
+    if not args.no_native:
+        return NativeTraversal(
             chance_branches=2 if args.chance_branches is None else args.chance_branches,
             turn_chance_branches=args.turn_chance_branches,
             open_limp_pct=20 if args.open_limp_pct is None else args.open_limp_pct,
             sizing_jitter_pct=args.sizing_jitter_pct,
         )
-    storage: StoragePlan
+    if (
+        args.chance_branches is not None
+        or args.turn_chance_branches != 1
+        or args.open_limp_pct is not None
+        or args.sizing_jitter_pct > 0
+    ):
+        raise ValueError(
+            "--chance-branches, --turn-chance-branches, --open-limp-pct, "
+            "and --sizing-jitter-pct require native traversal"
+        )
+    return PythonTraversal()
+
+
+def _validate_storage_and_resume_flags(args: argparse.Namespace) -> None:
     if args.no_stratified_reservoir and args.reservoir_strat is not None:
         raise ValueError("--reservoir-strat cannot be combined with --no-stratified-reservoir")
-    strat_profile = "v6" if args.reservoir_strat is None else args.reservoir_strat
     if (args.save_state_every > 0 or args.auto_resume) and not args.out_dir:
         raise ValueError("--save-state-every and --auto-resume require --out-dir")
     if sum(bool(x) for x in (args.resume_from, args.resume_state, args.auto_resume)) > 1:
         raise ValueError("--resume-from, --resume-state, and --auto-resume are mutually exclusive")
+
+
+def _storage_plan(args: argparse.Namespace) -> StoragePlan:
+    strat_profile = "v6" if args.reservoir_strat is None else args.reservoir_strat
     if args.sdcfr_snapshot_every > 0:
         if args.no_stratified_reservoir or not args.out_dir:
             raise ValueError("--sdcfr-snapshot-every requires stratified reservoirs and --out-dir")
-        storage = StratifiedReservoir(
+        return StratifiedReservoir(
             checkpoints=DistilledCheckpoints(
                 args.out_dir,
                 args.save_every,
@@ -159,31 +157,79 @@ def _cmd_train(args: argparse.Namespace) -> None:  # noqa: C901
             ),
             profile=strat_profile,
         )
-    else:
-        checkpoints = (
-            StandardCheckpoints(
-                out_dir=args.out_dir,
-                save_every=args.save_every,
-                save_state_every=args.save_state_every,
-            )
-            if args.out_dir
-            else None
+    checkpoints = (
+        StandardCheckpoints(
+            out_dir=args.out_dir,
+            save_every=args.save_every,
+            save_state_every=args.save_state_every,
         )
-        storage = (
-            UniformReservoir(checkpoints=checkpoints)
-            if args.no_stratified_reservoir
-            else StratifiedReservoir(checkpoints=checkpoints, profile=strat_profile)
-        )
-    resume: ResumePlan = None
+        if args.out_dir
+        else None
+    )
+    if args.no_stratified_reservoir:
+        return UniformReservoir(checkpoints=checkpoints)
+    return StratifiedReservoir(checkpoints=checkpoints, profile=strat_profile)
+
+
+def _resume_plan(args: argparse.Namespace) -> ResumePlan:
     if args.resume_from is not None:
-        resume = WarmStartCheckpoint(path=args.resume_from, warm_passes=args.resume_warm_passes)
-    elif args.resume_state is not None:
-        resume = ExactStateResume(path=args.resume_state)
-    elif args.auto_resume:
+        return WarmStartCheckpoint(path=args.resume_from, warm_passes=args.resume_warm_passes)
+    if args.resume_state is not None:
+        return ExactStateResume(path=args.resume_state)
+    if args.auto_resume:
         candidate = Path(args.out_dir) / TRAIN_STATE_FILENAME
         if candidate.exists():
             print(f"[resume] loading saved training state from {candidate}", flush=True)
-            resume = ExactStateResume(path=str(candidate))
+            return ExactStateResume(path=str(candidate))
+    return None
+
+
+def _print_iter_log(log: IterLogDict, iterations: int) -> None:
+    print(
+        f"iter {log['iter']:4d}/{iterations} | "
+        f"trav={log['trav_sec']:.2f}s ({log['nodes_per_sec']:,.0f} nodes/s) | "
+        f"train={log['train_sec']:.2f}s | "
+        f"buf(V/Pi)={log['adv_buf']:,}/{log['strat_buf']:,} | "
+        f"adv_loss={log['adv_loss']:.3f}",
+        flush=True,
+    )
+
+
+def _train_until_stop_signal(cfg: NLHETrainConfig) -> tuple[TrainSummaryDict, int | None]:
+    received_signal: int | None = None
+
+    def handle_stop(signum: int, _frame: object) -> None:
+        nonlocal received_signal
+        if received_signal is None:
+            received_signal = signum
+
+    prev_term, prev_int = (
+        signal.signal(signal.SIGTERM, handle_stop),
+        signal.signal(signal.SIGINT, handle_stop),
+    )
+    try:
+        _policy, summary = train_deep_cfr_nlhe(
+            cfg,
+            on_iter=lambda log: _print_iter_log(log, cfg.iterations),
+            should_stop=lambda: received_signal is not None,
+        )
+    finally:
+        signal.signal(signal.SIGTERM, prev_term)
+        signal.signal(signal.SIGINT, prev_int)
+    return summary, received_signal
+
+
+def _cmd_train(args: argparse.Namespace) -> None:
+    _validate_weight_power_for_iters("adv-weight-power", args.adv_weight_power, args.iters)
+    _validate_weight_power_for_iters("strat-weight-power", args.strat_weight_power, args.iters)
+    if args.min_stack_bb > args.max_stack_bb:
+        raise ValueError(
+            f"--min-stack-bb ({args.min_stack_bb}) must be <= --max-stack-bb ({args.max_stack_bb})"
+        )
+    traversal = _traversal_backend(args)
+    _validate_storage_and_resume_flags(args)
+    storage = _storage_plan(args)
+    resume = _resume_plan(args)
     cfg = NLHETrainConfig(
         iterations=args.iters,
         traversals_per_iter=args.traversals,
@@ -215,35 +261,7 @@ def _cmd_train(args: argparse.Namespace) -> None:  # noqa: C901
         device=args.device,
         use_cuda_graph=not args.no_cuda_graph,
     )
-
-    def on_iter(log: IterLogDict) -> None:
-        print(
-            f"iter {log['iter']:4d}/{cfg.iterations} | "
-            f"trav={log['trav_sec']:.2f}s ({log['nodes_per_sec']:,.0f} nodes/s) | "
-            f"train={log['train_sec']:.2f}s | "
-            f"buf(V/Pi)={log['adv_buf']:,}/{log['strat_buf']:,} | "
-            f"adv_loss={log['adv_loss']:.3f}",
-            flush=True,
-        )
-
-    received_signal: int | None = None
-
-    def handle_stop(signum: int, _frame: object) -> None:
-        nonlocal received_signal
-        if received_signal is None:
-            received_signal = signum
-
-    prev_term, prev_int = (
-        signal.signal(signal.SIGTERM, handle_stop),
-        signal.signal(signal.SIGINT, handle_stop),
-    )
-    try:
-        _policy, summary = train_deep_cfr_nlhe(
-            cfg, on_iter=on_iter, should_stop=lambda: received_signal is not None
-        )
-    finally:
-        signal.signal(signal.SIGTERM, prev_term)
-        signal.signal(signal.SIGINT, prev_int)
+    summary, received_signal = _train_until_stop_signal(cfg)
 
     if args.out_dir:
         out_path = Path(args.out_dir) / "summary.json"
