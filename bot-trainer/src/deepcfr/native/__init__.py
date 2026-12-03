@@ -69,7 +69,15 @@ _SampleTriplet = tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
 _NATIVE_SOURCES = tuple(
-    _DIR / name for name in ("fast_trav.cpp", "hand_eval.cpp", "hand_eval.hpp", "poker.hpp")
+    _DIR / name
+    for name in (
+        "fast_trav.cpp",
+        "hand_eval.cpp",
+        "hand_eval.hpp",
+        "hand_state.hpp",
+        "poker.hpp",
+        "rng.hpp",
+    )
 )
 
 
