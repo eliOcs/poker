@@ -24,7 +24,8 @@ import { NUM_ACTIONS } from "./state.js";
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[], heroIdx: number }} SubgameCombos
- * @typedef {(node: FoldNode | ShowdownNode, reaches: RiverReaches, player: RiverPlayer, outEv: Float32Array) => void} LeafEvaluator
+ * @typedef {{ mode: "dcfr", posDisc: number, stratW: number } | { mode: "avg" }} LeafEvalCtx
+ * @typedef {(node: FoldNode | ShowdownNode, reaches: RiverReaches, player: RiverPlayer, outEv: Float32Array, leafCtx: LeafEvalCtx) => void} LeafEvaluator
  */
 
 const DCFR_ITERS_HU = 16;
@@ -246,10 +247,18 @@ function sumOpponentChildren(node, reaches, strat, depth, outEv, visit) {
   }
 }
 
-/** @param {RiverNode} node @param {RiverReaches} reaches @param {RiverPlayer} player @param {LeafEvaluator} evalLeaf @param {Float32Array} outEv @param {(decision: DecisionNode) => void} onDecision */
-function dispatchRiverNode(node, reaches, player, evalLeaf, outEv, onDecision) {
+/** @param {RiverNode} node @param {RiverReaches} reaches @param {RiverPlayer} player @param {LeafEvaluator} evalLeaf @param {LeafEvalCtx} leafCtx @param {Float32Array} outEv @param {(decision: DecisionNode) => void} onDecision */
+function dispatchRiverNode(
+  node,
+  reaches,
+  player,
+  evalLeaf,
+  leafCtx,
+  outEv,
+  onDecision,
+) {
   if (node.kind !== "decision") {
-    evalLeaf(node, reaches, player, outEv);
+    evalLeaf(node, reaches, player, outEv, leafCtx);
     return;
   }
   onDecision(node);
@@ -262,6 +271,7 @@ function dcfrTraverse(node, ctx, depth, outEv) {
     ctx.reaches,
     ctx.traverser,
     ctx.evalLeaf,
+    { mode: "dcfr", posDisc: ctx.posDisc, stratW: ctx.stratW },
     outEv,
     (decision) => {
       const strat = itemAt(STRAT_BUFS, depth);
@@ -370,6 +380,7 @@ function evaluateHeroActionValues(root, target, combos, initReaches, evalLeaf) {
       reaches,
       heroPlayer,
       evalLeaf,
+      { mode: "avg" },
       outEv,
       (decision) => {
         const strat = itemAt(STRAT_BUFS, depth);

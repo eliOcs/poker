@@ -252,7 +252,9 @@ function evalThreeWayTerminal(outEv, node, reaches, traverser, combos) {
   }
 }
 
-/** @param {Float32Array} out @param {FoldNode | ShowdownNode} node @param {TwoReaches | ThreeReaches} reaches @param {RiverPlayer} p @param {ComboPairs} combos @param {(o: Float32Array, r: Float32Array, h: number) => void} evalSd */
+/** @typedef {(out: Float32Array, reaches: TwoReaches, p: 0 | 1, cMin: number, node: Extract<ShowdownNode, { arity: 2 }>) => void} TwoWayShowdownEvaluator */
+
+/** @param {Float32Array} out @param {FoldNode | ShowdownNode} node @param {TwoReaches | ThreeReaches} reaches @param {RiverPlayer} p @param {ComboPairs} combos @param {TwoWayShowdownEvaluator} evalSd */
 export function dispatchTwoWayTerminal(out, node, reaches, p, combos, evalSd) {
   if (reaches.length !== 2 || node.arity !== 2 || p === 2) {
     throw new Error("Mismatched terminal arity and reach vector");
@@ -266,40 +268,56 @@ export function evalRiverTerminal(outEv, node, reaches, traverser, combos) {
     evalThreeWayTerminal(outEv, node, reaches, traverser, combos);
     return;
   }
-  dispatchTwoWayTerminal(outEv, node, reaches, traverser, combos, (o, r, h) => {
-    evalTwoWayShowdown(o, r, h, combos);
-  });
+  dispatchTwoWayTerminal(
+    outEv,
+    node,
+    reaches,
+    traverser,
+    combos,
+    (o, r, p, cMin) => {
+      evalTwoWayShowdown(o, r[p === 0 ? 1 : 0], 0.5 + cMin, combos);
+    },
+  );
 }
 
-/** @param {Float32Array} outEv @param {Float32Array} rOpp @param {number} halfTotal @param {GroupedCombos} combos */
-export function evalTwoWayShowdown(outEv, rOpp, halfTotal, combos) {
+/** @param {Float32Array} out @param {Float32Array} rOpp @param {number} val @param {ComboPairs} combos */
+export function evalTwoWayFold(out, rOpp, val, combos) {
+  if (computeValidOnly(rOpp, combos, OPP_U) === 0) {
+    out.fill(0, 0, combos.count);
+    return;
+  }
+  for (let i = 0; i < combos.count; i += 1) out[i] = val * f32(OPP_U.valid, i);
+}
+
+/** @param {Float32Array} outEv @param {Float32Array} rOpp @param {number} halfTotal @param {GroupedCombos} combos @param {{ val: number, out: Float32Array }} [fold] */
+export function evalTwoWayShowdown(outEv, rOpp, halfTotal, combos, fold) {
   if (computeShowdownStats(rOpp, combos, OPP_U) === 0) {
     outEv.fill(0, 0, combos.count);
+    fold?.out.fill(0, 0, combos.count);
     return false;
   }
   for (let i = 0; i < combos.count; i += 1) {
+    const valid = f32(OPP_U.valid, i);
     outEv[i] =
-      0.5 * f32(OPP_U.valid, i) +
-      halfTotal * (f32(OPP_U.win, i) - f32(OPP_U.lose, i));
+      0.5 * valid + halfTotal * (f32(OPP_U.win, i) - f32(OPP_U.lose, i));
+    if (fold) fold.out[i] = fold.val * valid;
   }
   return true;
 }
 
-/** @param {Float32Array} out @param {Extract<FoldNode | ShowdownNode, { arity: 2 }>} node @param {TwoReaches} reaches @param {0 | 1} p @param {ComboPairs} combos @param {(o: Float32Array, r: Float32Array, h: number) => void} evalSd */
+/** @param {Float32Array} out @param {Extract<FoldNode | ShowdownNode, { arity: 2 }>} node @param {TwoReaches} reaches @param {0 | 1} p @param {ComboPairs} combos @param {TwoWayShowdownEvaluator} evalSd */
 function evalTwoWayTerminalWith(out, node, reaches, p, combos, evalSd) {
   /** @type {0 | 1} */
   const opp = p === 0 ? 1 : 0;
-  const rOpp = reaches[opp];
   const [cT, cOpp] = [node.contribs[p], node.contribs[opp]];
   if (node.kind === "fold") {
-    const val = node.winner === p ? 1 + cOpp : -cT;
-    if (computeValidOnly(rOpp, combos, OPP_U) === 0) {
-      out.fill(0, 0, combos.count);
-      return;
-    }
-    for (let i = 0; i < combos.count; i += 1)
-      out[i] = val * f32(OPP_U.valid, i);
+    evalTwoWayFold(
+      out,
+      reaches[opp],
+      node.winner === p ? 1 + cOpp : -cT,
+      combos,
+    );
     return;
   }
-  evalSd(out, rOpp, 0.5 + Math.min(cT, cOpp));
+  evalSd(out, reaches, p, Math.min(cT, cOpp), node);
 }

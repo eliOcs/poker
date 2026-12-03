@@ -190,6 +190,7 @@ During training, you can also serve `.pt` checkpoints directly without exporting
 | Concrete `vs home_game_mix` (20–200 BB / 5–15 BB) | `+1,752` / — | **`+1,968.8 ± 450.9`** / **`+393.0 ± 137.8`** |
 | Concrete H2H vs `v6` (24k var / 24k fixed) | baseline | **`+12.1 ± 80.5`** / `-29.0 ± 95.2` mbb/h |
 | Node.js river refinement (exact duplicate river EV) | `+197 ± 124` mbb/river-hand vs pure `v6` (heuristic ranges) | HU: **`+407 ± 218` mbb/river-hand** vs pure `v7` (600 spots; `+446` vs 6 off-tree bots) and **`+180 ± 171`** on 500 non-`v7` pre-river spots (`+413` vs 6 off-tree bots). 3-way: **`+461 ± 306` mbb/3way-river** vs 2× `v7` (`+577` vs 6 off-tree bots) across 360 spots (`v7`, `donk_multiway`, `limp_trapper`) |
+| Node.js HU turn refinement (exact turn+river EV) | — | **`+460.5 ± 366.8` mbb/turn-hand** (`66.2 ms/dec`) on top of `v7` + river search across 500 HU turn spots (`+266.4` on 250 `v7` spots, `+654.5` on 250 noisy/off-tree spots; `+129.8` vs calling station, `+96.7` vs tight nit) |
 
 ### 6. Scaling Plateau Experiment (`v9_768x8_600` on AWS `g6.2xlarge`)
 
@@ -201,5 +202,5 @@ To test whether `v7_512x8_500` was capacity- or compute-limited, we scaled up to
 
 ### 7. Promising Algorithmic Follow-ups
 
-1. **Richer real-time turn subgame search (Node.js):** Production now runs real-time 1,128-combo DCFR+piKL refinement on heads-up turn decisions using blended distilled+heuristic turn entry ranges and texture-stratified river runouts; the next follow-up is adding unified one-bet mini-river continuation leaves when stacks remain behind.
-2. **Variance reduction & adversarial training (VR-MCCFR / PSRO):** Adding baseline subtraction during external-sampling traversal (cutting OOP postflop regret variance that drives BB over-folding) and/or mixing adversarial exploiters into training opponents to close BB defense and turn leaks directly in the blueprint.
+1. **Variance reduction & adversarial training (VR-MCCFR / PSRO):** Adding baseline subtraction during external-sampling traversal (cutting OOP postflop regret variance that drives BB over-folding) and/or mixing adversarial exploiters into training opponents to close BB defense and flop leaks directly in the blueprint.
+2. **Depth-limited flop or 3-way turn search:** Extending real-time subgame refinement beyond heads-up turn and 2–3-way river once blueprint preflop/flop value functions or faster native search primitives are available.

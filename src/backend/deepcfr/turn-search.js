@@ -16,12 +16,18 @@ import {
   buildRiverSubgameTree,
   identifyTurnSubgame,
 } from "./river-tree.js";
+import {
+  createMiniRiverState,
+  evalMiniRiverAcrossRunouts,
+} from "./turn-mini-river.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./river-ranges.js").BoardCombos} BoardCombos
+ * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
+ * @typedef {import("./turn-mini-river.js").MiniRiverState} MiniRiverState
  * @typedef {readonly [CardId, CardId, CardId, CardId]} FourCardBoard
  * @typedef {{ count: 1128, c0: CardId[], c1: CardId[], heroIdx: number, pairIdx: Int32Array }} TurnCombos
  * @typedef {{ card: CardId, weight: number, combos: BoardCombos, turnIdx: Int32Array }} RiverRunout
@@ -210,14 +216,51 @@ export function refineTurnProbs(state, legal, blueprintProbs) {
   const reaches = estimateTurnEntryRanges(state, combos, info.seats);
   const runouts = buildRiverRunouts(board4, combos);
   const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
+  /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, MiniRiverState>} */
+  const miniByNode = new Map();
   const heroEv = solveSubgameDcfr(root, targetNode, reaches, combos, {
-    iters: 8,
-    warmup: 2,
+    iters: 10,
+    warmup: 3,
     players: RIVER_PLAYERS_HU,
-    evalLeaf: (node, r, p, out) => {
-      dispatchTwoWayTerminal(out, node, r, p, combos, (o, rOpp, halfTotal) => {
-        evalShowdownRunouts(o, rOpp, halfTotal, runouts);
-      });
+    evalLeaf: (node, r, p, out, leafCtx) => {
+      dispatchTwoWayTerminal(
+        out,
+        node,
+        r,
+        p,
+        combos,
+        (o, huReaches, player, cMin, sdNode) => {
+          if (sdNode.effRemRatio < 0) {
+            throw new Error("Negative effective remaining stack ratio");
+          }
+          if (sdNode.effRemRatio === 0) {
+            evalShowdownRunouts(
+              o,
+              huReaches[player === 0 ? 1 : 0],
+              0.5 + cMin,
+              runouts,
+            );
+            return;
+          }
+          let mini = miniByNode.get(sdNode);
+          if (!mini) {
+            mini = createMiniRiverState(
+              runouts.runouts.length,
+              cMin,
+              sdNode.effRemRatio,
+            );
+            miniByNode.set(sdNode, mini);
+          }
+          evalMiniRiverAcrossRunouts(
+            o,
+            huReaches,
+            mini,
+            runouts,
+            player,
+            leafCtx,
+          );
+        },
+      );
     },
   });
   if (!heroEv) return undefined;

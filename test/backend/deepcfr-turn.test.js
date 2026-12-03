@@ -3,13 +3,20 @@ import assert from "node:assert";
 import { ALL_CARD_IDS, parseCard } from "../../src/backend/deepcfr/cards.js";
 import { reconstructStateFromRequest } from "../../src/backend/deepcfr/request.js";
 import {
+  NUM_CARDS,
+  RIVER_COMBOS,
   TURN_COMBOS,
+  buildBoardCombos,
   estimateTurnEntryRanges,
 } from "../../src/backend/deepcfr/river-ranges.js";
 import {
   NUM_ACTIONS,
   computeLegalActions,
 } from "../../src/backend/deepcfr/state.js";
+import {
+  createMiniRiverState,
+  evalMiniRiverAcrossRunouts,
+} from "../../src/backend/deepcfr/turn-mini-river.js";
 import {
   refineTurnProbs,
   selectStratifiedRivers,
@@ -193,6 +200,124 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     assert.ok(
       maxDiff > 1e-4,
       `distilled range net should make turn entry ranges sensitive to stack depth (maxDiff=${maxDiff})`,
+    );
+  });
+
+  it("extracts continuation value above static showdown for a polarized range on non-all-in river leaves", () => {
+    assert.throws(() => createMiniRiverState(1, 0, 0), /remaining stack/);
+    /** @type {readonly [import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId]} */
+    const board4 = [
+      parseCard("As"),
+      parseCard("Kh"),
+      parseCard("9d"),
+      parseCard("4c"),
+    ];
+    const riverCard = parseCard("2s");
+    const tc = buildTurnComboPairs(board4);
+    const pairIdx = new Int32Array(NUM_CARDS * NUM_CARDS).fill(-1);
+    for (let i = 0; i < TURN_COMBOS; i += 1) {
+      const a = tc.c0[i];
+      const b = tc.c1[i];
+      assert.ok(a !== undefined && b !== undefined);
+      pairIdx[a * NUM_CARDS + b] = i;
+    }
+    const combos = buildBoardCombos([...board4, riverCard]);
+    const turnIdx = new Int32Array(RIVER_COMBOS);
+    for (let i = 0; i < RIVER_COMBOS; i += 1) {
+      const a = combos.c0[i];
+      const b = combos.c1[i];
+      assert.ok(a !== undefined && b !== undefined);
+      const ti = pairIdx[a * NUM_CARDS + b];
+      assert.ok(ti !== undefined && ti >= 0);
+      turnIdx[i] = ti;
+    }
+    /** @param {string} x @param {string} y */
+    const idxOf = (x, y) => {
+      const [lo, hi] = [parseCard(x), parseCard(y)].sort((u, v) => u - v);
+      assert.ok(lo !== undefined && hi !== undefined);
+      const ti = pairIdx[lo * NUM_CARDS + hi];
+      assert.ok(ti !== undefined && ti >= 0);
+      return ti;
+    };
+
+    const nutsIdx = idxOf("Ad", "Ac");
+    const airIdx = idxOf("7d", "6c");
+    const catcherIdx = idxOf("Ks", "Qd");
+    const rOop = new Float32Array(TURN_COMBOS);
+    const rIp = new Float32Array(TURN_COMBOS);
+    rOop[nutsIdx] = 0.5;
+    rOop[airIdx] = 0.5;
+    rIp[catcherIdx] = 1;
+    /** @type {readonly [Float32Array, Float32Array]} */
+    const reaches = [rOop, rIp];
+    const bundle = {
+      runouts: [{ weight: 1, combos, turnIdx }],
+      comboWeightDenom: new Float32Array(TURN_COMBOS).fill(1),
+    };
+    const mini = createMiniRiverState(1, 0, 2);
+    const outEv = new Float32Array(TURN_COMBOS);
+    for (let t = 1; t <= 30; t += 1) {
+      const a = Math.pow(t, 1.5);
+      const ctx = {
+        mode: /** @type {"dcfr"} */ ("dcfr"),
+        posDisc: a / (a + 1),
+        stratW: t > 5 ? t - 5 : 0,
+      };
+      evalMiniRiverAcrossRunouts(outEv, reaches, mini, bundle, 0, ctx);
+      evalMiniRiverAcrossRunouts(outEv, reaches, mini, bundle, 1, ctx);
+    }
+    evalMiniRiverAcrossRunouts(outEv, reaches, mini, bundle, 0, {
+      mode: "avg",
+    });
+    const nutsEv = outEv[nutsIdx];
+    const airEv = outEv[airIdx];
+    assert.ok(nutsEv !== undefined && airEv !== undefined);
+    assert.ok(
+      nutsEv > 1.25,
+      `polarized nuts should extract river value above static showdown 1.0 (got ${nutsEv})`,
+    );
+    assert.ok(
+      airEv > -0.1,
+      `polarized air should not bleed EV under equilibrium bluffing (got ${airEv})`,
+    );
+  });
+
+  it("rarely folds a nut flush draw on the turn both with deep stacks and when facing a short shove", () => {
+    const f = { type: "fold" };
+    const c = { type: "call" };
+    const preflopAndFlop = [f, f, f, { type: "raise", to: 250 }, f, c, c, c];
+    /** @param {number} stack */
+    const foldProbAtStack = (stack) => {
+      const { state } = reconstructStateFromRequest({
+        id: 205,
+        button: 0,
+        stacks: [stack, stack, stack, stack, stack, stack],
+        seat: 0,
+        hole: ["As", "Qs"],
+        board: ["Ks", "9s", "4d", "2c"],
+        actions: [...preflopAndFlop, { type: "raise", to: 500 }],
+      });
+      const legal = computeLegalActions(state);
+      const bp = new Float32Array(NUM_ACTIONS);
+      for (const act of legal) bp[act.actionId] = 1 / legal.length;
+      const refined = refineTurnProbs(state, legal, bp);
+      assert.ok(refined);
+      const foldAct = legal.find((a) => a.kind === "fold");
+      assert.ok(foldAct);
+      const foldProb = refined[foldAct.actionId];
+      assert.ok(foldProb !== undefined);
+      return foldProb;
+    };
+
+    const deepFold = foldProbAtStack(10000);
+    const shortAllInFold = foldProbAtStack(750);
+    assert.ok(
+      deepFold < 0.2,
+      `nut flush draw should continue deep (${deepFold})`,
+    );
+    assert.ok(
+      shortAllInFold < 0.2,
+      `nut flush draw should continue facing short jam (${shortAllInFold})`,
     );
   });
 });

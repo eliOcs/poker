@@ -28,7 +28,7 @@ import {
  * @typedef {{ kind: "unacted" } | { kind: "acted", atBet: Cents }} RiverActionStatus
  * @typedef {{ kind: "fold" } | { kind: "call" } | { kind: "raise", to: Cents }} TreeAction
  * @typedef {{ kind: "fold", arity: 2, winner: 0 | 1, contribs: readonly [number, number] } | { kind: "fold", arity: 3, winner: RiverPlayer, contribs: ThreeContribs }} FoldNode
- * @typedef {{ kind: "showdown", arity: 2, contribs: readonly [number, number] } | { kind: "showdown", arity: 3, foldedPlayer: RiverPlayer | undefined, contribs: ThreeContribs }} ShowdownNode
+ * @typedef {{ kind: "showdown", arity: 2, contribs: readonly [number, number], effRemRatio: number } | { kind: "showdown", arity: 3, foldedPlayer: RiverPlayer | undefined, contribs: ThreeContribs }} ShowdownNode
  * @typedef {{ kind: "decision", player: RiverPlayer, children: [RiverNode, ...RiverNode[]], regrets: Float32Array, stratSum: Float32Array, isTarget: boolean }} DecisionNode
  * @typedef {FoldNode | ShowdownNode | DecisionNode} RiverNode
  * @typedef {{ arity: 2, player: 0 | 1, bets: RiverCentsPair, rems: RiverCentsPair, folded: readonly [boolean, boolean], statuses: readonly [RiverActionStatus, RiverActionStatus], lastRaiseSize: Cents, raises: number, histIdx: number } | { arity: 3, player: RiverPlayer, bets: RiverCentsTriple, rems: RiverCentsTriple, folded: ThreeFolded, statuses: ThreeStatuses, lastRaiseSize: Cents, raises: number, histIdx: number }} NodeCursor
@@ -503,6 +503,7 @@ function applyCursorAction(cur, act, nextHistIdx, pot0) {
       kind: "showdown",
       arity: 2,
       contribs: [bets[0] / pot0, bets[1] / pot0],
+      effRemRatio: Math.min(rems[0], rems[1]) / pot0,
     },
   };
 }

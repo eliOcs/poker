@@ -219,7 +219,8 @@ remains compatible as a benchmark baseline):
   removal), injecting any observed off-tree river bet sizes into the subgame
   tree. On heads-up turn decisions, it similarly blends the distilled range net
   with preflop/flop heuristics and solves the 1,128-combo turn subgame across
-  texture-stratified river runouts (`source: "search"`); preflop, flop,
+  texture-stratified river runouts with unified one-bet river continuation
+  leaves whenever stacks remain behind (`source: "search"`); preflop, flop,
   multiway turns, and four-or-more-way rivers answer directly from the blueprint
   (`source: "blueprint"`).
 - **Training PyTorch server ([`bot-trainer/`](../../bot-trainer/README.md)):**
