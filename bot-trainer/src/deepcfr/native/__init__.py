@@ -65,6 +65,22 @@ def build_native(force: bool = False) -> Path:
     return _LIB_PATH
 
 
+class _TraversalParams(ctypes.Structure):
+    _fields_ = (
+        ("num_traversals", ctypes.c_int32),
+        ("batch_size", ctypes.c_int32),
+        ("stack_mode", ctypes.c_int32),
+        ("min_stack_bb", ctypes.c_float),
+        ("max_stack_bb", ctypes.c_float),
+        ("max_nodes_per_hand", ctypes.c_int32),
+        ("chance_branches", ctypes.c_int32),
+        ("turn_chance_branches", ctypes.c_int32),
+        ("open_limp_pct", ctypes.c_int32),
+        ("sizing_jitter_pct", ctypes.c_int32),
+        ("seed", ctypes.c_uint64),
+    )
+
+
 def get_native_lib() -> ctypes.CDLL:
     global _lib
     if _lib is not None:
@@ -87,34 +103,20 @@ def get_native_lib() -> ctypes.CDLL:
     ]
     lib.hand_strength_pct_c.restype = ctypes.c_float
 
-    lib.run_traversals_c.argtypes = [
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_float,
-        ctypes.c_float,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_uint64,
-        _INFER_CB_TYPE,
-    ]
+    lib.traversal_params_size_c.argtypes = []
+    lib.traversal_params_size_c.restype = ctypes.c_int64
+    native_size = lib.traversal_params_size_c()
+    if native_size != ctypes.sizeof(_TraversalParams):
+        raise RuntimeError(
+            f"TraversalParams is {native_size} bytes in C++ but "
+            f"{ctypes.sizeof(_TraversalParams)} bytes in Python"
+        )
+
+    lib.run_traversals_c.argtypes = [ctypes.POINTER(_TraversalParams), _INFER_CB_TYPE]
     lib.run_traversals_c.restype = ctypes.c_void_p
 
     lib.stream_traversals_c.argtypes = [
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_float,
-        ctypes.c_float,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.c_uint64,
+        ctypes.POINTER(_TraversalParams),
         _INFER_CB_TYPE,
         _WAVE_CB_TYPE,
         ctypes.POINTER(ctypes.c_int64),
@@ -275,20 +277,18 @@ def _invoke_native_traversals(
             return 1
 
     cb = _INFER_CB_TYPE(_infer_cb)
-    sm_int = _STACK_MODE_TO_INT[stack_mode]
-    common_args = (
-        int(num_traversals),
-        int(batch_size),
-        sm_int,
-        float(min_stack_bb),
-        float(max_stack_bb),
-        int(max_nodes_per_hand),
-        int(chance_branches),
-        int(turn_chance_branches),
-        int(open_limp_pct),
-        int(sizing_jitter_pct),
-        int(seed) & 0xFFFFFFFFFFFFFFFF,
-        cb,
+    params = _TraversalParams(
+        num_traversals=num_traversals,
+        batch_size=batch_size,
+        stack_mode=_STACK_MODE_TO_INT[stack_mode],
+        min_stack_bb=min_stack_bb,
+        max_stack_bb=max_stack_bb,
+        max_nodes_per_hand=max_nodes_per_hand,
+        chance_branches=chance_branches,
+        turn_chance_branches=turn_chance_branches,
+        open_limp_pct=open_limp_pct,
+        sizing_jitter_pct=sizing_jitter_pct,
+        seed=seed & 0xFFFFFFFFFFFFFFFF,
     )
     if wave_fn is not None:
 
@@ -315,7 +315,8 @@ def _invoke_native_traversals(
         wcb = _WAVE_CB_TYPE(_wave_cb)
         n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
         rc = lib.stream_traversals_c(
-            *common_args,
+            ctypes.byref(params),
+            cb,
             wcb,
             ctypes.byref(n_nodes),
             ctypes.byref(adv_n),
@@ -340,7 +341,7 @@ def _invoke_native_traversals(
             },
         )
 
-    handle = lib.run_traversals_c(*common_args)
+    handle = lib.run_traversals_c(ctypes.byref(params), cb)
     if callback_error:
         raise callback_error[0]
     if not handle:

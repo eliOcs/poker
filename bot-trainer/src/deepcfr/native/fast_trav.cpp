@@ -1378,6 +1378,20 @@ using WaveCallback = int32_t (*)(int64_t adv_n, const float* adv_feats, const ui
                                  const float* adv_regrets, int64_t strat_n, const float* strat_feats,
                                  const uint8_t* strat_masks, const float* strat_probs);
 
+struct TraversalParams {
+  int32_t num_traversals;
+  int32_t batch_size;
+  int32_t stack_mode;
+  float min_stack_bb;
+  float max_stack_bb;
+  int32_t max_nodes_per_hand;
+  int32_t chance_branches;
+  int32_t turn_chance_branches;
+  int32_t open_limp_pct;
+  int32_t sizing_jitter_pct;
+  uint64_t seed;
+};
+
 struct BatchResult {
   std::vector<float> adv_feats;
   std::vector<uint8_t> adv_masks;
@@ -1748,11 +1762,10 @@ float hand_strength_pct_c(int32_t c0, int32_t c1, const int32_t* vis_board, int3
   return compute_single_hand_strength_pct(c0, c1, vis_board, vis);
 }
 
-bool run_traversals_impl(int32_t num_traversals, int32_t batch_size, int32_t stack_mode, float min_stack_bb,
-                         float max_stack_bb, int32_t max_nodes_per_hand, int32_t chance_branches,
-                         int32_t turn_chance_branches, int32_t open_limp_pct, int32_t sizing_jitter_pct, uint64_t seed,
-                         InferCallback infer_cb, WaveCallback wave_cb, BatchResult& res, int64_t& total_adv,
-                         int64_t& total_strat) {
+bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, WaveCallback wave_cb, BatchResult& res,
+                         int64_t& total_adv, int64_t& total_strat) {
+  const auto [num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand, chance_branches,
+              turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed] = params;
   constexpr float MAX_STACK_BB = static_cast<float>(INT32_MAX / (16 * BIG_BLIND));
   if (num_traversals < 0 || batch_size <= 0 || max_nodes_per_hand <= 0 || chance_branches < 1 ||
       chance_branches > MAX_BOARDS || turn_chance_branches < 1 || turn_chance_branches > MAX_BOARDS ||
@@ -1848,36 +1861,30 @@ bool run_traversals_impl(int32_t num_traversals, int32_t batch_size, int32_t sta
   return true;
 }
 
-void* run_traversals_c(int32_t num_traversals, int32_t batch_size, int32_t stack_mode, float min_stack_bb,
-                       float max_stack_bb, int32_t max_nodes_per_hand, int32_t chance_branches,
-                       int32_t turn_chance_branches, int32_t open_limp_pct, int32_t sizing_jitter_pct, uint64_t seed,
-                       InferCallback infer_cb) {
+int64_t traversal_params_size_c() { return sizeof(TraversalParams); }
+
+void* run_traversals_c(const TraversalParams* params, InferCallback infer_cb) {
+  if (params == nullptr) return nullptr;
   auto* res = new BatchResult();
   int64_t total_adv = 0;
   int64_t total_strat = 0;
-  if (!run_traversals_impl(num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand,
-                           chance_branches, turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, infer_cb,
-                           nullptr, *res, total_adv, total_strat)) {
+  if (!run_traversals_impl(*params, infer_cb, nullptr, *res, total_adv, total_strat)) {
     delete res;
     return nullptr;
   }
   return res;
 }
 
-int32_t stream_traversals_c(int32_t num_traversals, int32_t batch_size, int32_t stack_mode, float min_stack_bb,
-                            float max_stack_bb, int32_t max_nodes_per_hand, int32_t chance_branches,
-                            int32_t turn_chance_branches, int32_t open_limp_pct, int32_t sizing_jitter_pct,
-                            uint64_t seed, InferCallback infer_cb, WaveCallback wave_cb, int64_t* out_nodes,
-                            int64_t* out_adv_n, int64_t* out_strat_n) {
-  if (wave_cb == nullptr || out_nodes == nullptr || out_adv_n == nullptr || out_strat_n == nullptr) { return 1; }
+int32_t stream_traversals_c(const TraversalParams* params, InferCallback infer_cb, WaveCallback wave_cb,
+                            int64_t* out_nodes, int64_t* out_adv_n, int64_t* out_strat_n) {
+  if (params == nullptr || wave_cb == nullptr || out_nodes == nullptr || out_adv_n == nullptr ||
+      out_strat_n == nullptr) {
+    return 1;
+  }
   BatchResult wave_res{};
   int64_t total_adv = 0;
   int64_t total_strat = 0;
-  if (!run_traversals_impl(num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand,
-                           chance_branches, turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, infer_cb,
-                           wave_cb, wave_res, total_adv, total_strat)) {
-    return 1;
-  }
+  if (!run_traversals_impl(*params, infer_cb, wave_cb, wave_res, total_adv, total_strat)) return 1;
   *out_nodes = wave_res.nodes_visited;
   *out_adv_n = total_adv;
   *out_strat_n = total_strat;
