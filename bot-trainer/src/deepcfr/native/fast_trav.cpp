@@ -1,16 +1,13 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <optional>
 #include <variant>
 #include <vector>
-
-#ifdef _OPENMP
-#include <omp.h>
-#endif
 
 namespace {
 
@@ -1338,7 +1335,7 @@ struct ChanceExpansion {
 struct TraverserExpansion {
   int32_t child_start;
   int8_t child_count;
-  int8_t child_actions[NUM_ACTIONS];
+  uint8_t child_actions[NUM_ACTIONS];
   int32_t feat_offset;
   uint8_t mask[NUM_ACTIONS];
   float probs[NUM_ACTIONS];
@@ -1371,9 +1368,7 @@ struct BatchResult {
   int64_t strat_count = 0;
 };
 
-}  // namespace
-
-enum class StackMode : int32_t {
+enum class StackMode : uint8_t {
   Fixed = 0,
   Variable = 1,
 };
@@ -1429,8 +1424,8 @@ void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, in
     d.allow_non_sb_open_limp = pct_bucket < open_limp_pct;
     d.sizing = DealSizing{};
     for (int s = 0; s < NUM_SEATS; ++s) {
-      d.hole[s][0] = deck[s * 2];
-      d.hole[s][1] = deck[s * 2 + 1];
+      d.hole[s][0] = deck[2 * static_cast<size_t>(s)];
+      d.hole[s][1] = deck[2 * static_cast<size_t>(s) + 1];
     }
     int32_t rem0[40];
     for (int r_i = 0; r_i < 40; ++r_i) rem0[r_i] = deck[12 + r_i];
@@ -1519,7 +1514,13 @@ inline void spawn_chance_children(int32_t chance_nid, ChanceSplitKind kind, cons
       bnode.state.river = deal.rivers[b].primary;
     } else {
       const BoardRunouts& br = deal.rivers[base_st.board_idx];
-      bnode.state.river = (b == 0) ? br.primary : br.alternate.value();
+      if (b == 0) {
+        bnode.state.river = br.primary;
+      } else if (br.alternate) {
+        bnode.state.river = *br.alternate;
+      } else {
+        std::abort();
+      }
     }
     int32_t bid = static_cast<int32_t>(nodes.size());
     nodes.push_back(bnode);
@@ -1587,7 +1588,7 @@ bool expand_wave_frontier(const std::vector<DealData>& deals, std::vector<TreeNo
         int8_t trav_seat = nodes[nid].traverser;
         int32_t c_start = static_cast<int32_t>(nodes.size());
         int8_t c_cnt = 0;
-        int8_t c_acts[NUM_ACTIONS];
+        uint8_t c_acts[NUM_ACTIONS];
         int32_t pending_chance[NUM_ACTIONS];
         ChanceSplitKind pending_kind[NUM_ACTIONS];
         int n_pending = 0;
@@ -1613,7 +1614,7 @@ bool expand_wave_frontier(const std::vector<DealData>& deals, std::vector<TreeNo
           } else {
             next_frontier.push_back(cid);
           }
-          c_acts[c_cnt++] = static_cast<int8_t>(a);
+          c_acts[c_cnt++] = static_cast<uint8_t>(a);
           hand_node_counts[h_idx]++;
         }
         int last_pos = -1;
@@ -1701,12 +1702,14 @@ void backup_wave_values(std::vector<TreeNode>& nodes, const std::vector<float>& 
   }
 }
 
+}  // namespace
+
 extern "C" {
 
 void eval_7cards_c(const int32_t* cards, int32_t n, int32_t* out_scores) {
   init_tables();
 #pragma omp parallel for schedule(static) if (n > 256)
-  for (int32_t i = 0; i < n; ++i) { out_scores[i] = eval_hand_5to7(cards + i * 7, 7); }
+  for (int32_t i = 0; i < n; ++i) { out_scores[i] = eval_hand_5to7(cards + static_cast<ptrdiff_t>(i) * 7, 7); }
 }
 
 float hand_strength_pct_c(int32_t c0, int32_t c1, const int32_t* vis_board, int32_t vis) {
@@ -1769,7 +1772,7 @@ bool run_traversals_impl(int32_t num_traversals, int32_t batch_size, int32_t sta
     int32_t num_deals = (cur_b + NUM_SEATS - 1) / NUM_SEATS;
     deals.resize(num_deals);
     nodes.clear();
-    nodes.reserve(cur_b * 64);
+    nodes.reserve(static_cast<size_t>(cur_b) * 64);
     hand_node_counts.assign(cur_b, 1);
     trav_feats_store.clear();
 

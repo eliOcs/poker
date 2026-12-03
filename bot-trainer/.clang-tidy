@@ -1,0 +1,19 @@
+# Disabled checks:
+# easily-swappable-parameters and const-correctness are style;
+# signed-bitwise flags the rank and suit bit masks, which are small non-negative
+# ints; non-private-member-variables flags plain data structs.
+Checks: >
+  -*,
+  bugprone-*,
+  clang-analyzer-*,
+  misc-*,
+  performance-*,
+  portability-*,
+  -bugprone-easily-swappable-parameters,
+  -bugprone-signed-bitwise,
+  -misc-const-correctness,
+  -misc-non-private-member-variables-in-classes
+WarningsAsErrors: "*"
+CheckOptions:
+  # Chip counts and card indices become float features by design.
+  bugprone-narrowing-conversions.WarnOnIntegerToFloatingPointNarrowingConversion: false

@@ -18,6 +18,7 @@ fi
 "$venv_bin/lint-imports"
 
 "$venv_bin/clang-format" --dry-run --Werror src/deepcfr/native/fast_trav.cpp
+"$venv_bin/clang-tidy" --quiet src/deepcfr/native/fast_trav.cpp -- -std=c++17 -fopenmp
 
 g++ -fsyntax-only -std=c++17 -fopenmp \
   -Wall -Wextra -Wpedantic -Wshadow -Wnull-dereference -Wformat=2 \
