@@ -295,7 +295,9 @@ def deal_hand(
     else:
         ranks_list = hand_ranks
 
-    seats: list[SeatState] = [FoldedSeat(stack=0) if st == 0 else ActiveSeat(stack=st) for st in stacks]
+    seats: list[SeatState] = [
+        FoldedSeat(stack=0) if st == 0 else ActiveSeat(stack=st) for st in stacks
+    ]
     street_bets = [0] * n
     total_bets = [0] * n
     has_acted = [False] * n
@@ -390,17 +392,22 @@ def sample_random_hands(
         and np.isfinite(max_stack_bb)
         and 2.0 <= min_stack_bb <= max_stack_bb
     ):
-        raise ValueError(f"Expected 2.0 <= min_stack_bb <= max_stack_bb, got {min_stack_bb}..{max_stack_bb}")
+        raise ValueError(
+            f"Expected 2.0 <= min_stack_bb <= max_stack_bb, got {min_stack_bb}..{max_stack_bb}"
+        )
     min_chips = int(np.ceil(min_stack_bb * BIG_BLIND))
     max_chips = int(np.floor(max_stack_bb * BIG_BLIND))
     if min_chips > max_chips:
-        raise ValueError(f"Stack range {min_stack_bb}..{max_stack_bb} bb contains no whole chip amount")
+        raise ValueError(
+            f"Stack range {min_stack_bb}..{max_stack_bb} bb contains no whole chip amount"
+        )
 
     def _snap_chip(depth_bb: float) -> int:
         raw = int(round(depth_bb * BIG_BLIND / 50.0) * 50)
         if min_chips <= raw <= max_chips:
             return raw
         return max(min_chips, min(max_chips, round(depth_bb * BIG_BLIND)))
+
     cards_needed = num_seats * 2 + 5
     decks = np.empty((count, cards_needed), dtype=np.int32)
     for i in range(count):
@@ -428,7 +435,9 @@ def sample_random_hands(
                 depth_bb = float(np.exp(rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb))))
                 st = [_snap_chip(depth_bb)] * num_seats
             else:
-                depths = np.exp(rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb), size=num_seats))
+                depths = np.exp(
+                    rng.uniform(np.log(min_stack_bb), np.log(max_stack_bb), size=num_seats)
+                )
                 st = [_snap_chip(float(d)) for d in depths]
 
         hole_list = [
@@ -495,7 +504,9 @@ def _resolve_showdown_payoffs(
         eligible = [i for i in live if total_bets[i] >= lvl]
         if layer_chips > 0:
             if not eligible:
-                raise RuntimeError(f"positive side-pot layer ({layer_chips}) has no eligible live player")
+                raise RuntimeError(
+                    f"positive side-pot layer ({layer_chips}) has no eligible live player"
+                )
             best_rank = max(hand_ranks[i] for i in eligible)
             winners = [i for i in eligible if hand_ranks[i] == best_rank]
             share, rem = divmod(layer_chips, len(winners))
@@ -567,11 +578,15 @@ def validate_concrete_action_for_state(state: NLHEState, action: ConcreteAction)
             raise ValueError(
                 f"illegal raise to {action.to} for seat {actor} (min={min_to}, all_in={all_in_to})"
             )
-    elif isinstance(action, FoldAction) and not can_seat_fold(state.current_bet, state.street_bets[actor]):
+    elif isinstance(action, FoldAction) and not can_seat_fold(
+        state.current_bet, state.street_bets[actor]
+    ):
         raise ValueError(f"seat {actor} cannot fold when facing no bet")
 
 
-def _record_raise_aggressor(aggressors: AggressorState, street: Street, seat: int) -> AggressorState:
+def _record_raise_aggressor(
+    aggressors: AggressorState, street: Street, seat: int
+) -> AggressorState:
     if street == 0:
         return WithPreflopAggressor(preflop=seat, last=seat)
     if isinstance(aggressors, WithPreflopAggressor):

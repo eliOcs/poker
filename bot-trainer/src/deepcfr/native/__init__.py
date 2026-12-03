@@ -265,7 +265,9 @@ def _invoke_native_traversals(
             probs = infer_fn(feats_view, masks_view)
             probs_arr = np.asarray(probs, dtype=np.float32)
             if probs_arr.shape != (n, NUM_ACTIONS):
-                raise ValueError(f"infer_fn returned shape {probs_arr.shape}, expected {(n, NUM_ACTIONS)}")
+                raise ValueError(
+                    f"infer_fn returned shape {probs_arr.shape}, expected {(n, NUM_ACTIONS)}"
+                )
             np.copyto(probs_out, probs_arr, casting="no")
             return 0
         except BaseException as exc:
@@ -289,6 +291,7 @@ def _invoke_native_traversals(
         cb,
     )
     if wave_fn is not None:
+
         def _wave_cb(
             adv_n: int,
             adv_f: CPointer[ctypes.c_float],
@@ -327,11 +330,15 @@ def _invoke_native_traversals(
             np.empty((0, NUM_ACTIONS), dtype=np.bool_),
             np.empty((0, NUM_ACTIONS), dtype=np.float32),
         )
-        return empty, empty, {
-            "nodes_visited": int(n_nodes.value),
-            "adv_samples": int(adv_n.value),
-            "strat_samples": int(strat_n.value),
-        }
+        return (
+            empty,
+            empty,
+            {
+                "nodes_visited": int(n_nodes.value),
+                "adv_samples": int(adv_n.value),
+                "strat_samples": int(strat_n.value),
+            },
+        )
 
     handle = lib.run_traversals_c(*common_args)
     if callback_error:
@@ -341,13 +348,27 @@ def _invoke_native_traversals(
 
     try:
         n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
-        adv_f, adv_m, adv_r = ctypes.POINTER(ctypes.c_float)(), ctypes.POINTER(ctypes.c_uint8)(), ctypes.POINTER(ctypes.c_float)()
-        strat_f, strat_m, strat_p = ctypes.POINTER(ctypes.c_float)(), ctypes.POINTER(ctypes.c_uint8)(), ctypes.POINTER(ctypes.c_float)()
+        adv_f, adv_m, adv_r = (
+            ctypes.POINTER(ctypes.c_float)(),
+            ctypes.POINTER(ctypes.c_uint8)(),
+            ctypes.POINTER(ctypes.c_float)(),
+        )
+        strat_f, strat_m, strat_p = (
+            ctypes.POINTER(ctypes.c_float)(),
+            ctypes.POINTER(ctypes.c_uint8)(),
+            ctypes.POINTER(ctypes.c_float)(),
+        )
         lib.get_batch_result_c(
             handle,
             ctypes.byref(n_nodes),
-            ctypes.byref(adv_n), ctypes.byref(adv_f), ctypes.byref(adv_m), ctypes.byref(adv_r),
-            ctypes.byref(strat_n), ctypes.byref(strat_f), ctypes.byref(strat_m), ctypes.byref(strat_p),
+            ctypes.byref(adv_n),
+            ctypes.byref(adv_f),
+            ctypes.byref(adv_m),
+            ctypes.byref(adv_r),
+            ctypes.byref(strat_n),
+            ctypes.byref(strat_f),
+            ctypes.byref(strat_m),
+            ctypes.byref(strat_p),
         )
         na, ns = int(adv_n.value), int(strat_n.value)
         return (

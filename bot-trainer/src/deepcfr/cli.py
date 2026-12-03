@@ -60,7 +60,9 @@ from deepcfr.trainer_nlhe import (
 def _cmd_leduc_verify(args: argparse.Namespace) -> None:
     device = args.device
     game = compile_leduc(device)
-    print(f"Compiled Leduc Hold'em on {device}: {game.num_nodes} nodes, {game.num_infosets} infosets, {game.num_ia} (I,a) pairs")
+    print(
+        f"Compiled Leduc Hold'em on {device}: {game.num_nodes} nodes, {game.num_infosets} infosets, {game.num_ia} (I,a) pairs"
+    )
 
     s_eager = GpuCfrSolver(game)
     st_eager = s_eager.solve(args.cfr_iters, use_cuda_graph=False)
@@ -96,7 +98,9 @@ def _cmd_leduc_verify(args: argparse.Namespace) -> None:
             f"  [Deep CFR Leduc] iter={pt.iteration:3d} | "
             f"exploitability={pt.exploitability:.4f} | adv_loss={pt.adv_loss:.3f}"
         )
-    print(f"[Deep CFR Final] exploitability={res.final_exploitability:.4f} | gv_p0={res.final_game_value_p0:.5f}")
+    print(
+        f"[Deep CFR Final] exploitability={res.final_exploitability:.4f} | gv_p0={res.final_game_value_p0:.5f}"
+    )
 
 
 def _validate_weight_power_for_iters(name: str, power: float, iterations: int) -> None:
@@ -144,12 +148,22 @@ def _cmd_train(args: argparse.Namespace) -> None:
         if args.no_stratified_reservoir or not args.out_dir:
             raise ValueError("--sdcfr-snapshot-every requires stratified reservoirs and --out-dir")
         storage = StratifiedReservoir(
-            checkpoints=DistilledCheckpoints(args.out_dir, args.save_every, args.sdcfr_snapshot_every, args.sdcfr_max_snapshots, args.save_state_every),
+            checkpoints=DistilledCheckpoints(
+                args.out_dir,
+                args.save_every,
+                args.sdcfr_snapshot_every,
+                args.sdcfr_max_snapshots,
+                args.save_state_every,
+            ),
             profile=strat_profile,
         )
     else:
         checkpoints = (
-            StandardCheckpoints(out_dir=args.out_dir, save_every=args.save_every, save_state_every=args.save_state_every)
+            StandardCheckpoints(
+                out_dir=args.out_dir,
+                save_every=args.save_every,
+                save_state_every=args.save_state_every,
+            )
             if args.out_dir
             else None
         )
@@ -217,9 +231,14 @@ def _cmd_train(args: argparse.Namespace) -> None:
         if received_signal is None:
             received_signal = signum
 
-    prev_term, prev_int = signal.signal(signal.SIGTERM, handle_stop), signal.signal(signal.SIGINT, handle_stop)
+    prev_term, prev_int = (
+        signal.signal(signal.SIGTERM, handle_stop),
+        signal.signal(signal.SIGINT, handle_stop),
+    )
     try:
-        _policy, summary = train_deep_cfr_nlhe(cfg, on_iter=on_iter, should_stop=lambda: received_signal is not None)
+        _policy, summary = train_deep_cfr_nlhe(
+            cfg, on_iter=on_iter, should_stop=lambda: received_signal is not None
+        )
     finally:
         signal.signal(signal.SIGTERM, prev_term)
         signal.signal(signal.SIGINT, prev_int)
@@ -229,7 +248,10 @@ def _cmd_train(args: argparse.Namespace) -> None:
         out_path.parent.mkdir(parents=True, exist_ok=True)
         out_path.write_text(json.dumps(summary, indent=2))
     if summary["stopped_early"]:
-        print(f"Training paused at iter {summary['completed_iteration']}/{cfg.iterations} in {summary['total_sec']:.1f}s", flush=True)
+        print(
+            f"Training paused at iter {summary['completed_iteration']}/{cfg.iterations} in {summary['total_sec']:.1f}s",
+            flush=True,
+        )
         if received_signal is not None:
             sys.exit(128 + received_signal)
         return
@@ -244,7 +266,9 @@ def _cmd_train(args: argparse.Namespace) -> None:
 
 def _cmd_eval(args: argparse.Namespace) -> None:
     policy, meta = load_policy(args.blueprint, device=args.device, mode=args.mode)
-    print(f"Loaded {args.blueprint} (iter={meta.iteration}, mode={args.mode}, device={args.device})")
+    print(
+        f"Loaded {args.blueprint} (iter={meta.iteration}, mode={args.mode}, device={args.device})"
+    )
     hero = NeuralAgent(policy)
 
     for opp in args.opponents:
@@ -280,13 +304,13 @@ def _cmd_eval(args: argparse.Namespace) -> None:
         print(
             f"  Acevedo MPT 100bb preflop ({len(rep.spots)} spots): "
             f"mean_L1={rep.overall_l1:.3f} (0=exact, 2=opp) | "
-            f"top1={rep.overall_top1*100:.1f}% | allin_freq={rep.overall_allin_freq*100:.2f}%"
+            f"top1={rep.overall_top1 * 100:.1f}% | allin_freq={rep.overall_allin_freq * 100:.2f}%"
         )
         if args.verbose:
             for s in rep.spots:
                 print(
-                    f"    {s.chart_key:16s}: L1={s.mean_l1:.3f} | top1={s.top1_agreement*100:5.1f}% | "
-                    f"VPIP bot={s.bot_vpip*100:4.1f}% vs ref={s.ref_vpip*100:4.1f}% | jam={s.bot_allin_freq*100:4.1f}%"
+                    f"    {s.chart_key:16s}: L1={s.mean_l1:.3f} | top1={s.top1_agreement * 100:5.1f}% | "
+                    f"VPIP bot={s.bot_vpip * 100:4.1f}% vs ref={s.ref_vpip * 100:4.1f}% | jam={s.bot_allin_freq * 100:4.1f}%"
                 )
 
 
@@ -401,8 +425,8 @@ def _cmd_eval_offtree(args: argparse.Namespace) -> None:
         rep = evaluate_acevedo_preflop(policy.predict_batch, ranges_path)
         print(
             f"  Acevedo MPT 100bb preflop ({len(rep.spots)} spots): "
-            f"mean_L1={rep.overall_l1:.3f} | top1={rep.overall_top1*100:.1f}% | "
-            f"allin_freq={rep.overall_allin_freq*100:.2f}%"
+            f"mean_L1={rep.overall_l1:.3f} | top1={rep.overall_top1 * 100:.1f}% | "
+            f"allin_freq={rep.overall_allin_freq * 100:.2f}%"
         )
         spot_map = {
             s.chart_key: {
@@ -423,8 +447,8 @@ def _cmd_eval_offtree(args: argparse.Namespace) -> None:
         if args.verbose:
             for s in rep.spots:
                 print(
-                    f"    {s.chart_key:16s}: L1={s.mean_l1:.3f} | top1={s.top1_agreement*100:5.1f}% | "
-                    f"VPIP bot={s.bot_vpip*100:4.1f}% vs ref={s.ref_vpip*100:4.1f}% | jam={s.bot_allin_freq*100:4.1f}%"
+                    f"    {s.chart_key:16s}: L1={s.mean_l1:.3f} | top1={s.top1_agreement * 100:5.1f}% | "
+                    f"VPIP bot={s.bot_vpip * 100:4.1f}% vs ref={s.ref_vpip * 100:4.1f}% | jam={s.bot_allin_freq * 100:4.1f}%"
                 )
 
     if args.out_json:
@@ -542,7 +566,7 @@ def _cmd_vs_engine(args: argparse.Namespace) -> None:
                 print(
                     f"  noregrets Acevedo MPT 100bb preflop ({len(preflop.spots)} spots): "
                     f"mean_L1={preflop.overall_l1:.3f} | "
-                    f"top1={preflop.overall_top1*100:.1f}% | allin_freq={preflop.overall_allin_freq*100:.2f}%"
+                    f"top1={preflop.overall_top1 * 100:.1f}% | allin_freq={preflop.overall_allin_freq * 100:.2f}%"
                 )
 
 
@@ -649,7 +673,9 @@ def main(argv: list[str] | None = None) -> None:
     sub = parser.add_subparsers(dest="command", required=True)
     default_dev = "cuda" if torch.cuda.is_available() else "cpu"
 
-    p_lv = sub.add_parser("leduc-verify", help="Verify GPU-CFR (2609.11923) and Deep CFR (1811.00164) on Leduc")
+    p_lv = sub.add_parser(
+        "leduc-verify", help="Verify GPU-CFR (2609.11923) and Deep CFR (1811.00164) on Leduc"
+    )
     p_lv.add_argument("--device", default=default_dev)
     p_lv.add_argument("--cfr-iters", type=_positive_int, default=2000)
     p_lv.add_argument("--deep-iters", type=_positive_int, default=60)
@@ -673,25 +699,84 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
     p_tr.add_argument("--min-stack-bb", type=_stack_bb_float, default=15.0)
     p_tr.add_argument("--max-stack-bb", type=_stack_bb_float, default=400.0)
-    p_tr.add_argument("--buf-cap", type=_positive_int, default=3_600_000, help="Reservoir buffer capacity")
-    p_tr.add_argument("--max-nodes", type=_positive_int, default=384, help="Max external-sampling nodes per hand")
-    p_tr.add_argument("--chance-branches", type=int, choices=[1, 2], default=None, help="Flop boards averaged per preflop->flop transition (native default: 2)")
-    p_tr.add_argument("--turn-chance-branches", type=int, choices=[1, 2], default=1, help="River cards averaged per turn->river transition (native default: 1)")
-    p_tr.add_argument("--open-limp-pct", type=_percent_int, default=None, help="Percent of deals allowing non-SB open-limps during training (native default: 20)")
-    p_tr.add_argument("--sizing-jitter-pct", type=_percent_int, default=0, help="Percent of deals using continuous off-tree bet-size jitter")
-    p_tr.add_argument("--reservoir-strat", choices=["v6", "v7", "v8"], default=None, help="Stratified reservoir bucketing profile (default: v6=5-bucket; v7=7-bucket; v8=8-bucket w/ multiway postflop)")
-    p_tr.add_argument("--resume-from", default=None, help="Optional checkpoint .pt to warm-seed continuation training")
-    p_tr.add_argument("--resume-warm-passes", type=_non_negative_int, default=6, help="Warm-fill traversal passes when resuming")
-    p_tr.add_argument("--resume-state", default=None, help="Path to train_state.pt for exact lossless resumption")
-    p_tr.add_argument("--auto-resume", action="store_true", help="Resume from <out-dir>/train_state.pt if present")
-    p_tr.add_argument("--save-state-every", type=_non_negative_int, default=0, help="Persist full resumable train_state.pt every N iterations")
+    p_tr.add_argument(
+        "--buf-cap", type=_positive_int, default=3_600_000, help="Reservoir buffer capacity"
+    )
+    p_tr.add_argument(
+        "--max-nodes", type=_positive_int, default=384, help="Max external-sampling nodes per hand"
+    )
+    p_tr.add_argument(
+        "--chance-branches",
+        type=int,
+        choices=[1, 2],
+        default=None,
+        help="Flop boards averaged per preflop->flop transition (native default: 2)",
+    )
+    p_tr.add_argument(
+        "--turn-chance-branches",
+        type=int,
+        choices=[1, 2],
+        default=1,
+        help="River cards averaged per turn->river transition (native default: 1)",
+    )
+    p_tr.add_argument(
+        "--open-limp-pct",
+        type=_percent_int,
+        default=None,
+        help="Percent of deals allowing non-SB open-limps during training (native default: 20)",
+    )
+    p_tr.add_argument(
+        "--sizing-jitter-pct",
+        type=_percent_int,
+        default=0,
+        help="Percent of deals using continuous off-tree bet-size jitter",
+    )
+    p_tr.add_argument(
+        "--reservoir-strat",
+        choices=["v6", "v7", "v8"],
+        default=None,
+        help="Stratified reservoir bucketing profile (default: v6=5-bucket; v7=7-bucket; v8=8-bucket w/ multiway postflop)",
+    )
+    p_tr.add_argument(
+        "--resume-from",
+        default=None,
+        help="Optional checkpoint .pt to warm-seed continuation training",
+    )
+    p_tr.add_argument(
+        "--resume-warm-passes",
+        type=_non_negative_int,
+        default=6,
+        help="Warm-fill traversal passes when resuming",
+    )
+    p_tr.add_argument(
+        "--resume-state", default=None, help="Path to train_state.pt for exact lossless resumption"
+    )
+    p_tr.add_argument(
+        "--auto-resume", action="store_true", help="Resume from <out-dir>/train_state.pt if present"
+    )
+    p_tr.add_argument(
+        "--save-state-every",
+        type=_non_negative_int,
+        default=0,
+        help="Persist full resumable train_state.pt every N iterations",
+    )
     p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.0)
     p_tr.add_argument("--strat-weight-power", type=_non_negative_float, default=2.0)
-    p_tr.add_argument("--no-weighted-reservoir", action="store_true", help="Use uniform Vitter R reservoir")
-    p_tr.add_argument("--no-stratified-reservoir", action="store_true", help="Disable per-street stratified reservoirs")
-    p_tr.add_argument("--no-normalize-adv", action="store_true", help="Disable pot+stack infoset regret scaling")
+    p_tr.add_argument(
+        "--no-weighted-reservoir", action="store_true", help="Use uniform Vitter R reservoir"
+    )
+    p_tr.add_argument(
+        "--no-stratified-reservoir",
+        action="store_true",
+        help="Disable per-street stratified reservoirs",
+    )
+    p_tr.add_argument(
+        "--no-normalize-adv", action="store_true", help="Disable pot+stack infoset regret scaling"
+    )
     p_tr.add_argument("--no-amp", action="store_true", help="Disable BF16 mixed-precision training")
-    p_tr.add_argument("--no-native", action="store_true", help="Disable C++/OpenMP traversal accelerator")
+    p_tr.add_argument(
+        "--no-native", action="store_true", help="Disable C++/OpenMP traversal accelerator"
+    )
     p_tr.add_argument("--warm-start-adv", action="store_true")
     p_tr.add_argument("--no-cuda-graph", action="store_true")
     p_tr.add_argument("--seed", type=_non_negative_int, default=42)
@@ -702,7 +787,9 @@ def main(argv: list[str] | None = None) -> None:
     p_tr.add_argument("--sdcfr-max-snapshots", type=_positive_int, default=24)
     p_tr.set_defaults(func=_cmd_train)
 
-    p_ev = sub.add_parser("eval", help="Evaluate trained checkpoint vs recreational bots, LBR & Acevedo MPT")
+    p_ev = sub.add_parser(
+        "eval", help="Evaluate trained checkpoint vs recreational bots, LBR & Acevedo MPT"
+    )
     p_ev.add_argument("--blueprint", required=True)
     p_ev.add_argument(
         "--opponents",
@@ -719,7 +806,9 @@ def main(argv: list[str] | None = None) -> None:
     p_ev.add_argument("--verbose", action="store_true")
     p_ev.set_defaults(func=_cmd_eval)
 
-    p_eo = sub.add_parser("eval-offtree", help="GPU-batched concrete off-tree, short-stack, and H2H evaluation")
+    p_eo = sub.add_parser(
+        "eval-offtree", help="GPU-batched concrete off-tree, short-stack, and H2H evaluation"
+    )
     p_eo.add_argument("--blueprint", required=True)
     p_eo.add_argument(
         "--pools",
@@ -731,7 +820,9 @@ def main(argv: list[str] | None = None) -> None:
     p_eo.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
     p_eo.add_argument("--min-stack-bb", type=_stack_bb_float, default=20.0)
     p_eo.add_argument("--max-stack-bb", type=_stack_bb_float, default=200.0)
-    p_eo.add_argument("--baseline", default=None, help="Optional baseline checkpoint for concrete H2H")
+    p_eo.add_argument(
+        "--baseline", default=None, help="Optional baseline checkpoint for concrete H2H"
+    )
     p_eo.add_argument("--h2h-deals", type=_non_negative_int, default=1000)
     p_eo.add_argument("--prob-cutoff", type=_prob_cutoff_float, default=0.12)
     p_eo.add_argument("--mode", choices=["strategy", "advantage"], default="strategy")
@@ -747,12 +838,16 @@ def main(argv: list[str] | None = None) -> None:
     p_sv.add_argument("--device", default="cpu")
     p_sv.set_defaults(func=_cmd_serve)
 
-    p_ex = sub.add_parser("export", help="Export strategy network checkpoint to compact .dcp format")
+    p_ex = sub.add_parser(
+        "export", help="Export strategy network checkpoint to compact .dcp format"
+    )
     p_ex.add_argument("--checkpoint", required=True)
     p_ex.add_argument("--out", required=True)
     p_ex.set_defaults(func=_cmd_export)
 
-    p_vc = sub.add_parser("vs-ckpt", help="Fast GPU-batched duplicate 6-max H2H between two checkpoints")
+    p_vc = sub.add_parser(
+        "vs-ckpt", help="Fast GPU-batched duplicate 6-max H2H between two checkpoints"
+    )
     p_vc.add_argument("--a", required=True, help="Candidate Deep CFR .pt checkpoint")
     p_vc.add_argument("--b", required=True, help="Baseline Deep CFR .pt checkpoint")
     p_vc.add_argument("--mode-a", choices=["strategy", "advantage"], default="strategy")
@@ -763,14 +858,28 @@ def main(argv: list[str] | None = None) -> None:
     p_vc.add_argument("--device", type=_parse_torch_device, default=default_dev)
     p_vc.set_defaults(func=_cmd_vs_ckpt)
 
-    p_vs = sub.add_parser("vs-engine", help="Duplicate 6-max head-to-head benchmark vs noregrets serve")
+    p_vs = sub.add_parser(
+        "vs-engine", help="Duplicate 6-max head-to-head benchmark vs noregrets serve"
+    )
     p_vs.add_argument("--blueprint", required=True, help="Deep CFR .pt checkpoint")
-    p_vs.add_argument("--engine-bin", required=True, help="Path to external engine binary (e.g. noregrets)")
-    p_vs.add_argument("--engine-blueprint", required=True, help="Path to external engine blueprint (e.g. it-800m-r.nrc)")
-    p_vs.add_argument("--deals", type=_positive_int, default=100, help="Duplicate deals (x6 hands per direction)")
+    p_vs.add_argument(
+        "--engine-bin", required=True, help="Path to external engine binary (e.g. noregrets)"
+    )
+    p_vs.add_argument(
+        "--engine-blueprint",
+        required=True,
+        help="Path to external engine blueprint (e.g. it-800m-r.nrc)",
+    )
+    p_vs.add_argument(
+        "--deals", type=_positive_int, default=100, help="Duplicate deals (x6 hands per direction)"
+    )
     p_vs.add_argument("--stack-mode", choices=["fixed", "variable"], default="fixed")
     p_vs.add_argument("--mode", choices=["strategy", "advantage"], default="strategy")
-    p_vs.add_argument("--baseline-engine", action="store_true", help="Also run recreational & Acevedo benchmarks on external engine")
+    p_vs.add_argument(
+        "--baseline-engine",
+        action="store_true",
+        help="Also run recreational & Acevedo benchmarks on external engine",
+    )
     p_vs.add_argument("--ranges-json", default="../src/backend/learn-ranges.json")
     p_vs.add_argument("--seed", type=_non_negative_int, default=123)
     p_vs.add_argument("--device", default=default_dev)

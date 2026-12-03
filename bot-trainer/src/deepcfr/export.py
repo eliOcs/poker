@@ -86,7 +86,9 @@ def export_policy_dcp(checkpoint_path: str | Path, output_path: str | Path) -> P
     for name, expected_shape in specs:
         tensor = state_dict[name].detach().cpu().contiguous()
         if list(tensor.shape) != expected_shape:
-            raise ValueError(f"Tensor {name!r} has shape {list(tensor.shape)}, expected {expected_shape}")
+            raise ValueError(
+                f"Tensor {name!r} has shape {list(tensor.shape)}, expected {expected_shape}"
+            )
         payload_parts.append(tensor.numpy().astype("<f4", copy=False).tobytes())
 
     header = {

@@ -219,7 +219,9 @@ def chance_outcomes(state: LeducState) -> list[tuple[int, float, LeducState]]:
                 prob,
                 LeducState(
                     bets=state.bets,
-                    node=FlopDecision(acting=0, hole=hole, board=b, r0_history=r0_hist, r1_history=()),
+                    node=FlopDecision(
+                        acting=0, hole=hole, board=b, r0_history=r0_hist, r1_history=()
+                    ),
                 ),
             )
             for oid, b in enumerate(rem)

@@ -4,6 +4,8 @@ from __future__ import annotations
 
 from deepcfr.games.cards import CardId
 
+# Rows of the 13x13 hand matrix, one per line.
+# fmt: off
 PREFLOP_EQUITY_HU: tuple[float, ...] = (
     0.5026, 0.3228, 0.3328, 0.3440, 0.3410, 0.3469, 0.3689, 0.3928, 0.4163, 0.4453, 0.4708, 0.5032, 0.5476,
     0.3584, 0.5372, 0.3525, 0.3617, 0.3628, 0.3675, 0.3760, 0.4003, 0.4262, 0.4547, 0.4820, 0.5138, 0.5584,
@@ -35,6 +37,7 @@ PREFLOP_EQUITY_6MAX: tuple[float, ...] = (
     0.1828, 0.1858, 0.1879, 0.1951, 0.2012, 0.2087, 0.2127, 0.2317, 0.2597, 0.2695, 0.2818, 0.4291, 0.2779,
     0.2058, 0.2134, 0.2170, 0.2230, 0.2173, 0.2244, 0.2343, 0.2407, 0.2662, 0.2771, 0.2920, 0.3102, 0.4894,
 )
+# fmt: on
 
 
 def preflop_hand_index(hole: tuple[CardId, CardId]) -> int:

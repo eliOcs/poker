@@ -214,7 +214,9 @@ class SubprocessEnginePlayer:
                         out[i, ACT_RAISE_SMALL] += c.p
             tot = float(out[i].sum())
             if not math.isfinite(tot) or tot <= 0.0:
-                raise RuntimeError(f"Engine strategy collapsed to non-positive sum {tot} on preflop state {i}")
+                raise RuntimeError(
+                    f"Engine strategy collapsed to non-positive sum {tot} on preflop state {i}"
+                )
             out[i] /= tot
         return out.astype(np.float32)
 
@@ -262,7 +264,9 @@ def play_duplicate_match(
     seed: int = 123,
 ) -> HeadToHeadResult:
     rng = np.random.default_rng(seed)
-    field_list: Sequence[ConcretePlayer] = field if isinstance(field, Sequence) else [field] * (NUM_SEATS - 1)
+    field_list: Sequence[ConcretePlayer] = (
+        field if isinstance(field, Sequence) else [field] * (NUM_SEATS - 1)
+    )
     base_deals = sample_random_hands(rng, num_deals, num_seats=NUM_SEATS, stack_mode=stack_mode)
     deal_net_bb = np.zeros((num_deals, NUM_SEATS), dtype=np.float64)
 

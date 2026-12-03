@@ -67,7 +67,13 @@ _OPPONENT_POOL_BY_NAME: dict[str, OpponentPoolName] = {
     **_ARCHETYPE_BY_NAME,
     "mixed": "mixed",
 }
-MIXED_OPPONENT_LINEUP: tuple[ArchetypeStyle, ...] = ("station", "nit", "maniac", "tag_rec", "tag_rec")
+MIXED_OPPONENT_LINEUP: tuple[ArchetypeStyle, ...] = (
+    "station",
+    "nit",
+    "maniac",
+    "tag_rec",
+    "tag_rec",
+)
 
 
 def opponent_slot_for_seat(acting_seat: int, hero_seat: int, num_seats: int = NUM_SEATS) -> int:
@@ -88,7 +94,9 @@ def opponent_styles_for(name: OpponentPoolName) -> tuple[ArchetypeStyle, ...]:
 
 
 class Agent(Protocol):
-    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[AbstractActionId]: ...
+    def act_batch(
+        self, states: list[NLHEState], rng: np.random.Generator
+    ) -> list[AbstractActionId]: ...
 
 
 def sample_from_probs(probs: np.ndarray, rng: np.random.Generator) -> list[int]:
@@ -124,7 +132,9 @@ class NeuralAgent:
     def __init__(self, policy: BatchPolicy) -> None:
         self.policy = policy
 
-    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[AbstractActionId]:
+    def act_batch(
+        self, states: list[NLHEState], rng: np.random.Generator
+    ) -> list[AbstractActionId]:
         probs = self.policy.predict_batch(states)
         return sample_abstract_actions(probs, rng)
 
@@ -192,7 +202,9 @@ def _postflop_heuristic_strength(state: NLHEState, seat: int) -> float:
     return strength
 
 
-def _pick_first_legal(mask: list[bool], preferred: tuple[AbstractActionId, ...]) -> AbstractActionId:
+def _pick_first_legal(
+    mask: list[bool], preferred: tuple[AbstractActionId, ...]
+) -> AbstractActionId:
     for a in preferred:
         if mask[a]:
             return a
@@ -203,7 +215,9 @@ def _pick_first_legal(mask: list[bool], preferred: tuple[AbstractActionId, ...])
 
 
 def _call_or_open(mask: list[bool]) -> AbstractActionId:
-    return _pick_first_legal(mask, (ACT_CHECK_CALL, ACT_RAISE_SMALL, ACT_RAISE_POT, ACT_ALL_IN, ACT_FOLD))
+    return _pick_first_legal(
+        mask, (ACT_CHECK_CALL, ACT_RAISE_SMALL, ACT_RAISE_POT, ACT_ALL_IN, ACT_FOLD)
+    )
 
 
 class _DecisionCtx:
@@ -264,7 +278,9 @@ def _act_nit_preflop(ctx: _DecisionCtx) -> AbstractActionId:
 def _act_nit_postflop(ctx: _DecisionCtx) -> AbstractActionId:
     strength = _postflop_heuristic_strength(ctx.st, ctx.seat)
     if strength >= 0.72:
-        return _pick_first_legal(ctx.mask, (ACT_RAISE_MED, ACT_RAISE_LARGE, ACT_ALL_IN, ACT_CHECK_CALL))
+        return _pick_first_legal(
+            ctx.mask, (ACT_RAISE_MED, ACT_RAISE_LARGE, ACT_ALL_IN, ACT_CHECK_CALL)
+        )
     if strength >= 0.56 and ctx.pot_odds <= 0.30:
         return ACT_CHECK_CALL
     return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
@@ -274,7 +290,9 @@ def _act_maniac_preflop(ctx: _DecisionCtx) -> AbstractActionId:
     strength = _preflop_strength_score(ctx.st.hole[ctx.seat])
     if strength >= 0.35 or ctx.r < 0.45:
         if ctx.r < 0.65:
-            return _pick_first_legal(ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_RAISE_MED, ACT_ALL_IN))
+            return _pick_first_legal(
+                ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_RAISE_MED, ACT_ALL_IN)
+            )
         return _call_or_open(ctx.mask)
     return ACT_FOLD if ctx.mask[ACT_FOLD] else _call_or_open(ctx.mask)
 
@@ -283,7 +301,9 @@ def _act_maniac_postflop(ctx: _DecisionCtx) -> AbstractActionId:
     strength = _postflop_heuristic_strength(ctx.st, ctx.seat)
     if strength >= 0.45 or ctx.r < 0.50:
         if ctx.r < 0.65:
-            return _pick_first_legal(ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_ALL_IN, ACT_RAISE_SMALL))
+            return _pick_first_legal(
+                ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_ALL_IN, ACT_RAISE_SMALL)
+            )
         return ACT_CHECK_CALL
     return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
 
@@ -304,7 +324,9 @@ def _act_tag_rec_preflop(ctx: _DecisionCtx) -> AbstractActionId:
         return ACT_FOLD if ctx.mask[ACT_FOLD] else _call_or_open(ctx.mask)
     if st.raises_this_street == 1:
         if strength >= 0.80:
-            return _pick_first_legal(ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_ALL_IN, ACT_CHECK_CALL))
+            return _pick_first_legal(
+                ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_ALL_IN, ACT_CHECK_CALL)
+            )
         if eff_s >= 0.60 and ctx.pot_odds <= 0.35:
             return ACT_CHECK_CALL
         return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
@@ -327,7 +349,9 @@ def _act_tag_rec_postflop(ctx: _DecisionCtx) -> AbstractActionId:
             return _pick_first_legal(ctx.mask, pref)
         return ACT_CHECK_CALL
     if strength >= 0.78 and ctx.r < 0.65:
-        return _pick_first_legal(ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_ALL_IN, ACT_CHECK_CALL))
+        return _pick_first_legal(
+            ctx.mask, (ACT_RAISE_LARGE, ACT_RAISE_POT, ACT_ALL_IN, ACT_CHECK_CALL)
+        )
     if strength >= ctx.pot_odds + 0.15:
         return ACT_CHECK_CALL
     return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
@@ -357,7 +381,9 @@ class ScriptedAgent:
         ctx = _DecisionCtx(st, mask, s, to_call, pot_odds, float(rng.random()), rng)
         return self._policy.preflop(ctx) if st.street == 0 else self._policy.postflop(ctx)
 
-    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[AbstractActionId]:
+    def act_batch(
+        self, states: list[NLHEState], rng: np.random.Generator
+    ) -> list[AbstractActionId]:
         return [self._act_one(st, rng) for st in states]
 
 
@@ -374,7 +400,9 @@ _ActT_co = TypeVar("_ActT_co", covariant=True)
 
 
 class BatchActor(Protocol[_ActT_co]):
-    def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> Sequence[_ActT_co]: ...
+    def act_batch(
+        self, states: list[NLHEState], rng: np.random.Generator
+    ) -> Sequence[_ActT_co]: ...
 
 
 def run_duplicate_6max_games[ActT](
@@ -550,7 +578,9 @@ def evaluate_multiway_lbr_probe(
             hands = np.empty((rollouts, n_opps + 1, 7), dtype=np.int32)
             for k in range(rollouts):
                 draw = rollout_rng.choice(deck, size=need_total, replace=False)
-                full_b = np.concatenate([np.array(st.board[:vis], dtype=np.int32), draw[:need_board]])
+                full_b = np.concatenate(
+                    [np.array(st.board[:vis], dtype=np.int32), draw[:need_board]]
+                )
                 hands[k, 0, 0] = st.hole[seat][0]
                 hands[k, 0, 1] = st.hole[seat][1]
                 hands[k, 0, 2:7] = full_b
@@ -565,13 +595,19 @@ def evaluate_multiway_lbr_probe(
             ties = (hero_s == opp_max).sum()
             return float((wins + 0.5 * ties) / rollouts)
 
-        def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[AbstractActionId]:
+        def act_batch(
+            self, states: list[NLHEState], rng: np.random.Generator
+        ) -> list[AbstractActionId]:
             chosen: list[AbstractActionId] = []
             for st in states:
                 legal = st.legal_actions()
                 mask = legal.mask()
                 s = st.acting_seat
-                n_opps = sum(1 for i in range(st.num_seats) if i != s and not isinstance(st.seats[i], FoldedSeat))
+                n_opps = sum(
+                    1
+                    for i in range(st.num_seats)
+                    if i != s and not isinstance(st.seats[i], FoldedSeat)
+                )
                 if n_opps < 1:
                     raise ValueError("Active hand must have at least one live opponent")
                 eq = self._mc_equity(st, s, n_opps, rng)
@@ -597,8 +633,12 @@ def evaluate_multiway_lbr_probe(
                     fold_probs_map: dict[int, float] = {}
                     if non_term:
                         resp_probs = bot_policy.predict_batch(non_term)
-                        if not np.all(np.isfinite(resp_probs)) or np.any((resp_probs < 0.0) | (resp_probs > 1.0)):
-                            raise ValueError("Policy returned invalid probabilities during LBR evaluation")
+                        if not np.all(np.isfinite(resp_probs)) or np.any(
+                            (resp_probs < 0.0) | (resp_probs > 1.0)
+                        ):
+                            raise ValueError(
+                                "Policy returned invalid probabilities during LBR evaluation"
+                            )
                         ptr = 0
                         for idx, ns in enumerate(next_states):
                             if not ns.is_terminal:
@@ -607,7 +647,7 @@ def evaluate_multiway_lbr_probe(
                     for idx, act in enumerate(cand_raises):
                         bet_add_bb = max(0, act.raise_to - st.street_bets[s]) / bb
                         fp_one = fold_probs_map.get(idx, 0.0)
-                        all_fold_p = fp_one ** n_opps
+                        all_fold_p = fp_one**n_opps
                         cont_eq = max(0.0, eq - 0.12 * fp_one)
                         ev_bb = all_fold_p * pot_bb + (1.0 - all_fold_p) * (
                             cont_eq * (pot_bb + 2.0 * bet_add_bb) - bet_add_bb

@@ -173,7 +173,9 @@ def compute_legal_actions(
         amt = max(min_raise_to, raw_to)
         if amt >= near_all_in_threshold or amt >= all_in_to:
             continue
-        if any(abs(amt - prev) <= max(big_blind // 2, int(0.12 * prev)) for prev in accepted_amounts):
+        if any(
+            abs(amt - prev) <= max(big_blind // 2, int(0.12 * prev)) for prev in accepted_amounts
+        ):
             continue
         actions.append(LegalRaise(action_id=act_id, raise_to=amt))
         accepted_amounts.append(amt)

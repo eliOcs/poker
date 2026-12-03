@@ -84,8 +84,7 @@ def _normalized_straight_draw_outs(all_cards: list[CardId]) -> float:
 
 _MADE_HAND_CAT_OFFSET = 7
 _STRAIGHT_WINDOWS: tuple[int, ...] = tuple(
-    [sum(1 << (hi - k) for k in range(5)) for hi in range(12, 3, -1)]
-    + [(1 << 12) | 0b1111]
+    [sum(1 << (hi - k) for k in range(5)) for hi in range(12, 3, -1)] + [(1 << 12) | 0b1111]
 )
 
 
@@ -202,8 +201,8 @@ def _hand_board_features(
         feats[17] = _normalized_straight_draw_outs(all_cards)
         has_nut_fd = _has_nut_flush_draw(hole, vis_board)
 
-    has_top_pair = (hi == max_b_rank or lo == max_b_rank)
-    is_overpair = (hi == lo and hi > max_b_rank)
+    has_top_pair = hi == max_b_rank or lo == max_b_rank
+    is_overpair = hi == lo and hi > max_b_rank
     feats[18] = 1.0 if (has_top_pair or is_overpair) else 0.0
     feats[19] = 1.0 if is_overpair else 0.0
 
@@ -263,7 +262,9 @@ def encode_state(
     hero_stack_bb = state.seat_stack(hero) / bb
 
     live_opp_stacks = [
-        state.seat_stack(i) for i in range(n) if i != hero and not isinstance(state.seats[i], FoldedSeat)
+        state.seat_stack(i)
+        for i in range(n)
+        if i != hero and not isinstance(state.seats[i], FoldedSeat)
     ]
     if not live_opp_stacks:
         raise ValueError("Active hand must have at least one live opponent")
@@ -352,7 +353,9 @@ def encode_states_batch(
     legals: list[LegalActionSet],
 ) -> np.ndarray:
     if len(states) != len(legals):
-        raise ValueError(f"Mismatched batch lengths: {len(states)} states vs {len(legals)} legal sets")
+        raise ValueError(
+            f"Mismatched batch lengths: {len(states)} states vs {len(legals)} legal sets"
+        )
     n = len(states)
     out = np.empty((n, NLHE_FEATURE_DIM), dtype=np.float32)
     for i in range(n):

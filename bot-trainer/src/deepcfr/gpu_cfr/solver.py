@@ -205,7 +205,9 @@ class GpuCfrSolver:
             raise ValueError(f"iterations must be non-negative, got {iterations}")
         if steps_per_graph <= 0:
             raise ValueError(f"steps_per_graph must be positive, got {steps_per_graph}")
-        can_graph = use_cuda_graph and self.game.device.type == "cuda" and iterations >= steps_per_graph
+        can_graph = (
+            use_cuda_graph and self.game.device.type == "cuda" and iterations >= steps_per_graph
+        )
         captured: _CapturedGraph | None = None
         if can_graph:
             if self._captured is None or self._captured.steps != steps_per_graph:
@@ -246,7 +248,9 @@ class GpuCfrSolver:
         denom = torch.zeros(g.num_infosets, dtype=torch.float32, device=g.device)
         denom.index_add_(0, g.ia_to_infoset, self.strategy_sum)
         if not torch.isfinite(denom).all() or bool((denom < 0.0).any()):
-            raise RuntimeError("invalid negative or non-finite values in accumulated strategy totals")
+            raise RuntimeError(
+                "invalid negative or non-finite values in accumulated strategy totals"
+            )
         denom_ia = denom.index_select(0, g.ia_to_infoset)
         return torch.where(
             denom_ia > 0.0,

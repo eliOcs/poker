@@ -251,8 +251,14 @@ def compile_efg[S, A: int](
                 f"compiled game tree is missing edge block for depth {d} (< max_depth={max_depth})"
             )
         lvl = level_edges[d]
-        p0_ia = [int(infoset_action_to_ia_cpu[i, a]) for i, a in zip(lvl.p0_info, lvl.p0_act, strict=True)]
-        p1_ia = [int(infoset_action_to_ia_cpu[i, a]) for i, a in zip(lvl.p1_info, lvl.p1_act, strict=True)]
+        p0_ia = [
+            int(infoset_action_to_ia_cpu[i, a])
+            for i, a in zip(lvl.p0_info, lvl.p0_act, strict=True)
+        ]
+        p1_ia = [
+            int(infoset_action_to_ia_cpu[i, a])
+            for i, a in zip(lvl.p1_info, lvl.p1_act, strict=True)
+        ]
         levels.append(
             DepthLevelBlock(
                 depth=d,

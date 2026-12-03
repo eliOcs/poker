@@ -69,13 +69,7 @@ def _build_bitmask_tables() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
         ranks = [r for r in range(12, -1, -1) if (mask >> r) & 1]
         if len(ranks) >= 5:
-            p5 = (
-                (ranks[0] << 16)
-                | (ranks[1] << 12)
-                | (ranks[2] << 8)
-                | (ranks[3] << 4)
-                | ranks[4]
-            )
+            p5 = (ranks[0] << 16) | (ranks[1] << 12) | (ranks[2] << 8) | (ranks[3] << 4) | ranks[4]
             top5_packed[mask] = p5
             if straight_high_rank > 0:
                 flush_score[mask] = (CAT_STRAIGHT_FLUSH << 20) | (straight_high_rank << 16)
@@ -86,7 +80,7 @@ def _build_bitmask_tables() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
 
 
 _STRAIGHT_HIGH, _FLUSH_SCORE, _TOP5_PACKED = _build_bitmask_tables()
-_POW2_RANKS = (1 << np.arange(13, dtype=np.int32))
+_POW2_RANKS = 1 << np.arange(13, dtype=np.int32)
 _RANK_WEIGHTS = np.arange(13, dtype=np.int32)
 
 
@@ -128,14 +122,10 @@ def evaluate_5to7_batch(cards: np.ndarray) -> np.ndarray:
 
     suit_masks = np.zeros((n, 4), dtype=np.int32)
     for s in range(4):
-        suit_masks[:, s] = np.bitwise_or.reduce(
-            np.where(suits == s, rank_bits, 0), axis=1
-        )
+        suit_masks[:, s] = np.bitwise_or.reduce(np.where(suits == s, rank_bits, 0), axis=1)
 
     flush_scores = _FLUSH_SCORE[suit_masks].max(axis=1)
-    all_mask = (
-        suit_masks[:, 0] | suit_masks[:, 1] | suit_masks[:, 2] | suit_masks[:, 3]
-    )
+    all_mask = suit_masks[:, 0] | suit_masks[:, 1] | suit_masks[:, 2] | suit_masks[:, 3]
     rc = (
         ((suit_masks[:, 0:1] & _POW2_RANKS) != 0).astype(np.int32)
         + ((suit_masks[:, 1:2] & _POW2_RANKS) != 0).astype(np.int32)
@@ -296,7 +286,9 @@ def evaluate_hand_5to7(cards: Sequence[CardId] | np.ndarray) -> int:
         k1 = sings[0] if len(sings) > 0 else 0
         k2 = sings[1] if len(sings) > 1 else 0
         k3 = sings[2] if len(sings) > 2 else 0
-        score = max(score, (CAT_ONE_PAIR << 20) | (pairs[0] << 16) | (k1 << 12) | (k2 << 8) | (k3 << 4))
+        score = max(
+            score, (CAT_ONE_PAIR << 20) | (pairs[0] << 16) | (k1 << 12) | (k2 << 8) | (k3 << 4)
+        )
     if len(pairs) >= 2:
         rem = [r for r in range(12, -1, -1) if rc[r] > 0 and r != pairs[0] and r != pairs[1]]
         k1 = rem[0] if rem else 0
