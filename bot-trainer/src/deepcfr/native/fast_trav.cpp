@@ -325,43 +325,37 @@ float compute_single_hand_strength_pct(int32_t c0, int32_t c1, const int32_t* vi
   return static_cast<float>((wins + (0.5 * ties)) / static_cast<double>(total));
 }
 
-// NOLINTNEXTLINE(readability-function-cognitive-complexity)
-void compute_board_hs_all_seats(const int32_t hole[NUM_SEATS][2], const int32_t* vis_board, int vis,
-                                float out_hs[NUM_SEATS]) {
-  int suit_masks[4] = {0, 0, 0, 0};
-  int rc[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
-  uint8_t on_board[52] = {0};
-  for (int i = 0; i < vis; ++i) {
-    const int c = vis_board[i];
-    on_board[c] = 1;
-    suit_masks[c & 3] |= (1 << (c >> 2));
-    rc[c >> 2]++;
-  }
+struct UnseenCards {
+  int cards[49]{};
+  int index_of[52]{};
+  int count = 0;
+};
 
-  int unseen[49];
-  int card_to_u[52];
-  int u_cnt = 0;
+UnseenCards list_unseen_cards(const uint8_t on_board[52]) {
+  UnseenCards unseen;
   for (int c = 0; c < 52; ++c) {
     if (on_board[c] == 0u) {
-      card_to_u[c] = u_cnt;
-      unseen[u_cnt++] = c;
+      unseen.index_of[c] = unseen.count;
+      unseen.cards[unseen.count++] = c;
     } else {
-      card_to_u[c] = -1;
+      unseen.index_of[c] = -1;
     }
   }
+  return unseen;
+}
 
-  int32_t pair_scores[49][49];
-  int32_t sorted_scores[1176];
+int score_unseen_pairs(const UnseenCards& unseen, int suit_masks[4], int rc[13], int32_t pair_scores[49][49],
+                       int32_t sorted_scores[1176]) {
   int m = 0;
-  for (int i = 0; i < u_cnt; ++i) {
-    const int a = unseen[i];
+  for (int i = 0; i < unseen.count; ++i) {
+    const int a = unseen.cards[i];
     const int ra = a >> 2;
     const int sa = a & 3;
     const int prev_sa = suit_masks[sa];
     suit_masks[sa] |= (1 << ra);
     rc[ra]++;
-    for (int j = i + 1; j < u_cnt; ++j) {
-      const int b = unseen[j];
+    for (int j = i + 1; j < unseen.count; ++j) {
+      const int b = unseen.cards[j];
       const int rb = b >> 2;
       const int sb = b & 3;
       const int prev_sb = suit_masks[sb];
@@ -377,31 +371,53 @@ void compute_board_hs_all_seats(const int32_t hole[NUM_SEATS][2], const int32_t*
     suit_masks[sa] = prev_sa;
     rc[ra]--;
   }
-  std::sort(sorted_scores, sorted_scores + m);
+  return m;
+}
 
-  const int total = (u_cnt - 2) * (u_cnt - 3) / 2;
-  for (int s = 0; s < NUM_SEATS; ++s) {
-    const int ia = card_to_u[hole[s][0]];
-    const int ib = card_to_u[hole[s][1]];
-    const int32_t hsc = pair_scores[ia][ib];
-    const int32_t* sorted_end = sorted_scores + m;
-    const int32_t* lb = std::lower_bound(static_cast<const int32_t*>(sorted_scores), sorted_end, hsc);
-    const int32_t* ub = std::upper_bound(lb, sorted_end, hsc);
-    int wins = static_cast<int>(lb - sorted_scores);
-    int ties = static_cast<int>(ub - lb);
-    for (int k = 0; k < u_cnt; ++k) {
-      if (k != ia) {
-        const int32_t sc = pair_scores[ia][k];
-        if (sc < hsc) wins--;
-        else if (sc == hsc) ties--;
-      }
-      if (k != ib && k != ia) {
-        const int32_t sc = pair_scores[ib][k];
-        if (sc < hsc) wins--;
-        else if (sc == hsc) ties--;
-      }
+float seat_hand_strength(int hole_a, int hole_b, int unseen_count, const int32_t pair_scores[49][49],
+                         const int32_t* sorted_scores, int m) {
+  const int32_t hsc = pair_scores[hole_a][hole_b];
+  const int32_t* sorted_end = sorted_scores + m;
+  const int32_t* lb = std::lower_bound(sorted_scores, sorted_end, hsc);
+  const int32_t* ub = std::upper_bound(lb, sorted_end, hsc);
+  int wins = static_cast<int>(lb - sorted_scores);
+  int ties = static_cast<int>(ub - lb);
+  for (int k = 0; k < unseen_count; ++k) {
+    if (k != hole_a) {
+      const int32_t sc = pair_scores[hole_a][k];
+      if (sc < hsc) wins--;
+      else if (sc == hsc) ties--;
     }
-    out_hs[s] = static_cast<float>((wins + (0.5 * ties)) / static_cast<double>(total));
+    if (k != hole_b && k != hole_a) {
+      const int32_t sc = pair_scores[hole_b][k];
+      if (sc < hsc) wins--;
+      else if (sc == hsc) ties--;
+    }
+  }
+  const int total = (unseen_count - 2) * (unseen_count - 3) / 2;
+  return static_cast<float>((wins + (0.5 * ties)) / static_cast<double>(total));
+}
+
+void compute_board_hs_all_seats(const int32_t hole[NUM_SEATS][2], const int32_t* vis_board, int vis,
+                                float out_hs[NUM_SEATS]) {
+  int suit_masks[4] = {0, 0, 0, 0};
+  int rc[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
+  uint8_t on_board[52] = {0};
+  for (int i = 0; i < vis; ++i) {
+    const int c = vis_board[i];
+    on_board[c] = 1;
+    suit_masks[c & 3] |= (1 << (c >> 2));
+    rc[c >> 2]++;
+  }
+
+  const UnseenCards unseen = list_unseen_cards(on_board);
+  int32_t pair_scores[49][49];
+  int32_t sorted_scores[1176];
+  const int m = score_unseen_pairs(unseen, suit_masks, rc, pair_scores, sorted_scores);
+  std::sort(sorted_scores, sorted_scores + m);
+  for (int s = 0; s < NUM_SEATS; ++s) {
+    out_hs[s] = seat_hand_strength(unseen.index_of[hole[s][0]], unseen.index_of[hole[s][1]], unseen.count, pair_scores,
+                                   sorted_scores, m);
   }
 }
 
