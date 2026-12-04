@@ -288,20 +288,21 @@ export function recordAction(
   recorder.actions.push(actionObj);
 }
 
+const OHH_STREETS = {
+  flop: "Flop",
+  turn: "Turn",
+  river: "River",
+  showdown: "Showdown",
+};
+
 /**
  * @param {string} gameId
- * @param {string} street - flop, turn, river, showdown
+ * @param {keyof typeof OHH_STREETS} street
  * @param {Card[]} [boardCards]
  */
 export function recordStreet(gameId, street, boardCards) {
   const recorder = getRecorder(gameId);
-  const streetMap = {
-    flop: "Flop",
-    turn: "Turn",
-    river: "River",
-    showdown: "Showdown",
-  };
-  recorder.currentStreet = streetMap[street] ?? street;
+  recorder.currentStreet = OHH_STREETS[street];
 
   if (boardCards && boardCards.length > 0) {
     // Store a copy to avoid mutation when more cards are dealt
@@ -393,17 +394,15 @@ function buildRounds(recorder) {
 
 /**
  * @param {TournamentRecordInfo} [tournament]
- * @param {string} [fallbackStartTime]
  * @returns {OHHTournamentInfo|undefined}
  */
-function buildTournamentInfo(tournament, fallbackStartTime) {
+function buildTournamentInfo(tournament) {
   if (!tournament?.active) return;
 
   return {
     tournament_number: tournament.tournamentId,
     name: tournament.name,
-    start_date_utc:
-      tournament.startTime ?? fallbackStartTime ?? new Date().toISOString(),
+    start_date_utc: /** @type {string} */ (tournament.startTime),
     currency: "USD",
     buyin_amount: toDollars(tournament.buyIn),
     fee_amount: 0,
@@ -472,10 +471,7 @@ export function captureHand(
     pots,
   };
 
-  const tournamentInfo = buildTournamentInfo(
-    recorder.tournament,
-    recorder.startTime,
-  );
+  const tournamentInfo = buildTournamentInfo(recorder.tournament);
   if (tournamentInfo) {
     hand.tournament = true;
     hand.tournament_info = tournamentInfo;

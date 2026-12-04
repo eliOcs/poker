@@ -397,6 +397,32 @@ describe("hand-history replay", () => {
     ]);
   });
 
+  it("keeps showing viewers both their cards when they show only one", () => {
+    const hand = createHand({
+      rounds: [
+        createHand().rounds[0],
+        {
+          id: 1,
+          street: "Showdown",
+          actions: [
+            {
+              action_number: 10,
+              player_id: "player1",
+              action: "Shows Cards",
+              cards: ["Ah"],
+            },
+          ],
+        },
+      ],
+    });
+    const { replay } = createReplay(hand);
+
+    assert.deepEqual(
+      occupiedSeat(actionStep(replay, 10).view, "player1").cards,
+      ["Ah", "Kh"],
+    );
+  });
+
   it("reveals only cards shown by an opponent and only at that action", () => {
     const hand = createHand({
       rounds: [

@@ -175,11 +175,7 @@ export function getDataDir() {
  */
 export async function writeHandToFile(gameId, hand) {
   const dataDir = getDataDir();
-
-  // Ensure data directory exists
-  if (!existsSync(dataDir)) {
-    await mkdir(dataDir, { recursive: true });
-  }
+  await mkdir(dataDir, { recursive: true });
 
   const filePath = `${dataDir}/${gameId}.ohh`;
   const content = JSON.stringify({ ohh: denormalizeForFile(hand) }) + "\n\n";
@@ -274,8 +270,7 @@ export function addToCache(cacheKey, hand) {
 
   // Evict oldest if over limit
   if (cache.size > CACHE_LIMIT) {
-    const firstKey = cache.keys().next().value;
-    if (firstKey) cache.delete(firstKey);
+    cache.delete(/** @type {string} */ (cache.keys().next().value));
   }
 }
 
@@ -354,11 +349,7 @@ export function getCacheSize() {
  */
 export async function writeTournamentSummary(gameId, summary) {
   const dataDir = getDataDir();
-
-  // Ensure data directory exists
-  if (!existsSync(dataDir)) {
-    await mkdir(dataDir, { recursive: true });
-  }
+  await mkdir(dataDir, { recursive: true });
 
   const filePath = `${dataDir}/${gameId}.ots`;
   const content = JSON.stringify({ ots: summary }, null, 2);

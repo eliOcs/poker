@@ -95,10 +95,11 @@ function getLastAction(action) {
  * @returns {Exclude<HistoryViewSeat, { empty: true }>|undefined}
  */
 function findSeat(seats, playerId) {
-  const seat = seats.find(
-    (candidate) => !candidate.empty && candidate.player?.id === playerId,
+  return /** @type {Exclude<HistoryViewSeat, { empty: true }>|undefined} */ (
+    seats.find(
+      (candidate) => !candidate.empty && candidate.player?.id === playerId,
+    )
   );
-  return seat?.empty ? undefined : seat;
 }
 
 /**
@@ -109,10 +110,9 @@ function findSeat(seats, playerId) {
  * @param {Map<string, Set<Card>>} revealedCards
  */
 function revealCards(seats, playerId, cards, filteredHoleCards, revealedCards) {
-  const seat = findSeat(seats, playerId);
-  if (!seat) {
-    throw new Error(`Replay shown cards reference unknown player: ${playerId}`);
-  }
+  const seat = /** @type {Exclude<HistoryViewSeat, { empty: true }>} */ (
+    findSeat(seats, playerId)
+  );
   const filteredCards = filteredHoleCards.get(playerId);
   if (!filteredCards) {
     throw new Error(`Replay shown cards have no deal for player: ${playerId}`);
@@ -136,11 +136,6 @@ function revealCards(seats, playerId, cards, filteredHoleCards, revealedCards) {
 }
 
 function getContributionAmount(action, amount, playerId) {
-  if (amount === undefined) {
-    throw new Error(
-      `Replay contribution action ${action} is missing an amount for player: ${playerId}`,
-    );
-  }
   if (amount < 0) {
     throw new Error(
       `Replay contribution action ${action} has a negative amount for player: ${playerId}`,
@@ -268,8 +263,10 @@ function snapshotView(seats, boardCards, street, pot, button) {
         ? { empty: true }
         : {
             ...seat,
-            player: seat.player ? { ...seat.player } : undefined,
-            cards: [...(seat.cards ?? [])],
+            player: {
+              .../** @type {{ id: string, name: string }} */ (seat.player),
+            },
+            cards: [.../** @type {string[]} */ (seat.cards)],
           },
     ),
     board: { cards: [...boardCards], phase: street },

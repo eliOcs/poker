@@ -1,0 +1,112 @@
+import { describe, it, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import * as HandHistory from "../../../../src/backend/poker/hand-history/index.js";
+import {
+  addToCache,
+  getDataDir,
+  hasInCache,
+  readHandsFromFile,
+  readHandsFromFileSync,
+  readTournamentSummarySync,
+  rewritePlayerIdInHandHistory,
+} from "../../../../src/backend/poker/hand-history/io.js";
+import * as Game from "../../../../src/backend/poker/game.js";
+import * as Seat from "../../../../src/backend/poker/seat.js";
+import { createTempDataDir, restoreDataDir } from "../../temp-data-dir.js";
+
+/** @type {string} */
+let dataDir;
+
+/**
+ * Records a hand that alice wins with a pair of aces at showdown.
+ * @param {import('../../../../src/backend/poker/hand-history/index.js').PotResult[]} [potResults]
+ */
+async function recordHand(potResults) {
+  const game = Game.create({ seats: 6 });
+  game.seats[0] = Seat.occupied({ id: "alice" }, 1000);
+  game.seats[1] = Seat.occupied({ id: "bob" }, 1000);
+  game.handNumber = 1;
+  HandHistory.startHand(game);
+  HandHistory.recordBlind(game.id, "alice", "sb", 25);
+  HandHistory.recordBlind(game.id, "bob", "bb", 50);
+  await HandHistory.finalizeHand(game, potResults);
+  HandHistory.clearRecorder(game.id);
+  return game.id;
+}
+
+describe("hand history files", () => {
+  beforeEach(async () => {
+    dataDir = join(await createTempDataDir(), "not", "yet", "made");
+    process.env.DATA_DIR = dataDir;
+    HandHistory.clearCache();
+  });
+
+  afterEach(async () => {
+    restoreDataDir();
+    await rm(join(dataDir, "..", "..", ".."), { recursive: true, force: true });
+  });
+
+  it("keeps files in data/ unless DATA_DIR points elsewhere", () => {
+    delete process.env.DATA_DIR;
+    assert.equal(getDataDir(), "data");
+  });
+
+  it("creates the data directory for the first hand it writes", async () => {
+    const gameId = await recordHand();
+
+    assert.equal((await readHandsFromFile(gameId)).length, 1);
+  });
+
+  it("reads no hands or summary for a game that has none", () => {
+    assert.deepEqual(readHandsFromFileSync("nothing-here"), []);
+    assert.equal(readTournamentSummarySync("nothing-here"), undefined);
+  });
+
+  it("keeps the cards that won a pot", async () => {
+    const winningCards = ["As", "Ah", "Kd", "Qc", "9h"];
+    const gameId = await recordHand([
+      {
+        potAmount: 75,
+        winners: [0],
+        winningHand: undefined,
+        winningCards,
+        awards: [{ seat: 0, amount: 75 }],
+      },
+    ]);
+
+    const [hand] = readHandsFromFileSync(gameId);
+    assert.deepEqual(hand?.pots[0]?.winning_cards, winningCards);
+  });
+
+  it("reads a hand that is not cached from its file, then keeps it", async () => {
+    const gameId = await recordHand();
+    HandHistory.clearCache();
+
+    const hand = await HandHistory.getHand(gameId, 1);
+
+    assert.equal(hand?.game_number, `${gameId}-1`);
+    assert.equal(hasInCache(`${gameId}-1`), true);
+  });
+
+  it("leaves a file alone when the player to rename never played in it", async () => {
+    const gameId = await recordHand();
+
+    assert.equal(
+      await rewritePlayerIdInHandHistory(gameId, "carol", "dave"),
+      false,
+    );
+  });
+
+  it("forgets the hand cached longest ago once it holds a thousand", async () => {
+    const gameId = await recordHand();
+    const [hand] = await readHandsFromFile(gameId);
+    assert.ok(hand);
+
+    for (let i = 0; i <= 1000; i += 1) addToCache(`hand-${i}`, hand);
+
+    assert.equal(hasInCache("hand-0"), false);
+    assert.equal(hasInCache("hand-1"), true);
+  });
+});

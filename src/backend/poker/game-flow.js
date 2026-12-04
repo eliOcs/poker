@@ -164,7 +164,7 @@ function handleShowdown(game) {
   return autoStartNextHand(game);
 }
 
-/** @type {Record<"preflop" | "flop" | "turn", { next: Phase, deal: (game: Game) => Generator, getCards: (game: Game) => Card[] }>} */
+/** @type {Record<"preflop" | "flop" | "turn", { next: "flop" | "turn" | "river", deal: (game: Game) => Generator, getCards: (game: Game) => Card[] }>} */
 const STREET_HANDLERS = {
   preflop: {
     next: "flop",
