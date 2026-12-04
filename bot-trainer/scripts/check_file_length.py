@@ -25,9 +25,7 @@ _PYTHON_NON_CODE_TOKENS = {
     tokenize.ENDMARKER,
 }
 
-FILES_STILL_TO_SPLIT = {
-    "src/deepcfr/evaluator.py",
-}
+FILES_STILL_TO_SPLIT: set[str] = set()
 
 
 def _non_blank_line_numbers(text: str) -> set[int]:

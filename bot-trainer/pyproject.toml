@@ -98,6 +98,7 @@ layers = [
     "deepcfr.nlhe_train_config",
     "deepcfr.train_state | deepcfr.native",
     "deepcfr.networks | deepcfr.evaluator | deepcfr.preflop_bench",
+    "deepcfr.scripted_opponents",
     "deepcfr.features | deepcfr.gpu_cfr | deepcfr.reservoir",
     "deepcfr.games",
 ]

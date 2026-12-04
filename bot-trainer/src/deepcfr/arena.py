@@ -13,15 +13,7 @@ from typing import Protocol
 
 import numpy as np
 
-from deepcfr.evaluator import (
-    ArchetypeStyle,
-    EvalResult,
-    ScriptedAgent,
-    opponent_slot_for_seat,
-    opponent_styles_for,
-    sample_abstract_actions,
-    sample_from_probs,
-)
+from deepcfr.evaluator import EvalResult, sample_abstract_actions, sample_from_probs
 from deepcfr.games.abstraction import (
     ACT_ALL_IN,
     ACT_CHECK_CALL,
@@ -51,6 +43,12 @@ from deepcfr.games.nlhe6max_state import (
 )
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.preflop_bench import PreflopBenchmarkReport, evaluate_acevedo_preflop
+from deepcfr.scripted_opponents import (
+    ArchetypeStyle,
+    ScriptedAgent,
+    opponent_slot_for_seat,
+    opponent_styles_for,
+)
 from deepcfr.serve import (
     SEAT_INDEX_BY_INT,
     EngineRequestDict,

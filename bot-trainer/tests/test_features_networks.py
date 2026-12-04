@@ -3,7 +3,6 @@
 import numpy as np
 import torch
 
-from deepcfr.evaluator import ScriptedAgent, opponent_styles_for
 from deepcfr.features import NLHE_FEATURE_DIM, encode_state
 from deepcfr.games.abstraction import (
     ACT_CHECK_CALL,
@@ -18,6 +17,7 @@ from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import load_policy
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
+from deepcfr.scripted_opponents import ScriptedAgent, opponent_styles_for
 from deepcfr.trainer_nlhe import StandardCheckpoints, StratifiedReservoir, train_deep_cfr_nlhe
 from deepcfr.training_reservoirs import nlhe_infoset_bucket_v8
 

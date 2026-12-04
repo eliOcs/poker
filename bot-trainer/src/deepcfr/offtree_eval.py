@@ -9,12 +9,7 @@ from typing import Literal, Protocol
 
 import numpy as np
 
-from deepcfr.evaluator import (
-    _postflop_heuristic_strength,
-    _preflop_strength_score,
-    run_duplicate_6max_games,
-    sample_abstract_actions,
-)
+from deepcfr.evaluator import run_duplicate_6max_games, sample_abstract_actions
 from deepcfr.games.abstraction import (
     can_seat_fold,
     can_seat_raise,
@@ -37,6 +32,7 @@ from deepcfr.games.nlhe6max_state import (
     WithPreflopAggressor,
 )
 from deepcfr.policy import DeepCFRPolicy
+from deepcfr.scripted_opponents import postflop_heuristic_strength, preflop_strength_score
 from deepcfr.serve import PROB_CUTOFF
 
 OffTreeStyle = Literal[
@@ -149,7 +145,7 @@ def _fold_or_check(state: NLHEState, seat: int) -> ConcreteAction:
 
 
 def _tag_postflop_concrete(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:
-    strength = _postflop_heuristic_strength(state, seat)
+    strength = postflop_heuristic_strength(state, seat)
     to_call = max(0, state.current_bet - state.street_bets[seat])
     pot_after_call = state.pot + to_call
     pot_odds = to_call / max(pot_after_call, 1)
@@ -186,7 +182,7 @@ def _limp_trapper_unopened(
 
 def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:
     r = float(rng.random())
-    s = _preflop_strength_score(state.hole[seat])
+    s = preflop_strength_score(state.hole[seat])
     to_call = max(0, state.current_bet - state.street_bets[seat])
     pot_odds = to_call / max(state.pot + to_call, 1)
     if state.raises_this_street == 0:
@@ -224,7 +220,7 @@ def _offtree_preflop_preflop(
 ) -> ConcreteAction:
     r = float(rng.random())
     bb = state.big_blind
-    s = _preflop_strength_score(state.hole[seat])
+    s = preflop_strength_score(state.hole[seat])
     rel_pos = (seat - state.button) % state.num_seats
     pos_adj = 0.11 if rel_pos == 0 else (0.06 if rel_pos == 5 else (0.02 if rel_pos == 4 else 0.0))
     eff_s = s + pos_adj
@@ -258,7 +254,7 @@ def _offtree_preflop_preflop(
 
 def _standard_tag_preflop(state: NLHEState, seat: int, _rng: np.random.Generator) -> ConcreteAction:
     bb = state.big_blind
-    s = _preflop_strength_score(state.hole[seat])
+    s = preflop_strength_score(state.hole[seat])
     rel_pos = (seat - state.button) % state.num_seats
     pos_adj = 0.10 if rel_pos == 0 else (0.06 if rel_pos == 5 else 0.0)
     eff_s = s + pos_adj
@@ -288,7 +284,7 @@ def _offtree_postflop_postflop(
 ) -> ConcreteAction:
     r = float(rng.random())
     bb = state.big_blind
-    strength = _postflop_heuristic_strength(state, seat)
+    strength = postflop_heuristic_strength(state, seat)
     to_call = max(0, state.current_bet - state.street_bets[seat])
     pot_after_call = state.pot + to_call
     pot_odds = to_call / max(pot_after_call, 1)
@@ -317,7 +313,7 @@ def _donk_multiway_preflop(
     state: NLHEState, seat: int, _rng: np.random.Generator
 ) -> ConcreteAction:
     bb = state.big_blind
-    s = _preflop_strength_score(state.hole[seat])
+    s = preflop_strength_score(state.hole[seat])
     rel_pos = (seat - state.button) % state.num_seats
     pos_adj = 0.08 if rel_pos == 0 else (0.04 if rel_pos == 5 else 0.0)
     eff_s = s + pos_adj
@@ -349,7 +345,7 @@ def _donk_multiway_postflop(
 ) -> ConcreteAction:
     r = float(rng.random())
     bb = state.big_blind
-    strength = _postflop_heuristic_strength(state, seat)
+    strength = postflop_heuristic_strength(state, seat)
     to_call = max(0, state.current_bet - state.street_bets[seat])
     pot_after_call = state.pot + to_call
     pot_odds = to_call / max(pot_after_call, 1)
