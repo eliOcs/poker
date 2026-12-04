@@ -97,6 +97,38 @@ describe("a tournament player sitting out", () => {
     );
   });
 
+  it("keeps playing the hand they were dealt into when they sit back in", () => {
+    const game = sitAndGo([0, 1]);
+    Actions.sitOut(game, { seat: 1 });
+    Game.startHand(game);
+    const [button, big] = stacks(game, [0, 1]);
+    const { blinds } = spectatorView(game);
+
+    Actions.sitIn(game, { seat: 1 });
+    act(game, 0, "fold");
+
+    assert.deepEqual(stacks(game, [0, 1]), [
+      button,
+      big + blinds.small + blinds.big,
+    ]);
+  });
+
+  it("can sit back in while all in from the big blind", () => {
+    const game = sitAndGo([0, 1]);
+    const { blinds } = spectatorView(game);
+    game.seats[1].stack = blinds.big - 1;
+    Actions.sitOut(game, { seat: 1 });
+    Game.startHand(game);
+    assert.ok(
+      seatView(game, 1).actions.some((action) => action.action === "sitIn"),
+    );
+
+    Actions.sitIn(game, { seat: 1 });
+
+    assert.equal(seatView(game, 1).sittingOut, false);
+    assert.equal(seatView(game, 1).folded, false);
+  });
+
   it("checks when checking is free and folds facing a bet", (t) => {
     const game = sitAndGo([0, 1, 2]);
     Actions.sitOut(game, { seat: 2 });

@@ -715,6 +715,19 @@ export function cancelSitOut(game, { seat }) {
 }
 
 /**
+ * @param {Game} game
+ * @param {import('./seat.js').OccupiedSeat} seat
+ */
+function postMissedBigBlind(game, seat) {
+  if (!seat.missedBigBlind || game.hand.phase !== "waiting") return;
+  const postAmount = Math.min(game.blinds.big, seat.stack);
+  seat.stack -= postAmount;
+  // The posted blind goes to the pot when the next hand starts
+  seat.bet = postAmount;
+  seat.missedBigBlind = false;
+}
+
+/**
  * Player sits back in (returns from break, posts big blind)
  * @param {Game} game
  * @param {{ seat: number }} options
@@ -734,26 +747,21 @@ export function sitIn(game, { seat }) {
   if (!seatObj.sittingOut) {
     throw new Error("not sitting out");
   }
+  const phase = game.hand.phase;
+  if (phase !== "waiting" && Seat.isInHand(seatObj)) {
+    seatObj.sittingOut = false;
+    return;
+  }
   if (seatObj.stack === 0) {
     throw new Error("need chips to sit in");
   }
 
-  // Must post big blind to return if missed (or go all-in if short stacked)
-  // Only post between hands — during a hand, defer to next hand start
-  if (seatObj.missedBigBlind && game.hand.phase === "waiting") {
-    const postAmount = Math.min(game.blinds.big, seatObj.stack);
-    seatObj.stack -= postAmount;
-    // The posted blind goes to the pot when the next hand starts
-    seatObj.bet = postAmount;
-    seatObj.missedBigBlind = false;
-  }
-
+  postMissedBigBlind(game, seatObj);
   seatObj.sittingOut = false;
 
   // If sitting in during an active hand, mark as folded so the player
   // isn't included in the current hand's betting rounds (they have no cards).
   // They'll be properly dealt into the next hand after resetForNewHand.
-  const phase = game.hand.phase;
   if (phase !== "waiting") {
     seatObj.folded = true;
   }
