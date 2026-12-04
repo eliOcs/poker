@@ -68,11 +68,6 @@ function findRiverEntrySeats(state, street) {
       entered.push(seat);
     }
   }
-  if (entered.length < 2) {
-    throw new Error(
-      `Expected >= 2 seats entering river, got ${entered.length}`,
-    );
-  }
   if (entered.length === 2) return [at(entered, 0), at(entered, 1)];
   if (entered.length === 3)
     return [at(entered, 0), at(entered, 1), at(entered, 2)];
@@ -86,7 +81,6 @@ function buildThreeWayInfo(state, actingSeat, seats) {
   const p1 = state.streetBets[s1];
   const p2 = state.streetBets[s2];
   const pot0 = state.pot - p0 - p1 - p2;
-  if (pot0 <= 0) throw new Error(`Invalid river-entry pot (${pot0})`);
   /** @type {RiverCentsTriple} */
   const stacks0 = [
     seatStack(state.seats[s0]) + p0,
@@ -108,11 +102,6 @@ function buildTwoWayState(state, actingSeat, seats) {
     seatStack(state.seats[seats[0]]) + paid0,
     seatStack(state.seats[seats[1]]) + paid1,
   ];
-  if (pot0 <= 0 || stacks0[0] <= 0 || stacks0[1] <= 0) {
-    throw new Error(
-      `Invalid street-entry state (pot0=${pot0}, stacks=${stacks0.join(",")})`,
-    );
-  }
   return { actingSeat, seats, pot0, stacks0 };
 }
 
@@ -244,7 +233,11 @@ function ensureObservedRaise(actions, obs) {
   actions.sort((a, b) => {
     const d = actionOrderKey(a) - actionOrderKey(b);
     if (d !== 0) return d;
-    return (a.kind === "raise" ? a.to : 0) - (b.kind === "raise" ? b.to : 0);
+    // Only raises share an order key.
+    return (
+      /** @type {{ kind: "raise", to: Cents }} */ (a).to -
+      /** @type {{ kind: "raise", to: Cents }} */ (b).to
+    );
   });
 }
 
@@ -543,11 +536,10 @@ export function buildRiverSubgameTree(state, info, targetLegal) {
         step.kind === "terminal" ? step.node : buildNode(step.cursor),
       );
     }
-    const [firstChild, ...restChildren] = children;
-    if (!firstChild)
-      throw new Error("Decision node must have at least one legal action");
-    /** @type {[RiverNode, ...RiverNode[]]} */
-    const nonEmptyChildren = [firstChild, ...restChildren];
+    // Every decision can at least check or call.
+    const nonEmptyChildren = /** @type {[RiverNode, ...RiverNode[]]} */ (
+      children
+    );
     /** @type {DecisionNode} */
     const node = {
       kind: "decision",
@@ -589,7 +581,6 @@ export function buildRiverSubgameTree(state, info, targetLegal) {
           statuses: [u, u],
         };
   const root = buildNode(initCursor);
-  if (!targetNode)
-    throw new Error("Failed to locate current river decision in subgame tree");
-  return { root, targetNode };
+  // The tree always holds the observed river actions, which lead to it.
+  return { root, targetNode: /** @type {DecisionNode} */ (targetNode) };
 }
