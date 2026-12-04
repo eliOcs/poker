@@ -150,7 +150,7 @@ function parseUserSettings(settings, updates) {
       body: {
         error: "Invalid avatar configuration",
         status: 400,
-        detail: error instanceof Error ? error.message : undefined,
+        detail: /** @type {Error} */ (error).message,
       },
     });
   }
@@ -409,8 +409,7 @@ export function createGameRoutes(users, games, broadcast, services) {
             respondWithJson(res, tournament);
           },
           (err) => {
-            registrationLog.error =
-              err instanceof Error ? err.message : String(err);
+            registrationLog.error = /** @type {Error} */ (err).message;
           },
         );
       },
