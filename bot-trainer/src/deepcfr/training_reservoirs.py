@@ -3,6 +3,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass
 
+import numpy as np
 import torch
 
 from deepcfr.features import (
@@ -148,3 +149,47 @@ def make_reservoir(
         feature_dtype=_feature_dtype(dev),
         weighted=cfg.weighted_reservoir,
     )
+
+
+_FEATURE_LOG_SCALE = 5.0
+
+
+def compute_infoset_regret_scale(feats_np: np.ndarray) -> np.ndarray:
+    pot_bb = np.maximum(
+        np.expm1(feats_np[:, SCALAR_OFFSET + 0].astype(np.float64) * _FEATURE_LOG_SCALE), 1.5
+    )
+    eff_bb = np.expm1(feats_np[:, SCALAR_OFFSET + 4].astype(np.float64) * _FEATURE_LOG_SCALE)
+    scale = pot_bb + 0.5 * np.sqrt(pot_bb * eff_bb)
+    if not np.isfinite(scale).all() or bool((scale <= 0.0).any()):
+        raise ValueError("Computed non-positive or non-finite infoset regret scale")
+    return scale.astype(np.float32)
+
+
+def ingest_traversal_samples(
+    adv_buffer: ReservoirBuffer | StratifiedReservoirBuffer,
+    strat_buffer: ReservoirBuffer | StratifiedReservoirBuffer,
+    adv_data: tuple[np.ndarray, np.ndarray, np.ndarray],
+    strat_data: tuple[np.ndarray, np.ndarray, np.ndarray],
+    adv_w: float,
+    strat_w: float,
+    *,
+    normalize_advantages: bool,
+) -> None:
+    if adv_data[0].shape[0] > 0:
+        adv_regrets = adv_data[2]
+        if normalize_advantages:
+            scale = compute_infoset_regret_scale(adv_data[0])
+            adv_regrets = adv_regrets / scale[:, None]
+        adv_buffer.add_batch(
+            torch.from_numpy(adv_data[0]),
+            torch.from_numpy(adv_data[1]),
+            torch.from_numpy(adv_regrets),
+            torch.full((adv_data[0].shape[0],), adv_w, dtype=torch.float32),
+        )
+    if strat_data[0].shape[0] > 0:
+        strat_buffer.add_batch(
+            torch.from_numpy(strat_data[0]),
+            torch.from_numpy(strat_data[1]),
+            torch.from_numpy(strat_data[2]),
+            torch.full((strat_data[0].shape[0],), strat_w, dtype=torch.float32),
+        )
