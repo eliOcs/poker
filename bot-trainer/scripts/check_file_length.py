@@ -25,8 +25,6 @@ _PYTHON_NON_CODE_TOKENS = {
     tokenize.ENDMARKER,
 }
 
-FILES_STILL_TO_SPLIT: set[str] = set()
-
 
 def _non_blank_line_numbers(text: str) -> set[int]:
     return {number for number, line in enumerate(text.split("\n"), 1) if line.strip()}
@@ -57,11 +55,11 @@ def counted_lines(text: str, suffix: str) -> int:
     return len(code_lines & _non_blank_line_numbers(text))
 
 
-def length_violations(lengths: dict[str, int], still_to_split: set[str]) -> list[str]:
-    too_long = sorted(p for p, n in lengths.items() if n > MAX_LINES and p not in still_to_split)
-    fitting = sorted(p for p in still_to_split if lengths.get(p, 0) <= MAX_LINES)
-    return [f"{p}: {lengths[p]} lines, over the {MAX_LINES}-line limit" for p in too_long] + [
-        f"{p} fits within {MAX_LINES} lines: remove it from FILES_STILL_TO_SPLIT" for p in fitting
+def length_violations(lengths: dict[str, int]) -> list[str]:
+    return [
+        f"{p}: {n} lines, over the {MAX_LINES}-line limit"
+        for p, n in sorted(lengths.items())
+        if n > MAX_LINES
     ]
 
 
@@ -72,7 +70,7 @@ def main() -> int:
         for pattern in SOURCE_GLOBS
         for path in root.glob(pattern)
     }
-    violations = length_violations(lengths, FILES_STILL_TO_SPLIT)
+    violations = length_violations(lengths)
     for message in violations:
         print(message, file=sys.stderr)
     return 1 if violations else 0

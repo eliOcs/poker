@@ -50,15 +50,7 @@ def test_hash_lines_inside_a_python_string_count() -> None:
 
 def test_a_file_at_the_limit_passes_and_one_line_more_fails() -> None:
     limit = checker.MAX_LINES
-    assert checker.length_violations({"a.py": limit}, set()) == []
-    assert checker.length_violations({"a.py": limit + 1}, set()) == [
+    assert checker.length_violations({"a.py": limit}) == []
+    assert checker.length_violations({"a.py": limit + 1}) == [
         f"a.py: {limit + 1} lines, over the {limit}-line limit"
-    ]
-
-
-def test_a_file_still_to_split_may_exceed_the_limit_until_it_fits() -> None:
-    limit = checker.MAX_LINES
-    assert checker.length_violations({"big.py": limit + 1}, {"big.py"}) == []
-    assert checker.length_violations({"big.py": limit}, {"big.py"}) == [
-        f"big.py fits within {limit} lines: remove it from FILES_STILL_TO_SPLIT"
     ]
