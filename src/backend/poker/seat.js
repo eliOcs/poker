@@ -166,13 +166,11 @@ export function canAct(seat) {
 }
 
 /**
- * Checks if a seat can post blinds (occupied, not folded, has chips)
- * Used for tournament blind posting where sitting out players still pay blinds
  * @param {Seat} seat
  * @returns {seat is OccupiedSeat}
  */
-export function canPostBlinds(seat) {
-  return !seat.empty && !seat.folded && seat.stack > 0;
+export function isInBlindOrder(seat) {
+  return !seat.empty && !seat.folded && (seat.stack > 0 || seat.bet > 0);
 }
 
 /**

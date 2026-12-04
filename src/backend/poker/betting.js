@@ -34,7 +34,7 @@ export function countPlayersWhoCanAct(game) {
  * @returns {(seat: import('./seat.js').Seat) => boolean}
  */
 function getBlindPredicate(game) {
-  return game.tournament?.active ? Seat.canPostBlinds : Seat.isActive;
+  return game.tournament?.active ? Seat.isInBlindOrder : Seat.isActive;
 }
 
 /**
@@ -46,16 +46,6 @@ function getBlindPredicate(game) {
 function countBlindEligiblePlayers(game) {
   const predicate = getBlindPredicate(game);
   return game.seats.filter(predicate).length;
-}
-
-/**
- * @param {SeatIndex | undefined} seat
- * @param {string} blind
- * @returns {SeatIndex}
- */
-function requireBlindSeat(seat, blind) {
-  if (seat === undefined) throw new Error(`no seat can post the ${blind}`);
-  return seat;
 }
 
 /**
@@ -72,10 +62,7 @@ export function getSmallBlindSeat(game) {
     blindEligiblePlayers === 2
       ? game.button
       : nextSeatIndex(game.seats, game.button);
-  return requireBlindSeat(
-    findSeatIndex(game.seats, predicate, start),
-    "small blind",
-  );
+  return /** @type {SeatIndex} */ (findSeatIndex(game.seats, predicate, start));
 }
 
 /**
@@ -90,9 +77,8 @@ export function getBigBlindSeat(game) {
     blindEligiblePlayers === 2 && !game.tournament?.active
       ? Seat.isActive
       : getBlindPredicate(game);
-  return requireBlindSeat(
-    findSeatIndex(game.seats, predicate, nextSeatIndex(game.seats, smallBlind)),
-    "big blind",
+  return /** @type {SeatIndex} */ (
+    findSeatIndex(game.seats, predicate, nextSeatIndex(game.seats, smallBlind))
   );
 }
 

@@ -1,6 +1,7 @@
 import { describe, it, before, beforeEach } from "node:test";
 import assert from "assert";
 import * as Game from "../../../src/backend/poker/game.js";
+import * as Seat from "../../../src/backend/poker/seat.js";
 import * as User from "../../../src/backend/user.js";
 import * as Player from "../../../src/backend/poker/player.js";
 import * as HandHistory from "../../../src/backend/poker/hand-history/index.js";
@@ -354,5 +355,31 @@ describe("tournament blinds", function () {
       true,
       "Should auto-fold on action turn",
     );
+  });
+
+  it("opens preflop action after a big blind posted all-in", function () {
+    game.seats[2].stack = spectatorView(game).blinds.small;
+
+    Game.startHand(game);
+
+    assert.equal(seatView(game, 2).allIn, true);
+    assert.equal(spectatorView(game).hand.actingSeat, 4);
+  });
+
+  it("runs the board out when both heads-up blinds are all-in", function (t) {
+    game.seats[1] = Seat.empty();
+    game.seats[2] = Seat.empty();
+    const { small, big } = spectatorView(game).blinds;
+    game.seats[0].stack = small;
+    game.seats[4].stack = big;
+
+    Game.startHand(game);
+
+    assert.equal(spectatorView(game).hand.actingSeat, undefined);
+    let boardCards = 0;
+    runClock(t, game, 10, () => {
+      boardCards = Math.max(boardCards, spectatorView(game).board.cards.length);
+    });
+    assert.equal(boardCards, 5);
   });
 });
