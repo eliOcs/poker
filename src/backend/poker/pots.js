@@ -94,10 +94,6 @@ export function awardPot(pot, winnerSeats, seats) {
     pot.eligibleSeats.includes(seat),
   );
 
-  if (winners.length === 0) {
-    return [];
-  }
-
   const share = Math.floor(pot.amount / winners.length);
   const remainder = pot.amount % winners.length;
 

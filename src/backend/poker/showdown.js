@@ -71,7 +71,7 @@ export function getActiveHands(game) {
 
   for (let i = 0; i < game.seats.length; i++) {
     const seat = /** @type {SeatType} */ (game.seats[i]);
-    if (Seat.isActive(seat)) {
+    if (!seat.empty && !seat.folded) {
       const occupiedSeat = /** @type {OccupiedSeat} */ (seat);
       const result = evaluateHand(occupiedSeat, game.board.cards);
       if (result) {
@@ -92,10 +92,6 @@ export function getActiveHands(game) {
 export function determineWinnersForPot(pot, hands) {
   // Filter to only eligible players
   const eligible = hands.filter((h) => pot.eligibleSeats.includes(h.seat));
-
-  if (eligible.length === 0) {
-    return { winners: [] };
-  }
 
   if (eligible.length === 1) {
     const only = /** @type {HandResult} */ (eligible[0]);
