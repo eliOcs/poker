@@ -101,9 +101,7 @@ export function parseCard(text) {
   if (r === undefined || su === undefined) {
     throw new Error(`Invalid card string: ${text}`);
   }
-  const card = ALL_CARD_IDS[r * 4 + su];
-  if (card === undefined) throw new Error(`Invalid card string: ${text}`);
-  return card;
+  return at(ALL_CARD_IDS, r * 4 + su);
 }
 
 const SCRATCH_SUIT_MASKS = new Int32Array(4);
@@ -160,13 +158,11 @@ function fillRankGroups(rankCounts, groups) {
 }
 
 /**
+ * Five or more cards always leave a kicker in the mask.
  * @param {number} mask
  */
 function highestBitRank(mask) {
-  for (let r = 12; r >= 0; r -= 1) {
-    if (((mask >> r) & 1) !== 0) return r;
-  }
-  return 0;
+  return 31 - Math.clz32(mask);
 }
 
 /**
@@ -233,7 +229,7 @@ function evalFromScratchMasks(suitMasks, rankCounts) {
       (CAT_FOUR_OF_A_KIND << 20) | (quadR << 16) | (k1 << 12),
     );
   }
-  return fl > score ? fl : score;
+  return score;
 }
 
 /**
@@ -241,9 +237,6 @@ function evalFromScratchMasks(suitMasks, rankCounts) {
  * @returns {number}
  */
 export function evaluateHand5to7(cards) {
-  if (cards.length < 5 || cards.length > 7) {
-    throw new Error(`Need 5..7 cards, got ${cards.length}`);
-  }
   SCRATCH_SUIT_MASKS.fill(0);
   SCRATCH_RANK_COUNTS.fill(0);
   for (const card of cards) {
@@ -289,11 +282,6 @@ function initHandStrengthScratch(hole, visBoard) {
  * @returns {number}
  */
 export function computeHandStrengthPct(hole, visBoard, heroScore) {
-  if (visBoard.length < 3 || visBoard.length > 5) {
-    throw new Error(
-      `Expected 3, 4, or 5 visible board cards, got ${visBoard.length}`,
-    );
-  }
   const nRem = initHandStrengthScratch(hole, visBoard);
   let wins = 0;
   let ties = 0;

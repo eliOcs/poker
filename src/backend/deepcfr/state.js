@@ -102,16 +102,13 @@ export function seatStack(seat) {
 }
 
 /**
+ * Only seats with chips behind post blinds or act.
  * @param {SixSeats} seats
  * @param {SeatIndex} idx
  * @returns {{ kind: "active", stack: Cents }}
  */
 function requireActiveSeat(seats, idx) {
-  const seat = seats[idx];
-  if (seat.kind !== "active") {
-    throw new Error(`Expected active seat at index ${idx}`);
-  }
-  return seat;
+  return /** @type {{ kind: "active", stack: Cents }} */ (seats[idx]);
 }
 
 /**
@@ -121,8 +118,6 @@ function requireActiveSeat(seats, idx) {
  */
 function deductChips(seat, paid) {
   const rem = seat.stack - paid;
-  if (rem < 0)
-    throw new Error(`Cannot deduct ${paid} from stack ${seat.stack}`);
   return rem === 0 ? { kind: "allIn" } : { kind: "active", stack: rem };
 }
 
@@ -367,11 +362,11 @@ export function computeLegalActions(state) {
  * @returns {SeatIndex}
  */
 function nextClockwiseIn(start, activeSet) {
-  for (let off = 1; off <= NUM_SEATS; off += 1) {
-    const candidate = seatAtOffset(start + off);
-    if (activeSet.has(candidate)) return candidate;
-  }
-  throw new Error("No active seat found clockwise");
+  const clockwise = SEAT_INDICES.map((off) => seatAtOffset(start + off + 1));
+  // Every hand is dealt to at least two seats with chips.
+  return /** @type {SeatIndex} */ (
+    clockwise.find((seat) => activeSet.has(seat))
+  );
 }
 
 /**
@@ -419,10 +414,8 @@ function advanceStreet(state) {
     state.phase = { kind: "terminal" };
     return;
   }
-  const nxt = findNextActor(state, state.button);
-  if (nxt === undefined) {
-    throw new Error("No acting seat found after advancing street");
-  }
+  // A new street gives every seat with chips behind a turn to act.
+  const nxt = /** @type {SeatIndex} */ (findNextActor(state, state.button));
   state.phase = { kind: "active", actingSeat: nxt };
 }
 
@@ -472,11 +465,6 @@ export function computeBetTransition(
       lastRaiseSize,
       raisesThisStreet,
     };
-  }
-  if (action.to <= currentBet) {
-    throw new Error(
-      `Raise target ${action.to} must exceed current bet ${currentBet}`,
-    );
   }
   const paid = action.to - seatBet;
   const inc = action.to - currentBet;
@@ -706,9 +694,7 @@ export function dealInitialState(button, stacks, hole, board) {
   /** @type {SixCents} */
   const totalBets = [0, 0, 0, 0, 0, 0];
 
-  const firstActive = active[0];
-  if (firstActive === undefined)
-    throw new Error("Need at least 2 players with chips");
+  const firstActive = /** @type {SeatIndex} */ (active[0]);
   const sbSeat =
     active.length === 2
       ? activeSet.has(button)

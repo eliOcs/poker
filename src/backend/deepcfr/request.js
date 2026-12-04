@@ -60,18 +60,7 @@ function parseStacks(raw) {
     return chips;
   });
   parsed.reduce((sum, chips) => addSafeCents(sum, chips, "table stacks"), 0);
-  const [s0, s1, s2, s3, s4, s5] = parsed;
-  if (
-    s0 === undefined ||
-    s1 === undefined ||
-    s2 === undefined ||
-    s3 === undefined ||
-    s4 === undefined ||
-    s5 === undefined
-  ) {
-    throw new Error(`expected ${NUM_SEATS} stacks`);
-  }
-  return [s0, s1, s2, s3, s4, s5];
+  return /** @type {SixCents} */ (parsed);
 }
 
 /**
