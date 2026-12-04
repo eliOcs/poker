@@ -33,7 +33,11 @@ g++ -fsyntax-only -std=c++17 -fopenmp \
 
 # The native tests again on a sanitized build. Python is not instrumented, so
 # AddressSanitizer must be preloaded, CPython's exit-time leaks ignored, and
-# output capture off so a sanitizer report reaches the terminal.
+# output capture off so a sanitizer report reaches the terminal. libstdc++ is
+# preloaded too: AddressSanitizer binds its C++ exception interceptor at
+# startup, and an extension that throws while importing (Triton without a GPU)
+# aborts the run if libstdc++ was not loaded by then.
 CUDA_VISIBLE_DEVICES="" DEEPCFR_NATIVE_SANITIZE=1 \
-  LD_PRELOAD="$(g++ -print-file-name=libasan.so)" ASAN_OPTIONS=detect_leaks=0 \
+  LD_PRELOAD="$(g++ -print-file-name=libasan.so) $(g++ -print-file-name=libstdc++.so)" \
+  ASAN_OPTIONS=detect_leaks=0 \
   "$venv_bin/pytest" -q -s tests/test_native_parity.py
