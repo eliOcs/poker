@@ -50,12 +50,7 @@ function handleSocialAction(
   }
   const player = Player.fromUser(user);
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
-  if (
-    seatIndex === undefined ||
-    /** @type {import('./poker/seat.js').Seat} */ (game.seats[seatIndex]).empty
-  ) {
-    return;
-  }
+  if (seatIndex === undefined) return;
 
   if (action === "emote") {
     const emoji = typeof args.emoji === "string" ? args.emoji.trim() : "";
@@ -93,12 +88,7 @@ function handleSocialAction(
 function handlePreAction(game, user, action, args, broadcastGameState, gameId) {
   const player = Player.fromUser(user);
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
-  if (
-    seatIndex === undefined ||
-    /** @type {import('./poker/seat.js').Seat} */ (game.seats[seatIndex]).empty
-  ) {
-    return;
-  }
+  if (seatIndex === undefined) return;
 
   const seat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
     game.seats[seatIndex]
@@ -149,12 +139,8 @@ function handleGameAction(game, player, action, args, broadcastGameMessage) {
  * @returns {string}
  */
 function getRawMessageText(rawMessage) {
-  if (typeof rawMessage === "string") return rawMessage;
-  if (rawMessage instanceof Buffer) return rawMessage.toString("utf8");
-  if (Array.isArray(rawMessage)) {
-    return Buffer.concat(rawMessage).toString("utf8");
-  }
-  return Buffer.from(new Uint8Array(rawMessage)).toString("utf8");
+  // ws delivers every message as one Buffer: binaryType stays "nodebuffer".
+  return new TextDecoder().decode(/** @type {Buffer} */ (rawMessage));
 }
 
 /**
@@ -243,7 +229,7 @@ function dispatchGameAction({
   if (action === "emote" || action === "chat") {
     handleSocialAction(game, user, action, args, broadcastGameMessage, gameId);
     log.context.game = {
-      ...(log.context.game ?? {}),
+      .../** @type {object} */ (log.context.game),
       handNumber: game.handNumber,
     };
     return;
@@ -259,7 +245,7 @@ function dispatchGameAction({
       gameId,
     );
     log.context.game = {
-      ...(log.context.game ?? {}),
+      .../** @type {object} */ (log.context.game),
       handNumber: game.handNumber,
     };
     return;
@@ -267,7 +253,7 @@ function dispatchGameAction({
 
   if (handleManagedTableAction(player, game, action, args)) {
     log.context.game = {
-      ...(log.context.game ?? {}),
+      .../** @type {object} */ (log.context.game),
       ...PokerGame.gameStateSnapshot(game),
     };
     return;
@@ -281,7 +267,7 @@ function dispatchGameAction({
     broadcastGameMessage,
   );
   Object.assign(log.context, {
-    game: { ...(log.context.game ?? {}), ...gameSnapshot },
+    game: { .../** @type {object} */ (log.context.game), ...gameSnapshot },
     broadcast,
   });
 }

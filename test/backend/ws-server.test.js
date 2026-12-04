@@ -2,23 +2,33 @@ import { describe, it } from "node:test";
 import assert from "node:assert";
 import http from "node:http";
 import { WebSocket } from "ws";
-import { createWebSocketServer } from "../../src/backend/ws-server.js";
-import { createRateLimiter } from "../../src/backend/rate-limit.js";
-import { createTestGame } from "./poker/test-helpers.js";
+import { once } from "node:events";
+import {
+  createWebSocketServer,
+  createHeartbeatTimeoutLogger,
+} from "../../src/backend/ws-server.js";
+import {
+  createRateLimiter,
+  RateLimitError,
+} from "../../src/backend/rate-limit.js";
+import * as PokerGame from "../../src/backend/poker/game.js";
+import * as Seat from "../../src/backend/poker/seat.js";
+import { createTestGame, seatView } from "./poker/test-helpers.js";
 import { WS_CLOSE_GAME_NOT_FOUND } from "../../src/shared/ws-close-codes.js";
 
 /**
  * @param {Partial<import('../../src/backend/ws-server.js').WebSocketServerParams>} overrides
- * @param {(port: number) => Promise<void>} run
+ * @param {(port: number, wss: import("ws").WebSocketServer) => Promise<void>} run
  */
 async function withWsServer(overrides, run) {
   const server = http.createServer();
+  const clientConnections = overrides.clientConnections ?? new Map();
   const { wss } = createWebSocketServer({
     server,
     users: {},
     loadUser: () => undefined,
     games: new Map(),
-    clientConnections: new Map(),
+    clientConnections,
     actionRateLimiter: createRateLimiter({
       maxActions: 100,
       blockDurationMs: 1000,
@@ -34,7 +44,7 @@ async function withWsServer(overrides, run) {
   await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
   const address = /** @type {import('net').AddressInfo} */ (server.address());
   try {
-    await run(address.port);
+    await run(address.port, wss);
   } finally {
     wss.close();
     await new Promise((resolve) => server.close(resolve));
@@ -44,7 +54,7 @@ async function withWsServer(overrides, run) {
 /**
  * @param {string} url
  * @param {string} [cookie]
- * @returns {Promise<{ code?: number, messages: unknown[], unexpectedStatus?: number }>}
+ * @returns {Promise<{ code?: number, messages: unknown[], unexpectedStatus?: number, retryAfter?: string }>}
  */
 function observeWebSocketConnection(url, cookie) {
   return new Promise((resolve, reject) => {
@@ -53,7 +63,11 @@ function observeWebSocketConnection(url, cookie) {
       headers: cookie ? { cookie } : {},
     });
     ws.on("unexpected-response", (_req, res) => {
-      resolve({ unexpectedStatus: res.statusCode, messages });
+      resolve({
+        unexpectedStatus: res.statusCode,
+        retryAfter: res.headers["retry-after"],
+        messages,
+      });
     });
     ws.on("message", (data) => {
       messages.push(JSON.parse(data.toString("utf8")));
@@ -117,5 +131,161 @@ describe("ws-server", () => {
       );
       assert.strictEqual(result.unexpectedStatus, 401);
     });
+  });
+
+  const user = { id: "u1", name: "Alice", settings: {} };
+
+  it("refuses an upgrade over the rate limit, saying when to retry", async () => {
+    await withWsServer(
+      {
+        actionRateLimiter: {
+          check() {
+            throw new RateLimitError(7, { remaining: 0 });
+          },
+        },
+      },
+      async (port) => {
+        const result = await observeWebSocketConnection(
+          `ws://127.0.0.1:${port}/cash/table1`,
+        );
+        assert.strictEqual(result.unexpectedStatus, 429);
+        assert.strictEqual(result.retryAfter, "7");
+      },
+    );
+  });
+
+  it("refuses an upgrade to a page that is not a live table", async () => {
+    await withWsServer({ users: { [user.id]: user } }, async (port) => {
+      const result = await observeWebSocketConnection(
+        `ws://127.0.0.1:${port}/history/table1`,
+        `phg=${user.id}`,
+      );
+      assert.strictEqual(result.unexpectedStatus, 401);
+    });
+  });
+
+  it("answers 500 when opening the table fails", async (t) => {
+    t.mock.method(console, "error", () => {});
+    await withWsServer(
+      {
+        users: { [user.id]: user },
+        resolveGameForUpgrade: async () => {
+          throw new Error("history unreadable");
+        },
+      },
+      async (port) => {
+        const result = await observeWebSocketConnection(
+          `ws://127.0.0.1:${port}/cash/table1`,
+          `phg=${user.id}`,
+        );
+        assert.strictEqual(result.unexpectedStatus, 500);
+      },
+    );
+  });
+
+  it("sends a tournament lobby its state and connects the player at its tables", async () => {
+    const table = PokerGame.createMttTable({ tournamentId: "mtt1" });
+    table.seats[0] = Seat.occupied({ id: user.id, name: "Alice" }, 1000);
+    table.seats[0].disconnected = true;
+    await withWsServer(
+      {
+        users: { [user.id]: user },
+        games: new Map([[table.id, table]]),
+        buildTournamentStateMessage: (tournamentId) => ({
+          type: "tournamentState",
+          tournamentId,
+        }),
+      },
+      async (port) => {
+        const result = await observeWebSocketConnection(
+          `ws://127.0.0.1:${port}/mtt/mtt1`,
+          `phg=${user.id}`,
+        );
+        assert.deepStrictEqual(result.messages, [
+          { type: "tournamentState", tournamentId: "mtt1" },
+        ]);
+        assert.strictEqual(seatView(table, 0).disconnected, false);
+      },
+    );
+  });
+
+  it("closes a lobby for a tournament that does not exist", async () => {
+    await withWsServer({ users: { [user.id]: user } }, async (port) => {
+      const result = await observeWebSocketConnection(
+        `ws://127.0.0.1:${port}/mtt/missing`,
+        `phg=${user.id}`,
+      );
+      assert.strictEqual(result.code, WS_CLOSE_GAME_NOT_FOUND);
+    });
+  });
+
+  it("opens a tournament table with both its table and its tournament", async () => {
+    const asked = [];
+    await withWsServer(
+      {
+        users: { [user.id]: user },
+        resolveGameForUpgrade: async (_user, gameId) => {
+          asked.push(["table", gameId]);
+          return undefined;
+        },
+        buildTournamentStateMessage: (tournamentId) => {
+          asked.push(["tournament", tournamentId]);
+          return { type: "tournamentState" };
+        },
+      },
+      async (port) => {
+        await observeWebSocketConnection(
+          `ws://127.0.0.1:${port}/mtt/mtt1/tables/table1`,
+          `phg=${user.id}`,
+        );
+        assert.deepStrictEqual(asked, [
+          ["table", "table1"],
+          ["tournament", "mtt1"],
+        ]);
+      },
+    );
+  });
+
+  it("leaves seats alone when sockets close after shutdown forgot them", async () => {
+    const game = createTestGame({ seats: 2 });
+    game.id = "table1";
+    game.seats[0] = Seat.occupied({ id: user.id, name: "Alice" }, 1000);
+    const clientConnections = new Map();
+    await withWsServer(
+      {
+        users: { [user.id]: user },
+        games: new Map([[game.id, game]]),
+        clientConnections,
+        resolveGameForUpgrade: async () => game,
+      },
+      async (port, wss) => {
+        const connected = once(wss, "connection");
+        const client = new WebSocket(`ws://127.0.0.1:${port}/cash/table1`, {
+          headers: { cookie: `phg=${user.id}` },
+        });
+        const [serverSocket] = await connected;
+        await once(client, "open");
+        clientConnections.clear();
+
+        client.close();
+        await once(serverSocket, "close");
+
+        assert.strictEqual(seatView(game, 0).disconnected, false);
+      },
+    );
+  });
+
+  it("logs the connection a heartbeat dropped", (t) => {
+    const warnings = t.mock.method(console, "warn", () => {});
+    const ws = /** @type {import("ws").WebSocket} */ ({});
+
+    createHeartbeatTimeoutLogger(new Map([[ws, { user, gameId: "table1" }]]))(
+      ws,
+    );
+
+    assert.match(
+      String(warnings.mock.calls[0]?.arguments[0]),
+      /ws heartbeat timeout.*table1/,
+    );
   });
 });

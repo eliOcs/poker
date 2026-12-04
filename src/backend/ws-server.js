@@ -3,7 +3,6 @@ import * as Player from "./poker/player.js";
 import * as logger from "./logger.js";
 import { getConnectionLogContext } from "./ws-json.js";
 import { findOrLoadUser, parseCookies } from "./http-route-utils.js";
-import { RateLimitError } from "./rate-limit.js";
 import { matchLiveRoute } from "../shared/routes.js";
 import { WS_CLOSE_GAME_NOT_FOUND } from "../shared/ws-close-codes.js";
 import {
@@ -58,40 +57,11 @@ function allowUpgradeRequest(
     actionRateLimiter.check(rateLimitKey, { source: "ws-upgrade" });
   } catch (err) {
     socket.end(
-      `HTTP/1.1 429 Too Many Requests\r\nRetry-After: ${err instanceof RateLimitError ? err.retryAfterSeconds : 1}\r\nConnection: close\r\n\r\n`,
+      `HTTP/1.1 429 Too Many Requests\r\nRetry-After: ${/** @type {import('./rate-limit.js').RateLimitError} */ (err).retryAfterSeconds}\r\nConnection: close\r\n\r\n`,
     );
     return false;
   }
   return true;
-}
-
-/**
- * @param {ReturnType<typeof matchLiveRoute>} liveRoute
- * @returns {string|undefined}
- */
-function resolveGameId(liveRoute) {
-  if (!liveRoute) return undefined;
-  if (
-    liveRoute.kind === "cash" ||
-    liveRoute.kind === "sitngo" ||
-    liveRoute.kind === "bots" ||
-    liveRoute.kind === "mtt_table"
-  ) {
-    return liveRoute.tableId;
-  }
-  return undefined;
-}
-
-/**
- * @param {ReturnType<typeof matchLiveRoute>} liveRoute
- * @returns {string|undefined}
- */
-function resolveTournamentId(liveRoute) {
-  if (!liveRoute) return undefined;
-  if (liveRoute.kind === "mtt" || liveRoute.kind === "mtt_table") {
-    return liveRoute.tournamentId;
-  }
-  return undefined;
 }
 
 /**
@@ -107,12 +77,16 @@ function resolveTournamentId(liveRoute) {
  */
 function getUpgradeSession(users, request, loadUser) {
   const cookies = parseCookies(request.headers.cookie ?? "");
-  const liveRoute = request.url ? matchLiveRoute(request.url) : undefined;
+  // An upgrade request always carries the URL it asks for.
+  const liveRoute = matchLiveRoute(/** @type {string} */ (request.url));
   return {
     user: findOrLoadUser(users, cookies.phg ?? "", loadUser),
     liveKind: liveRoute?.kind,
-    gameId: resolveGameId(liveRoute),
-    tournamentId: resolveTournamentId(liveRoute),
+    gameId: liveRoute?.tableId,
+    tournamentId:
+      liveRoute && "tournamentId" in liveRoute
+        ? liveRoute.tournamentId
+        : undefined,
   };
 }
 
@@ -321,6 +295,24 @@ function createConnectionHandler({
 }
 
 /**
+ * A socket the heartbeat drops is still registered: only its close removes it.
+ * @param {WebSocketServerParams["clientConnections"]} clientConnections
+ * @returns {(ws: import("ws").WebSocket) => void}
+ */
+export function createHeartbeatTimeoutLogger(clientConnections) {
+  return (ws) => {
+    logger.warn(
+      "ws heartbeat timeout",
+      getConnectionLogContext(
+        /** @type {import("./ws-json.js").ClientConn} */ (
+          clientConnections.get(ws)
+        ),
+      ),
+    );
+  };
+}
+
+/**
  * @param {WebSocketServerParams} params
  * @returns {{ wss: WebSocketServer }}
  */
@@ -337,12 +329,7 @@ export function createWebSocketServer(params) {
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
 
   startWebSocketHeartbeat(wss, {
-    onTimeout(ws) {
-      const conn = clientConnections.get(ws);
-      logger.warn("ws heartbeat timeout", {
-        ...(conn && getConnectionLogContext(conn)),
-      });
-    },
+    onTimeout: createHeartbeatTimeoutLogger(clientConnections),
   });
 
   server.on("upgrade", (request, socket, head) => {

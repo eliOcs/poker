@@ -3,6 +3,7 @@ import assert from "node:assert";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import { createMessageHandler } from "../../src/backend/ws-message-handler.js";
+import { RateLimitError } from "../../src/backend/rate-limit.js";
 import { seatView } from "./poker/test-helpers.js";
 
 function createWs() {
@@ -46,7 +47,16 @@ function createHandlerContext({
     handleManagedTableAction,
   });
 
-  return { broadcasts, game, handler, player, rateLimitChecks, user, ws };
+  return {
+    broadcasts,
+    game,
+    /** @param {string} message - sent as the Buffer ws delivers */
+    handler: (message) => handler(Buffer.from(message)),
+    player,
+    rateLimitChecks,
+    user,
+    ws,
+  };
 }
 
 describe("ws-message-handler", () => {
@@ -98,7 +108,7 @@ describe("ws-message-handler", () => {
       broadcastGameStateMessage: () => {},
     });
 
-    handler(JSON.stringify({ action: "ping" }));
+    handler(Buffer.from(JSON.stringify({ action: "ping" })));
 
     assert.deepEqual(ws.sent, [{ type: "pong" }]);
   });
@@ -294,5 +304,101 @@ describe("ws-message-handler", () => {
     });
     assert.equal(consoleLog.mock.calls.length, 1);
     assert.match(consoleLog.mock.calls[0].arguments[0], /ws_action/);
+  });
+
+  it("broadcasts a seated player's emote and ignores blank table talk", () => {
+    const ctx = createHandlerContext();
+    ctx.game.seats[0] = Seat.occupied(ctx.player, 1_000);
+
+    ctx.handler(JSON.stringify({ action: "emote", emoji: " 🎉 " }));
+    ctx.handler(JSON.stringify({ action: "emote", emoji: "  " }));
+    ctx.handler(JSON.stringify({ action: "emote", emoji: 5 }));
+    ctx.handler(JSON.stringify({ action: "chat", message: 5 }));
+
+    assert.deepEqual(ctx.broadcasts, [
+      {
+        type: "social",
+        gameId: ctx.game.id,
+        action: "emote",
+        seat: 0,
+        emoji: "🎉",
+      },
+    ]);
+  });
+
+  it("ignores table talk and pre-actions from a player without a seat", () => {
+    const ctx = createHandlerContext();
+
+    ctx.handler(JSON.stringify({ action: "chat", message: "hello" }));
+    ctx.handler(JSON.stringify({ action: "clearPreAction" }));
+
+    assert.deepEqual(ctx.broadcasts, []);
+    assert.deepEqual(ctx.ws.sent, []);
+  });
+
+  it("sets and clears a pre-action while another player acts", () => {
+    const ctx = createHandlerContext();
+    ctx.game.seats[0] = Seat.occupied(ctx.player, 1_000);
+    ctx.game.hand.phase = "flop";
+
+    ctx.handler(
+      JSON.stringify({ action: "preAction", type: "callAmount", amount: 50 }),
+    );
+    assert.deepEqual(seatView(ctx.game, 0).preAction, {
+      type: "callAmount",
+      amount: 50,
+    });
+    ctx.handler(JSON.stringify({ action: "preAction", type: "checkFold" }));
+    assert.deepEqual(seatView(ctx.game, 0).preAction, { type: "checkFold" });
+    ctx.handler(JSON.stringify({ action: "clearPreAction" }));
+    assert.equal(seatView(ctx.game, 0).preAction, undefined);
+  });
+
+  for (const [field, message] of /** @type {const} */ ([
+    [{ actionId: 5 }, "actionId must be a string"],
+    [{ pingId: 5 }, "pingId must be a string"],
+    [{ pingId: " " }, "pingId must not be empty"],
+  ])) {
+    it(`refuses ${JSON.stringify(field)} at the boundary`, () => {
+      const ctx = createHandlerContext();
+
+      ctx.handler(JSON.stringify({ action: "ping", ...field }));
+
+      assert.deepEqual(ctx.ws.sent, [{ error: { message } }]);
+    });
+  }
+
+  it("refuses game actions on a tournament lobby connection", () => {
+    const ctx = createHandlerContext({ game: null });
+
+    ctx.handler(JSON.stringify({ action: "fold", actionId: "a1" }));
+
+    assert.deepEqual(ctx.ws.sent, [
+      {
+        type: "actionResult",
+        actionId: "a1",
+        accepted: false,
+        error: {
+          message:
+            "game actions are unavailable on tournament lobby connections",
+        },
+      },
+    ]);
+  });
+
+  it("refuses an action over the rate limit", () => {
+    const ctx = createHandlerContext({
+      actionRateLimiter: {
+        check() {
+          throw new RateLimitError(3, { remaining: 0 });
+        },
+      },
+    });
+
+    ctx.handler(JSON.stringify({ action: "fold" }));
+
+    assert.deepEqual(ctx.ws.sent, [
+      { error: { message: "Too many requests" } },
+    ]);
   });
 });

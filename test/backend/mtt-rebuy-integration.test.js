@@ -74,7 +74,7 @@ function dispatchManagedAction(ctx, game, player, action) {
     handleManagedTableAction: ctx.manager.handleTableAction,
   });
 
-  handler(JSON.stringify({ action }));
+  handler(Buffer.from(JSON.stringify({ action })));
   assert.deepEqual(sent, []);
 }
 
