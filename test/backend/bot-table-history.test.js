@@ -145,6 +145,21 @@ describe("bot table history", () => {
     assert.ok(computeRankings(recovered).every((r) => r.handsPlayed === 1));
   });
 
+  it("rebuilds a bot table whose learner has no name", async () => {
+    const game = createBotTable({ id: "learner2" });
+    games.push(game);
+    playStealHand(game);
+    const { historyHand } = finalizePendingHandHistory(game);
+    await HandHistory.persistHand(game.id, historyHand);
+
+    const recovered = await recoverGameFromHistory(game.id);
+
+    assert.ok(recovered);
+    games.push(recovered);
+    assert.equal(seatView(recovered, 0).player?.id, "learner2");
+    assert.equal(seatView(recovered, 0).player?.name, undefined);
+  });
+
   it("tops up a stack the last hand left short when it rebuilds a bot table", async () => {
     const game = createBotTable(LEARNER);
     games.push(game);

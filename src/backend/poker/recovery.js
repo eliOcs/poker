@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises";
 import * as Game from "./game.js";
 import * as Seat from "./seat.js";
 import * as Actions from "./actions.js";
-import { FIRST_SEAT, findSeatIndex, seatIndex } from "./seat-index.js";
+import { findSeatIndex, seatIndex } from "./seat-index.js";
 import { parseRecordedHand } from "./hand-history/parse.js";
 import { addSafeCents } from "./hand-history/contributions.js";
 import { getDataDir, readTournamentSummary } from "./hand-history/io.js";
@@ -206,9 +206,13 @@ function upsertRecoveredSeat(tracker, player, endingStacks) {
 
   const recovered = {
     playerId,
-    stack: endingStacks.get(playerId) ?? startingStack,
-    totalBuyIn: tracker.initialStackByPlayer.get(playerId) ?? startingStack,
-    handsPlayed: tracker.handsPlayedByPlayer.get(playerId) ?? 0,
+    stack: /** @type {Cents} */ (endingStacks.get(playerId)),
+    totalBuyIn: /** @type {Cents} */ (
+      tracker.initialStackByPlayer.get(playerId)
+    ),
+    handsPlayed: /** @type {number} */ (
+      tracker.handsPlayedByPlayer.get(playerId)
+    ),
   };
   const playerName = player.name ?? undefined;
   if (playerName !== undefined) {
@@ -241,8 +245,6 @@ function buildRecoveredSeatStates(hands) {
  * @returns {import('./seat-index.js').SeatIndex}
  */
 function getRecordedButton(seatCount, dealerSeat) {
-  if (seatCount === 0) return FIRST_SEAT;
-
   return seatIndex(dealerSeat % seatCount);
 }
 
@@ -525,11 +527,9 @@ function rebuildBotTable(gameId, hands, lastHand) {
  * @param {string} gameId
  * @param {ParsedRecordedHand[]} hands
  * @param {OTSSummary} [summary]
- * @returns {PokerGame|undefined}
+ * @returns {PokerGame}
  */
 export function rebuildGameFromHistory(gameId, hands, summary) {
-  if (hands.length === 0) return;
-
   const lastHand = /** @type {ParsedRecordedHand} */ (hands[hands.length - 1]);
   if (isBotTableHand(lastHand)) return rebuildBotTable(gameId, hands, lastHand);
   const recoveredSeats = buildRecoveredSeatStates(hands);
@@ -559,8 +559,6 @@ export function rebuildGameFromHistory(gameId, hands, summary) {
  * @returns {Promise<PokerGame|undefined>}
  */
 export async function recoverGameFromHistory(gameId) {
-  if (!gameId) return;
-
   const hands = await readHandsFromFile(gameId);
   if (hands.length === 0) return;
 

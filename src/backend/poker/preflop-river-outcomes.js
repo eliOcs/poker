@@ -155,7 +155,7 @@ function parseStartingHand(outcomes, hand, holeCards) {
  * @param {unknown} table
  * @returns {Map<StartingHand, RiverOutcomes>}
  */
-function parseTable(table) {
+export function parsePreflopTable(table) {
   if (!isRecord(table)) throw new Error("Preflop table is not an object");
   return new Map(
     startingHands().map(({ hand, cards }) => [
@@ -165,7 +165,7 @@ function parseTable(table) {
   );
 }
 
-const PREFLOP_OUTCOMES = parseTable(TABLE);
+const PREFLOP_OUTCOMES = parsePreflopTable(TABLE);
 
 /**
  * @param {ExampleCard} card
