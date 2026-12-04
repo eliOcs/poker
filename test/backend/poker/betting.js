@@ -19,19 +19,19 @@ describe("betting", () => {
     game = createGameWithPlayers();
   });
 
-  describe("countActivePlayers", () => {
+  describe("countPlayersInHand", () => {
     it("should count non-folded players", () => {
-      assert.equal(Betting.countActivePlayers(game), 3);
+      assert.equal(Betting.countPlayersInHand(game), 3);
     });
 
     it("should not count folded players", () => {
       game.seats[0].folded = true;
-      assert.equal(Betting.countActivePlayers(game), 2);
+      assert.equal(Betting.countPlayersInHand(game), 2);
     });
 
     it("should not count sitting out players", () => {
       game.seats[0].sittingOut = true;
-      assert.equal(Betting.countActivePlayers(game), 2);
+      assert.equal(Betting.countPlayersInHand(game), 2);
     });
   });
 
@@ -278,7 +278,7 @@ describe("betting", () => {
       game.seats[2].allIn = true;
 
       // All-in players are still active (not folded)
-      assert.equal(Betting.countActivePlayers(game), 2);
+      assert.equal(Betting.countPlayersInHand(game), 2);
     });
 
     it("should auto-complete betting round when only one player can act and opponent is all-in", () => {

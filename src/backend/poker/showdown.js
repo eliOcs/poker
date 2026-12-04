@@ -71,7 +71,7 @@ export function getActiveHands(game) {
 
   for (let i = 0; i < game.seats.length; i++) {
     const seat = /** @type {SeatType} */ (game.seats[i]);
-    if (!seat.empty && !seat.folded) {
+    if (Seat.isInHand(seat)) {
       const occupiedSeat = /** @type {OccupiedSeat} */ (seat);
       const result = evaluateHand(occupiedSeat, game.board.cards);
       if (result) {
@@ -247,11 +247,12 @@ export function* showdown(game) {
 /**
  * Awards pot to last remaining player (everyone else folded)
  * @param {Game} game
- * @returns {LastPlayerResult | undefined} undefined if nobody is left in the hand
+ * @returns {LastPlayerResult}
  */
 export function awardToLastPlayer(game) {
-  const winner = findSeatIndex(game.seats, Seat.isActive);
-  if (winner === undefined) return undefined;
+  const winner = /** @type {import('./seat-index.js').SeatIndex} */ (
+    findSeatIndex(game.seats, Seat.isInHand)
+  );
 
   // Collect all bets into pot
   let totalPot = game.hand.collectedPot;

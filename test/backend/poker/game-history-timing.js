@@ -5,15 +5,15 @@ import * as Game from "../../../src/backend/poker/game.js";
 import * as HandHistory from "../../../src/backend/poker/hand-history/index.js";
 import * as Store from "../../../src/backend/store.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
-import {
-  MUCK_TIMEOUT_TICKS,
-  TIMER_INTERVAL,
-} from "../../../src/backend/poker/game-constants.js";
+import { TIMER_INTERVAL } from "../../../src/backend/poker/game-constants.js";
 import {
   createHeadsUpGame,
   spectatorView,
   ticksUntilNextHandIsDue,
 } from "./test-helpers.js";
+
+/** Enough for an all-in runout to reach showdown and its choices to end. */
+const HAND_SETTLE_TICKS = 20;
 
 async function waitForHandHistoryFlush() {
   for (let i = 0; i < 200; i += 1) {
@@ -170,7 +170,10 @@ describe("game history timing", () => {
     sitAndGo.button = 1;
 
     const endedHands = handsEndedWhenNextHandStarts(sitAndGo);
-    t.mock.timers.tick(MUCK_TIMEOUT_TICKS * TIMER_INTERVAL);
+    sitAndGo.seats[0].cards = ["7c", "2d"];
+    sitAndGo.seats[1].cards = ["As", "Ah"];
+    sitAndGo.deck = ["Kc", "Qd", "9h", "5s", "3c"];
+    t.mock.timers.tick(HAND_SETTLE_TICKS * TIMER_INTERVAL);
     Game.stopGameTick(sitAndGo);
     HandHistory.clearRecorder(sitAndGo.id);
 
@@ -182,7 +185,12 @@ describe("game history timing", () => {
           pot.player_wins.map((win) => win.player_id),
         ),
       })),
-      [{ gameNumber: `${sitAndGo.id}-2`, winners: ["player2"] }],
+      [
+        {
+          gameNumber: `${sitAndGo.id}-2`,
+          winners: ["player2", "player2"],
+        },
+      ],
     );
   });
 });

@@ -15,36 +15,37 @@ export function runAll(gen) {
 }
 
 /**
+ * Acts for a player who is not there to: checks when that is free, folds
+ * otherwise.
  * @param {Game} game
- * @returns {boolean}
+ * @param {number} seatIndex
  */
-export function autoFoldSittingOutActingPlayers(game) {
-  let foldedAny = false;
+export function actForAbsentPlayer(game, seatIndex) {
+  const seat = /** @type {import('./seat.js').OccupiedSeat} */ (
+    game.seats[seatIndex]
+  );
+  const action = seat.bet === game.hand.currentBet ? "check" : "fold";
+  Actions[action](game, { seat: seatIndex });
+  HandHistory.recordAction(game.id, seat.player.id, action);
+}
 
+/**
+ * @param {Game} game
+ * @returns {boolean} whether it acted for anyone
+ */
+export function actForSittingOutPlayers(game) {
+  let actedForAny = false;
   for (
     let actingSeat = Betting.actingSeatIndex(game);
-    actingSeat !== undefined;
+    actingSeat !== undefined &&
+    /** @type {import('./seat.js').OccupiedSeat} */ (game.seats[actingSeat])
+      .sittingOut;
     actingSeat = Betting.actingSeatIndex(game)
   ) {
-    const seat = /** @type {import('./seat.js').Seat} */ (
-      game.seats[actingSeat]
-    );
-
-    if (
-      seat.empty ||
-      !(/** @type {import('./seat.js').OccupiedSeat} */ (seat).sittingOut) ||
-      /** @type {import('./seat.js').OccupiedSeat} */ (seat).folded
-    ) {
-      break;
-    }
-
-    const occupiedSeat = /** @type {import('./seat.js').OccupiedSeat} */ (seat);
-    Actions.fold(game, { seat: actingSeat });
-    HandHistory.recordAction(game.id, occupiedSeat.player.id, "fold");
-    foldedAny = true;
+    actForAbsentPlayer(game, actingSeat);
+    actedForAny = true;
   }
-
-  return foldedAny;
+  return actedForAny;
 }
 
 /**

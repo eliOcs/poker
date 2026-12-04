@@ -1,0 +1,84 @@
+import { describe, it } from "node:test";
+import assert from "node:assert";
+import * as Game from "../../../src/backend/poker/game.js";
+import * as Actions from "../../../src/backend/poker/actions.js";
+import { runClock, seatView, spectatorView } from "./test-helpers.js";
+
+/**
+ * A Sit & Go with players in the given seats and the button on seat 0.
+ * @param {number[]} seats
+ */
+function sitAndGo(seats) {
+  const game = Game.createTournament({ seats: 6 });
+  for (const seat of seats) {
+    Actions.sit(game, { seat, player: { id: `player${seat}` } });
+  }
+  game.button = 0;
+  return game;
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {number[]} seats
+ */
+function stacks(game, seats) {
+  return seats.map((seat) => seatView(game, seat).stack);
+}
+
+/**
+ * @param {import('../../../src/backend/poker/game.js').Game} game
+ * @param {number} seat
+ * @param {string} action
+ * @param {Record<string, unknown>} [args]
+ */
+function act(game, seat, action, args = {}) {
+  assert.equal(spectatorView(game).hand.actingSeat, seat);
+  /** @type {any} */ (Actions)[action](game, { seat, ...args });
+  Game.processGameFlow(game);
+}
+
+describe("a tournament player sitting out", () => {
+  it("lets the big blind take the blinds when everyone at the table sits out", () => {
+    const game = sitAndGo([0, 1, 2]);
+    for (const seat of [0, 1, 2]) Actions.sitOut(game, { seat });
+    const [button, small, big] = stacks(game, [0, 1, 2]);
+    const { blinds } = spectatorView(game);
+
+    Game.startHand(game);
+
+    assert.deepEqual(stacks(game, [0, 1, 2]), [
+      button,
+      small - blinds.small,
+      big + blinds.small,
+    ]);
+  });
+
+  it("goes to showdown when all-in from the big blind against a player who calls", (t) => {
+    const game = sitAndGo([0, 1]);
+    const { blinds } = spectatorView(game);
+    game.seats[1].stack = blinds.big - 1;
+    Actions.sitOut(game, { seat: 1 });
+
+    Game.startHand(game);
+    act(game, 0, "call");
+    runClock(t, game, 10);
+
+    assert.equal(typeof spectatorView(game).winnerMessage?.handRank, "string");
+  });
+
+  it("checks when checking is free and folds facing a bet", (t) => {
+    const game = sitAndGo([0, 1, 2]);
+    Actions.sitOut(game, { seat: 2 });
+
+    Game.startHand(game);
+    act(game, 0, "call");
+    act(game, 1, "call");
+
+    assert.equal(seatView(game, 2).lastAction, "check");
+    runClock(t, game, 2);
+    assert.equal(spectatorView(game).hand.phase, "flop");
+    act(game, 1, "bet", { amount: spectatorView(game).blinds.big });
+
+    assert.equal(seatView(game, 2).folded, true);
+  });
+});

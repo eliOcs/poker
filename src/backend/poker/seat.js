@@ -154,15 +154,24 @@ export function isActive(seat) {
 }
 
 /**
- * Checks if a seat can act (active and not all-in)
+ * Whether the seat is still in the hand. A player sitting out is only when
+ * dealt in, after posting a tournament blind; the server acts for them.
+ * @param {Seat} seat
+ * @returns {seat is OccupiedSeat}
+ */
+export function isInHand(seat) {
+  return (
+    !seat.empty && !seat.folded && (!seat.sittingOut || seat.cards.length > 0)
+  );
+}
+
+/**
+ * Checks if a seat can act (in the hand and not all-in)
  * @param {Seat} seat
  * @returns {seat is OccupiedSeat}
  */
 export function canAct(seat) {
-  if (seat.empty) return false;
-  if (seat.folded || seat.allIn) return false;
-  if (seat.sittingOut && seat.bet === 0) return false;
-  return true;
+  return isInHand(seat) && !seat.allIn;
 }
 
 /**

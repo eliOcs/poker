@@ -8,7 +8,8 @@ import { createLog, emitLog } from "../logger.js";
 import { TIMER_INTERVAL, TURN_PAUSE_MS } from "./game-constants.js";
 import {
   runAll,
-  autoFoldSittingOutActingPlayers,
+  actForAbsentPlayer,
+  actForSittingOutPlayers,
   executePreActions,
 } from "./game-runtime-helpers.js";
 import {
@@ -296,7 +297,7 @@ export function startHand(game) {
   recordDealtCards(game);
 
   Betting.startBettingRound(game, "preflop");
-  autoFoldSittingOutActingPlayers(game);
+  actForSittingOutPlayers(game);
   game.hand.currentBet = game.blinds.big;
   ActionClock.reset(game.actionClock);
   executePreActions(game);
@@ -311,17 +312,7 @@ export function startHand(game) {
  * @returns {FinalizedHand | undefined}
  */
 function performAutoAction(game, seatIndex) {
-  const occupiedSeat = /** @type {import('./seat.js').OccupiedSeat} */ (
-    game.seats[seatIndex]
-  );
-  if (occupiedSeat.bet === game.hand.currentBet) {
-    Actions.check(game, { seat: seatIndex });
-    HandHistory.recordAction(game.id, occupiedSeat.player.id, "check");
-  } else {
-    Actions.fold(game, { seat: seatIndex });
-    HandHistory.recordAction(game.id, occupiedSeat.player.id, "fold");
-  }
-
+  actForAbsentPlayer(game, seatIndex);
   ActionClock.reset(game.actionClock);
   return processGameFlow(game);
 }

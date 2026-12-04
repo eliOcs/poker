@@ -17,7 +17,7 @@ A few modules form the **runtime** that drives those rules:
   starts hands, records history and emits broadcast events.
 - `game-tick.js` is pure despite its role. Given a game, it advances counters
   and returns a `TickResult` describing what should happen next: deal the next
-  street, auto-fold a timed-out player, clear the finished hand off the table,
+  street, act for a timed-out player, clear the finished hand off the table,
   start a hand. The engine then performs
   those effects. Separating the decision from the effect keeps all time-based
   behavior testable without fake timers.
@@ -33,8 +33,8 @@ input guard scales along with it.
 **Each turn opens after a pause of half a tick.** When betting hands a player
 the turn, the turn is pending at first. The acting seat is highlighted, but
 the player is offered only pre-actions, and bets sent early are rejected.
-Queued pre-actions and bots wait too, but a player sitting out is folded at
-once: nobody is there to watch or to sit back in. A tick is too coarse for a
+Queued pre-actions and bots wait too, but a player sitting out is acted for
+at once: nobody is there to watch or to sit back in. A tick is too coarse for a
 pause this short, so the engine opens the turn with a timer of its own,
 cleared along with the tick. Without the pause, a run of instant actions
 would reach the next human before anyone could see what happened.
@@ -63,6 +63,12 @@ leave amounts off that grid. One function, `snapToStep` in `src/shared`,
 defines the rule: the server rejects any amount it would change, and the
 client and the bots snap to it, so no side can produce an amount the other
 refuses.
+
+A tournament player who sits out still posts blinds, as on online sites, and
+is dealt into the hands they post in. They stay in such a hand until they
+fold: the server checks for them when that is free and folds otherwise. So an
+all-in blind goes to showdown, and the blinds always go to someone, even when
+everyone at the table sits out.
 
 Seats form a ring; iteration wraps with modulo (`seat-index.js`). A seat that
 may not exist, such as the acting seat between turns, is `undefined`, never a

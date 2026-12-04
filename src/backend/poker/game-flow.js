@@ -6,7 +6,7 @@ import * as HandHistory from "./hand-history/index.js";
 import HandRankings from "./hand-rankings.js";
 import { RUNOUT_DELAY_TICKS } from "./game-constants.js";
 import {
-  autoFoldSittingOutActingPlayers,
+  actForSittingOutPlayers,
   executePreActions,
   runAll,
 } from "./game-runtime-helpers.js";
@@ -65,33 +65,31 @@ function logHandEnded(game, winnerName, wonBy, amount) {
  */
 function handleFoldWin(game) {
   const result = Showdown.awardToLastPlayer(game);
-  const winnerSeat =
-    result &&
-    /** @type {import('./seat.js').OccupiedSeat} */ (game.seats[result.winner]);
-  if (result && winnerSeat) {
-    const winnerName = winnerSeat.player.name ?? `Seat ${result.winner + 1}`;
+  const winnerSeat = /** @type {import('./seat.js').OccupiedSeat} */ (
+    game.seats[result.winner]
+  );
+  const winnerName = winnerSeat.player.name ?? `Seat ${result.winner + 1}`;
 
-    game.winnerMessage = {
-      playerName: winnerName,
-      amount: result.amount,
-      isSplit: false,
-    };
+  game.winnerMessage = {
+    playerName: winnerName,
+    amount: result.amount,
+    isSplit: false,
+  };
 
-    game.pendingHandHistory = [
-      {
-        potAmount: result.amount,
-        winners: [result.winner],
-        winningHand: undefined,
-        winningCards: undefined,
-        awards: [{ seat: result.winner, amount: result.amount }],
-      },
-    ];
+  game.pendingHandHistory = [
+    {
+      potAmount: result.amount,
+      winners: [result.winner],
+      winningHand: undefined,
+      winningCards: undefined,
+      awards: [{ seat: result.winner, amount: result.amount }],
+    },
+  ];
 
-    logHandEnded(game, winnerName, "fold", result.amount);
-  }
+  logHandEnded(game, winnerName, "fold", result.amount);
 
   finishHand(game);
-  if (!Actions.offersCardChoice(game) && winnerSeat) {
+  if (!Actions.offersCardChoice(game)) {
     showWinnerCards(game, winnerSeat);
   }
   return autoStartNextHand(game);
@@ -199,12 +197,12 @@ export function openTurn(game) {
  * @returns {FinalizedHand | undefined}
  */
 export function processGameFlow(game) {
-  if (autoFoldSittingOutActingPlayers(game)) {
+  if (actForSittingOutPlayers(game)) {
     ActionClock.reset(game.actionClock);
   }
   executePreActions(game);
 
-  if (Betting.countActivePlayers(game) <= 1) {
+  if (Betting.countPlayersInHand(game) <= 1) {
     return handleFoldWin(game);
   }
 

@@ -10,12 +10,11 @@ import { getChipDenomination } from "../../shared/stakes.js";
  */
 
 /**
- * Counts players still active in the hand (not folded)
  * @param {Game} game
  * @returns {number}
  */
-export function countActivePlayers(game) {
-  return game.seats.filter(Seat.isActive).length;
+export function countPlayersInHand(game) {
+  return game.seats.filter(Seat.isInHand).length;
 }
 
 /**
@@ -282,7 +281,7 @@ export function collectBets(game) {
  */
 export function advanceAction(game) {
   // Check for immediate termination conditions
-  if (countActivePlayers(game) <= 1) {
+  if (countPlayersInHand(game) <= 1) {
     setActingSeat(game, undefined);
     return;
   }
