@@ -113,20 +113,17 @@ export function getFirstToAct(game, phase) {
 }
 
 /**
- * Gets the next player to act after current
+ * Gets the next player to act after the one who just acted
  * @param {Game} game
- * @returns {SeatIndex | undefined} undefined if no one else can act
+ * @returns {SeatIndex | undefined}
  */
-export function getNextToAct(game) {
-  const acting = actingSeatIndex(game);
-  if (acting === undefined) return undefined;
-
-  const next = findSeatIndex(
+function getNextToAct(game) {
+  const acting = /** @type {SeatIndex} */ (actingSeatIndex(game));
+  return findSeatIndex(
     game.seats,
     Seat.canAct,
     nextSeatIndex(game.seats, acting),
   );
-  return next === acting ? undefined : next;
 }
 
 /**
@@ -177,8 +174,7 @@ export function actingSeatIndex(game) {
 
 /** @param {Game} game */
 export function openActingTurn(game) {
-  if (!game.hand.turn) throw new Error("no turn to open");
-  game.hand.turn.open = true;
+  /** @type {NonNullable<Game["hand"]["turn"]>} */ (game.hand.turn).open = true;
 }
 
 /**
@@ -219,16 +215,13 @@ export function isBettingPhase(phase) {
 }
 
 /**
- * Gets the amount needed to call for a specific seat
+ * Gets the amount needed to call for a seat in the hand
  * @param {Game} game
- * @param {number} seatIndex
+ * @param {import('./seat.js').OccupiedSeat} seat
  * @returns {Cents}
  */
-export function getCallAmount(game, seatIndex) {
-  const seat = /** @type {import('./seat.js').Seat} */ (game.seats[seatIndex]);
-  if (seat.empty) return 0;
-  const occupiedSeat = /** @type {import('./seat.js').OccupiedSeat} */ (seat);
-  return Math.min(game.hand.currentBet - occupiedSeat.bet, occupiedSeat.stack);
+export function getCallAmount(game, seat) {
+  return Math.min(game.hand.currentBet - seat.bet, seat.stack);
 }
 
 /**

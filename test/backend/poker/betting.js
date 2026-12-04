@@ -115,14 +115,14 @@ describe("betting", () => {
     it("should return difference between current bet and player bet", () => {
       game.hand.currentBet = 100;
       game.seats[0].bet = 50;
-      assert.equal(Betting.getCallAmount(game, 0), 50);
+      assert.equal(Betting.getCallAmount(game, game.seats[0]), 50);
     });
 
     it("should cap at player stack", () => {
       game.hand.currentBet = 2000;
       game.seats[0].bet = 0;
       game.seats[0].stack = 1000;
-      assert.equal(Betting.getCallAmount(game, 0), 1000);
+      assert.equal(Betting.getCallAmount(game, game.seats[0]), 1000);
     });
   });
 

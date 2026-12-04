@@ -69,7 +69,7 @@ export function getSuit(card) {
  * @returns {card is Card}
  */
 export function isValidCard(card) {
-  if (typeof card !== "string" || card.length !== 2) return false;
+  if (card.length !== 2) return false;
   const rank = card.slice(0, -1);
   const suit = card.slice(-1);
   return (

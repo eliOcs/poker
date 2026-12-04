@@ -687,7 +687,7 @@ function getNotActingActions(game, seat, seatIndex, actions) {
   if (canSetPreAction(game, seat, seatIndex)) {
     actions.push({
       action: "preAction",
-      callAmount: Betting.getCallAmount(game, seatIndex),
+      callAmount: Betting.getCallAmount(game, seat),
     });
   }
   if (needsCashBuyIn(seat, game)) {

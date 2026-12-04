@@ -280,7 +280,7 @@ export function bet(game, { seat, amount }) {
 export function call(game, { seat }) {
   const seatObj = getActingSeat(game, seat);
 
-  const toCall = Betting.getCallAmount(game, seat);
+  const toCall = Betting.getCallAmount(game, seatObj);
 
   if (toCall === 0) {
     throw new Error("nothing to call");
@@ -368,13 +368,12 @@ export function fold(game, { seat }) {
  * players left in it: the choice is held, open to change, until the hand ends.
  * @param {Game} game
  * @param {number} seat
- * @param {number[]} cardIndexes
+ * @param {[true, false] | [false, true] | [true, true]} selection which hole cards to show
  * @returns {import('./deck.js').Card[]} cards revealed now; empty when held back
  */
-function showHoleCards(game, seat, cardIndexes) {
+function showHoleCards(game, seat, selection) {
   const seatObj = getOccupiedSeat(game, seat);
   assertCanRevealHoleCards(seatObj, game.hand.phase);
-  const selection = getSelectedHoleCards(cardIndexes);
   delete seatObj.muckDecision;
 
   if (seatObj.pendingShow) {
@@ -465,19 +464,6 @@ function assertCanRevealHoleCards(seatObj, phase) {
 }
 
 /**
- * @param {number[]} cardIndexes
- * @returns {[boolean, boolean]} which hole cards are selected
- */
-function getSelectedHoleCards(cardIndexes) {
-  /** @type {[boolean, boolean]} */
-  const selection = [cardIndexes.includes(0), cardIndexes.includes(1)];
-  if (!selection[0] && !selection[1]) {
-    throw new Error("no valid card selected");
-  }
-  return selection;
-}
-
-/**
  * Mucks a folded or uncontested winning hand without revealing either card
  * @param {Game} game
  * @param {{ seat: number }} options
@@ -507,7 +493,7 @@ export function muck(game, { seat }) {
  * @returns {import('./deck.js').Card[]}
  */
 export function showCard1(game, { seat }) {
-  return showHoleCards(game, seat, [0]);
+  return showHoleCards(game, seat, [true, false]);
 }
 
 /**
@@ -517,7 +503,7 @@ export function showCard1(game, { seat }) {
  * @returns {import('./deck.js').Card[]}
  */
 export function showCard2(game, { seat }) {
-  return showHoleCards(game, seat, [1]);
+  return showHoleCards(game, seat, [false, true]);
 }
 
 /**
@@ -527,7 +513,7 @@ export function showCard2(game, { seat }) {
  * @returns {import('./deck.js').Card[]}
  */
 export function showBothCards(game, { seat }) {
-  return showHoleCards(game, seat, [0, 1]);
+  return showHoleCards(game, seat, [true, true]);
 }
 
 /**
@@ -652,11 +638,7 @@ export function topUpShortBotTableSeats(game) {
   const fullStack = BOT_TABLE_STACK_BIG_BLINDS * game.blinds.big;
   const shortStack = BOT_TABLE_TOP_UP_BELOW_BIG_BLINDS * game.blinds.big;
   for (const seat of game.seats) {
-    if (seat.empty) continue;
-    if (seat.stack < 0) {
-      throw new Error(`negative stack (${seat.stack}) at bot table`);
-    }
-    if (seat.stack >= shortStack) continue;
+    if (seat.empty || seat.stack >= shortStack) continue;
     Seat.addBuyIn(seat, fullStack - seat.stack);
   }
 }

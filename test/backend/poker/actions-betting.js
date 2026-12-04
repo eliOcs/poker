@@ -178,6 +178,19 @@ describe("betting actions", () => {
       assert.equal(raiseOffered(game, 4)?.min, 150 + 100);
     });
 
+    it("should put a player who raises their whole stack all-in", () => {
+      game.hand.turn = { seat: 2, open: true };
+      game.hand.currentBet = 50;
+      game.hand.lastRaiseSize = 50;
+      game.seats[2].bet = 0;
+
+      Actions.raise(game, { seat: 2, amount: 1000 });
+
+      assert.equal(seatView(game, 2).stack, 0);
+      assert.equal(seatView(game, 2).allIn, true);
+      assert.equal(seatView(game, 2).lastAction, "all-in");
+    });
+
     it("should throw when raise is too small", () => {
       game.hand.turn = { seat: 2, open: true };
       game.hand.currentBet = 100;

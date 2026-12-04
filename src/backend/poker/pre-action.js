@@ -54,7 +54,7 @@ export function clearPreAction(seat) {
  */
 export function resolvePreAction(preAction, game, seatIndex) {
   const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
-  const toCall = Betting.getCallAmount(game, seatIndex);
+  const toCall = Betting.getCallAmount(game, seat);
 
   if (preAction.type === "checkFold") {
     if (toCall === 0) {

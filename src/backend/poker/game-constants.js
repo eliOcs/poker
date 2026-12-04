@@ -1,6 +1,17 @@
-export const TIMER_INTERVAL = process.env.TIMER_SPEED
-  ? Math.floor(1000 / parseInt(process.env.TIMER_SPEED, 10))
-  : 1000;
+/**
+ * @param {string} [value] how many times faster than real time clocks run
+ * @returns {number}
+ */
+export function parseTimerSpeed(value = "1") {
+  if (!/^[1-9]\d*$/.test(value)) {
+    throw new Error(`TIMER_SPEED must be a positive integer, got "${value}"`);
+  }
+  return Number(value);
+}
+
+export const TIMER_INTERVAL = Math.floor(
+  1000 / parseTimerSpeed(process.env.TIMER_SPEED),
+);
 
 export const RUNOUT_DELAY_TICKS = 2;
 

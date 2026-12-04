@@ -45,6 +45,16 @@ export function gameStateSnapshot(game) {
   };
 }
 
+/**
+ * @param {Game} game
+ * @returns {{ tableId: string, tournamentId?: string }}
+ */
+function tableLogContext(game) {
+  return game.kind === "mtt"
+    ? { tableId: game.id, tournamentId: game.tournamentId }
+    : { tableId: game.id };
+}
+
 /** @param {Game} game */
 export function stopGameTick(game) {
   if (game.tickTimer) {
@@ -60,12 +70,10 @@ export function stopGameTick(game) {
  * @param {BroadcastHandler} onBroadcast
  */
 function ensureTurnOpens(game, onBroadcast) {
-  const pendingTurn = Betting.getPendingTurn(game);
-  if (!pendingTurn || game.turnTimer) return;
+  if (!Betting.isTurnPending(game) || game.turnTimer) return;
   game.turnTimer = setTimeout(() => {
     delete game.turnTimer;
-    if (game.hand.turn === pendingTurn) openPendingTurn(game, onBroadcast);
-    else ensureTurnOpens(game, onBroadcast);
+    openPendingTurn(game, onBroadcast);
   }, TURN_PAUSE_MS);
 }
 
@@ -122,7 +130,7 @@ export function startHandAfterCountdown(game, onBroadcast) {
  * @param {Game} game
  * @param {number} seatIndex
  */
-export function recordAutoMuck(game, seatIndex) {
+function recordAutoMuck(game, seatIndex) {
   const seat = /** @type {import('./seat.js').OccupiedSeat} */ (
     game.seats[seatIndex]
   );
@@ -152,24 +160,18 @@ function handleCountdown(game, result, onBroadcast) {
  * @param {Game} game
  * @param {BroadcastHandler} onBroadcast
  */
-export function startGameTick(game, onBroadcast) {
-  if (game.tickTimer) {
-    return;
-  }
-
+function startGameTick(game, onBroadcast) {
   game.tickTimer = setInterval(() => {
     const result = tick(game);
 
     const timerLog = createLog("timer_action");
     /** @type {Record<string, unknown>} */
     const gameContext = {
-      tableId: game.id,
+      ...tableLogContext(game),
       ...Object.fromEntries(
         Object.entries(result).filter(([, value]) => value !== false),
       ),
     };
-    if (game.kind === "mtt") gameContext.tournamentId = game.tournamentId;
-    Object.assign(timerLog.context, { game: gameContext });
 
     recordAutoMucks(game, result.autoMuckSeats ?? []);
     handleCountdown(game, result, onBroadcast);
@@ -199,7 +201,7 @@ export function startGameTick(game, onBroadcast) {
     }
 
     Object.assign(timerLog.context, {
-      game: { ...(timerLog.context.game ?? {}), ...gameStateSnapshot(game) },
+      game: { ...gameContext, ...gameStateSnapshot(game) },
       broadcast: broadcastStats,
     });
     emitLog(timerLog);
@@ -306,7 +308,7 @@ export function startHand(game) {
  * @param {number} seatIndex
  * @returns {FinalizedHand | undefined}
  */
-export function performAutoAction(game, seatIndex) {
+function performAutoAction(game, seatIndex) {
   const seat = /** @type {import('./seat.js').Seat} */ (game.seats[seatIndex]);
   if (seat.empty) return;
 

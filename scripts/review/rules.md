@@ -50,8 +50,9 @@ such as `Cents`, `Card`, `Rank` or `Suit` applies. Report casts, `any`,
 `@ts-ignore`, `@ts-expect-error` or fallback defaults that silence a type
 error instead of fixing the type.
 
-Do not report `string` for free text, or an assertion backed by a guarantee
-established just before it.
+Do not report `string` for free text, or a cast backed by a guarantee the
+code establishes but the type checker cannot express, such as an index known
+to be in range or a seat known to be occupied.
 
 ## validate-at-boundaries
 
@@ -75,6 +76,8 @@ Invalid state must fail visibly, normally by throwing an error.
 
 Do not report ordinary control flow where the absent state is explicitly
 expected and the return value has a defined, caller-observed meaning.
+Do not report removing a check for a state that no code path can produce: a
+path with no behavior to test is deleted (principle 8).
 
 ## data-and-functions
 
