@@ -1,6 +1,12 @@
-import { describe, it } from "node:test";
+import { afterEach, describe, it } from "node:test";
 import assert from "node:assert";
-import { createInactiveGameEvictor } from "../../src/backend/game-eviction.js";
+import {
+  createInactiveGameEvictor,
+  DEFAULT_EVICTION_INTERVAL_MS,
+  DEFAULT_GAME_INACTIVITY_MS,
+  getGameEvictionIntervalMs,
+  getGameInactivityMs,
+} from "../../src/backend/game-eviction.js";
 
 /**
  * @returns {Map<import('ws').WebSocket, { user: { id: string }, gameId: string }>}
@@ -222,5 +228,86 @@ describe("game-eviction", () => {
       0,
     );
     assert.equal(games.size, 1);
+  });
+
+  it("starts a fresh idle timer for a table that left memory and came back", () => {
+    const evictInactiveGames = createInactiveGameEvictor(60 * 60 * 1000);
+    const game = { handNumber: 3, tickTimer: null };
+    const games = new Map([["g1", game]]);
+    /** @param {number} now */
+    const sweep = (now) =>
+      evictInactiveGames({
+        games,
+        clientConnections: createClientConnections(),
+        ...mockLogFns(),
+        now,
+      });
+
+    sweep(0);
+    games.delete("g1");
+    sweep(1);
+    games.set("g1", game);
+
+    assert.equal(sweep(3_600_001), 0);
+    assert.equal(games.size, 1);
+  });
+});
+
+describe("eviction timing", () => {
+  const original = {
+    inactivity: process.env.GAME_INACTIVITY_MS,
+    interval: process.env.GAME_EVICTION_INTERVAL_MS,
+  };
+
+  afterEach(() => {
+    for (const [name, value] of [
+      ["GAME_INACTIVITY_MS", original.inactivity],
+      ["GAME_EVICTION_INTERVAL_MS", original.interval],
+    ]) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+
+  it("waits an hour by default", () => {
+    delete process.env.GAME_INACTIVITY_MS;
+    delete process.env.GAME_EVICTION_INTERVAL_MS;
+
+    assert.equal(getGameInactivityMs(), DEFAULT_GAME_INACTIVITY_MS);
+    assert.equal(getGameEvictionIntervalMs(), DEFAULT_EVICTION_INTERVAL_MS);
+  });
+
+  it("reads the times from the environment", () => {
+    process.env.GAME_INACTIVITY_MS = "5000";
+    process.env.GAME_EVICTION_INTERVAL_MS = "1000";
+
+    assert.equal(getGameInactivityMs(), 5000);
+    assert.equal(getGameEvictionIntervalMs(), 1000);
+  });
+
+  for (const value of ["soon", "0", "-5"]) {
+    it(`ignores a time of ${value}`, () => {
+      process.env.GAME_INACTIVITY_MS = value;
+
+      assert.equal(getGameInactivityMs(), DEFAULT_GAME_INACTIVITY_MS);
+    });
+  }
+
+  it("evicts after the configured time when none is given", () => {
+    process.env.GAME_INACTIVITY_MS = "10";
+    const evictInactiveGames = createInactiveGameEvictor();
+    const games = new Map([["g1", { handNumber: 1, tickTimer: null }]]);
+    /** @param {number} now */
+    const sweep = (now) =>
+      evictInactiveGames({
+        games,
+        clientConnections: createClientConnections(),
+        ...mockLogFns(),
+        now,
+      });
+
+    sweep(0);
+
+    assert.equal(sweep(10), 1);
   });
 });

@@ -14,7 +14,7 @@ import { sendWebSocketJson } from "./ws-json.js";
  *   gameId: string,
  *   msgType: "gameState"|"history"|"social",
  *   context?: Record<string, unknown>,
- *   buildMessage: (conn: ClientConn) => unknown|void
+ *   buildMessage: (conn: ClientConn) => unknown
  * }} BroadcastDispatch
  */
 
@@ -52,20 +52,21 @@ export function createGameBroadcaster(games, clientConnections, options = {}) {
 
   /**
    * @param {string} gameId
-   * @param {(conn: ClientConn) => unknown|void} buildMessage
+   * @param {(conn: ClientConn) => unknown} buildMessage
    * @returns {BroadcastStats}
    */
   function broadcastToGameClients(gameId, buildMessage) {
     let recipients = 0;
     let maxPayloadBytes = 0;
     forEachGameClient(gameId, (ws, conn) => {
-      const message = buildMessage(conn);
-      if (message !== undefined) {
-        const { sent, payloadBytes } = sendWebSocketJson(ws, conn, message);
-        if (!sent) return;
-        recipients += 1;
-        maxPayloadBytes = Math.max(maxPayloadBytes, payloadBytes);
-      }
+      const { sent, payloadBytes } = sendWebSocketJson(
+        ws,
+        conn,
+        buildMessage(conn),
+      );
+      if (!sent) return;
+      recipients += 1;
+      maxPayloadBytes = Math.max(maxPayloadBytes, payloadBytes);
     });
     return { recipients, maxPayloadBytes };
   }

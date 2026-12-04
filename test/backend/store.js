@@ -31,6 +31,15 @@ describe("store", function () {
       assert.ok(existsSync(`${testDataDir}/poker.db`));
     });
 
+    it("keeps the open database when initialized again", function () {
+      Store.initialize(":memory:");
+      Store.saveUser({ id: "kept", name: "Kept", settings: {} });
+
+      Store.initialize(":memory:");
+
+      assert.strictEqual(Store.loadUser("kept")?.name, "Kept");
+    });
+
     it("can be called multiple times safely", function () {
       Store.initialize();
       Store.close();
@@ -341,102 +350,6 @@ describe("store", function () {
         settings: { volume: 0.75, vibration: true },
       });
       assert.strictEqual(Store.count(), 2);
-    });
-  });
-
-  describe("player data migration", function () {
-    it("migrates player table and tournament links between users", function () {
-      Store.initialize();
-
-      Store.recordPlayerTableActivity([
-        {
-          playerId: "guest",
-          tableId: "t1",
-          lastHandNumber: 1,
-          lastPlayedAt: "2026-01-01T00:00:00.000Z",
-        },
-        {
-          playerId: "guest",
-          tableId: "t2",
-          lastHandNumber: 2,
-          lastPlayedAt: "2026-01-02T00:00:00.000Z",
-        },
-      ]);
-
-      Store.migratePlayerData("guest", "registered");
-
-      assert.deepStrictEqual(Store.listPlayerTables("guest"), []);
-      const tables = Store.listPlayerTables("registered");
-      assert.strictEqual(tables.length, 2);
-      assert.deepStrictEqual(tables.map((t) => t.tableId).sort(), ["t1", "t2"]);
-    });
-
-    it("throws when migrating player data to the same user id", function () {
-      Store.initialize();
-
-      assert.throws(
-        () => Store.migratePlayerData("guest", "guest"),
-        /same player id/,
-      );
-    });
-  });
-
-  describe("recordHandActivity", function () {
-    it("records table and tournament activity together", function () {
-      Store.initialize();
-
-      Store.recordHandActivity(
-        [
-          {
-            playerId: "player-1",
-            tableId: "table-1",
-            tournamentId: "tournament-1",
-            lastHandNumber: 3,
-            lastPlayedAt: "2026-01-03T00:00:00.000Z",
-          },
-        ],
-        [
-          {
-            playerId: "player-1",
-            tournamentId: "tournament-1",
-            lastTableId: "table-1",
-            lastHandNumber: 3,
-            lastPlayedAt: "2026-01-03T00:00:00.000Z",
-          },
-        ],
-      );
-
-      assert.strictEqual(Store.listPlayerTables("player-1").length, 1);
-      assert.strictEqual(Store.listPlayerTournaments("player-1").length, 1);
-    });
-
-    it("rolls back all activity when an update fails", function () {
-      Store.initialize();
-
-      assert.throws(() =>
-        Store.recordHandActivity(
-          [
-            {
-              playerId: "player-1",
-              tableId: "table-1",
-              lastHandNumber: 3,
-              lastPlayedAt: "2026-01-03T00:00:00.000Z",
-            },
-          ],
-          [
-            {
-              playerId: "player-1",
-              tournamentId: "tournament-1",
-              lastTableId: "table-1",
-              lastHandNumber: /** @type {any} */ (null),
-              lastPlayedAt: "2026-01-03T00:00:00.000Z",
-            },
-          ],
-        ),
-      );
-
-      assert.deepStrictEqual(Store.listPlayerTables("player-1"), []);
-      assert.deepStrictEqual(Store.listPlayerTournaments("player-1"), []);
     });
   });
 

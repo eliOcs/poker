@@ -61,26 +61,11 @@ export function getTrustedProxyCidrs() {
 }
 
 /**
- * @param {string} ip
- * @returns {number|undefined}
+ * @param {string} ip - a valid IPv4 address
+ * @returns {number}
  */
 function ipv4ToInt(ip) {
-  const parts = ip.split(".");
-  if (parts.length !== 4) return;
-
-  /** @type {number[]} */
-  const octets = [];
-  for (const part of parts) {
-    const value = Number(part);
-    if (!Number.isInteger(value) || value < 0 || value > 255) return;
-    octets.push(value);
-  }
-
-  const o0 = /** @type {number} */ (octets[0]);
-  const o1 = /** @type {number} */ (octets[1]);
-  const o2 = /** @type {number} */ (octets[2]);
-  const o3 = /** @type {number} */ (octets[3]);
-  return ((o0 << 24) >>> 0) + ((o1 << 16) >>> 0) + ((o2 << 8) >>> 0) + o3;
+  return ip.split(".").reduce((value, octet) => value * 256 + Number(octet), 0);
 }
 
 /**
@@ -95,7 +80,6 @@ function isIpv4InCidr(ip, cidr) {
 
   const ipInt = ipv4ToInt(ip);
   const networkInt = ipv4ToInt(/** @type {string} */ (network));
-  if (ipInt === undefined || networkInt === undefined) return false;
 
   if (prefix === 0) return true;
   const mask = (0xffffffff << (32 - prefix)) >>> 0;
@@ -126,8 +110,6 @@ export function isTrustedProxyIp(
   remoteIp,
   trustedCidrs = getTrustedProxyCidrs(),
 ) {
-  if (!remoteIp) return false;
-
   const ip = normalizeIp(remoteIp);
   const ipType = net.isIP(ip);
   if (!ipType) return false;
@@ -161,13 +143,11 @@ export function getClientIp(req) {
     return remoteIp;
   }
 
-  const forwardedFor = req.headers["x-forwarded-for"];
-  const forwardedChain =
-    typeof forwardedFor === "string"
-      ? forwardedFor.split(",")
-      : Array.isArray(forwardedFor)
-        ? forwardedFor.flatMap((value) => value.split(","))
-        : [];
+  // Node joins repeated X-Forwarded-For headers into one string.
+  const forwardedFor = /** @type {string|undefined} */ (
+    req.headers["x-forwarded-for"]
+  );
+  const forwardedChain = forwardedFor?.split(",") ?? [];
 
   /** @type {string[]} */
   const forwardedIps = [];
@@ -277,8 +257,7 @@ export function createRateLimiter({
       rateLimit: {
         totalChecks,
         totalBlocked,
-        blockRate:
-          totalChecks > 0 ? Number((totalBlocked / totalChecks).toFixed(4)) : 0,
+        blockRate: Number((totalBlocked / totalChecks).toFixed(4)),
         trackedIps: trackedByIp.size,
         maxActions,
         windowMs,

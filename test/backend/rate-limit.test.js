@@ -120,6 +120,16 @@ describe("rate-limit", () => {
       assert.strictEqual(statsContext.rateLimit.totalBlocked, 1);
     });
 
+    it("never limits a client without an address", () => {
+      const limiter = createRateLimiter({ maxActions: 1, ...silentLogger() });
+
+      limiter.check("", { now: 0 });
+      const context = limiter.check("", { now: 1 });
+
+      assert.strictEqual(context.currentActions, 0);
+      assert.strictEqual(limiter.getEntryCount(), 0);
+    });
+
     it("keeps an offender blocked for the configured lockout duration", () => {
       const limiter = createRateLimiter({
         maxActions: 1,
@@ -205,6 +215,10 @@ describe("rate-limit", () => {
       assert.strictEqual(getClientIp(req), "198.51.100.25");
     });
 
+    it("finds no address for a socket that already closed", () => {
+      assert.strictEqual(getClientIp({ headers: {}, socket: {} }), "");
+    });
+
     it("falls back to socket remote address", () => {
       process.env.TRUSTED_PROXY_CIDRS = "127.0.0.1/32";
       const req = {
@@ -227,7 +241,21 @@ describe("rate-limit", () => {
       );
     });
 
+    it("trusts every ipv4 address for a /0 range", () => {
+      assert.strictEqual(isTrustedProxyIp("203.0.113.9", ["0.0.0.0/0"]), true);
+    });
+
+    it("trusts nothing for an ipv4 range with an invalid prefix", () => {
+      assert.strictEqual(isTrustedProxyIp("10.0.0.1", ["10.0.0.0/33"]), false);
+    });
+
+    it("trusts nothing that is not an address", () => {
+      assert.strictEqual(isTrustedProxyIp("", ["0.0.0.0/0"]), false);
+      assert.strictEqual(isTrustedProxyIp("proxy", ["0.0.0.0/0"]), false);
+    });
+
     it("supports exact ipv6 matches", () => {
+      assert.strictEqual(isTrustedProxyIp("::1", ["::1"]), true);
       assert.strictEqual(isTrustedProxyIp("::1", ["::1/128"]), true);
       assert.strictEqual(isTrustedProxyIp("::1", ["fe80::1/128"]), false);
     });

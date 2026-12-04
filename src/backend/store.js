@@ -1,10 +1,11 @@
 /* eslint-disable no-restricted-syntax -- SQLite uses null for absent column values at the database boundary. */
 import { DatabaseSync } from "node:sqlite";
-import { existsSync, mkdirSync } from "node:fs";
+import { mkdirSync } from "node:fs";
 import * as logger from "./logger.js";
 import { migrateStore } from "./store-migrations.js";
 import { runInTransaction } from "./sqlite-transaction.js";
 import { canonicalizeAvatar } from "../shared/avatar.js";
+import { getDataDir } from "./poker/hand-history/io.js";
 
 /**
  * @typedef {import('./user.js').User} User
@@ -21,11 +22,6 @@ import { canonicalizeAvatar } from "../shared/avatar.js";
 
 /** @type {DatabaseSync|undefined} */
 let db;
-
-/** @returns {string} */
-function getDataDir() {
-  return process.env.DATA_DIR ?? "data";
-}
 
 /** @returns {DatabaseSync} */
 function getDatabase() {
@@ -91,7 +87,6 @@ export function loadUser(id) {
  */
 export function loadUserByEmail(email) {
   const db = getDatabase();
-  if (!email) return;
 
   const stmt = db.prepare(
     "SELECT id, name, email, settings, created_at, updated_at FROM users WHERE email = ? ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT 1",
@@ -148,7 +143,6 @@ export function recordPlayerTableActivity(entries) {
         END
     `);
     for (const entry of entries) {
-      if (!entry.playerId || !entry.tableId) continue;
       stmt.run(
         entry.playerId,
         entry.tableId,
@@ -189,8 +183,6 @@ export function recordPlayerTournamentActivity(entries) {
         END
     `);
     for (const entry of entries) {
-      if (!entry.playerId || !entry.tournamentId || !entry.lastTableId)
-        continue;
       stmt.run(
         entry.playerId,
         entry.tournamentId,
@@ -220,7 +212,6 @@ export function recordHandActivity(tableEntries, tournamentEntries = []) {
  */
 export function listPlayerTables(playerId) {
   const db = getDatabase();
-  if (!playerId) return [];
 
   const stmt = db.prepare(`
     SELECT table_id, tournament_id, last_hand_number, last_played_at
@@ -238,7 +229,6 @@ export function listPlayerTables(playerId) {
  */
 export function listPlayerTournaments(playerId) {
   const db = getDatabase();
-  if (!playerId) return [];
 
   const stmt = db.prepare(`
     SELECT tournament_id, last_table_id, last_hand_number, last_played_at
@@ -257,7 +247,6 @@ export function listPlayerTournaments(playerId) {
  */
 export function listPlayerTablesForTournament(playerId, tournamentId) {
   const db = getDatabase();
-  if (!playerId || !tournamentId) return [];
 
   const stmt = db.prepare(`
     SELECT table_id, tournament_id, last_hand_number, last_played_at
@@ -275,7 +264,6 @@ export function listPlayerTablesForTournament(playerId, tournamentId) {
  */
 export function listTournamentTables(tournamentId) {
   const db = getDatabase();
-  if (!tournamentId) return [];
 
   const stmt = db.prepare(`
     SELECT
@@ -433,8 +421,7 @@ export function count() {
   const db = getDatabase();
 
   const stmt = db.prepare("SELECT COUNT(*) as count FROM users");
-  const row = stmt.get();
-  return /** @type {number} */ (row?.count) ?? 0;
+  return /** @type {{ count: number }} */ (stmt.get()).count;
 }
 
 // For testing - allows resetting state
@@ -457,9 +444,7 @@ function openDatabase(isInMemory, dbPath) {
   }
 
   const dataDir = getDataDir();
-  if (!existsSync(dataDir)) {
-    mkdirSync(dataDir, { recursive: true });
-  }
+  mkdirSync(dataDir, { recursive: true });
 
   const resolvedPath = `${dataDir}/poker.db`;
   db = new DatabaseSync(resolvedPath);
