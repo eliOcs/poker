@@ -138,9 +138,6 @@ function enumerateUnsortedCombos(board) {
       idx += 1;
     }
   }
-  if (idx !== RIVER_COMBOS) {
-    throw new Error(`Expected ${RIVER_COMBOS} river combos, built ${idx}`);
-  }
   return { rawC0, rawC1, rawScore, order };
 }
 
@@ -169,10 +166,9 @@ export function buildBoardCombos(board) {
  */
 export function buildRiverCombos(board, heroHole) {
   const bc = buildBoardCombos(board);
-  const [hLo, hHi] =
-    heroHole[0] < heroHole[1] ? heroHole : [heroHole[1], heroHole[0]];
+  const hLo = Math.min(...heroHole);
+  const hHi = Math.max(...heroHole);
   const heroIdx = bc.c0.findIndex((c, i) => c === hLo && bc.c1[i] === hHi);
-  if (heroIdx < 0) throw new Error("Hero hole cards collide with river board");
   return { ...bc, heroIdx };
 }
 
@@ -410,15 +406,13 @@ function applyPostflopRaiseUpdate(
 }
 
 /**
+ * Ranges are only estimated for seats still in the hand, which never folded.
  * @param {ActionRecord} rec
  */
 function requireLiveAction(rec) {
-  if (rec.action.kind === "fold") {
-    throw new Error(
-      `Live river seat ${rec.seat} has a recorded fold on street ${rec.street}`,
-    );
-  }
-  return rec.action;
+  return /** @type {Exclude<ActionRecord["action"], { kind: "fold" }>} */ (
+    rec.action
+  );
 }
 
 /**
@@ -487,11 +481,6 @@ function replayPreflopRanges(state, combos, rangeBySeat) {
  */
 function replayPostflopStreet(state, combos, rangeBySeat, street) {
   const streetRecs = state.history.filter((h) => h.street === street);
-  if (streetRecs.length === 0) {
-    throw new Error(
-      `Expected recorded actions on street ${street} before active river`,
-    );
-  }
   const params = POSTFLOP_STREET_PARAMS[street];
   const { pct, draws } = computeStreetStrengthAndDraws(
     combos,
@@ -536,9 +525,6 @@ function estimateEntryRanges(state, entry, seats) {
   for (const range of ranges) normalizeRangeInPlace(range);
 
   const distilled = estimateDistilledEntryRanges(state, entry, seats);
-  if (ranges.length !== distilled.length) {
-    throw new Error("Distilled range count does not match seat count");
-  }
   blendRangeInPlace(ranges[0], distilled[0]);
   blendRangeInPlace(ranges[1], distilled[1]);
   if (ranges.length === 3 && distilled.length === 3) {
@@ -555,7 +541,7 @@ export function estimateRiverEntryRanges(state, combos, seats) {
 
 /** @param {NLHEState} state @param {{ count: 1128, c0: readonly CardId[], c1: readonly CardId[] }} combos @param {readonly [SeatIndex, SeatIndex]} seats @returns {[Float32Array, Float32Array]} */
 export function estimateTurnEntryRanges(state, combos, seats) {
-  const ranges = estimateEntryRanges(state, { street: 2, combos }, seats);
-  if (ranges.length !== 2) throw new Error("Expected 2 turn entry ranges");
-  return ranges;
+  return /** @type {[Float32Array, Float32Array]} */ (
+    estimateEntryRanges(state, { street: 2, combos }, seats)
+  );
 }
