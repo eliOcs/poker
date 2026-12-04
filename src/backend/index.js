@@ -1,6 +1,5 @@
 import http from "http";
 import * as PokerGame from "./poker/game.js";
-import { recoverGameFromHistory } from "./poker/recovery.js";
 import {
   createInactiveGameEvictor,
   getGameEvictionIntervalMs,
@@ -20,7 +19,8 @@ import {
   GUEST_CLEANUP_INTERVAL_MS,
 } from "./guest-user-cleanup.js";
 import { createBotEngine, UNAVAILABLE_BOT_ENGINE } from "./bot-engine.js";
-import { createBotDriver, isBotTableLearner } from "./bot-table.js";
+import { createBotDriver } from "./bot-table.js";
+import { createUpgradeGameResolver } from "./upgrade-game-resolver.js";
 import { createHandRecorder } from "./hand-recorder.js";
 
 /**
@@ -124,56 +124,6 @@ function getRequestRateLimitKey(req) {
 }
 
 /**
- * A bot table is private to its learner.
- * @param {Game} game
- * @param {UserType} user
- * @returns {boolean}
- */
-function isOpenTo(game, user) {
-  return game.kind !== "bots" || isBotTableLearner(game, user.id);
-}
-
-/**
- * @param {UserType|undefined} user
- * @param {Id|undefined} gameId
- * @returns {Promise<Game|void>}
- */
-async function resolveGameForUpgrade(user, gameId) {
-  if (!user || !gameId) {
-    return;
-  }
-
-  const existingGame = games.get(gameId);
-  if (existingGame) {
-    return isOpenTo(existingGame, user) ? existingGame : undefined;
-  }
-
-  const recoveredGame = await recoverGameFromHistory(gameId).catch((err) => {
-    logger.error("game recovery failed", {
-      game: { tableId: gameId },
-      error: { message: err.message },
-    });
-    return;
-  });
-  if (!recoveredGame) {
-    return;
-  }
-  if (recoveredGame.kind === "mtt" || !isOpenTo(recoveredGame, user)) {
-    return;
-  }
-
-  games.set(gameId, recoveredGame);
-  logger.info("game recovered from hand history", {
-    game: {
-      id: gameId,
-      handNumber: recoveredGame.handNumber,
-      tournament: !!recoveredGame.tournament,
-    },
-  });
-  return recoveredGame;
-}
-
-/**
  * @param {import('http').IncomingMessage} req
  * @param {import('http').ServerResponse} res
  * @param {import('./logger.js').Log} log
@@ -220,7 +170,7 @@ createWebSocketServer({
   clientConnections,
   actionRateLimiter,
   getRequestRateLimitKey,
-  resolveGameForUpgrade,
+  resolveGameForUpgrade: createUpgradeGameResolver(games),
   broadcastGameMessage,
   broadcastGameStateMessage,
   buildTournamentStateMessage,

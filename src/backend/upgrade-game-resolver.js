@@ -1,0 +1,59 @@
+import { recoverGameFromHistory } from "./poker/recovery.js";
+import { isBotTableLearner } from "./bot-table.js";
+import * as logger from "./logger.js";
+
+/**
+ * @typedef {import('./user.js').User} User
+ * @typedef {import('./poker/game.js').Game} Game
+ * @typedef {import('./id.js').Id} Id
+ */
+
+/**
+ * A bot table is private to its learner.
+ * @param {Game} game
+ * @param {User} user
+ * @returns {boolean}
+ */
+function isOpenTo(game, user) {
+  return game.kind !== "bots" || isBotTableLearner(game, user.id);
+}
+
+/**
+ * @param {Id} gameId
+ * @returns {Promise<Game | undefined>}
+ */
+function recoverGame(gameId) {
+  return recoverGameFromHistory(gameId).catch((err) => {
+    logger.error("game recovery failed", {
+      game: { tableId: gameId },
+      error: { message: err.message },
+    });
+    return undefined;
+  });
+}
+
+/**
+ * @param {Map<Id, Game>} games
+ * @returns {(user: User, gameId: Id) => Promise<Game | undefined>}
+ */
+export function createUpgradeGameResolver(games) {
+  return async (user, gameId) => {
+    const existingGame = games.get(gameId);
+    if (existingGame) {
+      return isOpenTo(existingGame, user) ? existingGame : undefined;
+    }
+
+    const recoveredGame = await recoverGame(gameId);
+    if (!recoveredGame || !isOpenTo(recoveredGame, user)) return undefined;
+
+    games.set(gameId, recoveredGame);
+    logger.info("game recovered from hand history", {
+      game: {
+        id: gameId,
+        handNumber: recoveredGame.handNumber,
+        tournament: !!recoveredGame.tournament,
+      },
+    });
+    return recoveredGame;
+  };
+}

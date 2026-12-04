@@ -32,7 +32,7 @@ import { startWebSocketHeartbeat } from "./ws-heartbeat.js";
  * @property {Map<import('ws').WebSocket, { user: UserType, gameId?: string, tournamentId?: string }>} clientConnections
  * @property {import('./rate-limit.js').RateLimiter} actionRateLimiter
  * @property {(req: import('http').IncomingMessage) => string} getRequestRateLimitKey
- * @property {(user: UserType|undefined, gameId: string|undefined) => Promise<Game|void>} resolveGameForUpgrade
+ * @property {(user: UserType, gameId: string) => Promise<Game|void>} resolveGameForUpgrade
  * @property {(message: BroadcastMessage) => { recipients: number, maxPayloadBytes: number }} broadcastGameMessage
  * @property {(gameId: string) => void} broadcastGameStateMessage
  * @property {(tournamentId: string, user: UserType) => unknown|void} buildTournamentStateMessage
