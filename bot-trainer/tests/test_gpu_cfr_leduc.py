@@ -1,5 +1,8 @@
 """Tests for GPU-CFR (arXiv:2609.11923) exact solver on Leduc Hold'em."""
 
+from collections.abc import Iterator
+from contextlib import contextmanager
+
 import pytest
 import torch
 
@@ -27,24 +30,31 @@ def test_gpu_cfr_leduc_converges_to_nash() -> None:
     assert res.exploitability < 0.005, f"Exploitability too high: {res.exploitability}"
 
 
+@contextmanager
+def _deterministic_cuda() -> Iterator[None]:
+    # CUDA's index_add_ sums floats with atomics in a varying order, so two runs
+    # of the same solve differ slightly unless PyTorch picks its ordered kernels.
+    previous = torch.are_deterministic_algorithms_enabled()
+    torch.use_deterministic_algorithms(True)
+    try:
+        yield
+    finally:
+        torch.use_deterministic_algorithms(previous)
+
+
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="CUDA required")
-def test_gpu_cfr_cuda_graph_matches_eager() -> None:
+def test_gpu_cfr_cuda_graph_matches_eager_exactly() -> None:
     game = compile_leduc("cuda")
     s_eager = GpuCfrSolver(game)
     s_graph = GpuCfrSolver(game)
 
-    stats_eager = s_eager.solve(200, use_cuda_graph=False)
-    stats_graph = s_graph.solve(200, use_cuda_graph=True, steps_per_graph=20)
+    with _deterministic_cuda():
+        stats_eager = s_eager.solve(200, use_cuda_graph=False)
+        stats_graph = s_graph.solve(200, use_cuda_graph=True, steps_per_graph=20)
+        avg_eager = s_eager.average_strategy_ia()
+        avg_graph = s_graph.average_strategy_ia()
     assert stats_eager.iterations == 200
     assert stats_graph.iterations == 200
     assert not stats_eager.used_cuda_graph
     assert stats_graph.used_cuda_graph
-
-    avg_eager = s_eager.average_strategy_ia()
-    avg_graph = s_graph.average_strategy_ia()
-    exp_eager = compute_exploitability(game, avg_eager)
-    exp_graph = compute_exploitability(game, avg_graph)
-    assert abs(exp_eager.exploitability - exp_graph.exploitability) < 5e-4
-    assert abs(exp_eager.game_value_p0 - exp_graph.game_value_p0) < 5e-4
-    mean_diff = float((avg_eager - avg_graph).abs().mean().item())
-    assert mean_diff < 1e-3, f"CUDA Graph diverged from eager: mean_diff={mean_diff}"
+    assert torch.equal(avg_eager, avg_graph)
