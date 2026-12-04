@@ -350,6 +350,35 @@ describe("mtt rebuy clocks", () => {
     );
   });
 
+  it("declares no winner until another table's all-in hand is over", () => {
+    const { tournamentId, tournament } = createStartedTournament({
+      playerCount: 4,
+      tableSize: 2,
+    });
+    const bustedGame = ctx.games.get(tournament.tables[0].tableId);
+    const playingGame = ctx.games.get(tournament.tables[1].tableId);
+    assert.ok(bustedGame && playingGame);
+    bustSeat(bustedGame, 0);
+    bustSeat(bustedGame, 1);
+    ctx.manager.handleHandFinalized(bustedGame);
+    const allIn = playingGame.seats[0];
+    assert.ok(!allIn.empty);
+    allIn.stack = 0;
+    playingGame.hand.phase = "turn";
+
+    tournament.level = Tournament.BREAK_AFTER_LEVELS[0];
+    tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
+    tickTournament(tournamentId, ActionClock.CLOCK_DURATION_TICKS);
+
+    assert.equal(seatView(bustedGame, 0).empty, true);
+    assert.equal(tournamentView(ctx.manager, tournamentId).status, "running");
+
+    playingGame.hand.phase = "waiting";
+    ctx.manager.handleHandFinalized(playingGame);
+
+    assert.equal(tournamentView(ctx.manager, tournamentId).status, "finished");
+  });
+
   it("fails visibly when an open managed table has no game state", () => {
     const { tournamentId, tournament } = createStartedTournament();
     ctx.games.delete(tournament.tables[0].tableId);

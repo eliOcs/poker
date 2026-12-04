@@ -5,6 +5,7 @@ import { normalizeTournamentName } from "./mtt-metadata.js";
 import {
   applyTournamentStateToTable,
   isHandSettled,
+  isTableReadyForNextHand,
   syncWaitingTableState,
   getOpenTables,
   getPopulatedOpenTables,
@@ -384,8 +385,13 @@ export function createMttManager({
    * @returns {boolean}
    */
   function maybeFinishTournament(tournament, changedTableIds) {
+    // A player all in at another table may still win their hand.
+    const tablesSettled = getOpenTables(tournament, games).every((entry) =>
+      isTableReadyForNextHand(entry.game),
+    );
     const contenders = getSeatedContenders(tournament, games);
     if (
+      !tablesSettled ||
       contenders.length !== 1 ||
       getWaitingEntrants(tournament).length !== 0
     ) {
