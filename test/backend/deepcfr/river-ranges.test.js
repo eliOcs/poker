@@ -14,6 +14,7 @@ import {
 
 const UTG = 3;
 const HIJACK = 4;
+const CUTOFF = 5;
 /** @type {EngineAction} */
 const CALL = { type: "call" };
 /** @type {EngineAction} */
@@ -85,6 +86,28 @@ describe("bot engine river entry ranges", () => {
 
     assert.ok(callsThreeBet(UTG, "AhAc") < callsFourBet(HIJACK, "AhAc"));
     assert.ok(callsFourBet(HIJACK, "AhAc") < callsFiveBet(UTG, "AhAc"));
+  });
+
+  it("refuses distilled ranges that calls between raises past the cap collapsed to zero", () => {
+    const flopWar = Array.from({ length: 4000 }, (_, i) => [
+      raise(100 * (i + 1)),
+      CALL,
+    ]).flat();
+    const { state } = reconstructStateFromRequest({
+      id: 1,
+      button: 0,
+      stacks: [0, 0, 0, 2 ** 50, 2 ** 50, 2 ** 50],
+      seat: UTG,
+      hole: ["2h", "3d"],
+      board: ["2c", "7d", "9h", "Js", "Kc"],
+      actions: [CALL, CALL, CALL, ...flopWar, CALL, CALL, CALL, CALL],
+    });
+    const combos = buildRiverCombos(state.board, state.hole[UTG]);
+
+    assert.throws(
+      () => estimateRiverEntryRanges(state, combos, [UTG, HIJACK, CUTOFF]),
+      /Distilled river range collapsed to zero/,
+    );
   });
 
   it("refuses ranges that a raise war past every raise cap collapsed to zero", () => {

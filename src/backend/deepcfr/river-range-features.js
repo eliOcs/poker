@@ -343,9 +343,9 @@ export function fillPostflopComboFeatures(out, a, b, handScore, hsMap, bs) {
  */
 function writeBoardContext(ctx, visBoard) {
   const bs = summarizeBoard(visBoard);
-  ctx[28] = bs.maxRc >= 2 ? 1 : 0;
-  ctx[29] = bs.maxSc >= 3 ? 1 : 0;
-  ctx[30] = bs.maxSc === 2 ? 1 : 0;
+  ctx[28] = Number(bs.maxRc >= 2);
+  ctx[29] = Number(bs.maxSc >= 3);
+  ctx[30] = Number(bs.maxSc === 2);
   let maxConn = 0;
   for (let start = 0; start < 9; start += 1) {
     const cnt = popcount5((bs.bRmask >> start) & 0b11111);
@@ -354,8 +354,7 @@ function writeBoardContext(ctx, visBoard) {
   const wheelCnt = popcount5(
     (bs.bRmask & 0b1111) | ((bs.bRmask >> 8) & 0b10000),
   );
-  if (wheelCnt > maxConn) maxConn = wheelCnt;
-  ctx[31] = maxConn / 4;
+  ctx[31] = Math.max(maxConn, wheelCnt) / 4;
   ctx[32] = bs.bMaxR / 12;
 }
 

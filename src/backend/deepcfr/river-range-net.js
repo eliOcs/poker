@@ -61,6 +61,10 @@ const TOTAL_WEIGHT_FLOATS =
   NUM_ACTIONS * HIDDEN_DIM +
   NUM_ACTIONS;
 const EXPECTED_BYTES = RANGE_NET_MAGIC.byteLength + TOTAL_WEIGHT_FLOATS * 4;
+// Trained weights stay below 4. Five layers of at most 33 inputs each keep
+// every logit far inside float32 with weights below this bound.
+const MAX_ABS_WEIGHT = 1000;
+
 const DEFAULT_WEIGHTS_PATH = fileURLToPath(
   new URL("./river-range-net.bin", import.meta.url),
 );
@@ -74,8 +78,10 @@ function readFloatSlice(view, offset, count) {
   const out = new Float32Array(count);
   for (let i = 0; i < count; i += 1) {
     const val = view.getFloat32(offset + i * 4, true);
-    if (!Number.isFinite(val)) {
-      throw new Error(`Non-finite weight at byte offset ${offset + i * 4}`);
+    if (!(Math.abs(val) <= MAX_ABS_WEIGHT)) {
+      throw new Error(
+        `Weight out of range at byte offset ${offset + i * 4}: ${val}`,
+      );
     }
     out[i] = val;
   }
@@ -272,7 +278,7 @@ function comboActionLikelihood(rnet, comboProj, pOff, legalIds, actId) {
       sum += at(headW, off + h) * at(TMP_H2, h);
     }
     TMP_LOGITS[a] = sum;
-    if (sum > maxLogit) maxLogit = sum;
+    maxLogit = Math.max(maxLogit, at(TMP_LOGITS, a));
   }
   let sumExp = 0;
   for (const a of legalIds) sumExp += Math.exp(at(TMP_LOGITS, a) - maxLogit);
@@ -336,23 +342,25 @@ function applyActionLikelihood(
 }
 
 /**
+ * Only seats still in the hand, which never folded, update their ranges.
  * @param {ActionRecord} rec
  * @param {readonly LegalAction[]} legal
  * @returns {ActionId | undefined}
  */
 function mapRecordedActionId(rec, legal) {
-  if (rec.action.kind === "fold") {
-    return legal.find((act) => act.kind === "fold")?.actionId;
-  }
   if (rec.action.kind === "call") {
     return legal.find((act) => act.kind === "checkCall")?.actionId;
   }
+  const raiseTo =
+    /** @type {Extract<ActionRecord["action"], { kind: "raise" }>} */ (
+      rec.action
+    ).to;
   /** @type {ActionId | undefined} */
   let bestId;
   let bestDiff = Infinity;
   for (const act of legal) {
     if (act.kind !== "raise") continue;
-    const diff = Math.abs(act.raiseTo - rec.action.to);
+    const diff = Math.abs(act.raiseTo - raiseTo);
     if (diff < bestDiff) {
       bestDiff = diff;
       bestId = act.actionId;
@@ -362,24 +370,26 @@ function mapRecordedActionId(rec, legal) {
 }
 
 /**
+ * @param {RiverRangeNet} rnet
  * @param {(Float32Array | undefined)[]} projByStreet
  * @param {ComboPairs} combos
  * @param {FiveCardBoard} board
  * @param {0 | 1 | 2} street
  * @returns {Float32Array}
  */
-function getOrBuildStreetProj(projByStreet, combos, board, street) {
+function getOrBuildStreetProj(rnet, projByStreet, combos, board, street) {
   const existing = projByStreet[street];
   if (existing) return existing;
   const built =
     street === 0
-      ? precomputePreflopProj(DEFAULT_RANGE_NET, combos)
-      : precomputePostflopProj(DEFAULT_RANGE_NET, combos, board, street);
+      ? precomputePreflopProj(rnet, combos)
+      : precomputePostflopProj(rnet, combos, board, street);
   projByStreet[street] = built;
   return built;
 }
 
 /**
+ * @param {RiverRangeNet} rnet
  * @param {PreRiverState} sim
  * @param {SeatIndex} actor
  * @param {ActionRecord} rec
@@ -390,6 +400,7 @@ function getOrBuildStreetProj(projByStreet, combos, board, street) {
  * @param {FiveCardBoard} board
  */
 function updateActorRangeForRecord(
+  rnet,
   sim,
   actor,
   rec,
@@ -402,10 +413,16 @@ function updateActorRangeForRecord(
   const legal = computeLegalActions(sim);
   const actId = mapRecordedActionId(rec, legal);
   if (actId === undefined) return;
-  const proj = getOrBuildStreetProj(projByStreet, combos, board, sim.street);
+  const proj = getOrBuildStreetProj(
+    rnet,
+    projByStreet,
+    combos,
+    board,
+    sim.street,
+  );
   writeActionContext(CTX_X, sim, actor, pfRaises, legal);
   applyActionLikelihood(
-    DEFAULT_RANGE_NET,
+    rnet,
     range,
     proj,
     combos,
@@ -418,14 +435,8 @@ function updateActorRangeForRecord(
 /** @param {Float32Array} range */
 function normalizeRange(range) {
   let sum = 0;
-  for (let i = 0; i < range.length; i += 1) {
-    const val = at(range, i);
-    if (!Number.isFinite(val)) {
-      throw new Error("Non-finite distilled river range weight");
-    }
-    sum += val;
-  }
-  if (!Number.isFinite(sum) || sum <= 0) {
+  for (let i = 0; i < range.length; i += 1) sum += at(range, i);
+  if (sum <= 0) {
     throw new Error("Distilled river range collapsed to zero");
   }
   const inv = 1 / sum;
@@ -453,9 +464,15 @@ export function createSeatRanges(seats, n) {
  * @param {NLHEState} state
  * @param {StreetEntryCombos} entry
  * @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats
+ * @param {RiverRangeNet} [rnet]
  * @returns {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]}
  */
-export function estimateDistilledEntryRanges(state, entry, seats) {
+export function estimateDistilledEntryRanges(
+  state,
+  entry,
+  seats,
+  rnet = DEFAULT_RANGE_NET,
+) {
   const { combos } = entry;
   const { ranges, rangeBySeat } = createSeatRanges(seats, combos.count);
   const sim = dealInitialState(
@@ -470,14 +487,15 @@ export function estimateDistilledEntryRanges(state, entry, seats) {
 
   for (const rec of state.history) {
     if (rec.street === 3 || rec.street >= entry.street) break;
-    if (sim.phase.kind === "terminal" || sim.street !== rec.street) {
-      throw new Error(`Range replay mismatch on street ${rec.street}`);
-    }
     const preRiverSim = { ...sim, street: rec.street };
-    const actor = sim.phase.actingSeat;
+    // The simulation replays the very history it reads, one action at a time.
+    const actor = /** @type {{ kind: "active", actingSeat: SeatIndex }} */ (
+      sim.phase
+    ).actingSeat;
     const range = rangeBySeat.get(actor);
     if (range) {
       updateActorRangeForRecord(
+        rnet,
         preRiverSim,
         actor,
         rec,

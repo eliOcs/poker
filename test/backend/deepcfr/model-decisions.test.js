@@ -381,7 +381,7 @@ describe("Node Deep CFR inference engine", () => {
     );
   });
 
-  it("rejects truncated, invalid-magic, or non-finite river range weight files", () => {
+  it("rejects truncated, invalid-magic, non-finite or oversized river range weight files", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-rnet-"));
     tmpDirs.push(dir);
 
@@ -405,7 +405,13 @@ describe("Node Deep CFR inference engine", () => {
     const nanBytes = Buffer.from(validBytes);
     nanBytes.writeFloatLE(Number.NaN, 8);
     fs.writeFileSync(nanPath, nanBytes);
-    assert.throws(() => loadRiverRangeNet(nanPath), /Non-finite/);
+    assert.throws(() => loadRiverRangeNet(nanPath), /Weight out of range/);
+
+    const hugePath = path.join(dir, "huge.bin");
+    const hugeBytes = Buffer.from(validBytes);
+    hugeBytes.writeFloatLE(1e30, 8);
+    fs.writeFileSync(hugePath, hugeBytes);
+    assert.throws(() => loadRiverRangeNet(hugePath), /Weight out of range/);
   });
 
   it("refines heads-up turn decisions without peeking at future river cards and falls back multiway", () => {
