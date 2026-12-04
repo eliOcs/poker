@@ -82,7 +82,7 @@ async function startServer(t, listener) {
 test("closes the file when the client leaves mid-download", async (t) => {
   const filePath = await temporaryFile(t, 32 * 1024 * 1024);
   const { port } = await startServer(t, (req, res) => {
-    respondWithFile(req, res, filePath, { noCache: true });
+    respondWithFile(req, res, filePath);
   });
 
   await new Promise((resolve, reject) => {
@@ -114,4 +114,67 @@ test("leaves no file open for a client that left before it was ready", async (t)
 
   await served;
   await assertClosedSoon(filePath);
+});
+
+test("finds browser modules from the frontend, shared code and Lit", () => {
+  assert.equal(getFilePath("/src/frontend/app.js"), "src/frontend/app.js");
+  assert.equal(getFilePath("/src/shared/routes.js"), "src/shared/routes.js");
+  assert.equal(
+    getFilePath("/node_modules/lit/index.js"),
+    "node_modules/lit/index.js",
+  );
+  assert.equal(getFilePath("/nothing-here.js"), undefined);
+});
+
+/**
+ * @param {import('node:test').TestContext} t
+ * @param {string} filePath
+ * @param {Record<string, string>} [headers]
+ */
+async function fetchFile(t, filePath, headers = {}) {
+  const { port } = await startServer(t, (req, res) => {
+    void respondWithFile(req, res, filePath);
+  });
+  return new Promise((resolve, reject) => {
+    http
+      .get({ port, host: "127.0.0.1", headers }, (response) => {
+        response.resume();
+        response.on("end", () => resolve(response));
+      })
+      .on("error", reject);
+  });
+}
+
+test("answers 304 when the browser already has the file", async (t) => {
+  const first = await fetchFile(t, "src/frontend/app.css");
+
+  const second = await fetchFile(t, "src/frontend/app.css", {
+    "if-none-match": String(first.headers.etag),
+  });
+
+  assert.equal(second.statusCode, 304);
+});
+
+test("compresses text files for browsers that accept gzip", async (t) => {
+  const response = await fetchFile(t, "src/frontend/app.css", {
+    "accept-encoding": "gzip, br",
+  });
+
+  assert.equal(response.headers["content-encoding"], "gzip");
+});
+
+test("logs a file that fails while it streams", async (t) => {
+  const warnings = t.mock.method(console, "warn", () => {});
+  const dir = await mkdtemp(join(tmpdir(), "static-files-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+
+  await fetchFile(t, dir).catch(() => {});
+  for (let i = 0; i < 100 && warnings.mock.callCount() === 0; i += 1) {
+    await delay(10);
+  }
+
+  assert.match(
+    String(warnings.mock.calls[0]?.arguments[0]),
+    /static_file_failed/,
+  );
 });

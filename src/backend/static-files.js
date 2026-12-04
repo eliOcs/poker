@@ -102,33 +102,7 @@ export function getFilePath(url) {
 
 const compressibleTypes = new Set([".html", ".js", ".css", ".json", ".woff2"]);
 
-/**
- * @param {Record<string, string> | undefined} replacements
- * @param {boolean} useGzip
- * @returns {import('stream').Transform[]}
- */
-function buildTransforms(replacements, useGzip) {
-  /** @type {import('stream').Transform[]} */
-  const transforms = [];
-  if (replacements) {
-    transforms.push(
-      new stream.Transform({
-        transform(chunk, _encoding, callback) {
-          let content = String(chunk);
-          for (const [key, value] of Object.entries(replacements)) {
-            content = content.replace(new RegExp(key, "g"), value);
-          }
-          callback(undefined, content);
-        },
-      }),
-    );
-  }
-  if (useGzip) transforms.push(zlib.createGzip());
-  return transforms;
-}
-
-export async function respondWithFile(req, res, filePath, options = {}) {
-  const { replacements, noCache } = options;
+export async function respondWithFile(req, res, filePath) {
   const ext = path.extname(filePath);
   const contentType = mimeTypes[ext];
   const headers = {
@@ -138,19 +112,13 @@ export async function respondWithFile(req, res, filePath, options = {}) {
   const stat = await fs.promises.stat(filePath);
   if (res.destroyed) return;
 
-  if (noCache) {
-    headers["cache-control"] = "no-store, no-cache, must-revalidate";
-    headers["pragma"] = "no-cache";
-    headers["expires"] = "0";
-  } else {
-    const etag = `"${stat.mtimeMs.toString(36)}"`;
-    headers["etag"] = etag;
-    headers["cache-control"] = "public, max-age=86400";
-    if (req.headers["if-none-match"] === etag) {
-      res.writeHead(304);
-      res.end();
-      return;
-    }
+  const etag = `"${stat.mtimeMs.toString(36)}"`;
+  headers["etag"] = etag;
+  headers["cache-control"] = "public, max-age=86400";
+  if (req.headers["if-none-match"] === etag) {
+    res.writeHead(304);
+    res.end();
+    return;
   }
 
   const acceptEncoding = req.headers["accept-encoding"] ?? "";
@@ -162,7 +130,7 @@ export async function respondWithFile(req, res, filePath, options = {}) {
   }
 
   res.writeHead(200, headers);
-  const transforms = buildTransforms(replacements, useGzip);
+  const transforms = useGzip ? [zlib.createGzip()] : [];
 
   stream.pipeline(
     [fs.createReadStream(filePath), ...transforms, res],

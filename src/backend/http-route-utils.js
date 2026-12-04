@@ -1,10 +1,6 @@
 import * as User from "./user.js";
 import * as Store from "./store.js";
-import {
-  createRateLimiter,
-  getClientIp,
-  RateLimitError,
-} from "./rate-limit.js";
+import { createRateLimiter, getClientIp } from "./rate-limit.js";
 import { HttpError } from "./http-error.js";
 import { getSessionPlayerLogContext } from "./logger.js";
 import { getUserAvatarRevision } from "./avatar.js";
@@ -50,15 +46,11 @@ export function throwIfHttpRateLimited(check, log, contextKey) {
   try {
     log.context[contextKey] = check();
   } catch (err) {
-    if (err instanceof RateLimitError) {
-      log.context[contextKey] = err.rateLimit;
-    }
+    const { rateLimit, retryAfterSeconds } =
+      /** @type {import('./rate-limit.js').RateLimitError} */ (err);
+    log.context[contextKey] = rateLimit;
     throw new HttpError(429, "Too many requests", {
-      headers: {
-        "retry-after": String(
-          err instanceof RateLimitError ? err.retryAfterSeconds : 1,
-        ),
-      },
+      headers: { "retry-after": String(retryAfterSeconds) },
     });
   }
 }
@@ -119,14 +111,12 @@ export function parseBody(req) {
 
 /**
  * Reads a required capture from a matched route.
- * @param {RegExpMatchArray|undefined} match
+ * @param {RegExpMatchArray|undefined} match - always set for a pattern route
  * @param {number} [index]
  * @returns {string}
  */
 export function routeParam(match, index = 1) {
-  const value = match?.[index];
-  if (value === undefined) throw new Error("Missing route parameter");
-  return value;
+  return /** @type {string} */ (/** @type {RegExpMatchArray} */ (match)[index]);
 }
 
 /**
@@ -218,12 +208,7 @@ export function syncUserToGames(user, games, broadcast) {
  * @throws {HttpError}
  */
 export function rethrowTournamentError(err) {
-  if (err instanceof HttpError) {
-    throw err;
-  }
-
-  const message =
-    err instanceof Error ? err.message : "Unable to process tournament request";
+  const { message } = /** @type {Error} */ (err);
   if (message === "tournament not found") {
     throw new HttpError(404, message);
   }

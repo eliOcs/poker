@@ -150,8 +150,10 @@ export async function handleRequest(
     log: createLog("http_request"),
   },
 ) {
-  const pathname = new URL(req.url ?? "", "http://localhost").pathname;
-  const method = req.method ?? "GET";
+  // A request the HTTP server parsed always has its URL and method.
+  const pathname = new URL(/** @type {string} */ (req.url), "http://localhost")
+    .pathname;
+  const method = /** @type {string} */ (req.method);
 
   for (const route of routes) {
     if (route.method !== method) continue;
