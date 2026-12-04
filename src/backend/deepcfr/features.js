@@ -14,6 +14,7 @@ import {
   seatAtOffset,
   seatStack,
 } from "./state.js";
+import { at } from "./indexed.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -73,30 +74,6 @@ const STRAIGHT_WINDOWS = [
 const LOG_SCALE = 5.0;
 const MADE_HAND_CAT_OFFSET = 7;
 
-/**
- * @param {Int32Array} arr
- * @param {number} idx
- */
-function intAt(arr, idx) {
-  const value = arr[idx];
-  if (value === undefined) {
-    throw new RangeError(`Int32Array index ${idx} out of bounds`);
-  }
-  return value;
-}
-
-/**
- * @param {Float32Array} arr
- * @param {number} idx
- */
-function floatAt(arr, idx) {
-  const value = arr[idx];
-  if (value === undefined) {
-    throw new RangeError(`Float32Array index ${idx} out of bounds`);
-  }
-  return value;
-}
-
 /** @param {number} bbVal */
 function logBb(bbVal) {
   if (!Number.isFinite(bbVal) || bbVal < 0) {
@@ -124,9 +101,9 @@ function hasFlushDraw(allCards, s0, s1) {
   const suitCnt = new Int32Array(4);
   for (const card of allCards) {
     const su = card & 3;
-    suitCnt[su] = intAt(suitCnt, su) + 1;
+    suitCnt[su] = at(suitCnt, su) + 1;
   }
-  return intAt(suitCnt, s0) === 4 || intAt(suitCnt, s1) === 4;
+  return at(suitCnt, s0) === 4 || at(suitCnt, s1) === 4;
 }
 
 /** @param {readonly CardId[]} allCards */
@@ -156,10 +133,10 @@ function computeBoardTexture(visBoard) {
     const r = card >> 2;
     const su = card & 3;
     maxBoardRank = Math.max(maxBoardRank, r);
-    const rc = intAt(rankCounts, r) + 1;
+    const rc = at(rankCounts, r) + 1;
     rankCounts[r] = rc;
     maxRankMult = Math.max(maxRankMult, rc);
-    const sc = intAt(suitCounts, su) + 1;
+    const sc = at(suitCounts, su) + 1;
     suitCounts[su] = sc;
     maxSuitMult = Math.max(maxSuitMult, sc);
   }
@@ -249,7 +226,7 @@ function computeFlushSuitBlocker(hole, visBoard, suitCounts, maxSuitMult) {
   if (maxSuitMult < 3) return 0.0;
   let flushSuit = 0;
   for (let su = 1; su < 4; su += 1) {
-    if (intAt(suitCounts, su) > intAt(suitCounts, flushSuit)) flushSuit = su;
+    if (at(suitCounts, su) > at(suitCounts, flushSuit)) flushSuit = su;
   }
   const nutCard = highestUnseenCardOfSuit(visBoard, flushSuit);
   if (hole[0] === nutCard || hole[1] === nutCard) return 1.0;
@@ -265,14 +242,14 @@ function hasNutFlushDraw(hole, visBoard) {
   const s0 = hole[0] & 3;
   const s1 = hole[1] & 3;
   const allSuitCounts = new Int32Array(4);
-  allSuitCounts[s0] = intAt(allSuitCounts, s0) + 1;
-  allSuitCounts[s1] = intAt(allSuitCounts, s1) + 1;
+  allSuitCounts[s0] = at(allSuitCounts, s0) + 1;
+  allSuitCounts[s1] = at(allSuitCounts, s1) + 1;
   for (const card of visBoard) {
     const su = card & 3;
-    allSuitCounts[su] = intAt(allSuitCounts, su) + 1;
+    allSuitCounts[su] = at(allSuitCounts, su) + 1;
   }
   for (let su = 0; su < 4; su += 1) {
-    if (intAt(allSuitCounts, su) === 4 && (s0 === su || s1 === su)) {
+    if (at(allSuitCounts, su) === 4 && (s0 === su || s1 === su)) {
       const nutCard = highestUnseenCardOfSuit(visBoard, su);
       if (hole[0] === nutCard || hole[1] === nutCard) return 1.0;
     }
@@ -293,7 +270,7 @@ function writePostflopExtraFeatures(out, hole, visBoard, score) {
   for (const card of visBoard) {
     boardRankMask |= 1 << (card >> 2);
     const su = card & 3;
-    const sc = intAt(suitCounts, su) + 1;
+    const sc = at(suitCounts, su) + 1;
     suitCounts[su] = sc;
     maxSuitMult = Math.max(maxSuitMult, sc);
   }
@@ -409,7 +386,7 @@ function writeScalarFeatures(out, state, hero) {
   out[SCALAR_OFFSET + 11] = summary.behindOpps / summary.liveOpps;
 
   const { hu, sixMax } = lookupPreflopEquities(state.hole[hero]);
-  const hs = floatAt(out, POSTFLOP_EXTRA_OFFSET + 0);
+  const hs = at(out, POSTFLOP_EXTRA_OFFSET + 0);
   out[V6_EXTRA_OFFSET + 0] = state.street > 0 ? hs ** summary.liveOpps : 0.0;
   out[V6_EXTRA_OFFSET + 1] = hu;
   out[V6_EXTRA_OFFSET + 2] = sixMax;

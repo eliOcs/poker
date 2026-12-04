@@ -6,6 +6,7 @@ import {
 } from "./features.js";
 import { lookupPreflopEquities } from "./preflop-equity.js";
 import { seatAtOffset, seatStack } from "./state.js";
+import { at } from "./indexed.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -36,34 +37,6 @@ export const RANGE_PREFLOP_FEAT_DIM = 7;
 const HS_CARD_PREF = new Int32Array(RANGE_NUM_CARDS);
 const HS_GROUP_CARD = new Int32Array(RANGE_NUM_CARDS);
 
-/** @param {Float32Array} arr @param {number} idx */
-function f32(arr, idx) {
-  const v = arr[idx];
-  if (v === undefined) throw new RangeError(`Float32Array index ${idx}`);
-  return v;
-}
-
-/** @param {Int32Array} arr @param {number} idx */
-function i32(arr, idx) {
-  const v = arr[idx];
-  if (v === undefined) throw new RangeError(`Int32Array index ${idx}`);
-  return v;
-}
-
-/** @param {Uint8Array} arr @param {number} idx */
-function u8(arr, idx) {
-  const v = arr[idx];
-  if (v === undefined) throw new RangeError(`Uint8Array index ${idx}`);
-  return v;
-}
-
-/** @param {readonly CardId[]} arr @param {number} idx @returns {CardId} */
-function cardAt(arr, idx) {
-  const v = arr[idx];
-  if (v === undefined) throw new RangeError(`CardId index ${idx}`);
-  return v;
-}
-
 /** @param {number} bits */
 function popcount5(bits) {
   return (
@@ -82,9 +55,9 @@ function buildPreflopTables() {
   );
   const pfClass = new Uint8Array(RANGE_NUM_CARDS * RANGE_NUM_CARDS);
   for (let i = 0; i < ALL_CARD_IDS.length; i += 1) {
-    const a = cardAt(ALL_CARD_IDS, i);
+    const a = at(ALL_CARD_IDS, i);
     for (let j = i + 1; j < ALL_CARD_IDS.length; j += 1) {
-      const b = cardAt(ALL_CARD_IDS, j);
+      const b = at(ALL_CARD_IDS, j);
       const r0 = a >> 2;
       const r1 = b >> 2;
       const hi = r0 >= r1 ? r0 : r1;
@@ -124,11 +97,11 @@ export const { pfFeats: PF_FEATS, pfClass: PF_CLASS } = buildPreflopTables();
  */
 function addCardCounts(counts, order, p0, p1, start, end) {
   for (let t = start; t < end; t += 1) {
-    const pi = i32(order, t);
-    const a = u8(p0, pi);
-    const b = u8(p1, pi);
-    counts[a] = i32(counts, a) + 1;
-    counts[b] = i32(counts, b) + 1;
+    const pi = at(order, t);
+    const a = at(p0, pi);
+    const b = at(p1, pi);
+    counts[a] = at(counts, a) + 1;
+    counts[b] = at(counts, b) + 1;
   }
 }
 
@@ -159,14 +132,14 @@ function evaluateUnseenPairs(visBoard) {
   const scores = new Int32Array(m);
   const order = new Int32Array(m);
   /** @type {CardId[]} */
-  const cards = [cardAt(rem, 0), cardAt(rem, 1), ...visBoard];
+  const cards = [at(rem, 0), at(rem, 1), ...visBoard];
 
   let k = 0;
   for (let i = 0; i < rem.length; i += 1) {
-    const a = cardAt(rem, i);
+    const a = at(rem, i);
     cards[0] = a;
     for (let j = i + 1; j < rem.length; j += 1) {
-      const b = cardAt(rem, j);
+      const b = at(rem, j);
       cards[1] = b;
       p0[k] = a;
       p1[k] = b;
@@ -175,7 +148,7 @@ function evaluateUnseenPairs(visBoard) {
       k += 1;
     }
   }
-  order.sort((x, y) => i32(scores, x) - i32(scores, y));
+  order.sort((x, y) => at(scores, x) - at(scores, y));
   const denom = ((rem.length - 2) * (rem.length - 3)) / 2;
   return { m, p0, p1, scores, order, denom };
 }
@@ -191,19 +164,19 @@ export function buildStreetHandStrengthMap(visBoard) {
   let pref = 0;
   let idx = 0;
   while (idx < m) {
-    const sc = i32(scores, i32(order, idx));
+    const sc = at(scores, at(order, idx));
     let end = idx + 1;
-    while (end < m && i32(scores, i32(order, end)) === sc) end += 1;
+    while (end < m && at(scores, at(order, end)) === sc) end += 1;
     const gSize = end - idx;
     HS_GROUP_CARD.fill(0);
     addCardCounts(HS_GROUP_CARD, order, p0, p1, idx, end);
     for (let t = idx; t < end; t += 1) {
-      const pi = i32(order, t);
-      const a = u8(p0, pi);
-      const b = u8(p1, pi);
-      const wins = pref - i32(HS_CARD_PREF, a) - i32(HS_CARD_PREF, b);
+      const pi = at(order, t);
+      const a = at(p0, pi);
+      const b = at(p1, pi);
+      const wins = pref - at(HS_CARD_PREF, a) - at(HS_CARD_PREF, b);
       const ties =
-        gSize - 1 - (i32(HS_GROUP_CARD, a) - 1) - (i32(HS_GROUP_CARD, b) - 1);
+        gSize - 1 - (at(HS_GROUP_CARD, a) - 1) - (at(HS_GROUP_CARD, b) - 1);
       const val = (wins + 0.5 * ties) / denom;
       hsMap[a * RANGE_NUM_CARDS + b] = val;
       hsMap[b * RANGE_NUM_CARDS + a] = val;
@@ -229,8 +202,8 @@ export function summarizeBoard(visBoard) {
   for (const c of visBoard) {
     const r = c >> 2;
     const su = c & 3;
-    const rc = i32(bRanks, r) + 1;
-    const sc = i32(bSuits, su) + 1;
+    const rc = at(bRanks, r) + 1;
+    const sc = at(bSuits, su) + 1;
     bRanks[r] = rc;
     bSuits[su] = sc;
     if (rc > maxRc) maxRc = rc;
@@ -240,7 +213,7 @@ export function summarizeBoard(visBoard) {
   }
   let domSuit = 0;
   for (let su = 1; su < 4; su += 1) {
-    if (i32(bSuits, su) > i32(bSuits, domSuit)) domSuit = su;
+    if (at(bSuits, su) > at(bSuits, domSuit)) domSuit = su;
   }
   return {
     bSuits,
@@ -250,7 +223,7 @@ export function summarizeBoard(visBoard) {
     maxRc,
     maxSc,
     domSuit,
-    domSuitCnt: i32(bSuits, domSuit),
+    domSuitCnt: at(bSuits, domSuit),
   };
 }
 
@@ -271,8 +244,8 @@ function suitOf(card) {
 export function flushDrawSuit(bSuits, a, b) {
   const s0 = suitOf(a);
   const s1 = suitOf(b);
-  const cA = i32(bSuits, s0) + 1 + (s0 === s1 ? 1 : 0);
-  const cB = s0 === s1 ? cA : i32(bSuits, s1) + 1;
+  const cA = at(bSuits, s0) + 1 + (s0 === s1 ? 1 : 0);
+  const cB = s0 === s1 ? cA : at(bSuits, s1) + 1;
   if (cA === 4) return s0;
   if (cB === 4) return s1;
   return undefined;
@@ -343,7 +316,7 @@ function topOrOverpairScore(r0, r1, bMaxR) {
 export function fillPostflopComboFeatures(out, a, b, handScore, hsMap, bs) {
   const pfOff = (a * RANGE_NUM_CARDS + b) * RANGE_PREFLOP_FEAT_DIM;
   for (let c = 0; c < RANGE_PREFLOP_FEAT_DIM; c += 1) {
-    out[c] = f32(PF_FEATS, pfOff + c);
+    out[c] = at(PF_FEATS, pfOff + c);
   }
   const cat = handScore >> 20;
   const r0 = a >> 2;
@@ -351,7 +324,7 @@ export function fillPostflopComboFeatures(out, a, b, handScore, hsMap, bs) {
   const r1 = b >> 2;
   const s1 = b & 3;
 
-  out[7] = f32(hsMap, a * RANGE_NUM_CARDS + b);
+  out[7] = at(hsMap, a * RANGE_NUM_CARDS + b);
   out[8] = Math.min(cat, 8) / 8;
   out[9] = ((handScore >> 16) & 0xf) / 12;
   out[10] = topOrOverpairScore(r0, r1, bs.bMaxR);
@@ -361,7 +334,7 @@ export function fillPostflopComboFeatures(out, a, b, handScore, hsMap, bs) {
   out[14] = Number(
     bs.domSuitCnt >= 2 && (s0 === bs.domSuit || s1 === bs.domSuit),
   );
-  out[15] = Number(i32(bs.bRanks, r0) > 0 || i32(bs.bRanks, r1) > 0);
+  out[15] = Number(at(bs.bRanks, r0) > 0 || at(bs.bRanks, r1) > 0);
 }
 
 /**

@@ -6,6 +6,7 @@ import {
   estimateDistilledEntryRanges,
 } from "./river-range-net.js";
 import { VISIBLE_BOARD_CARDS, seatAtOffset } from "./state.js";
+import { at } from "./indexed.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -50,50 +51,13 @@ const POSTFLOP_STREET_PARAMS = {
 
 const PREFLOP_SCORE = buildPreflopScoreTable();
 
-/**
- * @param {Float32Array} arr
- * @param {number} idx
- */
-function f32At(arr, idx) {
-  const val = arr[idx];
-  if (val === undefined) {
-    throw new RangeError(`Float32Array index ${idx} out of bounds`);
-  }
-  return val;
-}
-
-/**
- * @param {Int32Array} arr
- * @param {number} idx
- */
-function i32At(arr, idx) {
-  const val = arr[idx];
-  if (val === undefined) {
-    throw new RangeError(`Int32Array index ${idx} out of bounds`);
-  }
-  return val;
-}
-
-/**
- * @param {readonly CardId[]} arr
- * @param {number} idx
- * @returns {CardId}
- */
-function cardAt(arr, idx) {
-  const val = arr[idx];
-  if (val === undefined) {
-    throw new RangeError(`CardId array index ${idx} out of bounds`);
-  }
-  return val;
-}
-
 /** @returns {Float32Array} */
 function buildPreflopScoreTable() {
   const table = new Float32Array(NUM_CARDS * NUM_CARDS);
   for (let a = 0; a < ALL_CARD_IDS.length; a += 1) {
-    const ca = cardAt(ALL_CARD_IDS, a);
+    const ca = at(ALL_CARD_IDS, a);
     for (let b = a + 1; b < ALL_CARD_IDS.length; b += 1) {
-      const cb = cardAt(ALL_CARD_IDS, b);
+      const cb = at(ALL_CARD_IDS, b);
       const { hu, sixMax } = lookupPreflopEquities([ca, cb]);
       const blended =
         0.65 * ((hu - 0.32) / 0.54) + 0.35 * ((sixMax - 0.085) / 0.41);
@@ -122,9 +86,9 @@ function buildScoreGroups(score) {
   const ends = [];
   let g = 0;
   while (g < RIVER_COMBOS) {
-    const target = i32At(score, g);
+    const target = at(score, g);
     let end = g + 1;
-    while (end < RIVER_COMBOS && i32At(score, end) === target) end += 1;
+    while (end < RIVER_COMBOS && at(score, end) === target) end += 1;
     starts.push(g);
     ends.push(end);
     g = end;
@@ -160,11 +124,11 @@ function enumerateUnsortedCombos(board) {
 
   let idx = 0;
   for (let a = 0; a < ALL_CARD_IDS.length; a += 1) {
-    const ca = cardAt(ALL_CARD_IDS, a);
+    const ca = at(ALL_CARD_IDS, a);
     if (dead.has(ca)) continue;
     seven[0] = ca;
     for (let b = a + 1; b < ALL_CARD_IDS.length; b += 1) {
-      const cb = cardAt(ALL_CARD_IDS, b);
+      const cb = at(ALL_CARD_IDS, b);
       if (dead.has(cb)) continue;
       seven[1] = cb;
       rawC0.push(ca);
@@ -183,17 +147,17 @@ function enumerateUnsortedCombos(board) {
 /** @param {FiveCardBoard} board @returns {BoardCombos} */
 export function buildBoardCombos(board) {
   const { rawC0, rawC1, rawScore, order } = enumerateUnsortedCombos(board);
-  order.sort((i, j) => i32At(rawScore, i) - i32At(rawScore, j));
+  order.sort((i, j) => at(rawScore, i) - at(rawScore, j));
   /** @type {CardId[]} */
   const c0 = [];
   /** @type {CardId[]} */
   const c1 = [];
   const score = new Int32Array(RIVER_COMBOS);
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
-    const src = i32At(order, i);
-    c0.push(cardAt(rawC0, src));
-    c1.push(cardAt(rawC1, src));
-    score[i] = i32At(rawScore, src);
+    const src = at(order, i);
+    c0.push(at(rawC0, src));
+    c1.push(at(rawC1, src));
+    score[i] = at(rawScore, src);
   }
   return { count: RIVER_COMBOS, c0, c1, score, ...buildScoreGroups(score) };
 }
@@ -237,15 +201,15 @@ function flushDrawIndicator(boardSuitCnt, a, b) {
  */
 function scoresToPercentiles(scores, order) {
   const n = scores.length;
-  order.sort((i, j) => i32At(scores, i) - i32At(scores, j));
+  order.sort((i, j) => at(scores, i) - at(scores, j));
   const pct = new Float32Array(n);
   let i = 0;
   while (i < n) {
-    const s = i32At(scores, i32At(order, i));
+    const s = at(scores, at(order, i));
     let j = i + 1;
-    while (j < n && i32At(scores, i32At(order, j)) === s) j += 1;
+    while (j < n && at(scores, at(order, j)) === s) j += 1;
     const mid = (i + j - 1) / (2 * (n - 1));
-    for (let k = i; k < j; k += 1) pct[i32At(order, k)] = mid;
+    for (let k = i; k < j; k += 1) pct[at(order, k)] = mid;
     i = j;
   }
   return pct;
@@ -267,14 +231,14 @@ function computeStreetStrengthAndDraws(combos, board, boardLen) {
   if (boardLen === 4) cards.push(board[3]);
 
   for (let i = 0; i < boardLen; i += 1) {
-    const card = cardAt(board, i);
-    boardSuitCnt[card & 3] = i32At(boardSuitCnt, card & 3) + 1;
+    const card = at(board, i);
+    boardSuitCnt[card & 3] = at(boardSuitCnt, card & 3) + 1;
     boardRankMask |= 1 << (card >> 2);
   }
 
   for (let i = 0; i < combos.count; i += 1) {
-    const a = cardAt(combos.c0, i);
-    const b = cardAt(combos.c1, i);
+    const a = at(combos.c0, i);
+    const b = at(combos.c1, i);
     cards[0] = a;
     cards[1] = b;
     const sc = evaluateHand5to7(cards);
@@ -299,32 +263,32 @@ function applyPreflopRaiseUpdate(range, combos, pfRaises, relPos) {
   if (pfRaises === 0) {
     const thresh = OPEN_RAISE_THRESHOLDS[relPos];
     for (let i = 0; i < range.length; i += 1) {
-      const s = f32At(
+      const s = at(
         PREFLOP_SCORE,
-        cardAt(combos.c0, i) * NUM_CARDS + cardAt(combos.c1, i),
+        at(combos.c0, i) * NUM_CARDS + at(combos.c1, i),
       );
-      range[i] = f32At(range, i) * (0.06 + 0.94 * sigmoid((s - thresh) * 9.0));
+      range[i] = at(range, i) * (0.06 + 0.94 * sigmoid((s - thresh) * 9.0));
     }
     return;
   }
   if (pfRaises === 1) {
     for (let i = 0; i < range.length; i += 1) {
-      const a = cardAt(combos.c0, i);
-      const b = cardAt(combos.c1, i);
-      const s = f32At(PREFLOP_SCORE, a * NUM_CARDS + b);
+      const a = at(combos.c0, i);
+      const b = at(combos.c1, i);
+      const s = at(PREFLOP_SCORE, a * NUM_CARDS + b);
       const suited = (a & 3) === (b & 3) ? 0.08 : 0;
       const val = sigmoid((s - 0.64) * 10.0);
       const bluff = 0.25 * Math.exp(-Math.pow((s + suited - 0.48) / 0.14, 2));
-      range[i] = f32At(range, i) * (0.05 + 0.95 * Math.min(1, val + bluff));
+      range[i] = at(range, i) * (0.05 + 0.95 * Math.min(1, val + bluff));
     }
     return;
   }
   for (let i = 0; i < range.length; i += 1) {
-    const s = f32At(
+    const s = at(
       PREFLOP_SCORE,
-      cardAt(combos.c0, i) * NUM_CARDS + cardAt(combos.c1, i),
+      at(combos.c0, i) * NUM_CARDS + at(combos.c1, i),
     );
-    range[i] = f32At(range, i) * (0.04 + 0.96 * sigmoid((s - 0.74) * 11.0));
+    range[i] = at(range, i) * (0.04 + 0.96 * sigmoid((s - 0.74) * 11.0));
   }
 }
 
@@ -360,13 +324,13 @@ function preflopCallParams(pfRaises, isBb) {
 function applyPreflopCallUpdate(range, combos, pfRaises, isBb) {
   if (pfRaises === 0) {
     for (let i = 0; i < range.length; i += 1) {
-      const s = f32At(
+      const s = at(
         PREFLOP_SCORE,
-        cardAt(combos.c0, i) * NUM_CARDS + cardAt(combos.c1, i),
+        at(combos.c0, i) * NUM_CARDS + at(combos.c1, i),
       );
       const cap = 1 - 0.65 * sigmoid((s - 0.78) * 10.0);
       const floor = isBb ? 1.0 : 0.15 + 0.85 * sigmoid((s - 0.28) * 7.0);
-      range[i] = f32At(range, i) * Math.max(0.08, cap * floor);
+      range[i] = at(range, i) * Math.max(0.08, cap * floor);
     }
     return;
   }
@@ -375,13 +339,13 @@ function applyPreflopCallUpdate(range, combos, pfRaises, isBb) {
     isBb,
   );
   for (let i = 0; i < range.length; i += 1) {
-    const s = f32At(
+    const s = at(
       PREFLOP_SCORE,
-      cardAt(combos.c0, i) * NUM_CARDS + cardAt(combos.c1, i),
+      at(combos.c0, i) * NUM_CARDS + at(combos.c1, i),
     );
     const cont = sigmoid((s - lowThresh) * slope);
     const cap = 1 - capWeight * sigmoid((s - capAt) * 11.0);
-    range[i] = f32At(range, i) * (minW + (1 - minW) * cont * cap);
+    range[i] = at(range, i) * (minW + (1 - minW) * cont * cap);
   }
 }
 
@@ -391,8 +355,8 @@ function applyPreflopCallUpdate(range, combos, pfRaises, isBb) {
  */
 function applyPostflopCheckUpdate(range, pct) {
   for (let i = 0; i < range.length; i += 1) {
-    const trapDown = 1 - 0.247 * sigmoid((f32At(pct, i) - 0.88) * 10.0);
-    range[i] = f32At(range, i) * trapDown;
+    const trapDown = 1 - 0.247 * sigmoid((at(pct, i) - 0.88) * 10.0);
+    range[i] = at(range, i) * trapDown;
   }
 }
 
@@ -408,11 +372,11 @@ function applyPostflopCallUpdate(range, pct, draws, params, potRatio) {
   const mdf = 1 / (1 + pr);
   const cut = Math.max(0.12, Math.min(0.82, (1 - mdf) * params.callCutScale));
   for (let i = 0; i < range.length; i += 1) {
-    const p = f32At(pct, i);
-    const eq = Math.min(1, p + params.drawBoost * f32At(draws, i));
+    const p = at(pct, i);
+    const eq = Math.min(1, p + params.drawBoost * at(draws, i));
     const cont = sigmoid((eq - cut) * 4.5);
     const cap = 1 - 0.182 * sigmoid((p - 0.94) * 14.0);
-    range[i] = f32At(range, i) * (0.14 + 0.86 * cont * cap);
+    range[i] = at(range, i) * (0.14 + 0.86 * cont * cap);
   }
 }
 
@@ -438,10 +402,10 @@ function applyPostflopRaiseUpdate(
       ? Math.min(0.82, 0.56 + 0.18 * Math.min(pr, 1.5))
       : Math.min(0.88, 0.72 + 0.1 * Math.min(pr, 1.5));
   for (let i = 0; i < range.length; i += 1) {
-    const val = sigmoid((f32At(pct, i) - valCut) * 5.5);
-    const semiBluff = params.bluffWeight * f32At(draws, i);
+    const val = sigmoid((at(pct, i) - valCut) * 5.5);
+    const semiBluff = params.bluffWeight * at(draws, i);
     const w = Math.min(1, Math.max(val, semiBluff));
-    range[i] = f32At(range, i) * (0.22 + 0.78 * w);
+    range[i] = at(range, i) * (0.22 + 0.78 * w);
   }
 }
 
@@ -485,10 +449,10 @@ function applyPostflopAction(range, rec, pct, draws, params, streetRaises) {
 /** @param {Float32Array} range */
 function normalizeRangeInPlace(range) {
   let sum = 0;
-  for (let i = 0; i < range.length; i += 1) sum += f32At(range, i);
+  for (let i = 0; i < range.length; i += 1) sum += at(range, i);
   if (sum <= 0) throw new Error("River range weights collapsed to zero");
   const inv = 1 / sum;
-  for (let i = 0; i < range.length; i += 1) range[i] = f32At(range, i) * inv;
+  for (let i = 0; i < range.length; i += 1) range[i] = at(range, i) * inv;
 }
 
 /**
@@ -554,8 +518,8 @@ const HEURISTIC_RANGE_WEIGHT = 1 - DISTILLED_RANGE_WEIGHT;
 function blendRangeInPlace(target, distilled) {
   for (let i = 0; i < target.length; i += 1) {
     target[i] =
-      Math.pow(f32At(distilled, i), DISTILLED_RANGE_WEIGHT) *
-      Math.pow(f32At(target, i), HEURISTIC_RANGE_WEIGHT);
+      Math.pow(at(distilled, i), DISTILLED_RANGE_WEIGHT) *
+      Math.pow(at(target, i), HEURISTIC_RANGE_WEIGHT);
   }
 }
 

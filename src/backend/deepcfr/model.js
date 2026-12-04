@@ -5,6 +5,7 @@ import { reconstructStateFromRequest } from "./request.js";
 import { refineRiverProbs } from "./river-search.js";
 import { NUM_ACTIONS, computeLegalActions } from "./state.js";
 import { refineTurnProbs } from "./turn-search.js";
+import { at } from "./indexed.js";
 
 /**
  * @typedef {import("../poker/types.js").Cents} Cents
@@ -45,20 +46,6 @@ const FIXED_TENSOR_COUNT = 21;
 const TENSORS_PER_BLOCK = 6;
 const LAYER_NORM_EPS = 1e-5;
 const PROB_CUTOFF = 0.12;
-
-/**
- * @param {Float32Array} arr
- * @param {number} idx
- */
-function floatAt(arr, idx) {
-  const value = arr[idx];
-  if (value === undefined) {
-    throw new RangeError(
-      `Float32Array index ${idx} out of bounds (${arr.length})`,
-    );
-  }
-  return value;
-}
 
 /**
  * @param {number} featureDim
@@ -395,10 +382,10 @@ function applyLinear(out, layer, input) {
     );
   }
   for (let r = 0; r < rows; r += 1) {
-    let sum = floatAt(bias, r);
+    let sum = at(bias, r);
     const base = r * cols;
     for (let c = 0; c < cols; c += 1) {
-      sum += floatAt(weight, base + c) * floatAt(input, c);
+      sum += at(weight, base + c) * at(input, c);
     }
     out[r] = sum;
   }
@@ -407,7 +394,7 @@ function applyLinear(out, layer, input) {
 /** @param {Float32Array} vec */
 function applySiluInPlace(vec) {
   for (let i = 0; i < vec.length; i += 1) {
-    const x = floatAt(vec, i);
+    const x = at(vec, i);
     vec[i] = x / (1 + Math.exp(-x));
   }
 }
@@ -425,19 +412,17 @@ function applyLayerNorm(out, layer, input) {
     );
   }
   let mean = 0;
-  for (let i = 0; i < dim; i += 1) mean += floatAt(input, i);
+  for (let i = 0; i < dim; i += 1) mean += at(input, i);
   mean /= dim;
 
   let variance = 0;
   for (let i = 0; i < dim; i += 1) {
-    const d = floatAt(input, i) - mean;
+    const d = at(input, i) - mean;
     variance += d * d;
   }
   const invStd = 1 / Math.sqrt(variance / dim + LAYER_NORM_EPS);
   for (let i = 0; i < dim; i += 1) {
-    out[i] =
-      (floatAt(input, i) - mean) * invStd * floatAt(weight, i) +
-      floatAt(bias, i);
+    out[i] = (at(input, i) - mean) * invStd * at(weight, i) + at(bias, i);
   }
 }
 
@@ -455,10 +440,10 @@ function addCardEmbedding(dst, dstOffset, model, cardId) {
   const cOff = cardId * dim;
   for (let i = 0; i < dim; i += 1) {
     dst[dstOffset + i] =
-      floatAt(dst, dstOffset + i) +
-      floatAt(model.rankEmb, rOff + i) +
-      floatAt(model.suitEmb, sOff + i) +
-      floatAt(model.cardEmb, cOff + i);
+      at(dst, dstOffset + i) +
+      at(model.rankEmb, rOff + i) +
+      at(model.suitEmb, sOff + i) +
+      at(model.cardEmb, cOff + i);
   }
 }
 
@@ -483,8 +468,7 @@ function forwardCardBranch(model, cards) {
   applySiluInPlace(h1);
   applyLinear(h2, model.cardFc2, h1);
   applySiluInPlace(h2);
-  for (let i = 0; i < h1.length; i += 1)
-    h2[i] = floatAt(h1, i) + floatAt(h2, i);
+  for (let i = 0; i < h1.length; i += 1) h2[i] = at(h1, i) + at(h2, i);
   applyLayerNorm(h1, model.cardNorm, h2);
   return h1;
 }
@@ -501,8 +485,7 @@ function forwardLogits(model, encoded) {
   applySiluInPlace(b1);
   applyLinear(b2, model.betFc2, b1);
   applySiluInPlace(b2);
-  for (let i = 0; i < b1.length; i += 1)
-    b2[i] = floatAt(b1, i) + floatAt(b2, i);
+  for (let i = 0; i < b1.length; i += 1) b2[i] = at(b1, i) + at(b2, i);
   applyLayerNorm(b1, model.betNorm, b2);
 
   const fusedIn = new Float32Array(cardOut.length + b1.length);
@@ -521,7 +504,7 @@ function forwardLogits(model, encoded) {
     applySiluInPlace(tmpBuf);
     applyLinear(normBuf, blk.fc2, tmpBuf);
     for (let i = 0; i < h.length; i += 1) {
-      h[i] = floatAt(h, i) + floatAt(normBuf, i);
+      h[i] = at(h, i) + at(normBuf, i);
     }
   }
 
@@ -539,7 +522,7 @@ function findMaxLegalLogit(logits, legalMask) {
   let maxLogit = -Infinity;
   for (let i = 0; i < logits.length; i += 1) {
     if (!legalMask[i]) continue;
-    const v = floatAt(logits, i);
+    const v = at(logits, i);
     if (!Number.isFinite(v)) throw new Error("Non-finite model logit");
     if (v > maxLogit) maxLogit = v;
   }
@@ -559,12 +542,12 @@ function maskedSoftmax(logits, legalMask) {
   let sum = 0;
   for (let i = 0; i < logits.length; i += 1) {
     if (!legalMask[i]) continue;
-    const e = Math.exp(floatAt(logits, i) - maxLogit);
+    const e = Math.exp(at(logits, i) - maxLogit);
     probs[i] = e;
     sum += e;
   }
   for (let i = 0; i < logits.length; i += 1) {
-    if (legalMask[i]) probs[i] = floatAt(probs, i) / sum;
+    if (legalMask[i]) probs[i] = at(probs, i) / sum;
   }
   return probs;
 }
@@ -593,7 +576,7 @@ function buildStrategyChoices(legal, probs) {
   const raiseByTo = new Map();
 
   for (const act of legal) {
-    const p = floatAt(probs, act.actionId);
+    const p = at(probs, act.actionId);
     if (!Number.isFinite(p) || p < 0) {
       throw new Error(`Invalid probability ${p} for action ${act.actionId}`);
     }

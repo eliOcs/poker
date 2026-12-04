@@ -10,6 +10,7 @@ import {
   seatAtOffset,
   seatStack,
 } from "./state.js";
+import { at } from "./indexed.js";
 
 /**
  * @typedef {import("../poker/types.js").Cents} Cents
@@ -46,17 +47,9 @@ const MAX_OFF_PATH_RAISES_HU = 2;
 const MAX_OFF_PATH_RAISES_MW = 1;
 const MAX_ON_PATH_RAISES = 4;
 
-/** @template T @param {readonly T[]} arr @param {number} idx @returns {T} */
-function itemAt(arr, idx) {
-  const val = arr[idx];
-  if (val === undefined)
-    throw new RangeError(`Array index ${idx} out of bounds`);
-  return val;
-}
-
 /** @param {number} idx @returns {RiverPlayer} */
 function playerAt(idx) {
-  return itemAt(RIVER_PLAYERS_MW, idx);
+  return at(RIVER_PLAYERS_MW, idx);
 }
 
 /** @param {NLHEState} state @param {2 | 3} street @returns {RiverSeats | undefined} */
@@ -80,9 +73,9 @@ function findRiverEntrySeats(state, street) {
       `Expected >= 2 seats entering river, got ${entered.length}`,
     );
   }
-  if (entered.length === 2) return [itemAt(entered, 0), itemAt(entered, 1)];
+  if (entered.length === 2) return [at(entered, 0), at(entered, 1)];
   if (entered.length === 3)
-    return [itemAt(entered, 0), itemAt(entered, 1), itemAt(entered, 2)];
+    return [at(entered, 0), at(entered, 1), at(entered, 2)];
   return undefined;
 }
 
@@ -300,9 +293,9 @@ function maxOffRaises(env) {
 
 /** @param {NodeCursor} cur @param {Cents} currentBet @param {TreeEnv} env @param {boolean} offPath @param {TreeAction[]} actions */
 function appendRaiseActions(cur, currentBet, env, offPath, actions) {
-  const myBet = itemAt(cur.bets, cur.player);
-  const myRem = itemAt(cur.rems, cur.player);
-  const myStatus = itemAt(cur.statuses, cur.player);
+  const myBet = at(cur.bets, cur.player);
+  const myRem = at(cur.rems, cur.player);
+  const myStatus = at(cur.statuses, cur.player);
   const toCall = Math.max(0, currentBet - myBet);
   const maxRaises = offPath ? maxOffRaises(env) : MAX_ON_PATH_RAISES;
   const canRaise =
@@ -337,11 +330,10 @@ function actionsForNode(cur, env) {
   const offPath = cur.histIdx < 0;
   /** @type {TreeAction[]} */
   const actions = [];
-  if (currentBet > itemAt(cur.bets, cur.player)) actions.push({ kind: "fold" });
+  if (currentBet > at(cur.bets, cur.player)) actions.push({ kind: "fold" });
   actions.push({ kind: "call" });
   appendRaiseActions(cur, currentBet, env, offPath, actions);
-  if (!offPath)
-    ensureObservedRaise(actions, itemAt(env.riverHist, cur.histIdx));
+  if (!offPath) ensureObservedRaise(actions, at(env.riverHist, cur.histIdx));
   return actions;
 }
 
@@ -364,7 +356,7 @@ function findNextThreeWayActor(prev, bets, rems, folded, statuses) {
   if (live.length <= 1 || withChips.length === 0) return undefined;
   const maxBet = Math.max(bets[0], bets[1], bets[2]);
   if (withChips.length === 1) {
-    const sole = itemAt(withChips, 0);
+    const sole = at(withChips, 0);
     return bets[sole] < maxBet ? sole : undefined;
   }
   const order = [playerAt((prev + 1) % 3), playerAt((prev + 2) % 3)];
@@ -432,7 +424,7 @@ function applyThreeWayAction(cur, act, nextHistIdx, pot0) {
   /** @type {FoldNode | ShowdownNode} */
   const node =
     live.length === 1
-      ? { kind: "fold", arity: 3, winner: itemAt(live, 0), contribs }
+      ? { kind: "fold", arity: 3, winner: at(live, 0), contribs }
       : {
           kind: "showdown",
           arity: 3,
@@ -533,7 +525,7 @@ export function buildRiverSubgameTree(state, info, targetLegal) {
     const actions = actionsForNode(cur, env);
     const obs =
       cur.histIdx >= 0 && cur.histIdx < env.riverHist.length
-        ? itemAt(env.riverHist, cur.histIdx)
+        ? at(env.riverHist, cur.histIdx)
         : undefined;
     /** @type {RiverNode[]} */
     const children = [];

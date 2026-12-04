@@ -1,3 +1,4 @@
+import { at } from "./indexed.js";
 /**
  * @typedef {0|1|2|3|4|5|6|7|8|9|10|11|12|13|14|15|16|17|18|19|20|21|22|23|24|25|26|27|28|29|30|31|32|33|34|35|36|37|38|39|40|41|42|43|44|45|46|47|48|49|50|51} CardId
  * @typedef {CardId | 52} EncodedCard
@@ -34,18 +35,6 @@ const TABLE_SIZE = 1 << RANKS.length;
 const STRAIGHT_HIGH = new Int32Array(TABLE_SIZE);
 const FLUSH_SCORE = new Int32Array(TABLE_SIZE);
 const TOP5_PACKED = new Int32Array(TABLE_SIZE);
-
-/**
- * @param {Int32Array} arr
- * @param {number} idx
- */
-function intAt(arr, idx) {
-  const value = arr[idx];
-  if (value === undefined) {
-    throw new RangeError(`Int32Array index ${idx} out of bounds`);
-  }
-  return value;
-}
 
 /** @returns {Array<{ mask: number, hi: number }>} */
 function buildStraightMasks() {
@@ -127,15 +116,15 @@ const SCRATCH_GROUPS = new Int32Array(8);
  * @param {Int32Array} suitMasks
  */
 function flushAndAllMask(suitMasks) {
-  const s0 = intAt(suitMasks, 0);
-  const s1 = intAt(suitMasks, 1);
-  const s2 = intAt(suitMasks, 2);
-  const s3 = intAt(suitMasks, 3);
+  const s0 = at(suitMasks, 0);
+  const s1 = at(suitMasks, 1);
+  const s2 = at(suitMasks, 2);
+  const s3 = at(suitMasks, 3);
   const fl = Math.max(
-    intAt(FLUSH_SCORE, s0),
-    intAt(FLUSH_SCORE, s1),
-    intAt(FLUSH_SCORE, s2),
-    intAt(FLUSH_SCORE, s3),
+    at(FLUSH_SCORE, s0),
+    at(FLUSH_SCORE, s1),
+    at(FLUSH_SCORE, s2),
+    at(FLUSH_SCORE, s3),
   );
   return { fl, allMask: s0 | s1 | s2 | s3 };
 }
@@ -148,7 +137,7 @@ function flushAndAllMask(suitMasks) {
  */
 function putFirstEmptyGroupSlot(groups, start, end, rank) {
   for (let i = start; i < end; i += 1) {
-    if (intAt(groups, i) < 0) {
+    if (at(groups, i) < 0) {
       groups[i] = rank;
       return;
     }
@@ -162,7 +151,7 @@ function putFirstEmptyGroupSlot(groups, start, end, rank) {
 function fillRankGroups(rankCounts, groups) {
   groups.fill(-1);
   for (let r = 12; r >= 0; r -= 1) {
-    const cnt = intAt(rankCounts, r);
+    const cnt = at(rankCounts, r);
     if (cnt === 1) putFirstEmptyGroupSlot(groups, 5, 8, r);
     else if (cnt === 2) putFirstEmptyGroupSlot(groups, 3, 5, r);
     else if (cnt === 3) putFirstEmptyGroupSlot(groups, 1, 3, r);
@@ -185,13 +174,13 @@ function highestBitRank(mask) {
  * @param {Int32Array} groups
  */
 function scorePairAndTripsFromGroups(allMask, groups) {
-  let score = (CAT_HIGH_CARD << 20) | intAt(TOP5_PACKED, allMask);
-  const pair1 = intAt(groups, 3);
-  const pair2 = intAt(groups, 4);
-  const trip1 = intAt(groups, 1);
-  const s1 = Math.max(intAt(groups, 5), 0);
-  const s2 = Math.max(intAt(groups, 6), 0);
-  const s3 = Math.max(intAt(groups, 7), 0);
+  let score = (CAT_HIGH_CARD << 20) | at(TOP5_PACKED, allMask);
+  const pair1 = at(groups, 3);
+  const pair2 = at(groups, 4);
+  const trip1 = at(groups, 1);
+  const s1 = Math.max(at(groups, 5), 0);
+  const s2 = Math.max(at(groups, 6), 0);
+  const s3 = Math.max(at(groups, 7), 0);
 
   if (pair1 >= 0) {
     score = Math.max(
@@ -224,19 +213,19 @@ function evalFromScratchMasks(suitMasks, rankCounts) {
   fillRankGroups(rankCounts, SCRATCH_GROUPS);
   let score = scorePairAndTripsFromGroups(allMask, SCRATCH_GROUPS);
 
-  const st = intAt(STRAIGHT_HIGH, allMask);
+  const st = at(STRAIGHT_HIGH, allMask);
   if (st > 0) score = Math.max(score, (CAT_STRAIGHT << 20) | (st << 16));
   if (fl > score) score = fl;
 
-  const trip1 = intAt(SCRATCH_GROUPS, 1);
-  const fhPair = Math.max(intAt(SCRATCH_GROUPS, 2), intAt(SCRATCH_GROUPS, 3));
+  const trip1 = at(SCRATCH_GROUPS, 1);
+  const fhPair = Math.max(at(SCRATCH_GROUPS, 2), at(SCRATCH_GROUPS, 3));
   if (trip1 >= 0 && fhPair >= 0) {
     score = Math.max(
       score,
       (CAT_FULL_HOUSE << 20) | (trip1 << 16) | (fhPair << 12),
     );
   }
-  const quadR = intAt(SCRATCH_GROUPS, 0);
+  const quadR = at(SCRATCH_GROUPS, 0);
   if (quadR >= 0) {
     const k1 = highestBitRank(allMask & ~(1 << quadR));
     score = Math.max(
@@ -260,8 +249,8 @@ export function evaluateHand5to7(cards) {
   for (const card of cards) {
     const r = card >> 2;
     const su = card & 3;
-    SCRATCH_SUIT_MASKS[su] = intAt(SCRATCH_SUIT_MASKS, su) | (1 << r);
-    SCRATCH_RANK_COUNTS[r] = intAt(SCRATCH_RANK_COUNTS, r) + 1;
+    SCRATCH_SUIT_MASKS[su] = at(SCRATCH_SUIT_MASKS, su) | (1 << r);
+    SCRATCH_RANK_COUNTS[r] = at(SCRATCH_RANK_COUNTS, r) + 1;
   }
   return evalFromScratchMasks(SCRATCH_SUIT_MASKS, SCRATCH_RANK_COUNTS);
 }
@@ -280,8 +269,8 @@ function initHandStrengthScratch(hole, visBoard) {
     SCRATCH_USED[card] = 1;
     const su = card & 3;
     const r = card >> 2;
-    SCRATCH_SUIT_MASKS[su] = intAt(SCRATCH_SUIT_MASKS, su) | (1 << r);
-    SCRATCH_RANK_COUNTS[r] = intAt(SCRATCH_RANK_COUNTS, r) + 1;
+    SCRATCH_SUIT_MASKS[su] = at(SCRATCH_SUIT_MASKS, su) | (1 << r);
+    SCRATCH_RANK_COUNTS[r] = at(SCRATCH_RANK_COUNTS, r) + 1;
   }
   let nRem = 0;
   for (let c = 0; c < 52; c += 1) {
@@ -310,28 +299,28 @@ export function computeHandStrengthPct(hole, visBoard, heroScore) {
   let ties = 0;
   let total = 0;
   for (let i = 0; i < nRem; i += 1) {
-    const a = intAt(SCRATCH_REM, i);
+    const a = at(SCRATCH_REM, i);
     const ra = a >> 2;
     const sa = a & 3;
-    const prevSa = intAt(SCRATCH_SUIT_MASKS, sa);
+    const prevSa = at(SCRATCH_SUIT_MASKS, sa);
     SCRATCH_SUIT_MASKS[sa] = prevSa | (1 << ra);
-    SCRATCH_RANK_COUNTS[ra] = intAt(SCRATCH_RANK_COUNTS, ra) + 1;
+    SCRATCH_RANK_COUNTS[ra] = at(SCRATCH_RANK_COUNTS, ra) + 1;
     for (let j = i + 1; j < nRem; j += 1) {
-      const b = intAt(SCRATCH_REM, j);
+      const b = at(SCRATCH_REM, j);
       const rb = b >> 2;
       const sb = b & 3;
-      const prevSb = intAt(SCRATCH_SUIT_MASKS, sb);
+      const prevSb = at(SCRATCH_SUIT_MASKS, sb);
       SCRATCH_SUIT_MASKS[sb] = prevSb | (1 << rb);
-      SCRATCH_RANK_COUNTS[rb] = intAt(SCRATCH_RANK_COUNTS, rb) + 1;
+      SCRATCH_RANK_COUNTS[rb] = at(SCRATCH_RANK_COUNTS, rb) + 1;
       const opp = evalFromScratchMasks(SCRATCH_SUIT_MASKS, SCRATCH_RANK_COUNTS);
       if (heroScore > opp) wins += 1;
       else if (heroScore === opp) ties += 1;
       total += 1;
       SCRATCH_SUIT_MASKS[sb] = prevSb;
-      SCRATCH_RANK_COUNTS[rb] = intAt(SCRATCH_RANK_COUNTS, rb) - 1;
+      SCRATCH_RANK_COUNTS[rb] = at(SCRATCH_RANK_COUNTS, rb) - 1;
     }
     SCRATCH_SUIT_MASKS[sa] = prevSa;
-    SCRATCH_RANK_COUNTS[ra] = intAt(SCRATCH_RANK_COUNTS, ra) - 1;
+    SCRATCH_RANK_COUNTS[ra] = at(SCRATCH_RANK_COUNTS, ra) - 1;
   }
   return (wins + 0.5 * ties) / total;
 }
@@ -377,17 +366,13 @@ function placeVisibleCards(hole, board, street) {
 function relabelCardSuit(cid, suitMap, state) {
   if (cid === ABSENT_CARD) return ABSENT_CARD;
   const suit = cid & 3;
-  let mapped = intAt(suitMap, suit);
+  let mapped = at(suitMap, suit);
   if (mapped < 0) {
     mapped = state.nextSuit;
     suitMap[suit] = mapped;
     state.nextSuit += 1;
   }
-  const remapped = ALL_CARD_IDS[(cid & ~3) | mapped];
-  if (remapped === undefined) {
-    throw new RangeError(`Mapped card out of range: ${cid}`);
-  }
-  return remapped;
+  return at(ALL_CARD_IDS, (cid & ~3) | mapped);
 }
 
 /**

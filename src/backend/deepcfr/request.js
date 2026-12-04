@@ -7,6 +7,7 @@ import {
   applyConcreteActionInPlace,
   dealInitialState,
 } from "./state.js";
+import { at } from "./indexed.js";
 
 /**
  * @typedef {import("../poker/types.js").Cents} Cents
@@ -154,18 +155,6 @@ function parseRequest(raw) {
 }
 
 /**
- * @param {CardId[]} deck
- * @param {number} index
- * @returns {CardId}
- */
-function cardAt(deck, index) {
-  const card = deck[index];
-  if (card === undefined)
-    throw new RangeError(`Deck index ${index} out of bounds`);
-  return card;
-}
-
-/**
  * @param {SeatIndex} heroSeat
  * @param {[CardId, CardId]} heroHole
  * @param {CardId[]} board
@@ -180,7 +169,7 @@ function dealPlaceholderDeck(heroSeat, heroHole, board) {
   const dealHole = (seat) => {
     if (seat === heroSeat) return heroHole;
     /** @type {[CardId, CardId]} */
-    const pair = [cardAt(remaining, ptr), cardAt(remaining, ptr + 1)];
+    const pair = [at(remaining, ptr), at(remaining, ptr + 1)];
     ptr += 2;
     return pair;
   };
@@ -199,7 +188,7 @@ function dealPlaceholderDeck(heroSeat, heroHole, board) {
   const dealBoardCard = (idx) => {
     const existing = board[idx];
     if (existing !== undefined) return existing;
-    const next = cardAt(remaining, ptr);
+    const next = at(remaining, ptr);
     ptr += 1;
     return next;
   };

@@ -20,6 +20,7 @@ import {
   createMiniRiverState,
   evalMiniRiverAcrossRunouts,
 } from "./turn-mini-river.js";
+import { at } from "./indexed.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -39,20 +40,6 @@ const TURN_NUM_RIVERS = 6;
 const R_REACH = new Float32Array(RIVER_COMBOS);
 const TMP_R_EV = new Float32Array(RIVER_COMBOS);
 
-/** @param {Float32Array | Int32Array} a @param {number} i */
-function numAt(a, i) {
-  const v = a[i];
-  if (v === undefined) throw new RangeError(`TypedArray index ${i}`);
-  return v;
-}
-
-/** @template T @param {readonly T[]} a @param {number} i @returns {T} */
-function itemAt(a, i) {
-  const v = a[i];
-  if (v === undefined) throw new RangeError(`Array index ${i}`);
-  return v;
-}
-
 /** @param {FourCardBoard} board4 @param {readonly [CardId, CardId]} hole @returns {TurnCombos} */
 function buildTurnCombos(board4, hole) {
   const dead = new Set(board4);
@@ -64,10 +51,10 @@ function buildTurnCombos(board4, hole) {
   const [hLo, hHi] = hole[0] < hole[1] ? hole : [hole[1], hole[0]];
   let heroIdx = -1;
   for (let i = 0; i < ALL_CARD_IDS.length; i += 1) {
-    const a = itemAt(ALL_CARD_IDS, i);
+    const a = at(ALL_CARD_IDS, i);
     if (dead.has(a)) continue;
     for (let j = i + 1; j < ALL_CARD_IDS.length; j += 1) {
-      const b = itemAt(ALL_CARD_IDS, j);
+      const b = at(ALL_CARD_IDS, j);
       if (dead.has(b)) continue;
       if (a === hLo && b === hHi) heroIdx = c0.length;
       pairIdx[a * NUM_CARDS + b] = c0.length;
@@ -98,18 +85,18 @@ function partitionRiverBuckets(board4) {
   const rankPresent = new Uint8Array(13);
   let maxRank = -1;
   for (const c of board4) {
-    suitCnt[c & 3] = numAt(suitCnt, c & 3) + 1;
+    suitCnt[c & 3] = at(suitCnt, c & 3) + 1;
     rankPresent[c >> 2] = 1;
     if (c >> 2 > maxRank) maxRank = c >> 2;
   }
   /** @type {Set<number>} */
   const flushSuits = new Set();
-  for (let s = 0; s < 4; s += 1) if (numAt(suitCnt, s) >= 2) flushSuits.add(s);
+  for (let s = 0; s < 4; s += 1) if (at(suitCnt, s) >= 2) flushSuits.add(s);
   /** @type {CardId[][]} */
   const buckets = [[], [], [], [], []];
   for (const c of ALL_CARD_IDS) {
     if (dead.has(c)) continue;
-    itemAt(
+    at(
       buckets,
       riverTextureBucket(board4, c, flushSuits, rankPresent, maxRank),
     ).push(c);
@@ -122,8 +109,8 @@ function findBucketToAdjust(counts, nonEmpty, targetK, delta) {
   let best = -1;
   let bestScore = -Infinity;
   for (let i = 0; i < counts.length; i += 1) {
-    const cnt = itemAt(counts, i);
-    const len = itemAt(nonEmpty, i).length;
+    const cnt = at(counts, i);
+    const len = at(nonEmpty, i).length;
     if (delta < 0 ? cnt <= 1 : cnt >= len) continue;
     const ideal = (len / REMAINING_RIVERS) * targetK;
     const score = delta < 0 ? cnt - ideal : ideal - cnt;
@@ -148,18 +135,18 @@ export function selectStratifiedRivers(board4) {
     if (idx < 0) {
       throw new Error("Unable to allocate stratified river runouts");
     }
-    counts[idx] = itemAt(counts, idx) + delta;
+    counts[idx] = at(counts, idx) + delta;
     total += delta;
   }
   /** @type {{ card: CardId, weight: number }[]} */
   const reps = [];
   for (let b = 0; b < nonEmpty.length; b += 1) {
-    const arr = itemAt(nonEmpty, b);
-    const k = itemAt(counts, b);
+    const arr = at(nonEmpty, b);
+    const k = at(counts, b);
     const weight = arr.length / (REMAINING_RIVERS * k);
     for (let j = 0; j < k; j += 1) {
       const idx = Math.floor(((j + 0.5) * arr.length) / k);
-      reps.push({ card: itemAt(arr, idx), weight });
+      reps.push({ card: at(arr, idx), weight });
     }
   }
   return reps;
@@ -171,14 +158,14 @@ function buildRiverRunouts(board4, tc) {
     const combos = buildBoardCombos([...board4, card]);
     const turnIdx = new Int32Array(RIVER_COMBOS);
     for (let i = 0; i < RIVER_COMBOS; i += 1) {
-      const key = itemAt(combos.c0, i) * NUM_CARDS + itemAt(combos.c1, i);
-      turnIdx[i] = numAt(tc.pairIdx, key);
+      const key = at(combos.c0, i) * NUM_CARDS + at(combos.c1, i);
+      turnIdx[i] = at(tc.pairIdx, key);
     }
     return { card, weight, combos, turnIdx };
   });
   const comboWeightDenom = new Float32Array(TURN_COMBOS);
   for (let i = 0; i < TURN_COMBOS; i += 1) {
-    const [a, b] = [itemAt(tc.c0, i), itemAt(tc.c1, i)];
+    const [a, b] = [at(tc.c0, i), at(tc.c1, i)];
     let wSum = 0;
     for (const ro of runouts)
       if (ro.card !== a && ro.card !== b) wSum += ro.weight;
@@ -193,15 +180,15 @@ function evalShowdownRunouts(outEv, rOpp, halfTotal, bundle) {
   outEv.fill(0, 0, TURN_COMBOS);
   for (const ro of bundle.runouts) {
     for (let i = 0; i < RIVER_COMBOS; i += 1)
-      R_REACH[i] = numAt(rOpp, numAt(ro.turnIdx, i));
+      R_REACH[i] = at(rOpp, at(ro.turnIdx, i));
     if (!evalTwoWayShowdown(TMP_R_EV, R_REACH, halfTotal, ro.combos)) continue;
     for (let i = 0; i < RIVER_COMBOS; i += 1) {
-      const ti = numAt(ro.turnIdx, i);
-      outEv[ti] = numAt(outEv, ti) + ro.weight * numAt(TMP_R_EV, i);
+      const ti = at(ro.turnIdx, i);
+      outEv[ti] = at(outEv, ti) + ro.weight * at(TMP_R_EV, i);
     }
   }
   for (let i = 0; i < TURN_COMBOS; i += 1)
-    outEv[i] = numAt(outEv, i) * numAt(bundle.comboWeightDenom, i);
+    outEv[i] = at(outEv, i) * at(bundle.comboWeightDenom, i);
 }
 
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {Float32Array} blueprintProbs @returns {Float32Array | undefined} */

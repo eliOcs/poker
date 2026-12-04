@@ -1,3 +1,5 @@
+import { at } from "./indexed.js";
+
 /**
  * @typedef {import("../poker/types.js").Cents} Cents
  * @typedef {import("./cards.js").CardId} CardId
@@ -79,9 +81,7 @@ const RAISE_SLOTS = [
  * @returns {SeatIndex}
  */
 export function seatAtOffset(seat) {
-  const idx = SEAT_INDICES[((seat % NUM_SEATS) + NUM_SEATS) % NUM_SEATS];
-  if (idx === undefined) throw new RangeError(`Invalid seat index: ${seat}`);
-  return idx;
+  return at(SEAT_INDICES, ((seat % NUM_SEATS) + NUM_SEATS) % NUM_SEATS);
 }
 
 /** @param {number} value */
