@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as HandHistory from "../../../../src/backend/poker/hand-history/index.js";
 import {
@@ -9,6 +9,7 @@ import {
   hasInCache,
   readHandsFromFile,
   readHandsFromFileSync,
+  readTournamentSummary,
   readTournamentSummarySync,
   rewritePlayerIdInHandHistory,
 } from "../../../../src/backend/poker/hand-history/io.js";
@@ -78,6 +79,14 @@ describe("hand history files", () => {
 
     const [hand] = readHandsFromFileSync(gameId);
     assert.deepEqual(hand?.pots[0]?.winning_cards, winningCards);
+  });
+
+  it("refuses a tournament summary file that is not JSON", async () => {
+    await mkdir(dataDir, { recursive: true });
+    await writeFile(join(dataDir, "broken.ots"), "{", "utf8");
+
+    await assert.rejects(readTournamentSummary("broken"), SyntaxError);
+    assert.throws(() => readTournamentSummarySync("broken"), SyntaxError);
   });
 
   it("reads a hand that is not cached from its file, then keeps it", async () => {

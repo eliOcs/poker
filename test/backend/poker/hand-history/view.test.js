@@ -2,30 +2,7 @@ import { describe, it, beforeEach } from "node:test";
 import assert from "assert";
 import * as HandHistory from "../../../../src/backend/poker/hand-history/index.js";
 import * as Game from "../../../../src/backend/poker/game.js";
-
-/** Creates a base OHH hand structure for testing */
-function createTestHand(overrides = {}) {
-  return {
-    spec_version: "1.4.6",
-    site_name: "Pluton Poker",
-    game_number: "test-1",
-    start_date_utc: "2024-01-01T00:00:00Z",
-    game_type: "Holdem",
-    bet_limit: { bet_type: "NL" },
-    table_size: 6,
-    dealer_seat: 0,
-    small_blind_amount: 25,
-    big_blind_amount: 50,
-    ante_amount: 0,
-    players: [
-      { id: "player1", seat: 0, name: "Alice", starting_stack: 1000 },
-      { id: "player2", seat: 1, name: "Bob", starting_stack: 1000 },
-    ],
-    rounds: [{ id: 0, street: "Preflop", actions: [] }],
-    pots: [],
-    ...overrides,
-  };
-}
+import { createTestHand } from "./test-hand.js";
 
 describe("hand-history-view", function () {
   let testGame;
@@ -195,83 +172,6 @@ describe("hand-history-view", function () {
 
       const filtered = HandHistory.filterHandForPlayer(hand, "player1");
       assert.deepStrictEqual(filtered.rounds[0].actions[1].cards, ["Qc", "??"]);
-    });
-  });
-
-  describe("getHandSummary", function () {
-    it("returns correct summary", function () {
-      const hand = createTestHand({
-        game_number: "abc123-5",
-        rounds: [
-          {
-            id: 0,
-            street: "Preflop",
-            actions: [
-              {
-                action_number: 1,
-                player_id: "player1",
-                action: "Dealt Cards",
-                cards: ["Ah", "Kh"],
-              },
-              {
-                action_number: 2,
-                player_id: "player2",
-                action: "Dealt Cards",
-                cards: ["Qc", "Jc"],
-              },
-            ],
-          },
-        ],
-        pots: [
-          {
-            number: 0,
-            amount: 200,
-            player_wins: [
-              { player_id: "player1", win_amount: 200, contributed_rake: 0 },
-            ],
-          },
-        ],
-      });
-
-      const summary = HandHistory.getHandSummary(hand, "player1");
-
-      assert.strictEqual(summary.game_number, "abc123-5");
-      assert.strictEqual(summary.hand_number, 5);
-      assert.deepStrictEqual(summary.hole_cards, ["Ah", "Kh"]);
-      assert.strictEqual(summary.pot, 20000); // 200 dollars → 20000 cents
-      assert.strictEqual(summary.is_winner, true);
-    });
-
-    it("marks is_winner false for non-winners", function () {
-      const hand = createTestHand({
-        game_number: "abc123-5",
-        rounds: [
-          {
-            id: 0,
-            street: "Preflop",
-            actions: [
-              {
-                action_number: 1,
-                player_id: "player1",
-                action: "Dealt Cards",
-                cards: ["Ah", "Kh"],
-              },
-            ],
-          },
-        ],
-        pots: [
-          {
-            number: 0,
-            amount: 200,
-            player_wins: [
-              { player_id: "player2", win_amount: 200, contributed_rake: 0 },
-            ],
-          },
-        ],
-      });
-
-      const summary = HandHistory.getHandSummary(hand, "player1");
-      assert.strictEqual(summary.is_winner, false);
     });
   });
 

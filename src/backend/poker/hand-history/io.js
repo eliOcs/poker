@@ -369,13 +369,7 @@ export async function readTournamentSummary(gameId) {
     return;
   }
 
-  try {
-    const content = await readFile(filePath, "utf8");
-    const parsed = JSON.parse(content);
-    return parsed?.ots;
-  } catch {
-    return;
-  }
+  return JSON.parse(await readFile(filePath, "utf8")).ots;
 }
 
 /**
@@ -390,11 +384,5 @@ export function readTournamentSummarySync(gameId) {
     return;
   }
 
-  try {
-    const content = readFileSync(filePath, "utf8");
-    const parsed = JSON.parse(content);
-    return parsed?.ots;
-  } catch {
-    return;
-  }
+  return JSON.parse(readFileSync(filePath, "utf8")).ots;
 }

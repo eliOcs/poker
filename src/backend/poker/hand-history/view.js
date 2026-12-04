@@ -178,9 +178,9 @@ export function filterHandForPlayer(hand, playerId) {
 
         if (shownCards) {
           /** @type {DealtCards} */
-          const visibleCards = action.cards?.map((card) =>
-            shownCards.has(card) ? card : HIDDEN,
-          ) ?? [HIDDEN, HIDDEN];
+          const visibleCards = /** @type {Card[]} */ (action.cards).map(
+            (card) => (shownCards.has(card) ? card : HIDDEN),
+          );
           return { ...convertActionAmount(action), cards: visibleCards };
         }
 
@@ -265,12 +265,10 @@ function findPlayerCards(hand, playerId, actionType) {
 /**
  * Gets the winner's hole cards, masking any cards not shown at showdown
  * @param {OHHHand} hand
- * @param {string} [winnerId]
+ * @param {string} winnerId
  * @returns {string[]}
  */
 function getWinnerHoleCards(hand, winnerId) {
-  if (!winnerId) return [];
-
   const dealtCards = findPlayerCards(hand, winnerId, "Dealt Cards");
   if (!dealtCards) return [];
 
@@ -282,23 +280,14 @@ function getWinnerHoleCards(hand, winnerId) {
 }
 
 /**
- * Gets winner info from hand pots
+ * Gets winner info from the main pot, which every recorded hand has won
  * @param {OHHHand} hand
  * @param {string} playerId
- * @returns {{ winnerId?: string, totalPot: Cents, isWinner: boolean }}
+ * @returns {{ winnerId: string, totalPot: Cents, isWinner: boolean }}
  */
 function getWinnerInfoFromPots(hand, playerId) {
-  if (hand.pots.length === 0) {
-    return { totalPot: 0, isWinner: false };
-  }
-
   const mainPot = /** @type {HandPot} */ (hand.pots[0]);
   const totalPot = toCents(mainPot.amount);
-
-  if (mainPot.player_wins.length === 0) {
-    return { totalPot, isWinner: false };
-  }
-
   const winnerId = /** @type {HandPot['player_wins'][number]} */ (
     mainPot.player_wins[0]
   ).player_id;
@@ -313,7 +302,10 @@ function getWinnerInfoFromPots(hand, playerId) {
  * @returns {HandSummary}
  */
 export function getHandSummary(hand, playerId) {
-  const handNumber = parseInt(hand.game_number.split("-").pop() ?? "0", 10);
+  const handNumber = parseInt(
+    /** @type {string} */ (hand.game_number.split("-").pop()),
+    10,
+  );
   const holeCards = findPlayerHoleCards(hand, playerId);
   const { winnerId, totalPot, isWinner } = getWinnerInfoFromPots(
     hand,
@@ -402,7 +394,6 @@ function getSplitWinnerCards(
 ) {
   const holeCards = (playerCards.get(winnerId) ?? []).filter(isKnownCard);
   if (holeCards.length !== 2) return sharedWinningCards;
-  if (boardCards.length < 3) return sharedWinningCards;
   const best = HandRankings.bestCombination([...holeCards, ...boardCards]);
   return best.cards;
 }
@@ -542,8 +533,11 @@ export function playerDisplayName(player) {
  * @returns {string}
  */
 function getWinnerDisplayName(players, winnerId) {
-  const winner = players.find((p) => p.id === winnerId);
-  return winner ? playerDisplayName(winner) : "Seat ??";
+  return playerDisplayName(
+    /** @type {Pick<HandPlayer, "id" | "seat" | "name">} */ (
+      players.find((p) => p.id === winnerId)
+    ),
+  );
 }
 
 /**
@@ -576,7 +570,7 @@ function buildViewWinnerMessage(mainPot, players, handRank) {
 
   if (isSplit) {
     return {
-      ...(handRank ? { handRank } : {}),
+      handRank: /** @type {string} */ (handRank),
       amount: mainPot.amount,
       isSplit,
     };
