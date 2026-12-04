@@ -1,5 +1,3 @@
-import * as logger from "../logger.js";
-
 /**
  * @param {number} state
  * @returns {number} in [0, 1)
@@ -20,12 +18,18 @@ export function mulberry32(seed) {
   return () => mulberry32Output((state += 0x6d2b79f5));
 }
 
-const seed = parseInt(process.env.RNG_SEED ?? "", 10);
-if (!isNaN(seed)) logger.debug("using seeded PRNG", { seed });
-
-/** @returns {number | undefined} */
+/**
+ * A table's starting random state: `RNG_SEED` when set, so tests replay the
+ * same deals, otherwise none, so it draws from `Math.random`.
+ * @returns {number | undefined}
+ */
 export function initialRandomState() {
-  return isNaN(seed) ? undefined : seed;
+  const value = process.env.RNG_SEED;
+  if (!value) return undefined;
+  if (!/^\d+$/.test(value)) {
+    throw new Error(`RNG_SEED must be a whole number, got ${value}`);
+  }
+  return Number(value);
 }
 
 /**

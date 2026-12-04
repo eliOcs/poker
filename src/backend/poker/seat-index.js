@@ -30,9 +30,6 @@ export const FIRST_SEAT = seatIndex(0);
  * @returns {SeatIndex}
  */
 export function nextSeatIndex(seats, index) {
-  if (index >= seats.length) {
-    throw new Error(`seat ${index} is not at a table of ${seats.length}`);
-  }
   return /** @type {SeatIndex} */ ((index + 1) % seats.length);
 }
 
@@ -48,10 +45,7 @@ export function nextSeatIndex(seats, index) {
 export function findSeatIndex(seats, predicate, start = FIRST_SEAT) {
   let current = start;
   do {
-    const seat = seats[current];
-    if (seat === undefined) {
-      throw new Error(`seat ${current} is not at a table of ${seats.length}`);
-    }
+    const seat = /** @type {T} */ (seats[current]);
     if (predicate(seat)) return current;
     current = nextSeatIndex(seats, current);
   } while (current !== start);
