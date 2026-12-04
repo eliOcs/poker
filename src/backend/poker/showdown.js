@@ -137,10 +137,6 @@ export function runShowdown(game) {
   // Calculate all pots
   const pots = Pots.calculatePots(game.seats);
 
-  if (pots.length === 0) {
-    return [];
-  }
-
   // Get all hands
   const hands = getActiveHands(game);
 
@@ -185,10 +181,7 @@ function processResults(results, handsBySeat) {
     if (!result.winningCards) continue;
     for (const winner of result.winners) {
       if (!winningCardsMap.has(winner)) {
-        winningCardsMap.set(
-          winner,
-          handsBySeat.get(winner) ?? result.winningCards,
-        );
+        winningCardsMap.set(winner, handsBySeat.get(winner));
       }
     }
   }

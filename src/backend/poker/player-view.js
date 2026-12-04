@@ -331,10 +331,6 @@ function getShowCardsActions(seat, game) {
     return [];
   }
 
-  if (seat.cardsRevealed || seat.shownCards.some(Boolean)) {
-    return [];
-  }
-
   /** @type {PlayerAction[]} */
   const actions = [
     { action: "muck" },
@@ -862,7 +858,9 @@ function createTournamentView(game) {
 
   return {
     level: tournament.level,
-    timeToNextLevel: TournamentTick.getTimeToNextLevel(game) ?? 0,
+    timeToNextLevel: /** @type {number} */ (
+      TournamentTick.getTimeToNextLevel(game)
+    ),
     onBreak: tournament.onBreak,
     pendingBreak: tournament.pendingBreak,
     winner: tournament.winner,

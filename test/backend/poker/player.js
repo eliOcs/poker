@@ -1,6 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "assert";
 import * as Player from "../../../src/backend/poker/player.js";
+import { DEFAULT_AVATAR } from "../../../src/shared/avatar.js";
+import { getAvatarRevision } from "../../../src/backend/avatar.js";
 
 describe("player", function () {
   describe("fromUser", function () {
@@ -15,6 +17,23 @@ describe("player", function () {
 
       assert.strictEqual(player.id, "user-123");
       assert.strictEqual(player.name, "Alice");
+    });
+
+    it("carries the revision of the user's avatar, so clients refetch it when it changes", function () {
+      const user = {
+        id: "user-321",
+        name: "Cleo",
+        settings: { avatar: DEFAULT_AVATAR },
+      };
+
+      const first = Player.fromUser(user);
+      const again = Player.fromUser(user);
+
+      assert.strictEqual(
+        first.avatarRevision,
+        getAvatarRevision(DEFAULT_AVATAR),
+      );
+      assert.strictEqual(again.avatarRevision, first.avatarRevision);
     });
 
     it("excludes settings from player", function () {

@@ -90,6 +90,38 @@ describe("game-tick", () => {
       });
     });
 
+    describe("tournament clock", () => {
+      /** @type {import('../../../src/backend/poker/game.js').Game} */
+      let sitAndGo;
+
+      beforeEach(() => {
+        sitAndGo = Game.createTournament();
+        Actions.sit(sitAndGo, { seat: 0, player: { id: "player1" } });
+        Actions.sit(sitAndGo, { seat: 1, player: { id: "player2" } });
+        sitAndGo.tournament.startTime = new Date().toISOString();
+      });
+
+      it("broadcasts when the blind level goes up", () => {
+        sitAndGo.tournament.levelTicks =
+          sitAndGo.tournament.levelDurationTicks - 1;
+
+        const result = tick(sitAndGo);
+
+        assert.strictEqual(spectatorView(sitAndGo).tournament.level, 2);
+        assert.strictEqual(result.shouldBroadcast, true);
+      });
+
+      it("holds the countdown to the next hand during a break", () => {
+        sitAndGo.tournament.onBreak = true;
+        sitAndGo.countdown = 3;
+
+        const result = tick(sitAndGo);
+
+        assert.strictEqual(spectatorView(sitAndGo).countdown, 3);
+        assert.strictEqual(result.shouldBroadcast, true);
+      });
+    });
+
     describe("action wait ticks", () => {
       beforeEach(() => {
         Betting.startBettingRound(game, "flop");

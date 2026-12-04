@@ -76,11 +76,9 @@ export function autoStartNextHand(game) {
     const handData = game.pendingHandHistory
       ? finalizePendingHandHistory(game)
       : undefined;
-    const winnerIndex = findSeatIndex(
-      game.seats,
-      (seat) => !seat.empty && seat.stack > 0,
+    const winnerIndex = /** @type {import('./seat-index.js').SeatIndex} */ (
+      findSeatIndex(game.seats, (seat) => !seat.empty && seat.stack > 0)
     );
-    if (winnerIndex === undefined) throw new Error("no player has chips");
     game.tournament.winner = winnerIndex;
     game.running = false;
     const winnerSeat = /** @type {Seat.OccupiedSeat} */ (

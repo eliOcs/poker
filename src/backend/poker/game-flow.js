@@ -23,28 +23,24 @@ import { emitLog } from "../logger.js";
 /**
  * @param {Game} game
  * @param {import('./showdown.js').PotResult[]} potResults
- * @returns {{ winnerSeat: import('./seat.js').OccupiedSeat, seatIndex: number, amount: number, handRank?: string, isSplit: boolean } | undefined}
+ * @returns {{ winnerSeat: import('./seat.js').OccupiedSeat, seatIndex: number, amount: number, handRank: string, isSplit: boolean }}
  */
 function getWinnerInfo(game, potResults) {
-  if (potResults.length === 0) return;
-
   const mainPot = /** @type {import('./showdown.js').PotResult} */ (
     potResults[0]
   );
-  if (mainPot.winners.length === 0) return;
-
   const isSplit = mainPot.winners.length > 1;
   const seatIndex = /** @type {number} */ (mainPot.winners[0]);
   const winnerSeat = /** @type {import('./seat.js').OccupiedSeat} */ (
     game.seats[seatIndex]
   );
   const amount = mainPot.awards.reduce((sum, award) => sum + award.amount, 0);
-  const handRank = mainPot.winningHand
-    ? HandRankings.formatHand(mainPot.winningHand)
-    : undefined;
-  return handRank
-    ? { winnerSeat, seatIndex, amount, handRank, isSplit }
-    : { winnerSeat, seatIndex, amount, isSplit };
+  const handRank = HandRankings.formatHand(
+    /** @type {import('./hand-rankings.js').EvaluatedHand} */ (
+      mainPot.winningHand
+    ),
+  );
+  return { winnerSeat, seatIndex, amount, handRank, isSplit };
 }
 
 /**
@@ -155,29 +151,22 @@ function handleShowdown(game) {
   recordShowdownCards(game);
 
   const winnerInfo = getWinnerInfo(game, potResults);
-  if (winnerInfo) {
-    const winnerName =
-      winnerInfo.winnerSeat.player.name ?? `Seat ${winnerInfo.seatIndex + 1}`;
-    game.winnerMessage = {
-      ...(winnerInfo.isSplit ? {} : { playerName: winnerName }),
-      handRank: winnerInfo.handRank,
-      amount: winnerInfo.amount,
-      isSplit: winnerInfo.isSplit,
-    };
-    logHandEnded(
-      game,
-      winnerName,
-      winnerInfo.handRank ?? "showdown",
-      winnerInfo.amount,
-    );
-  }
+  const winnerName =
+    winnerInfo.winnerSeat.player.name ?? `Seat ${winnerInfo.seatIndex + 1}`;
+  game.winnerMessage = {
+    ...(winnerInfo.isSplit ? {} : { playerName: winnerName }),
+    handRank: winnerInfo.handRank,
+    amount: winnerInfo.amount,
+    isSplit: winnerInfo.isSplit,
+  };
+  logHandEnded(game, winnerName, winnerInfo.handRank, winnerInfo.amount);
 
   game.pendingHandHistory = potResults;
   finishHand(game);
   return autoStartNextHand(game);
 }
 
-/** @type {Record<string, { next: Phase, deal: (game: Game) => Generator, getCards: (game: Game) => Card[] }>} */
+/** @type {Record<"preflop" | "flop" | "turn", { next: Phase, deal: (game: Game) => Generator, getCards: (game: Game) => Card[] }>} */
 const STREET_HANDLERS = {
   preflop: {
     next: "flop",
@@ -210,11 +199,6 @@ export function openTurn(game) {
  * @returns {FinalizedHand | undefined}
  */
 export function processGameFlow(game) {
-  const phase = game.hand.phase;
-  if (!Betting.isBettingPhase(phase)) {
-    return;
-  }
-
   if (autoFoldSittingOutActingPlayers(game)) {
     ActionClock.reset(game.actionClock);
   }
@@ -251,17 +235,11 @@ export function finishCollectBets(game) {
     return;
   }
 
-  const handler = STREET_HANDLERS[phase];
-  if (!handler) return;
-
+  const handler =
+    STREET_HANDLERS[/** @type {"preflop" | "flop" | "turn"} */ (phase)];
   runAll(handler.deal(game));
   HandHistory.recordStreet(game.id, handler.next, handler.getCards(game));
   Betting.startBettingRound(game, handler.next);
-
-  if (autoFoldSittingOutActingPlayers(game)) {
-    ActionClock.reset(game.actionClock);
-  }
-  executePreActions(game);
   return processGameFlow(game);
 }
 

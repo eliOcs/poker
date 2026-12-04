@@ -8,6 +8,7 @@ import { collectBets } from "../../../src/backend/poker/betting.js";
 import playerView from "../../../src/backend/poker/player-view.js";
 import {
   createHeadsUpGame,
+  seatView,
   setupPreflop,
   spectatorView,
   ticksUntilNextHandIsDue,
@@ -80,6 +81,21 @@ describe("Player View", function () {
         assert.equal(seats[opener].lastAction, undefined);
         assert.equal(seats[reraiser].lastAction, "raise");
       }
+    });
+  });
+
+  describe("a player left without chips", function () {
+    it("is offered no buy-in at a tournament", function () {
+      const g = Game.createTournament();
+      for (const seat of [0, 1, 2]) {
+        Actions.sit(g, { seat, player: createPlayer() });
+      }
+      g.tournament.active = true;
+      g.seats[0].stack = 0;
+
+      const actions = seatView(g, 0).actions.map(({ action }) => action);
+
+      assert.ok(!actions.includes("buyIn"));
     });
   });
 

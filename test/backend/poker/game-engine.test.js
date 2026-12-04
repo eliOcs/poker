@@ -135,4 +135,47 @@ describe("game engine", () => {
       open: false,
     });
   });
+
+  /** @param {import('node:test').TestContext} t */
+  function checkDownToLastRiverCheck(t) {
+    const table = runTable(t, createHeadsUpGame());
+    const { game, act, wait } = table;
+    /** @param {number} seat @param {string} action */
+    const actWhenOffered = (seat, action) => {
+      while (!seatView(game, seat).actions.some((a) => a.action === action)) {
+        wait(TURN_PAUSE_MS);
+      }
+      act(seat, action);
+    };
+
+    actWhenOffered(0, "call");
+    actWhenOffered(2, "check");
+    for (const street of ["flop", "turn", "river"]) {
+      actWhenOffered(2, "check");
+      assert.equal(spectatorView(game).hand.phase, street);
+      if (street !== "river") actWhenOffered(0, "check");
+    }
+    return { ...table, lastCheck: () => actWhenOffered(0, "check") };
+  }
+
+  it("shows the hands down once the river is checked through", (t) => {
+    const { game, wait, lastCheck } = checkDownToLastRiverCheck(t);
+
+    lastCheck();
+    wait(2 * TIMER_INTERVAL);
+
+    assert.equal(typeof spectatorView(game).winnerMessage?.handRank, "string");
+  });
+
+  it("names no single winner when the pot is split", (t) => {
+    const { game, wait, lastCheck } = checkDownToLastRiverCheck(t);
+    game.board.cards = ["As", "Ks", "Qs", "Js", "Ts"];
+
+    lastCheck();
+    wait(2 * TIMER_INTERVAL);
+
+    const { winnerMessage } = spectatorView(game);
+    assert.equal(winnerMessage?.isSplit, true);
+    assert.equal(winnerMessage && "playerName" in winnerMessage, false);
+  });
 });

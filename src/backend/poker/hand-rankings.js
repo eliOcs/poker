@@ -169,7 +169,7 @@ function getFlush(cards) {
 /**
  * Checks for groups (pairs, trips, quads, full house)
  * @param {Card[]} cards
- * @returns {FourOfAKind|FullHouse|ThreeOfAKind|TwoPair|Pair|false|undefined}
+ * @returns {FourOfAKind|FullHouse|ThreeOfAKind|TwoPair|Pair|false}
  */
 function getGroups(cards) {
   /** @type {Record<string, Card[]>} */
@@ -241,15 +241,11 @@ function getGroups(cards) {
     };
   }
 
-  if (firstGroup.length === 4) {
-    return {
-      name: "4 of a kind",
-      of: firstRank,
-      kicker: secondRank,
-    };
-  }
-
-  return undefined;
+  return {
+    name: "4 of a kind",
+    of: firstRank,
+    kicker: secondRank,
+  };
 }
 
 /**
@@ -425,18 +421,14 @@ function evaluateVisible(holeCards, boardCards) {
   }
 
   // For just hole cards (preflop), check for pair or high card
-  if (holeCards.length === 2) {
-    const rank0 = getRank(/** @type {Card} */ (holeCards[0]));
-    const rank1 = getRank(/** @type {Card} */ (holeCards[1]));
-    if (rank0 === rank1) {
-      return { name: "pair", of: rank0, kickers: [] };
-    }
-    // Show high card
-    const highCard = getRankValue(rank0) > getRankValue(rank1) ? rank0 : rank1;
-    return { name: "high card", ranks: [highCard] };
+  const rank0 = getRank(/** @type {Card} */ (holeCards[0]));
+  const rank1 = getRank(/** @type {Card} */ (holeCards[1]));
+  if (rank0 === rank1) {
+    return { name: "pair", of: rank0, kickers: [] };
   }
-
-  return;
+  // Show high card
+  const highCard = getRankValue(rank0) > getRankValue(rank1) ? rank0 : rank1;
+  return { name: "high card", ranks: [highCard] };
 }
 
 /**
@@ -450,7 +442,7 @@ function formatRank(rank) {
   return rank;
 }
 
-/** @type {Record<string, (hand: any) => string>} */
+/** @type {Record<EvaluatedHand["name"], (hand: any) => string>} */
 const HAND_FORMATTERS = {
   "royal flush": () => "Royal Flush",
   "straight flush": (h) => `Straight Flush, ${formatRank(h.to)} high`,
@@ -471,8 +463,7 @@ const HAND_FORMATTERS = {
  * @returns {string}
  */
 function formatHand(hand) {
-  const formatter = HAND_FORMATTERS[hand.name];
-  return formatter ? formatter(hand) : "";
+  return HAND_FORMATTERS[hand.name](hand);
 }
 
 export default {

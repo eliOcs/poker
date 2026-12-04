@@ -11,6 +11,7 @@ import {
   createGameWithPlayers,
   seatView,
   setupPreflop,
+  spectatorView,
 } from "./test-helpers.js";
 
 describe("pre-action", () => {
@@ -44,6 +45,22 @@ describe("pre-action", () => {
       seat.folded = true;
 
       assert.strictEqual(offered(game, 2), undefined);
+    });
+  });
+
+  describe("acting on a pre-action", () => {
+    it("leaves a player to act when their call pre-action no longer matches what they owe", () => {
+      const game = createGameWithPlayers();
+      setupPreflop(game);
+      const acting = spectatorView(game).hand.actingSeat;
+      const seat = game.seats[acting];
+      assert.ok(seat && !seat.empty);
+      seat.preAction = { type: "callAmount", amount: 999 };
+
+      openTurn(game);
+
+      assert.strictEqual(spectatorView(game).hand.actingSeat, acting);
+      assert.strictEqual(seatView(game, acting).preAction, undefined);
     });
   });
 
