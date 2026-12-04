@@ -9,6 +9,7 @@ import {
   saveEmailSignInToken,
 } from "../../src/backend/sign-in.js";
 import { renderTournamentStartEmail } from "../../src/backend/tournament-start-email.js";
+import { emailMttStart } from "../../src/backend/tournament-start-emails.js";
 import { createMttContext, createUser } from "./mtt-test-context.js";
 
 function createRequest(url, method, { body, cookie } = {}) {
@@ -207,5 +208,33 @@ describe("tournament start emails", () => {
 
     assert.doesNotMatch(html, /<img src=x/);
     assert.match(html, /&lt;img src=x onerror=&quot;alert\(1\)&quot;&gt;/);
+  });
+
+  it("logs as an error each start email that failed to send", async (t) => {
+    /** @type {string[]} */
+    const lines = [];
+    t.mock.method(console, "error", (/** @type {string} */ line) => {
+      lines.push(line);
+    });
+    const users = {
+      owner: createUser("owner"),
+      alice: createUser("alice"),
+      bob: createUser("bob"),
+    };
+    const tournament = /** @type {any} */ ({
+      id: "mtt1",
+      name: "Friday Night",
+      entrants: ["owner", "alice", "bob"].map((playerId) => ({ playerId })),
+    });
+
+    await emailMttStart(tournament, "owner", users, async ({ toEmail }) => {
+      if (toEmail === "bob@example.com") throw new Error("mailbox full");
+    });
+
+    assert.equal(lines.length, 1);
+    assert.match(
+      String(lines[0]),
+      /"sent":1,"failed":\[\{"toEmail":"bob@example.com","message":"mailbox full"\}\]/,
+    );
   });
 });

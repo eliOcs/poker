@@ -1,6 +1,5 @@
 import { SESClient, SendEmailCommand } from "@aws-sdk/client-ses";
 import { mkdir, writeFile } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import crypto from "node:crypto";
 import { renderSignInEmail } from "./sign-in-email.js";
 import { renderTournamentStartEmail } from "./tournament-start-email.js";
@@ -22,13 +21,7 @@ function getEmailSinkDir() {
  */
 async function writeEmailToSink(email) {
   const sinkDir = getEmailSinkDir();
-  if (!sinkDir) {
-    throw new Error("EMAIL_SINK_DIR is required when using the email sink");
-  }
-
-  if (!existsSync(sinkDir)) {
-    await mkdir(sinkDir, { recursive: true });
-  }
+  await mkdir(sinkDir, { recursive: true });
 
   const safeEmail = email.toEmail.replaceAll(/[^a-z0-9@._-]+/gi, "-");
   const fileName = `${Date.now()}-${safeEmail}-${crypto.randomUUID()}.json`;

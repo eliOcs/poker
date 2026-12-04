@@ -14,8 +14,12 @@ import { createLog } from "../../src/backend/logger.js";
 /**
  * Serves routes on a free local port, answering errors as the server does.
  * @param {import("../../src/backend/http-routes.js").Route[]} routes
+ * @param {{ users?: Record<string, import("../../src/backend/user.js").User>, games?: Map<string, import("../../src/backend/poker/game.js").Game> }} [context]
  */
-export async function serveRoutes(routes) {
+export async function serveRoutes(
+  routes,
+  { users = {}, games = new Map() } = {},
+) {
   /** @type {import("../../src/backend/logger.js").Log[]} */
   const logs = [];
   const server = http.createServer(async (req, res) => {
@@ -23,8 +27,8 @@ export async function serveRoutes(routes) {
     logs.push(log);
     try {
       await handleRequest(req, res, routes, {
-        users: {},
-        games: new Map(),
+        users,
+        games,
         broadcast: () => {},
         log,
       });

@@ -37,11 +37,8 @@ function describeFailures(players, results) {
     result.status === "rejected"
       ? [
           {
-            toEmail: players[index]?.email,
-            message:
-              result.reason instanceof Error
-                ? result.reason.message
-                : String(result.reason),
+            toEmail: /** @type {{ email: string }} */ (players[index]).email,
+            message: /** @type {Error} */ (result.reason).message,
           },
         ]
       : [],
@@ -101,7 +98,7 @@ export async function emailMttStart(
   } catch (err) {
     log.level = "error";
     log.context.error = {
-      message: err instanceof Error ? err.message : String(err),
+      message: /** @type {Error} */ (err).message,
     };
   } finally {
     emitLog(log);
