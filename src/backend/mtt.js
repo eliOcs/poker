@@ -19,6 +19,7 @@ import { recoverFinishedMttFromSummary } from "./mtt-recovery.js";
 import { buildTournamentView } from "./mtt-view.js";
 import {
   getActiveSeatIndexes,
+  getEntrantSeatContext,
   getSeatedContenders,
   getWaitingEntrants,
   movePlayer,
@@ -213,20 +214,13 @@ export function createMttManager({
   }
 
   /**
-   * @param {ManagedTournament} tournament
-   * @param {import('./mtt-seating.js').PlayerMovedEvent[]} [playerMoves]
-   */
-  /**
    * @param {TournamentEntrant} entrant
    */
   function syncEntrantToTable(entrant) {
-    if (!entrant.tableId || entrant.seatIndex === undefined) return;
+    // Waiting, eliminated and summary-recovered entrants hold no seat.
+    if (entrant.seatIndex === undefined) return;
 
-    const game = games.get(entrant.tableId);
-    if (!game) return;
-
-    const seat = game.seats[entrant.seatIndex];
-    if (!seat || seat.empty) return;
+    const { game, seat } = getEntrantSeatContext(games, entrant);
 
     seat.player.name = entrant.name;
     if (entrant.avatarRevision) {
@@ -267,10 +261,8 @@ export function createMttManager({
     const tickTimer = setIntervalFn(() => {
       tickTournament(tournament.id);
     }, TIMER_INTERVAL);
-    if ("unref" in tickTimer && typeof tickTimer.unref === "function") {
-      tickTimer.unref();
-    }
-    tournament.tickTimer = /** @type {NodeJS.Timeout} */ (tickTimer);
+    tickTimer.unref();
+    tournament.tickTimer = tickTimer;
   }
 
   /**
@@ -300,7 +292,8 @@ export function createMttManager({
       tableId: game.id,
       tableName,
       createdOrder,
-      createdAt: tournament.startedAt ?? now(),
+      // Tables are only created once the tournament has started.
+      createdAt: /** @type {string} */ (tournament.startedAt),
     };
     tournament.tables.push(table);
     games.set(game.id, game);
@@ -356,8 +349,7 @@ export function createMttManager({
    */
   function syncTables(tournament, tableIds) {
     for (const tableId of tableIds) {
-      const game = games.get(tableId);
-      if (!game) continue;
+      const game = /** @type {Game} */ (games.get(tableId));
       clearTableWinner(game);
       syncWaitingTableState(tournament, game, ensureTableTick);
     }
@@ -509,10 +501,10 @@ export function createMttManager({
    * @param {string} tournamentId
    */
   function tickTournament(tournamentId) {
-    const tournament = tournaments.get(tournamentId);
-    if (!tournament || tournament.status !== "running") {
-      return;
-    }
+    // Its timer runs from the start until the tournament finishes or closes.
+    const tournament = /** @type {ManagedTournament} */ (
+      tournaments.get(tournamentId)
+    );
 
     /** @type {Set<string>} */
     const changedTableIds = new Set();
@@ -611,10 +603,9 @@ export function createMttManager({
 
       tournament.name = normalizeTournamentName(name);
       for (const table of tournament.tables) {
-        const game = games.get(table.tableId);
-        if (game?.tournament) {
-          game.tournament.name = tournament.name;
-        }
+        const game = /** @type {Game} */ (games.get(table.tableId));
+        /** @type {NonNullable<Game["tournament"]>} */ (game.tournament).name =
+          tournament.name;
       }
       broadcastTournamentState(tournament.id);
       return buildTournamentView(tournament, games, actorId);
@@ -719,10 +710,10 @@ export function createMttManager({
         return false;
       }
 
-      const tournament = tournaments.get(game.tournamentId);
-      if (!tournament) {
-        throw new Error("managed tournament not found");
-      }
+      // A tournament's tables live only as long as the tournament does.
+      const tournament = /** @type {ManagedTournament} */ (
+        tournaments.get(game.tournamentId)
+      );
       if (action === "callClock" && callRebuyClock(game, player.id)) {
         reconcileTournament(tournament, new Set([game.id]), {
           detectWinner: false,
@@ -741,15 +732,13 @@ export function createMttManager({
     },
 
     /**
-     * @param {Game} game
+     * @param {import('./poker/game.js').MttGame} game
      */
     handleHandFinalized(game) {
-      if (game.kind !== "mtt") {
-        return;
-      }
-
-      const tournament = tournaments.get(game.tournamentId);
-      if (!tournament || tournament.status !== "running") {
+      const tournament = /** @type {ManagedTournament} */ (
+        tournaments.get(game.tournamentId)
+      );
+      if (tournament.status !== "running") {
         return;
       }
 
