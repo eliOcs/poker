@@ -44,12 +44,9 @@ export function createHandListItem(overrides = {}) {
     game_number: "test123-1",
     hand_number: 1,
     hole_cards: ["??", "??"],
-    winner_name: "Unknown",
-    winner_id: "player1",
     pot: 100,
     is_winner: false,
     was_dealt: true,
-    board_cards: [],
     net_result: 0,
     winner_hole_cards: [],
     ...overrides,
@@ -157,10 +154,8 @@ const BASE_HISTORY_TEST_CASES = {
       handList: [
         createHandListItem({
           hole_cards: ["Ah", "Kh"],
-          winner_name: "Bob",
           pot: 75,
           is_winner: true,
-          board_cards: [],
           net_result: 50,
           winner_hole_cards: ["Ah", "Kh"],
         }),
@@ -323,10 +318,8 @@ const BASE_HISTORY_TEST_CASES = {
       handList: [
         createHandListItem({
           hole_cards: ["Jh", "Th"],
-          winner_name: "Bob",
           pot: 750,
           is_winner: true,
-          board_cards: ["Ah", "Kh", "Qh", "5c", "2d"],
           net_result: 400,
           winner_hole_cards: ["Jh", "Th"],
         }),

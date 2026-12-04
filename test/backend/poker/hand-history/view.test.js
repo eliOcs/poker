@@ -238,8 +238,6 @@ describe("hand-history-view", function () {
       assert.strictEqual(summary.game_number, "abc123-5");
       assert.strictEqual(summary.hand_number, 5);
       assert.deepStrictEqual(summary.hole_cards, ["Ah", "Kh"]);
-      assert.strictEqual(summary.winner_name, "Alice");
-      assert.strictEqual(summary.winner_id, "player1");
       assert.strictEqual(summary.pot, 20000); // 200 dollars → 20000 cents
       assert.strictEqual(summary.is_winner, true);
     });
@@ -274,7 +272,6 @@ describe("hand-history-view", function () {
 
       const summary = HandHistory.getHandSummary(hand, "player1");
       assert.strictEqual(summary.is_winner, false);
-      assert.strictEqual(summary.winner_name, "Bob");
     });
   });
 
