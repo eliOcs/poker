@@ -288,4 +288,16 @@ describe("ws-server", () => {
       /ws heartbeat timeout.*table1/,
     );
   });
+
+  it("logs a heartbeat dropping a socket closed at upgrade", (t) => {
+    const warnings = t.mock.method(console, "warn", () => {});
+    const ws = new WebSocket(null, undefined, {});
+
+    createHeartbeatTimeoutLogger(new Map())(ws);
+
+    assert.match(
+      String(warnings.mock.calls[0]?.arguments[0]),
+      /ws heartbeat timeout/,
+    );
+  });
 });

@@ -295,19 +295,17 @@ function createConnectionHandler({
 }
 
 /**
- * A socket the heartbeat drops is still registered: only its close removes it.
+ * A socket closed at upgrade, for a missing game or tournament, is never
+ * registered but stays with the heartbeat until its close handshake ends.
  * @param {WebSocketServerParams["clientConnections"]} clientConnections
  * @returns {(ws: import("ws").WebSocket) => void}
  */
 export function createHeartbeatTimeoutLogger(clientConnections) {
   return (ws) => {
+    const conn = clientConnections.get(ws);
     logger.warn(
       "ws heartbeat timeout",
-      getConnectionLogContext(
-        /** @type {import("./ws-json.js").ClientConn} */ (
-          clientConnections.get(ws)
-        ),
-      ),
+      conn ? getConnectionLogContext(conn) : {},
     );
   };
 }
