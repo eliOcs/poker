@@ -14,7 +14,6 @@ import { createRateLimiter, getClientIp } from "./rate-limit.js";
 import { handleRequestError } from "./http-error.js";
 import { createGameBroadcaster } from "./game-broadcast.js";
 import { createWebSocketServer } from "./ws-server.js";
-import * as HandHistory from "./poker/hand-history/index.js";
 import { createMttManager } from "./mtt.js";
 import {
   cleanupOrphanGuestUsers,
@@ -22,7 +21,7 @@ import {
 } from "./guest-user-cleanup.js";
 import { createBotEngine, UNAVAILABLE_BOT_ENGINE } from "./bot-engine.js";
 import { createBotDriver, isBotTableLearner } from "./bot-table.js";
-import { findBot } from "./bot-roster.js";
+import { createHandRecorder } from "./hand-recorder.js";
 
 /**
  * @typedef {import('./user.js').User} UserType
@@ -67,52 +66,6 @@ const botEngine =
       })
     : UNAVAILABLE_BOT_ENGINE;
 
-/**
- * @param {Game} game
- * @param {{ handNumber: number, potResults: import("./poker/showdown.js").PotResult[], historyHand?: import("./poker/hand-history/index.js").OHHHand }} handData
- */
-function recordFinalizedHand(game, handData) {
-  const handPromise = handData.historyHand
-    ? HandHistory.persistHand(game.id, handData.historyHand)
-    : HandHistory.finalizeHand(game, handData.potResults, handData.handNumber);
-
-  handPromise
-    .then((hand) => {
-      // Bots are not users: nobody looks up the tables they played.
-      const players = hand.players.filter((player) => !findBot(player.id));
-      const tableEntries = players.map((player) => ({
-        playerId: player.id,
-        tableId: game.id,
-        ...(game.kind === "mtt" ? { tournamentId: game.tournamentId } : {}),
-        lastHandNumber: handData.handNumber,
-        lastPlayedAt: hand.start_date_utc,
-      }));
-      const tournamentEntries =
-        game.kind === "mtt"
-          ? players.map((player) => ({
-              playerId: player.id,
-              tournamentId: game.tournamentId,
-              lastTableId: game.id,
-              lastHandNumber: handData.handNumber,
-              lastPlayedAt: hand.start_date_utc,
-            }))
-          : [];
-      Store.recordHandActivity(tableEntries, tournamentEntries);
-      rawBroadcastGameMessage({
-        type: "history",
-        gameId: game.id,
-        event: "handRecorded",
-        handNumber: handData.handNumber,
-      });
-    })
-    .catch((err) => {
-      logger.error("hand finalization failed", {
-        err,
-        game: { tableId: game.id },
-      });
-    });
-}
-
 /** @param {import('./poker/game.js').BroadcastMessage} message */
 function broadcastGameMessage(message) {
   if (message.type === "handEnded") {
@@ -121,11 +74,7 @@ function broadcastGameMessage(message) {
       if (game.kind === "mtt" && mttManager) {
         mttManager.handleHandFinalized(game);
       }
-      recordFinalizedHand(game, {
-        handNumber: message.handNumber,
-        potResults: message.potResults,
-        historyHand: message.historyHand,
-      });
+      void recordHand(game, message.handNumber, message.historyHand);
     }
     return { recipients: 0, maxPayloadBytes: 0 };
   }
@@ -133,6 +82,7 @@ function broadcastGameMessage(message) {
   if (message.type === "gameState") driveBots(message.gameId);
   return rawBroadcastGameMessage(message);
 }
+const recordHand = createHandRecorder(rawBroadcastGameMessage);
 const driveBots = createBotDriver({
   engine: botEngine,
   games,

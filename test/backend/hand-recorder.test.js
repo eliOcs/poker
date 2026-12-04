@@ -1,0 +1,121 @@
+import { describe, it, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createHandRecorder } from "../../src/backend/hand-recorder.js";
+import { BOTS } from "../../src/backend/bot-roster.js";
+import * as PokerGame from "../../src/backend/poker/game.js";
+import * as Seat from "../../src/backend/poker/seat.js";
+import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
+import * as Store from "../../src/backend/store.js";
+import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
+
+/** @typedef {import("../../src/backend/poker/game.js").BroadcastMessage} BroadcastMessage */
+
+const BOT_ID = /** @type {(typeof BOTS)[number]} */ (BOTS[0]).player.id;
+
+/**
+ * @param {import("../../src/backend/poker/game.js").Game} game
+ * @param {import("../../src/backend/id.js").Id} bigBlindId
+ */
+function playedHand(game, bigBlindId) {
+  game.seats[0] = Seat.occupied({ id: "alice" }, 1000);
+  game.seats[1] = Seat.occupied({ id: bigBlindId }, 1000);
+  game.handNumber = 1;
+  HandHistory.startHand(game);
+  HandHistory.recordBlind(game.id, "alice", "sb", 25);
+  HandHistory.recordBlind(game.id, bigBlindId, "bb", 50);
+  const hand = HandHistory.captureHand(
+    game,
+    [{ potAmount: 75, winners: [1], awards: [{ seat: 1, amount: 75 }] }],
+    1,
+  );
+  HandHistory.clearRecorder(game.id);
+  return hand;
+}
+
+describe("hand recording", () => {
+  /** @type {string} */
+  let dataDir;
+  /** @type {BroadcastMessage[]} */
+  let broadcasts;
+  /** @type {ReturnType<typeof createHandRecorder>} */
+  let record;
+
+  beforeEach(async () => {
+    dataDir = await createTempDataDir();
+    process.env.DATA_DIR = dataDir;
+    Store._reset();
+    Store.initialize();
+    broadcasts = [];
+    record = createHandRecorder((message) => broadcasts.push(message));
+  });
+
+  afterEach(async () => {
+    Store.close();
+    await rm(dataDir, { recursive: true, force: true });
+    restoreDataDir();
+  });
+
+  it("indexes a hand for the people who played it but not for bots", async () => {
+    const game = PokerGame.create({ kind: "cash" });
+
+    await record(game, 1, playedHand(game, BOT_ID));
+
+    assert.deepEqual(
+      Store.listPlayerTables("alice").map((table) => [
+        table.tableId,
+        table.lastHandNumber,
+      ]),
+      [[game.id, 1]],
+    );
+    assert.deepEqual(Store.listPlayerTables(BOT_ID), []);
+    assert.deepEqual(broadcasts, [
+      {
+        type: "history",
+        gameId: game.id,
+        event: "handRecorded",
+        handNumber: 1,
+      },
+    ]);
+  });
+
+  it("indexes a tournament hand under its tournament", async () => {
+    const game = PokerGame.create({
+      kind: "mtt",
+      tournamentId: "mtt1",
+      tableName: "Table 1",
+    });
+
+    await record(game, 1, playedHand(game, "bob"));
+
+    assert.deepEqual(
+      Store.listPlayerTournaments("bob").map((entry) => entry.tournamentId),
+      ["mtt1"],
+    );
+    assert.deepEqual(
+      Store.listPlayerTablesForTournament("bob", "mtt1").map(
+        (table) => table.tableId,
+      ),
+      [game.id],
+    );
+  });
+
+  it("logs a hand it cannot write and indexes nothing", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const game = PokerGame.create({ kind: "cash" });
+    const hand = playedHand(game, "bob");
+    const notADirectory = join(dataDir, "file");
+    await writeFile(notADirectory, "");
+    process.env.DATA_DIR = notADirectory;
+
+    await record(game, 1, hand);
+
+    assert.match(
+      String(errors.mock.calls[0]?.arguments[0]),
+      /hand finalization failed/,
+    );
+    assert.deepEqual(Store.listPlayerTables("alice"), []);
+    assert.deepEqual(broadcasts, []);
+  });
+});
