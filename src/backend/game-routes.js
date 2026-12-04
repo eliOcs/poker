@@ -123,6 +123,17 @@ function withTournamentErrors(action, onError) {
   }
 }
 
+/**
+ * @param {unknown} name
+ * @returns {string|undefined} undefined clears the name
+ */
+function parseUserName(name) {
+  if (typeof name !== "string") {
+    throw new HttpError(400, "Invalid user name");
+  }
+  return name.trim().substring(0, 20) || undefined;
+}
+
 function parseUserSettings(settings, updates) {
   if (!updates || typeof updates !== "object" || Array.isArray(updates)) {
     throw new HttpError(400, "Invalid user settings");
@@ -223,12 +234,7 @@ export function createGameRoutes(users, games, broadcast, services) {
             "settings" in data
               ? parseUserSettings(user.settings, data.settings)
               : user.settings;
-          if ("name" in data) {
-            user.name = /** @type {string|null|undefined} */ (data.name)
-              ?.trim()
-              .substring(0, 20);
-            if (user.name === "") user.name = undefined;
-          }
+          if ("name" in data) user.name = parseUserName(data.name);
           user.settings = settings;
         }
 

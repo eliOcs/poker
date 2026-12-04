@@ -72,6 +72,17 @@ describe("game routes over HTTP", () => {
     assert.equal((await rename("   ")).name, undefined);
   });
 
+  it("refuses a name that is not text", async () => {
+    const response = await server.request("/api/users/me", {
+      method: "PUT",
+      userId: owner.id,
+      body: { name: 5 },
+    });
+
+    assert.equal(response.status, 400);
+    assert.equal(owner.name, "Owner");
+  });
+
   it("refuses an amount display the settings do not offer", async () => {
     const response = await server.request("/api/users/me", {
       method: "PUT",
