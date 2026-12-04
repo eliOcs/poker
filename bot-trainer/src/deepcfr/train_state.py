@@ -132,6 +132,39 @@ DistilledIterLogDict = TypedDict(
     },
 )
 IterLogDict = BaseIterLogDict | StratIterLogDict | DistilledIterLogDict
+CompletedTrainSummaryDict = TypedDict(
+    "CompletedTrainSummaryDict",
+    {
+        "completed_iteration": int,
+        "target_iterations": int,
+        "stopped_early": Literal[False],
+        "total_sec": float,
+        "strat_train_sec": float,
+        "final_strat_loss": float,
+        "total_traversals": int,
+        "total_nodes": int,
+        "adv_buf_size": int,
+        "strat_buf_size": int,
+        "iter_logs": list[IterLogDict],
+    },
+)
+StoppedTrainSummaryDict = TypedDict(
+    "StoppedTrainSummaryDict",
+    {
+        "completed_iteration": int,
+        "target_iterations": int,
+        "stopped_early": Literal[True],
+        "total_sec": float,
+        "strat_train_sec": float,
+        "final_strat_loss": float | None,
+        "total_traversals": int,
+        "total_nodes": int,
+        "adv_buf_size": int,
+        "strat_buf_size": int,
+        "iter_logs": list[IterLogDict],
+    },
+)
+TrainSummaryDict = CompletedTrainSummaryDict | StoppedTrainSummaryDict
 
 
 @dataclass(frozen=True, slots=True)

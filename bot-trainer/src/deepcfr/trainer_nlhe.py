@@ -7,7 +7,6 @@ import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, TypedDict
 
 import numpy as np
 import torch
@@ -34,6 +33,7 @@ from deepcfr.sdcfr_distill import (
 from deepcfr.train_state import (
     TRAIN_STATE_FILENAME,
     BaseIterLogDict,
+    CompletedTrainSummaryDict,
     DistilledCheckpoints as DistilledCheckpoints,
     DistilledIterLogDict,
     IterLogDict as IterLogDict,
@@ -41,9 +41,11 @@ from deepcfr.train_state import (
     RestoredTrainingState,
     SavedStrategyRecord,
     StandardCheckpoints as StandardCheckpoints,
+    StoppedTrainSummaryDict,
     StoragePlan as StoragePlan,
     StratifiedReservoir as StratifiedReservoir,
     StratIterLogDict,
+    TrainSummaryDict,
     UniformReservoir as UniformReservoir,
     load_training_state,
     save_training_state,
@@ -53,40 +55,6 @@ from deepcfr.training_reservoirs import (
     make_reservoir,
     make_stratified_reservoir,
 )
-
-CompletedTrainSummaryDict = TypedDict(
-    "CompletedTrainSummaryDict",
-    {
-        "completed_iteration": int,
-        "target_iterations": int,
-        "stopped_early": Literal[False],
-        "total_sec": float,
-        "strat_train_sec": float,
-        "final_strat_loss": float,
-        "total_traversals": int,
-        "total_nodes": int,
-        "adv_buf_size": int,
-        "strat_buf_size": int,
-        "iter_logs": list[IterLogDict],
-    },
-)
-StoppedTrainSummaryDict = TypedDict(
-    "StoppedTrainSummaryDict",
-    {
-        "completed_iteration": int,
-        "target_iterations": int,
-        "stopped_early": Literal[True],
-        "total_sec": float,
-        "strat_train_sec": float,
-        "final_strat_loss": float | None,
-        "total_traversals": int,
-        "total_nodes": int,
-        "adv_buf_size": int,
-        "strat_buf_size": int,
-        "iter_logs": list[IterLogDict],
-    },
-)
-TrainSummaryDict = CompletedTrainSummaryDict | StoppedTrainSummaryDict
 
 
 @dataclass(frozen=True, slots=True)
