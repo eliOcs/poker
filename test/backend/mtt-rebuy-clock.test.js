@@ -150,6 +150,43 @@ describe("mtt rebuy clocks", () => {
     ]);
   });
 
+  it("leaves ordinary actions, and leaving or calling the clock with nothing to decide, to the table", () => {
+    const { tournament } = createStartedTournament();
+    const game = ctx.games.get(tournament.tables[0].tableId);
+    assert.ok(game);
+    const player = game.seats[0];
+    assert.ok(!player.empty);
+
+    for (const action of ["fold", "leave", "callClock"]) {
+      assert.equal(
+        ctx.manager.handleTableAction(player.player, game, action),
+        false,
+      );
+    }
+  });
+
+  it("lets only seated players without an open decision call the rebuy clock", () => {
+    const { tournament } = createStartedTournament();
+    const game = ctx.games.get(tournament.tables[0].tableId);
+    assert.ok(game);
+    const rebuyer = bustSeat(game, 1);
+    ctx.manager.handleHandFinalized(game);
+
+    assert.throws(
+      () =>
+        ctx.manager.handleTableAction(
+          createUser("railbird"),
+          game,
+          "callClock",
+        ),
+      /must be seated to call clock/,
+    );
+    assert.throws(
+      () => ctx.manager.handleTableAction(rebuyer.player, game, "callClock"),
+      /cannot call clock on yourself/,
+    );
+  });
+
   it("starts an inactive clock at cutoff and advances the break concurrently", () => {
     const { tournamentId, tournament } = createStartedTournament();
     const game = ctx.games.get(tournament.tables[0].tableId);

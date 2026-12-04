@@ -17,14 +17,9 @@ export function applyTournamentStateToTable(tournament, game) {
     throw new Error("managed tournament state requires an MTT table");
   }
 
-  const blinds = tournament.blindLevels.find(
-    ({ level }) => level === tournament.level,
+  const blinds = /** @type {(typeof tournament.blindLevels)[number]} */ (
+    tournament.blindLevels.find(({ level }) => level === tournament.level)
   );
-  if (!blinds) {
-    throw new Error(
-      `Tournament blind schedule has no level ${tournament.level}`,
-    );
-  }
   game.blinds = {
     ante: blinds.ante,
     small: blinds.small,
@@ -111,11 +106,8 @@ export function countRemainingEntrants(tournament) {
  * @returns {boolean}
  */
 export function canCoordinateTournament(tournament, games) {
-  if (tournament.status !== "running") return false;
-
   return tournament.tables.every((table) => {
-    const game = games.get(table.tableId);
-    if (!game) throw new Error("managed tournament table not found");
+    const game = /** @type {Game} */ (games.get(table.tableId));
     return !game.pendingRebuyDecision?.entries.some(
       (entry) => entry.resolution === undefined,
     );

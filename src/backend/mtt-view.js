@@ -71,15 +71,10 @@ function buildStandings(tournament) {
  * @returns {Cents}
  */
 export function getTournamentNetWinnings(tournament, playerId) {
-  const netWinnings = buildStandings(tournament).find(
-    (entrant) => entrant.playerId === playerId,
-  )?.netWinnings;
-  if (netWinnings === undefined) {
-    throw new Error(
-      `tournament ${tournament.id} has no result for player ${playerId}`,
-    );
-  }
-  return netWinnings;
+  return /** @type {Cents} */ (
+    buildStandings(tournament).find((entrant) => entrant.playerId === playerId)
+      ?.netWinnings
+  );
 }
 
 /**
@@ -94,7 +89,7 @@ function buildTables(tournament, games) {
       tableId: table.tableId,
       tableName: table.tableName,
       playerCount: game ? countActivePlayers(game) : 0,
-      handNumber: game?.handNumber ?? table.handNumber ?? 0,
+      handNumber: game?.handNumber ?? /** @type {number} */ (table.handNumber),
       waiting: game ? isTableReadyForNextHand(game) : true,
       closed: table.closedAt !== undefined,
     };

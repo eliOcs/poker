@@ -74,8 +74,11 @@ export function tickRebuyDecisionClocks(tournament, games, changedTableIds) {
     const decision = game.pendingRebuyDecision;
     if (!tickRebuyDecisionClock(decision)) continue;
 
-    expireRebuyDecisions(decision);
-    finalizedAny = finalizeRebuyDecision(tournament, game) || finalizedAny;
+    expireRebuyDecisions(
+      /** @type {import('./mtt-rebuys.js').RebuyDecision} */ (decision),
+    );
+    finalizeRebuyDecision(tournament, game);
+    finalizedAny = true;
     changedTableIds.add(game.id);
   }
 

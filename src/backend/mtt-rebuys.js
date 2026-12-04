@@ -141,12 +141,10 @@ export function handleRebuyDecisionAction(tournament, game, playerId, action) {
  * Resolves every unanswered entry as leave without changing an entry that was
  * already accepted.
  *
- * @param {RebuyDecision|undefined} decision
+ * @param {RebuyDecision} decision
  * @returns {number} number of entries resolved by expiry
  */
 export function expireRebuyDecisions(decision) {
-  if (!decision) return 0;
-
   let expired = 0;
   for (const entry of decision.entries) {
     if (entry.resolution !== undefined) continue;
