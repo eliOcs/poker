@@ -124,6 +124,30 @@ describe("logger", function () {
       assert.ok(parsed.timestamp);
     });
 
+    it("refuses a log format it does not know", async function () {
+      process.env.LOG_FORMAT = "xml";
+
+      await assert.rejects(
+        import(`../../src/backend/logger.js?t=${Date.now()}-unknown`),
+        /LOG_FORMAT must be text or json, got xml/,
+      );
+    });
+
+    it("serializes every error an aggregate error holds", async function () {
+      process.env.LOG_FORMAT = "json";
+
+      const { error } = await import(
+        `../../src/backend/logger.js?t=${Date.now()}-aggregate`
+      );
+
+      error("emails failed", {
+        error: new AggregateError([new Error("bounced")], "emails failed"),
+      });
+
+      const parsed = JSON.parse(consoleError.mock.calls[0].arguments[0]);
+      assert.strictEqual(parsed.error.errors[0].message, "bounced");
+    });
+
     it("serializes error details, causes, and custom properties", async function () {
       process.env.LOG_FORMAT = "json";
 

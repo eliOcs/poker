@@ -7,8 +7,20 @@
  * @typedef {import('./user.js').User} UserType
  */
 
-// Default to text unless deployment config opts into JSON explicitly
-const format = process.env.LOG_FORMAT?.toLowerCase() ?? "text";
+/**
+ * Text unless deployment config opts into JSON explicitly.
+ * @param {string|undefined} value
+ * @returns {"text"|"json"}
+ */
+function parseLogFormat(value = "text") {
+  const format = value.toLowerCase();
+  if (format !== "text" && format !== "json") {
+    throw new Error(`LOG_FORMAT must be text or json, got ${value}`);
+  }
+  return format;
+}
+
+const format = parseLogFormat(process.env.LOG_FORMAT);
 
 const ANSI = {
   reset: "\u001b[0m",
@@ -19,7 +31,6 @@ const ANSI = {
   red: "\u001b[31m",
   bold: "\u001b[1m",
 };
-const useColor = format === "text";
 
 /**
  * Makes native Error details available to JSON.stringify().
@@ -99,7 +110,7 @@ function formatText({ timestamp, level, message, context }) {
  */
 function colorizeTimestamp(timestamp) {
   const text = `[${new Date(timestamp).toISOString()}]`;
-  return useColor ? `${ANSI.dim}${text}${ANSI.reset}` : text;
+  return `${ANSI.dim}${text}${ANSI.reset}`;
 }
 
 /**
@@ -108,9 +119,6 @@ function colorizeTimestamp(timestamp) {
  * @returns {string}
  */
 function colorizeLevel(levelLabel, level) {
-  if (!useColor) {
-    return levelLabel;
-  }
   const color =
     level === "error"
       ? ANSI.red
@@ -127,7 +135,7 @@ function colorizeLevel(levelLabel, level) {
  * @returns {string}
  */
 function colorizeContextKey(key) {
-  return useColor ? `${ANSI.cyan}${key}${ANSI.reset}` : key;
+  return `${ANSI.cyan}${key}${ANSI.reset}`;
 }
 
 /**
