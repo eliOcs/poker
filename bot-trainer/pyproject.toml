@@ -89,6 +89,7 @@ name = "Deep CFR layered architecture"
 type = "layers"
 layers = [
     "deepcfr.cli",
+    "deepcfr.cli_train",
     "deepcfr.cli_args",
     "deepcfr.arena | deepcfr.offtree_eval",
     "deepcfr.export | deepcfr.serve",

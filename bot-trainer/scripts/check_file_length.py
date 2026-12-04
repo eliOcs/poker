@@ -26,7 +26,6 @@ _PYTHON_NON_CODE_TOKENS = {
 }
 
 FILES_STILL_TO_SPLIT = {
-    "src/deepcfr/cli.py",
     "src/deepcfr/games/nlhe6max.py",
     "src/deepcfr/evaluator.py",
 }
