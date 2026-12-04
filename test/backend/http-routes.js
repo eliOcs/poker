@@ -208,4 +208,38 @@ describe("http-routes", () => {
       /Frontend error message is required/,
     );
   });
+
+  it("rejects a frontend error report that is not an object", () => {
+    assert.throws(
+      () =>
+        logFrontendErrorReport(
+          { url: "/api/client-errors", method: "POST" },
+          { id: "user-1", settings: { volume: 0.75, vibration: true } },
+          "boom",
+        ),
+      /Invalid frontend error payload/,
+    );
+  });
+
+  it("logs a frontend warning, keeping only text and numbers where expected", () => {
+    /** @type {string[]} */
+    const lines = [];
+    const originalWarn = console.warn;
+    console.warn = (line) => lines.push(String(line));
+    try {
+      logFrontendErrorReport(
+        { url: "/api/client-errors", method: "POST" },
+        { id: "user-1", settings: { volume: 0.75, vibration: true } },
+        { level: "warn", message: " slow ", type: "  ", line: "12", stack: 5 },
+      );
+    } finally {
+      console.warn = originalWarn;
+    }
+
+    assert.equal(lines.length, 1);
+    assert.match(
+      String(lines[0]),
+      /frontend\S*=\{"type":"error","message":"slow"\}/,
+    );
+  });
 });

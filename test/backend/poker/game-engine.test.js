@@ -232,6 +232,19 @@ describe("game engine", () => {
       ]);
     });
 
+    it("closes as soon as the last show-or-muck choice is made", (t) => {
+      const { messages, act } = winHeadsUpByFold(t);
+      act(2, "sitOut");
+      act(2, "fold");
+
+      act(0, "showBothCards");
+      act(2, "muck");
+
+      assert.deepEqual(recordedCardChoices(messages), [
+        ["player1 Shows Cards", "player2 Mucks Cards"],
+      ]);
+    });
+
     it("waits for open choices when a player sitting out stops the next hand", (t) => {
       const { messages, act, wait } = winHeadsUpByFold(t);
       act(2, "fold");

@@ -6,6 +6,7 @@ import {
   handlePlayerDisconnected,
   markPlayerConnected,
   markTournamentPlayerConnected,
+  sendInitialTournamentMessage,
 } from "../../src/backend/ws-connection.js";
 import { createTestGame, seatView } from "./poker/test-helpers.js";
 
@@ -160,5 +161,99 @@ describe("ws-connection", () => {
 
     assert.equal(seatView(game, 0).disconnected, false);
     assert.deepEqual(broadcastedGameIds, [game.id]);
+  });
+
+  /**
+   * @param {{ gameId?: string, tournamentId?: string, user: { id: string, name: string } }} conn
+   * @param {Map<string, import("../../src/backend/poker/game.js").Game>} games
+   * @param {Map<unknown, unknown>} [clientConnections]
+   */
+  function disconnect(conn, games, clientConnections = new Map()) {
+    /** @type {string[]} */
+    const broadcasts = [];
+    handlePlayerDisconnected(
+      conn,
+      games,
+      /** @type {any} */ (clientConnections),
+      () => {},
+      (gameId) => broadcasts.push(gameId),
+    );
+    return broadcasts;
+  }
+
+  it("changes no table when a lobby socket closes", () => {
+    const conn = { tournamentId: "mtt-1", user: { id: "p1", name: "P1" } };
+
+    assert.deepEqual(disconnect(conn, new Map()), []);
+  });
+
+  it("ignores a socket closing for a table that has since closed", () => {
+    const conn = { gameId: "gone", user: { id: "p1", name: "P1" } };
+
+    assert.deepEqual(disconnect(conn, new Map()), []);
+  });
+
+  it("marks a seat disconnected while another player's socket stays open", () => {
+    const game = createTestGame({ seats: 2 });
+    game.id = "table-1";
+    game.seats[0] = Seat.occupied({ id: "player-1", name: "Player 1" }, 1000);
+    const otherSocket = { readyState: 1 };
+    const otherConn = { gameId: game.id, user: { id: "player-2", name: "P2" } };
+
+    disconnect(
+      { gameId: game.id, user: { id: "player-1", name: "Player 1" } },
+      new Map([[game.id, game]]),
+      new Map([[otherSocket, otherConn]]),
+    );
+
+    assert.equal(seatView(game, 0).disconnected, true);
+  });
+
+  it("marks the player connected only at tables of the tournament they opened", () => {
+    const cashGame = createTestGame({ seats: 2 });
+    cashGame.id = "cash";
+    const otherTournamentTable = PokerGame.createMttTable({
+      tournamentId: "mtt-2",
+    });
+    otherTournamentTable.id = "other";
+    for (const game of [cashGame, otherTournamentTable]) {
+      game.seats[0] = Seat.occupied({ id: "player-1" }, 1000);
+      game.seats[0].disconnected = true;
+    }
+
+    const broadcasts = [];
+    markTournamentPlayerConnected(
+      new Map([
+        [cashGame.id, cashGame],
+        [otherTournamentTable.id, otherTournamentTable],
+      ]),
+      "mtt-1",
+      { id: "player-1" },
+      (gameId) => broadcasts.push(gameId),
+    );
+
+    assert.deepEqual(broadcasts, []);
+    assert.equal(seatView(cashGame, 0).disconnected, true);
+  });
+
+  it("sends a tournament lobby its state as soon as it connects", () => {
+    const sent = [];
+    const ws = /** @type {import("ws").WebSocket} */ (
+      /** @type {unknown} */ ({
+        bufferedAmount: 0,
+        send: (/** @type {string} */ payload) => sent.push(payload),
+      })
+    );
+
+    sendInitialTournamentMessage(
+      ws,
+      { user: { id: "p1", name: "P1" }, tournamentId: "mtt-1" },
+      { type: "tournamentState" },
+    );
+
+    assert.deepEqual(
+      sent.map((payload) => JSON.parse(payload)),
+      [{ type: "tournamentState" }],
+    );
   });
 });

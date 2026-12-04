@@ -1,6 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { evaluateLearnStrategy } from "../../src/backend/learn.js";
+import {
+  evaluateLearnStrategy,
+  parseLearnRanges,
+} from "../../src/backend/learn.js";
 import { readFileSync } from "node:fs";
 const ranges = JSON.parse(
   readFileSync(
@@ -292,4 +295,11 @@ test("grades first-in calls outside SB as learning mistakes, including mixed cal
       assert.doesNotMatch(result.explanation, /Calling|Limping/);
     }
   }
+});
+
+test("refuses a learning range with an action the trainer does not teach", () => {
+  assert.throws(
+    () => parseLearnRanges({ UTG_RFI: { actions: ["fold", "limp"] } }),
+    /Invalid learning action in UTG_RFI: limp/,
+  );
 });

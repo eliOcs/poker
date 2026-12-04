@@ -35,7 +35,7 @@ export function logFrontendErrorReport(req, user, data) {
   const level = payload.level === "warn" ? "warn" : "error";
   const type = trimLogString(payload.type, 100);
   const clientError = {
-    type: typeof type === "string" ? type : "error",
+    type: type ?? "error",
     message,
     stack: trimLogString(payload.stack, 4000),
     filename: trimLogString(payload.filename, 500),
@@ -51,7 +51,10 @@ export function logFrontendErrorReport(req, user, data) {
 
   logger[level]("frontend_error", {
     ...getSessionPlayerLogContext(user),
-    request: { path: req.url ?? "", method: req.method ?? "POST" },
+    request: {
+      path: /** @type {string} */ (req.url),
+      method: /** @type {string} */ (req.method),
+    },
     frontend: clientError,
   });
 }

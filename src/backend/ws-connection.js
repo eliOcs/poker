@@ -24,10 +24,8 @@ export function markPlayerConnected(
 ) {
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   if (seatIndex === undefined) return;
-  const seat = game.seats[seatIndex];
-  if (!seat || seat.empty) return;
   const occupiedSeat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
-    seat
+    game.seats[seatIndex]
   );
   occupiedSeat.player.name = player.name;
   if (player.avatarRevision) {
@@ -107,14 +105,7 @@ export function handlePlayerDisconnected(
     closedGame,
     closedPlayer,
   );
-  if (
-    closedSeatIndex === undefined ||
-    /** @type {import('./poker/seat.js').Seat} */ (
-      closedGame.seats[closedSeatIndex]
-    ).empty
-  ) {
-    return;
-  }
+  if (closedSeatIndex === undefined) return;
 
   const closedSeat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
     closedGame.seats[closedSeatIndex]

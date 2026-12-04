@@ -34,25 +34,32 @@ const POSITION_LABELS = {
   SB: "SB",
   BB: "BB",
 };
-// JSON imports widen action literals to string; narrow them at the data boundary.
-const ranges = /** @type {Record<RangeKey, LearnRange>} */ (
-  Object.fromEntries(
-    Object.entries(LEARN_RANGES).map(([key, range]) => {
-      const actions = range.actions.map((action) => {
-        if (
-          action === "fold" ||
-          action === "call" ||
-          action === "check" ||
-          action === "raise"
-        )
-          return action;
-        throw new Error(`Invalid learning action in ${key}: ${action}`);
-      });
-      const typedRange = /** @satisfies {LearnRange} */ ({ ...range, actions });
-      return [key, typedRange];
-    }),
-  )
-);
+/**
+ * JSON imports widen action literals to string; narrow them at the data boundary.
+ * @param {Record<string, { actions: string[] }>} data
+ * @returns {Record<RangeKey, LearnRange>}
+ */
+export function parseLearnRanges(data) {
+  return /** @type {Record<RangeKey, LearnRange>} */ (
+    Object.fromEntries(
+      Object.entries(data).map(([key, range]) => {
+        const actions = range.actions.map((action) => {
+          if (
+            action === "fold" ||
+            action === "call" ||
+            action === "check" ||
+            action === "raise"
+          )
+            return action;
+          throw new Error(`Invalid learning action in ${key}: ${action}`);
+        });
+        return [key, { ...range, actions }];
+      }),
+    )
+  );
+}
+
+const ranges = parseLearnRanges(LEARN_RANGES);
 
 /**
  * Weight the displayed chart by combinations and the action that reached it.
@@ -226,10 +233,7 @@ function parseScenario(id) {
     invalidStrategy();
   }
   const hand = /** @type {HandClass} */ (rawHand);
-  const expected = range.hands[hand];
-  if (!expected) {
-    invalidStrategy();
-  }
+  const expected = /** @type {number[]} */ (range.hands[hand]);
   return { key, situation: learnSituation(key), hand, range, expected };
 }
 
@@ -304,11 +308,13 @@ export function evaluateLearnStrategy(input) {
   );
   const { key, situation, hand, range, expected } = parseScenario(id);
   validateFrequencies(frequencies, range.actions.length);
-  const raising = (frequencies[range.actions.indexOf("raise")] ?? 0) > 0;
+  const raising =
+    /** @type {number} */ (frequencies[range.actions.indexOf("raise")]) > 0;
   if (raising) validateRaiseTo(raiseTo, situation.minRaiseTo);
   const actionsMatch = expected.every(
     (n, i) =>
-      (n < 10 || (frequencies[i] ?? 0) > 0) && (n > 0 || frequencies[i] === 0),
+      (n < 10 || /** @type {number} */ (frequencies[i]) > 0) &&
+      (n > 0 || frequencies[i] === 0),
   );
   const frequencyMatch = expected.every(
     (n, i) => Math.abs(n - /** @type {number} */ (frequencies[i])) <= 15,
