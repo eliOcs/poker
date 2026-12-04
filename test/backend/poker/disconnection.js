@@ -3,6 +3,7 @@ import assert from "node:assert";
 import playerView from "../../../src/backend/poker/player-view.js";
 import * as Game from "../../../src/backend/poker/game.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
+import * as TournamentSummary from "../../../src/backend/poker/tournament-summary.js";
 import {
   createHeadsUpGame,
   seatView,
@@ -123,6 +124,8 @@ describe("disconnection handling", () => {
       tournamentGame.seats[0] = Seat.occupied({ id: "player1" }, 0);
       tournamentGame.seats[1] = Seat.occupied({ id: "player2" }, 2000);
       tournamentGame.seats[1].disconnected = true;
+      tournamentGame.tournament.startTime = "2026-01-01T10:00:00.000Z";
+      TournamentSummary.startTournament(tournamentGame);
 
       Game.autoStartNextHand(tournamentGame);
 

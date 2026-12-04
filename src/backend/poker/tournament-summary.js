@@ -32,7 +32,7 @@ import { calculatePrizePool } from "../mtt-rebuy-policy.js";
 /**
  * @typedef {object} TournamentRecorder
  * @property {string} gameId
- * @property {string} [startTime] - ISO8601 start time
+ * @property {string} startTime - ISO8601 start time
  * @property {TournamentPlayer[]} players - All players who joined
  * @property {Elimination[]} eliminations - Elimination order
  */
@@ -86,32 +86,13 @@ import { calculatePrizePool } from "../mtt-rebuy-policy.js";
  * @property {string[]} flags
  * @property {number} playerCount
  * @property {OTSFinish[]} finishes
- * @property {number} [roundTimeTicks]
- * @property {import('../../shared/tournament.js').MttSpeed} [speed]
- * @property {Cents} [rebuyCost]
- * @property {OTSRebuy[]} [rebuys]
+ * @property {number} roundTimeTicks
+ * @property {import('../../shared/tournament.js').MttSpeed} speed
+ * @property {{ cost: Cents, entries: OTSRebuy[] }} [rebuys]
  */
 
 /** @type {Map<string, TournamentRecorder>} */
 const recorders = new Map();
-
-/**
- * Gets or creates a recorder for a tournament
- * @param {string} gameId
- * @returns {TournamentRecorder}
- */
-function getRecorder(gameId) {
-  let recorder = recorders.get(gameId);
-  if (!recorder) {
-    recorder = {
-      gameId,
-      players: [],
-      eliminations: [],
-    };
-    recorders.set(gameId, recorder);
-  }
-  return recorder;
-}
 
 /**
  * @param {{ position: number, amount: Cents }[]} prizes
@@ -158,8 +139,8 @@ function buildSummary(input) {
     type: input.type,
     flags: input.flags,
     speed: {
-      type: input.speed ?? Tournament.DEFAULT_TOURNAMENT_SPEED,
-      round_time: input.roundTimeTicks ?? Tournament.LEVEL_DURATION_TICKS,
+      type: input.speed,
+      round_time: input.roundTimeTicks,
     },
     prize_pool: toDollars(input.prizePool),
     player_count: input.playerCount,
@@ -168,9 +149,9 @@ function buildSummary(input) {
     ),
   };
 
-  if (input.rebuyCost !== undefined) {
-    summary.rebuy_cost = toDollars(input.rebuyCost);
-    summary.tournament_rebuys = input.rebuys ?? [];
+  if (input.rebuys) {
+    summary.rebuy_cost = toDollars(input.rebuys.cost);
+    summary.tournament_rebuys = input.rebuys.entries;
   }
 
   return summary;
@@ -184,15 +165,16 @@ function buildSummary(input) {
 export function startTournament(game) {
   if (!game.tournament?.active || game.tournament.kind !== "sitngo") return;
 
-  const recorder = getRecorder(game.id);
+  if (recorders.has(game.id)) return;
 
-  // Only initialize once (first hand)
-  if (recorder.startTime) return;
-
-  recorder.startTime = game.tournament.startTime ?? new Date().toISOString();
-
-  // Capture all players who are seated
-  recorder.players = [];
+  /** @type {TournamentRecorder} */
+  const recorder = {
+    gameId: game.id,
+    startTime: /** @type {string} */ (game.tournament.startTime),
+    players: [],
+    eliminations: [],
+  };
+  recorders.set(game.id, recorder);
   for (let i = 0; i < game.seats.length; i++) {
     const seat = /** @type {import('./seat.js').Seat} */ (game.seats[i]);
     if (!seat.empty) {
@@ -216,10 +198,7 @@ export function startTournament(game) {
  * @param {number} position - Finishing position (e.g., 6 for 6th place)
  */
 export function recordElimination(game, seat, position) {
-  if (game.tournament?.kind !== "sitngo") return;
-  const recorder = recorders.get(game.id);
-  if (!recorder) return;
-
+  const recorder = /** @type {TournamentRecorder} */ (recorders.get(game.id));
   recorder.eliminations.push({
     playerId: seat.player.id,
     position,
@@ -244,16 +223,12 @@ function buildEliminatedFinishes(recorder, prizeByPosition) {
 }
 
 /**
- * Builds finish entry for the winner
  * @param {Game} game
+ * @param {number} winnerSeatIndex
  * @param {Map<number, number>} prizeByPosition - Map of position -> prize in dollars
- * @returns {OTSFinish|undefined}
+ * @returns {OTSFinish}
  */
-function buildWinnerFinish(game, prizeByPosition) {
-  const winnerSeatIndex = game.tournament?.winner;
-  if (winnerSeatIndex === undefined) {
-    return;
-  }
+function buildWinnerFinish(game, winnerSeatIndex, prizeByPosition) {
   const winnerSeat = /** @type {OccupiedSeat} */ (game.seats[winnerSeatIndex]);
   return buildFinish(winnerSeat.player.id, 1, prizeByPosition);
 }
@@ -261,15 +236,12 @@ function buildWinnerFinish(game, prizeByPosition) {
 /**
  * Builds the OTS summary object
  * @param {TournamentRecorder} recorder
- * @param {Game} game
+ * @param {import('./game.js').ActiveSitAndGoGame} game
  * @returns {OTSSummary}
  */
 function buildOTSSummary(recorder, game) {
   const endTime = new Date().toISOString();
   const tournament = game.tournament;
-  if (tournament?.kind !== "sitngo") {
-    throw new Error("Sit & Go summary requires Sit & Go tournament state");
-  }
 
   const buyIn = tournament.buyIn;
   const playerCount = recorder.players.length;
@@ -278,16 +250,19 @@ function buildOTSSummary(recorder, game) {
     Tournament.calculatePrizes(playerCount, buyIn),
   );
 
-  const finishes = buildEliminatedFinishes(recorder, prizeByPosition);
-  const winnerFinish = buildWinnerFinish(game, prizeByPosition);
-  if (winnerFinish) {
-    finishes.push(winnerFinish);
-  }
+  const finishes = [
+    ...buildEliminatedFinishes(recorder, prizeByPosition),
+    buildWinnerFinish(
+      game,
+      /** @type {number} */ (tournament.winner),
+      prizeByPosition,
+    ),
+  ];
 
   return buildSummary({
     tournamentNumber: recorder.gameId,
     tournamentName: tournament.name,
-    startDateUtc: recorder.startTime ?? endTime,
+    startDateUtc: recorder.startTime,
     endDateUtc: endTime,
     buyIn,
     prizePool,
@@ -308,7 +283,7 @@ function buildOTSSummary(recorder, game) {
  */
 function buildManagedTournamentFinishes(tournament, prizeByPosition) {
   return [...tournament.entrants.values()].map((entrant) => {
-    const finishPosition = entrant.finishPosition ?? tournament.entrants.size;
+    const finishPosition = /** @type {number} */ (entrant.finishPosition);
     return buildFinish(entrant.playerId, finishPosition, prizeByPosition);
   });
 }
@@ -318,7 +293,7 @@ function buildManagedTournamentFinishes(tournament, prizeByPosition) {
  * @returns {OTSSummary}
  */
 function buildManagedTournamentSummary(tournament) {
-  const endTime = tournament.endedAt ?? new Date().toISOString();
+  const endTime = /** @type {string} */ (tournament.endedAt);
   const playerCount = tournament.entrants.size;
   const prizePool = calculatePrizePool(tournament);
   const prizeByPosition = buildPrizeByPosition(
@@ -335,7 +310,7 @@ function buildManagedTournamentSummary(tournament) {
   return buildSummary({
     tournamentNumber: tournament.id,
     tournamentName: tournament.name,
-    startDateUtc: tournament.startedAt ?? tournament.createdAt,
+    startDateUtc: /** @type {string} */ (tournament.startedAt),
     endDateUtc: endTime,
     buyIn: tournament.buyIn,
     prizePool,
@@ -346,7 +321,9 @@ function buildManagedTournamentSummary(tournament) {
     speed: tournament.speed,
     playerCount,
     finishes: buildManagedTournamentFinishes(tournament, prizeByPosition),
-    ...(rebuysEnabled ? { rebuyCost: tournament.buyIn, rebuys } : {}),
+    ...(rebuysEnabled
+      ? { rebuys: { cost: tournament.buyIn, entries: rebuys } }
+      : {}),
   });
 }
 
@@ -356,11 +333,11 @@ function buildManagedTournamentSummary(tournament) {
  * @param {Game} game
  */
 export async function finalizeTournament(game) {
-  if (game.tournament?.kind !== "sitngo") return;
-  const recorder = recorders.get(game.id);
-  if (!recorder) return;
-
-  const summary = buildOTSSummary(recorder, game);
+  const recorder = /** @type {TournamentRecorder} */ (recorders.get(game.id));
+  const summary = buildOTSSummary(
+    recorder,
+    /** @type {import('./game.js').ActiveSitAndGoGame} */ (game),
+  );
 
   await writeTournamentSummary(game.id, summary);
 
@@ -373,7 +350,6 @@ export async function finalizeTournament(game) {
  * @param {ManagedTournament} tournament
  */
 export async function finalizeManagedTournament(tournament) {
-  if (tournament.status !== "finished") return;
   await writeTournamentSummary(
     tournament.id,
     buildManagedTournamentSummary(tournament),
