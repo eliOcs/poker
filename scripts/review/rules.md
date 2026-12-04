@@ -1,140 +1,134 @@
 # Semantic Review Rules
 
-Review only violations introduced by the current changes. Inspect surrounding
-code when needed to understand whether a state is invalid or expected. Report
-only high-confidence findings and identify the changed line that introduced the
-violation.
-
 These rules cover the principles and conventions in the
-[README](../../README.md) that need judgment. Whatever a linter, the type checker, Knip or dependency-cruiser can
-check belongs there instead.
+[README](../../README.md) that need judgment; whatever a linter, the type
+checker, Knip or dependency-cruiser can check belongs there instead. Inspect
+surrounding code to tell whether a state is invalid, expected or unreachable.
 
 ## backend-authority
 
 Report frontend code that decides game rules or outcomes instead of rendering
-the view the server sent: legal actions, bet limits, pot sizes, hand strength,
-winners, turn timeouts, or randomness that affects play. Report backend code
-that puts information into a player's view that the player should not see,
-such as another player's hole cards before showdown, the deck or upcoming
-board cards.
+the server's view: legal actions, bet limits, pots, hand strength, winners,
+timeouts or randomness that affects play. Report backend code that shows a
+player what they should not see, such as another player's hole cards before
+showdown, the deck or upcoming board cards.
 
-Do not report presentation derived from server state, such as formatting
-amounts, animating a countdown toward a deadline the server sent, or moving a
-slider within bounds the server sent. Do not report the frontend calling
-`src/shared` functions: they run the same code the server runs.
+Do not report presentation of server state, such as formatting amounts,
+counting down to a deadline the server sent or bounding a slider by limits it
+sent, nor frontend calls to `src/shared`, which the server runs too.
+
+## pragmatic-over-perfect
+
+Report abstractions, options or generality no current caller needs, and
+optimizations without a measured need. Do not report functions extracted to
+name a step or meet complexity limits.
 
 ## vertical-slices
 
 Report changes that mix unrelated concerns, such as a refactor, rename or fix
 the main change does not need. Report a behavior change missing a layer it
-needs to work or to be verified, such as server behavior nothing calls, UI for
-an action the server does not support, or no test that proves it. Report
-placeholder or unfinished code left for a later change.
+needs to work or to be verified, such as server behavior nothing calls or UI
+for an action the server does not support. Report placeholder or unfinished
+code.
 
-Do not report a refactor or fix the main change depends on. Do not report size
-alone.
+Do not report a refactor or fix the main change depends on, nor size alone.
+Tests for existing behavior together with deleting paths nothing reaches and
+casting where a guard covered an impossible state are one change: closing a
+coverage gap.
+
+## single-instance
+
+Report state or coordination beyond one process and its own disk, such as an
+external cache, queue or database service.
 
 ## native-first
 
 Report a new dependency, or a build, transpile or bundling step, when a Node
-built-in or a browser API already covers the need. Report polyfills or
-compatibility code for runtimes older than current Node and evergreen
-browsers.
+built-in or browser API covers the need, and polyfills or compatibility code
+for runtimes older than current Node and evergreen browsers.
 
 ## illegal-states-unrepresentable
 
-Report types that admit combinations the domain rules forbid: optional fields
-where a discriminated union would tie data to the state that requires it,
-plain `string` or `number` where a literal union or an existing domain type
-such as `Cents`, `Card`, `Rank` or `Suit` applies. Report casts, `any`,
-`@ts-ignore`, `@ts-expect-error` or fallback defaults that silence a type
-error instead of fixing the type.
+Report types that admit combinations the domain forbids: optional fields where
+a discriminated union would tie data to its state, or plain `string` or
+`number` where a literal union or a domain type such as `Cents` or `Card`
+applies. Report casts, `any`, `@ts-ignore`, `@ts-expect-error` or fallback
+defaults that silence a type error instead of fixing the type.
 
-Do not report `string` for free text, or a cast backed by a guarantee the
-code establishes but the type checker cannot express, such as an index known
-to be in range or a seat known to be occupied.
+Do not report `string` for free text, or a cast backed by a guarantee the code
+establishes but the checker cannot express, such as an index known to be in
+range or a state no code path produces.
 
 ## validate-at-boundaries
 
-Report data from outside the process used without being validated and
-narrowed into domain types where it enters: HTTP bodies and query strings,
-WebSocket messages, files, database rows, environment variables and bot
-engine responses. Report checks deeper inside that repeat what the types
-already guarantee, such as `typeof` checks, re-parsing, or fallbacks for
-states the types rule out.
+Report data from outside the process (HTTP, WebSocket, files, database rows,
+environment variables, bot engine responses) used without being validated into
+domain types where it enters. Report checks inside that repeat what the types
+guarantee. Report invalid state handled by silently returning, returning
+`false` or `undefined`, or continuing: it must fail visibly, normally by
+throwing.
 
-Do not report runtime checks of rules the types cannot express, such as card
-uniqueness or frequency totals. Do not report the frontend using what this
-server sent without validating it, or test tooling reading values its own
-configuration set: boundaries are where data enters the server.
+Do not report runtime checks of rules types cannot express, such as card
+uniqueness; the frontend trusting what this server sent; test tooling reading
+its own configuration; control flow where the absent state is expected and the
+return value tells the caller so; or removing a check for a state no code path
+produces.
 
-## no-silent-invalid-state
+## tested-behavior
 
-Report code that handles invalid or inconsistent state by silently returning,
-returning `false` or `undefined`, continuing, or otherwise doing nothing.
-Invalid state must fail visibly, normally by throwing an error.
+Report a new or changed code path that no test exercises. Report a test that
+builds a state no code path produces just to cover its guard: delete the guard
+instead. Report a `c8 ignore` on a path a test could reach, or without a
+comment saying why none can.
 
-Do not report ordinary control flow where the absent state is explicitly
-expected and the return value has a defined, caller-observed meaning.
-Do not report removing a check for a state that no code path can produce: a
-path with no behavior to test is deleted (principle 8).
+Report tests that mock internal modules instead of system edges, assert on
+internals or call sequences instead of observable results, or are named after
+the implementation instead of the behavior. Report backend tests that read the
+game object's fields when the player view, a return value, a recorded hand or
+a response shows the result.
+
+Do not report tests that set up state directly, whole-object equality, or
+frontend tests that query the rendered DOM, a component's public output.
 
 ## data-and-functions
 
-Report new code that mutates shared state, such as a game, tournament or
-session, outside the functions that already own that mutation. Report a new
-branch on a kind or mode that repeats a conditional found elsewhere, when a
-lookup or composed functions would remove the repetition.
-
-## money-in-cents
-
-Report money held or computed as dollars or fractions inside the code:
-floating-point amounts, divisions without explicit rounding to whole cents,
-or conversion to dollars anywhere other than UI formatting and reading or
-writing OHH and OTS files.
-
-Do not report numbers that are not money, such as ratios, percentages or
-big-blind counts.
-
-## open-record-formats
-
-Report play records stored outside OHH and OTS files, such as hand or
-tournament results written to SQLite beyond lookup indices, or to new ad-hoc
-files. Report OHH or OTS output that departs from the published specs in
-field names, types or units.
-
-## test-behavior
-
-Report tests that mock internal modules instead of system edges, assert on
-internals or call sequences instead of observable results, or would break
-under a refactor that keeps behavior intact. Report test names that describe
-the implementation instead of the behavior they prove.
-
-Report backend tests that read the game object's fields to check a result
-when the player view, a return value, a recorded hand or a response shows it
-([test/README.md](../../test/README.md)).
-
-Do not report tests that set up game, tournament or store state directly, nor
-exact or whole-object equality on output. Do not report frontend tests that
-query the rendered DOM, including elements, attributes and classes: the
-rendered DOM is a component's public output, and the UI catalog covers how it
-looks. Do not report UI catalog cases that set up state directly.
+Report shared state, such as a game, tournament or session, mutated outside
+the functions that own that mutation. Report a branch on a kind or mode that
+repeats a conditional found elsewhere, when a lookup or composed functions
+would remove the repetition.
 
 ## comments-last-resort
 
-Report new comments that restate what the code does, carry intent that a
-clearer name or an extracted function could express, or explain a reason or
-case that a test could prove. Report commented-out code. Report a comment
-explaining a concern that spans several files, which belongs in the README
-closest to that code.
+Report comments that restate the code, carry intent a name or extracted
+function could express, or explain a reason or case a test could prove; report
+commented-out code, and comments on a concern spanning several files, which
+belongs in the nearest README.
 
-Do not report JSDoc type annotations, tool directives, or comments explaining
-a local constraint imposed from outside the code, such as a spec requirement,
-a browser quirk or a third-party limit.
+Do not report JSDoc types, tool directives, or comments on a constraint from
+outside the code, such as a spec, a browser quirk, a third-party limit or why
+no test can reach a `c8 ignore` path.
+
+## money-in-cents
+
+Report money held as dollars or fractions: floating-point amounts, division
+without rounding to whole cents, or conversion to dollars outside UI
+formatting and OHH and OTS files. Do not report ratios, percentages or
+big-blind counts.
+
+## file-names
+
+Report a new source file not named after its primary export, or a new test
+outside the directory that mirrors its source.
+
+## open-record-formats
+
+Report play records kept outside OHH and OTS files, such as results in SQLite
+beyond lookup indices or in new ad-hoc files, and OHH or OTS output that
+departs from the specs.
 
 ## docs-at-right-level
 
-Report a change that alters an architectural decision described in a README
-or in `doc/` without updating that document. Report documentation that
-restates what the code already says, such as file listings, field lists or
-constants.
+Report a change that alters a documented decision, or makes a README or a file
+in `doc/` wrong, without updating it. Report docs that restate the code, such
+as file listings, field lists or constants, and one area's design written into
+the root README instead of the README next to its code.
