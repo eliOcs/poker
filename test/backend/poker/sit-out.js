@@ -156,6 +156,14 @@ describe("sit out", () => {
       assert.throws(() => Actions.sitIn(game, { seat: 0 }), /not sitting out/);
     });
 
+    it("refuses a player without chips, who would be dealt in with nothing to play for", () => {
+      game.seats[0].stack = 0;
+      assert.throws(
+        () => Actions.sitIn(game, { seat: 0 }),
+        /need chips to sit in/,
+      );
+    });
+
     it("should throw after a sitngo has finished", () => {
       const tournamentGame = Game.createTournament();
       tournamentGame.seats[0] = Seat.occupied({ id: "player1" }, 1000, true);

@@ -734,6 +734,9 @@ export function sitIn(game, { seat }) {
   if (!seatObj.sittingOut) {
     throw new Error("not sitting out");
   }
+  if (seatObj.stack === 0) {
+    throw new Error("need chips to sit in");
+  }
 
   // Must post big blind to return if missed (or go all-in if short stacked)
   // Only post between hands — during a hand, defer to next hand start
