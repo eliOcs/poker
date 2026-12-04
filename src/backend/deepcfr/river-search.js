@@ -411,9 +411,6 @@ export function applyPiklRegularization(
     refined[act.actionId] = w;
     sum += w;
   }
-  if (sum <= 0) {
-    throw new Error("piKL refinement produced zero probability mass");
-  }
   for (const act of legal) {
     refined[act.actionId] = at(refined, act.actionId) / sum;
   }
@@ -422,7 +419,6 @@ export function applyPiklRegularization(
 
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {Float32Array} blueprintProbs @returns {Float32Array | undefined} */
 export function refineRiverProbs(state, legal, blueprintProbs) {
-  if (legal.length <= 1) return undefined;
   const info = identifyRiverSubgame(state);
   if (!info) return undefined;
 

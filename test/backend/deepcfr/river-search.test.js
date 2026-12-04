@@ -10,71 +10,142 @@ import {
 /**
  * @typedef {import("../../../src/backend/bot-engine.js").EngineAction} EngineAction
  * @typedef {import("../../../src/backend/poker/deck.js").Card} Card
+ * @typedef {import("../../../src/backend/deepcfr/state.js").SeatIndex} SeatIndex
+ * @typedef {import("../../../src/backend/deepcfr/state.js").LegalAction} LegalAction
  */
 
 /** @type {EngineAction} */
 const CALL = { type: "call" };
 /** @type {EngineAction} */
 const FOLD = { type: "fold" };
+/** @type {EngineAction} */
+const BUTTON_OPENS = { type: "raise", to: 250 };
 const BUTTON = 0;
+const SMALL_BLIND = 1;
+const CHECKS_ON_FLOP_AND_TURN_HEADS_UP = [CALL, CALL, CALL, CALL];
+const CHECKS_ON_FLOP_AND_TURN_THREE_WAY = [CALL, CALL, CALL, CALL, CALL, CALL];
 /** @type {EngineAction[]} */
-const BUTTON_OPENS_BIG_BLIND_CALLS = [
+const HEADS_UP_CHECKED_TO_BUTTON = [
   FOLD,
   FOLD,
   FOLD,
-  { type: "raise", to: 250 },
+  BUTTON_OPENS,
   FOLD,
   CALL,
+  ...CHECKS_ON_FLOP_AND_TURN_HEADS_UP,
+  CALL,
 ];
-const CHECKED_TO_THE_BUTTON_ON_THE_RIVER = [CALL, CALL, CALL, CALL, CALL];
+/** @type {EngineAction[]} */
+const THREE_WAY_TO_SMALL_BLIND = [
+  FOLD,
+  FOLD,
+  FOLD,
+  BUTTON_OPENS,
+  CALL,
+  CALL,
+  ...CHECKS_ON_FLOP_AND_TURN_THREE_WAY,
+];
+/** @type {EngineAction[]} */
+const THREE_WAY_CHECKED_TO_BUTTON = [...THREE_WAY_TO_SMALL_BLIND, CALL, CALL];
+/** @type {[Card, Card]} */
+const ROYAL_FLUSH = ["As", "Ks"];
+/** @type {[Card, Card, Card, Card, Card]} */
+const ROYAL_BOARD = ["Qs", "Js", "Ts", "2c", "3d"];
+/** @type {[Card, Card]} */
+const SEVEN_HIGH = ["7c", "2d"];
+/** @type {[Card, Card, Card, Card, Card]} */
+const BROADWAY_BOARD = ["As", "Ks", "Qs", "Jc", "9h"];
 
 /**
+ * @param {SeatIndex} seat
  * @param {[Card, Card]} hole
  * @param {[Card, Card, Card, Card, Card]} board
+ * @param {EngineAction[]} actions
  */
-function checkedToButtonOnRiver(hole, board) {
-  const { state } = reconstructStateFromRequest({
+function riverDecision(seat, hole, board, actions) {
+  return reconstructStateFromRequest({
     id: 1,
     button: BUTTON,
     stacks: [10000, 10000, 10000, 10000, 10000, 10000],
-    seat: BUTTON,
+    seat,
     hole,
     board,
-    actions: [
-      ...BUTTON_OPENS_BIG_BLIND_CALLS,
-      ...CHECKED_TO_THE_BUTTON_ON_THE_RIVER,
-    ],
-  });
+    actions,
+  }).state;
+}
+
+/** @param {import("../../../src/backend/deepcfr/state.js").NLHEState} state */
+function refinedStrategy(state) {
   const legal = computeLegalActions(state);
   const uniform = new Float32Array(NUM_ACTIONS);
   for (const action of legal) uniform[action.actionId] = 1 / legal.length;
   const probs = refineRiverProbs(state, legal, uniform);
   assert.ok(probs, "the search refines the decision");
-  return legal
-    .filter((action) => action.kind === "raise")
-    .reduce((sum, action) => {
-      const p = probs[action.actionId];
-      assert.ok(p !== undefined);
-      return sum + p;
-    }, 0);
+  return legal.map((action) => {
+    const p = probs[action.actionId];
+    assert.ok(p !== undefined);
+    return { kind: action.kind, p };
+  });
+}
+
+/** @param {{ kind: LegalAction["kind"], p: number }[]} strategy */
+function betShare(strategy) {
+  return strategy
+    .filter((choice) => choice.kind === "raise")
+    .reduce((sum, choice) => sum + choice.p, 0);
 }
 
 describe("bot engine river search", () => {
-  it("bets the nuts when checked to on the river", () => {
-    const betShare = checkedToButtonOnRiver(
-      ["As", "Ks"],
-      ["Qs", "Js", "Ts", "2c", "3d"],
-    );
+  for (const [spot, actions] of /** @type {const} */ ([
+    ["heads-up", HEADS_UP_CHECKED_TO_BUTTON],
+    ["three-way", THREE_WAY_CHECKED_TO_BUTTON],
+  ])) {
+    it(`bets the nuts when checked to on a ${spot} river`, () => {
+      const strategy = refinedStrategy(
+        riverDecision(BUTTON, ROYAL_FLUSH, ROYAL_BOARD, [...actions]),
+      );
 
-    assert.ok(betShare > 0.9, `bet share ${betShare}`);
+      assert.ok(betShare(strategy) > 0.9, `bet share ${betShare(strategy)}`);
+    });
+
+    it(`checks air back more often than the nuts on a ${spot} river`, () => {
+      const strategy = refinedStrategy(
+        riverDecision(BUTTON, SEVEN_HIGH, BROADWAY_BOARD, [...actions]),
+      );
+
+      assert.ok(betShare(strategy) < 0.6, `bet share ${betShare(strategy)}`);
+    });
+  }
+
+  it("answers the first player to act on a three-way river", () => {
+    const strategy = refinedStrategy(
+      riverDecision(
+        SMALL_BLIND,
+        ROYAL_FLUSH,
+        ROYAL_BOARD,
+        THREE_WAY_TO_SMALL_BLIND,
+      ),
+    );
+    const total = strategy.reduce((sum, choice) => sum + choice.p, 0);
+
+    assert.ok(Math.abs(total - 1) < 1e-5);
   });
 
-  it("checks air back more often than the nuts", () => {
-    const betShare = checkedToButtonOnRiver(
-      ["7c", "2d"],
-      ["As", "Ks", "Qs", "Jc", "9h"],
-    );
+  it("leaves a river to the blueprint when no villain would play to it", () => {
+    const state = reconstructStateFromRequest({
+      id: 1,
+      button: BUTTON,
+      stacks: [350, 350, 350, 10000, 10000, 10000],
+      seat: BUTTON,
+      hole: ["2h", "3d"],
+      board: ["As", "Ks", "Qs", "Js", "Ts"],
+      actions: [...THREE_WAY_TO_SMALL_BLIND, { type: "raise", to: 100 }, FOLD],
+    }).state;
+    const legal = computeLegalActions(state);
 
-    assert.ok(betShare < 0.6, `bet share ${betShare}`);
+    assert.equal(
+      refineRiverProbs(state, legal, new Float32Array(NUM_ACTIONS)),
+      undefined,
+    );
   });
 });
