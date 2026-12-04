@@ -4,34 +4,34 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
-import { createBotEngine } from "../../src/backend/bot-engine.js";
-import { writeSyntheticDcp } from "./deepcfr-fixtures.js";
+import { createBotEngine } from "../../../src/backend/bot-engine.js";
+import { writeSyntheticDcp } from "./fixtures.js";
 import {
   decideRequest,
   loadPolicyModel,
-} from "../../src/backend/deepcfr/model.js";
-import { reconstructStateFromRequest } from "../../src/backend/deepcfr/request.js";
-import { loadRiverRangeNet } from "../../src/backend/deepcfr/river-range-net.js";
+} from "../../../src/backend/deepcfr/model.js";
+import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
+import { loadRiverRangeNet } from "../../../src/backend/deepcfr/river-range-net.js";
 import {
   RIVER_COMBOS,
   buildRiverCombos,
-} from "../../src/backend/deepcfr/river-ranges.js";
-import { evalRiverTerminal } from "../../src/backend/deepcfr/river-terminals.js";
+} from "../../../src/backend/deepcfr/river-ranges.js";
+import { evalRiverTerminal } from "../../../src/backend/deepcfr/river-terminals.js";
 import {
   NUM_ACTIONS,
   computeLegalActions,
-} from "../../src/backend/deepcfr/state.js";
-import { refineTurnProbs } from "../../src/backend/deepcfr/turn-search.js";
+} from "../../../src/backend/deepcfr/state.js";
+import { refineTurnProbs } from "../../../src/backend/deepcfr/turn-search.js";
 
 const SERVE_PATH = new URL(
-  "../../src/backend/deepcfr/serve.js",
+  "../../../src/backend/deepcfr/serve.js",
   import.meta.url,
 ).pathname;
 
 /**
- * @typedef {import("../../src/backend/poker/types.js").Cents} Cents
- * @typedef {import("../../src/backend/deepcfr/cards.js").CardId} CardId
- * @typedef {import("../../src/backend/deepcfr/model.js").StrategyChoice} StrategyChoice
+ * @typedef {import("../../../src/backend/poker/types.js").Cents} Cents
+ * @typedef {import("../../../src/backend/deepcfr/cards.js").CardId} CardId
+ * @typedef {import("../../../src/backend/deepcfr/model.js").StrategyChoice} StrategyChoice
  */
 
 /** @param {() => boolean} condition */
@@ -43,7 +43,7 @@ async function waitFor(condition) {
 describe("Node Deep CFR inference engine", () => {
   /** @type {string[]} */
   const tmpDirs = [];
-  /** @type {import("../../src/backend/bot-engine.js").BotEngine | undefined} */
+  /** @type {import("../../../src/backend/bot-engine.js").BotEngine | undefined} */
   let engine;
 
   afterEach(() => {

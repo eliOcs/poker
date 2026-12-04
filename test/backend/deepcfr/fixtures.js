@@ -1,5 +1,5 @@
 import fs from "node:fs";
-import { NLHE_FEATURE_DIM } from "../../src/backend/deepcfr/features.js";
+import { NLHE_FEATURE_DIM } from "../../../src/backend/deepcfr/features.js";
 
 /**
  * @typedef {[number, number, number, number, number, number, number, number]} EightBiases

@@ -6,10 +6,10 @@ import path from "node:path";
 import {
   decideRequest,
   loadPolicyModel,
-} from "../../src/backend/deepcfr/model.js";
-import { encodeDcp, setTensor, syntheticDcp } from "./deepcfr-fixtures.js";
+} from "../../../src/backend/deepcfr/model.js";
+import { encodeDcp, setTensor, syntheticDcp } from "./fixtures.js";
 
-/** @typedef {import("./deepcfr-fixtures.js").Dcp} Dcp */
+/** @typedef {import("./fixtures.js").Dcp} Dcp */
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-model-"));
 after(() => fs.rmSync(dir, { recursive: true, force: true }));

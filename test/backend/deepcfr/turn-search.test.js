@@ -1,33 +1,33 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
-import { ALL_CARD_IDS, parseCard } from "../../src/backend/deepcfr/cards.js";
-import { reconstructStateFromRequest } from "../../src/backend/deepcfr/request.js";
+import { ALL_CARD_IDS, parseCard } from "../../../src/backend/deepcfr/cards.js";
+import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import {
   NUM_CARDS,
   RIVER_COMBOS,
   TURN_COMBOS,
   buildBoardCombos,
   estimateTurnEntryRanges,
-} from "../../src/backend/deepcfr/river-ranges.js";
+} from "../../../src/backend/deepcfr/river-ranges.js";
 import {
   NUM_ACTIONS,
   computeLegalActions,
-} from "../../src/backend/deepcfr/state.js";
+} from "../../../src/backend/deepcfr/state.js";
 import {
   createMiniRiverState,
   evalMiniRiverAcrossRunouts,
-} from "../../src/backend/deepcfr/turn-mini-river.js";
+} from "../../../src/backend/deepcfr/turn-mini-river.js";
 import {
   refineTurnProbs,
   selectStratifiedRivers,
-} from "../../src/backend/deepcfr/turn-search.js";
+} from "../../../src/backend/deepcfr/turn-search.js";
 
-/** @param {readonly [import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId]} board4 */
+/** @param {readonly [import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId]} board4 */
 function buildTurnComboPairs(board4) {
   const dead = new Set(board4);
-  /** @type {import("../../src/backend/deepcfr/cards.js").CardId[]} */
+  /** @type {import("../../../src/backend/deepcfr/cards.js").CardId[]} */
   const c0 = [];
-  /** @type {import("../../src/backend/deepcfr/cards.js").CardId[]} */
+  /** @type {import("../../../src/backend/deepcfr/cards.js").CardId[]} */
   const c1 = [];
   for (let i = 0; i < ALL_CARD_IDS.length; i += 1) {
     const a = ALL_CARD_IDS[i];
@@ -101,7 +101,7 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
   });
 
   it("weights stratified river runouts to match exact texture stratum deck probabilities", () => {
-    /** @type {readonly [import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId]} */
+    /** @type {readonly [import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId]} */
     const board4 = [
       parseCard("Qh"),
       parseCard("Jh"),
@@ -205,7 +205,7 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
 
   it("extracts continuation value above static showdown for a polarized range on non-all-in river leaves", () => {
     assert.throws(() => createMiniRiverState(1, 0, 0), /remaining stack/);
-    /** @type {readonly [import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId, import("../../src/backend/deepcfr/cards.js").CardId]} */
+    /** @type {readonly [import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId]} */
     const board4 = [
       parseCard("As"),
       parseCard("Kh"),

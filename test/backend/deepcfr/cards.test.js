@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import {
   evaluateHand5to7,
   parseCard,
-} from "../../src/backend/deepcfr/cards.js";
+} from "../../../src/backend/deepcfr/cards.js";
 
 /** @param {string} cards */
 function score(cards) {
