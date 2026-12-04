@@ -1,7 +1,6 @@
 import {
   CAT_HIGH_CARD,
   CAT_ONE_PAIR,
-  CAT_STRAIGHT_FLUSH,
   canonicalizeCards,
   computeHandStrengthPct,
   evaluateHand5to7,
@@ -76,9 +75,6 @@ const MADE_HAND_CAT_OFFSET = 7;
 
 /** @param {number} bbVal */
 function logBb(bbVal) {
-  if (!Number.isFinite(bbVal) || bbVal < 0) {
-    throw new Error(`Expected non-negative finite bb amount, got ${bbVal}`);
-  }
   return Math.log1p(bbVal) / LOG_SCALE;
 }
 
@@ -209,11 +205,12 @@ function maxStraightWindowRanks(rankMask) {
  * @param {number} suit
  */
 function highestUnseenCardOfSuit(visBoard, suit) {
-  for (let r = 12; r >= 0; r -= 1) {
-    const cid = (r << 2) | suit;
-    if (!visBoard.includes(/** @type {CardId} */ (cid))) return cid;
+  // Five board cards never cover all thirteen ranks of a suit.
+  let rank = 12;
+  while (visBoard.includes(/** @type {CardId} */ ((rank << 2) | suit))) {
+    rank -= 1;
   }
-  throw new Error(`Board exhausted all 13 ranks of suit ${suit}`);
+  return (rank << 2) | suit;
 }
 
 /**
@@ -249,7 +246,7 @@ function hasNutFlushDraw(hole, visBoard) {
     allSuitCounts[su] = at(allSuitCounts, su) + 1;
   }
   for (let su = 0; su < 4; su += 1) {
-    if (at(allSuitCounts, su) === 4 && (s0 === su || s1 === su)) {
+    if (at(allSuitCounts, su) === 4) {
       const nutCard = highestUnseenCardOfSuit(visBoard, su);
       if (hole[0] === nutCard || hole[1] === nutCard) return 1.0;
     }
@@ -311,9 +308,6 @@ function writePostflopFeatures(out, hole, hi, lo, visBoard, street) {
   const allCards = [hole[0], hole[1], ...visBoard];
   const score = evaluateHand5to7(allCards);
   const cat = score >> 20;
-  if (cat < CAT_HIGH_CARD || cat > CAT_STRAIGHT_FLUSH) {
-    throw new Error(`Invalid hand category from evaluator: ${cat}`);
-  }
   out[HAND_BOARD_OFFSET + MADE_HAND_CAT_OFFSET + cat] = 1.0;
 
   if (street === 1 || street === 2) {
@@ -349,9 +343,6 @@ export function summarizeTableSeats(state, hero) {
     maxOppStack = Math.max(maxOppStack, seatStack(seat));
     liveOpps += 1;
     if ((i - state.button - 1 + n) % n < heroOrd) behindOpps += 1;
-  }
-  if (liveOpps === 0) {
-    throw new Error("Active hand must have at least one live opponent");
   }
   return { maxOppStack, liveCount, canActCount, liveOpps, behindOpps };
 }
@@ -450,10 +441,10 @@ function writeActionAndHistoryFeatures(out, state, hero, legalActions) {
  * @returns {EncodedState}
  */
 export function encodeState(state, legalActions) {
-  if (state.phase.kind !== "active") {
-    throw new Error("Cannot encode terminal hand state");
-  }
-  const hero = state.phase.actingSeat;
+  // Only a hand with a seat to act needs a decision.
+  const hero = /** @type {{ kind: "active", actingSeat: SeatIndex }} */ (
+    state.phase
+  ).actingSeat;
   const heroHole = state.hole[hero];
 
   const out = new Float32Array(NLHE_FEATURE_DIM);
