@@ -2,6 +2,7 @@ import * as Betting from "./betting.js";
 import * as Showdown from "./showdown.js";
 import * as Actions from "./actions.js";
 import * as ActionClock from "./action-clock.js";
+import * as Seat from "./seat.js";
 import * as HandHistory from "./hand-history/index.js";
 import HandRankings from "./hand-rankings.js";
 import { RUNOUT_DELAY_TICKS } from "./game-constants.js";
@@ -122,12 +123,7 @@ function finishHand(game) {
  */
 function recordShowdownCards(game) {
   for (const seat of game.seats) {
-    if (
-      !seat.empty &&
-      !seat.folded &&
-      !seat.sittingOut &&
-      seat.cards.length > 0
-    ) {
+    if (Seat.isInHand(seat) && seat.cards.length > 0) {
       HandHistory.recordShowdown(game.id, seat.player.id, seat.cards, true);
     }
   }

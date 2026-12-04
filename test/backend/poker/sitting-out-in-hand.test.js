@@ -66,6 +66,37 @@ describe("a tournament player sitting out", () => {
     assert.equal(typeof spectatorView(game).winnerMessage?.handRank, "string");
   });
 
+  it("shows their cards at showdown and records them", (t) => {
+    const game = sitAndGo([0, 1]);
+    const { blinds } = spectatorView(game);
+    game.seats[1].stack = blinds.big - 1;
+    Actions.sitOut(game, { seat: 1 });
+
+    Game.startHand(game);
+    const dealt = seatView(game, 1);
+    assert.ok(dealt && !dealt.empty);
+    act(game, 0, "call");
+    /** @type {ReturnType<typeof spectatorView>["seats"][number] | undefined} */
+    let shownAfterHand;
+    const messages = runClock(t, game, 30, () => {
+      const view = spectatorView(game);
+      if (view.hand.phase === "waiting") shownAfterHand ??= view.seats[1];
+    });
+
+    assert.ok(shownAfterHand && !shownAfterHand.empty);
+    assert.deepEqual(shownAfterHand.cards, dealt.cards);
+    const ended = messages.find((message) => message.type === "handEnded");
+    assert.ok(ended?.type === "handEnded");
+    assert.deepEqual(
+      ended.historyHand.rounds
+        .flatMap((round) => round.actions)
+        .filter((action) => action.action === "Shows Cards")
+        .map((action) => action.player_id)
+        .sort(),
+      ["player0", "player1"],
+    );
+  });
+
   it("checks when checking is free and folds facing a bet", (t) => {
     const game = sitAndGo([0, 1, 2]);
     Actions.sitOut(game, { seat: 2 });

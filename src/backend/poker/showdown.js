@@ -223,9 +223,7 @@ export function* showdown(game) {
 
   // Mark cards as revealed for all active players
   for (const seat of game.seats) {
-    if (!seat.empty && !seat.folded && !seat.sittingOut) {
-      seat.cardsRevealed = true;
-    }
+    if (Seat.isInHand(seat)) seat.cardsRevealed = true;
   }
 
   yield;
