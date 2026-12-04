@@ -34,16 +34,14 @@ function createEmptyResult() {
 /**
  * Syncs game blinds to match the current tournament level.
  * @param {Game} game
+ * @param {import('./game.js').SitAndGoTournamentState} tournament
  */
-function syncBlinds(game) {
-  if (game.tournament?.kind !== "sitngo") return;
-  const blinds = game.tournament.blindLevels.find(
-    ({ level }) => level === game.tournament?.level,
+function syncBlinds(game, tournament) {
+  const blinds = tournament.blindLevels.find(
+    ({ level }) => level === tournament.level,
   );
   if (!blinds) {
-    throw new Error(
-      `Sit & Go blind schedule has no level ${game.tournament.level}`,
-    );
+    throw new Error(`Sit & Go blind schedule has no level ${tournament.level}`);
   }
   game.blinds = { ante: blinds.ante, small: blinds.small, big: blinds.big };
 }
@@ -79,7 +77,7 @@ export function tick(game) {
   result.completedLevel = clockResult.completedLevel;
 
   if (clockResult.levelChanged) {
-    syncBlinds(game);
+    syncBlinds(game, game.tournament);
   }
 
   return result;
