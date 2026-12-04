@@ -140,9 +140,7 @@ function parseDollarsToCents(value, label) {
   ) {
     throw new Error(`invalid ${label}`);
   }
-  const cents = toCents(value);
-  if (!Number.isSafeInteger(cents)) throw new Error(`invalid ${label}`);
-  return cents;
+  return toCents(value);
 }
 
 /**

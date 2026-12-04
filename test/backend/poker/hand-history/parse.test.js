@@ -1,0 +1,304 @@
+import { describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { parseRecordedHand } from "../../../../src/backend/poker/hand-history/parse.js";
+
+const MAX_SAFE_DOLLARS = Number.MAX_SAFE_INTEGER / 100;
+
+/** A hand the small blind folds to the big blind, as an OHH file holds it. */
+function foldedHand() {
+  return {
+    game_number: "g-1",
+    table_size: 6,
+    dealer_seat: 1,
+    small_blind_amount: 1,
+    big_blind_amount: 2,
+    ante_amount: 0,
+    players: [
+      { id: "p1", seat: 1, name: "Alice", starting_stack: 100 },
+      { id: "p2", seat: 2, name: "Bob", starting_stack: 100 },
+    ],
+    rounds: [
+      {
+        id: 0,
+        street: "Preflop",
+        actions: [
+          { action_number: 1, player_id: "p1", action: "Post SB", amount: 1 },
+          { action_number: 2, player_id: "p2", action: "Post BB", amount: 2 },
+          { action_number: 3, player_id: "p1", action: "Fold" },
+        ],
+      },
+    ],
+    pots: [
+      {
+        number: 0,
+        amount: 3,
+        player_wins: [{ player_id: "p2", win_amount: 3, contributed_rake: 0 }],
+      },
+    ],
+  };
+}
+
+const sitAndGoInfo = {
+  tournament_number: "g",
+  name: "Sit & Go",
+  start_date_utc: "2026-02-07T08:00:00.000Z",
+  currency: "USD",
+  buyin_amount: 10,
+  fee_amount: 0,
+  initial_stack: 5000,
+  type: "SnG",
+  speed: { type: "turbo", round_time: 10 },
+};
+
+/**
+ * @param {(hand: any) => void} change
+ * @param {string} [gameId]
+ */
+function parseChanged(change, gameId = "g") {
+  const hand = foldedHand();
+  change(hand);
+  return parseRecordedHand(hand, gameId);
+}
+
+/** @type {[string, (hand: any) => void, RegExp][]} */
+const REFUSED = [
+  [
+    "a player that is not an object",
+    (h) => (h.players[0] = "p1"),
+    /invalid player in g-1/,
+  ],
+  [
+    "players that are not a list",
+    (h) => (h.players = {}),
+    /invalid players in g-1/,
+  ],
+  [
+    "a player without an id",
+    (h) => (h.players[0].id = ""),
+    /invalid player.id/,
+  ],
+  [
+    "a table name that is not text",
+    (h) => (h.table_name = 5),
+    /invalid table_name/,
+  ],
+  [
+    "an action numbered below 1",
+    (h) => (h.rounds[0].actions[0].action_number = 0),
+    /invalid action_number/,
+  ],
+  [
+    "a negative stack",
+    (h) => (h.players[0].starting_stack = -1),
+    /invalid starting_stack/,
+  ],
+  [
+    "a stack beyond whole cents",
+    (h) => (h.players[0].starting_stack = MAX_SAFE_DOLLARS * 2),
+    /invalid starting_stack/,
+  ],
+  [
+    "a player name that is not text",
+    (h) => (h.players[0].name = 5),
+    /invalid player.name/,
+  ],
+  [
+    "a start time that is not a timestamp",
+    (h) => (h.start_date_utc = "yesterday"),
+    /invalid start_date_utc/,
+  ],
+  [
+    "a start time on a day the month lacks",
+    (h) => (h.start_date_utc = "2026-02-30T00:00:00Z"),
+    /invalid start_date_utc/,
+  ],
+  [
+    "a hand number beyond safe integers",
+    (h) => (h.game_number = "g-9007199254740991"),
+    /hand number out of safe integer range/,
+  ],
+  [
+    "the same player twice",
+    (h) => (h.players[1].id = "p1"),
+    /duplicate player.id p1/,
+  ],
+  [
+    "two players in one seat",
+    (h) => (h.players[1].seat = 1),
+    /invalid player.seat 1/,
+  ],
+  ["a single player", (h) => h.players.pop(), /fewer than 2 players/],
+  [
+    "an action by someone not at the table",
+    (h) => (h.rounds[0].actions[2].player_id = "p9"),
+    /unknown action player_id p9/,
+  ],
+  [
+    "an unknown action",
+    (h) => (h.rounds[0].actions[2].action = "Dance"),
+    /unknown action tag Dance/,
+  ],
+  [
+    "an amount on a fold",
+    (h) => (h.rounds[0].actions[2].amount = 1),
+    /unexpected amount on Fold/,
+  ],
+  [
+    "the same street twice",
+    (h) => h.rounds.push({ ...h.rounds[0], id: 1 }),
+    /duplicate street/,
+  ],
+  ["no rounds", (h) => (h.rounds = []), /missing rounds/],
+  [
+    "a pot won by someone not at the table",
+    (h) => (h.pots[0].player_wins[0].player_id = "p9"),
+    /unknown win.player_id p9/,
+  ],
+  [
+    "a pot paid out differently from its amount",
+    (h) => (h.pots[0].player_wins[0].win_amount = 2),
+    /pot payouts do not match pot amount/,
+  ],
+  [
+    "a limit other than no-limit",
+    (h) => (h.bet_limit = { bet_type: "PL" }),
+    /unsupported bet_limit.bet_type PL/,
+  ],
+  [
+    "an unknown tournament type",
+    (h) => (h.tournament_info = { ...sitAndGoInfo, type: "Freeroll" }),
+    /unsupported tournament_info.type Freeroll/,
+  ],
+  [
+    "a level time that is not positive",
+    (h) =>
+      (h.tournament_info = {
+        ...sitAndGoInfo,
+        speed: { type: "turbo", round_time: 0 },
+      }),
+    /speed.round_time/,
+  ],
+  [
+    "a tournament flag that is not true or false",
+    (h) => (h.tournament = "yes"),
+    /invalid tournament/,
+  ],
+  [
+    "tournament details on a hand marked not a tournament",
+    (h) =>
+      Object.assign(h, { tournament: false, tournament_info: sitAndGoInfo }),
+    /inconsistent tournament_info/,
+  ],
+  [
+    "a hand marked a tournament without its details",
+    (h) => (h.tournament = true),
+    /missing tournament_info/,
+  ],
+  [
+    "an unknown game",
+    (h) => (h.game_type = "Omaha"),
+    /unsupported game_type Omaha/,
+  ],
+  [
+    "a player putting in more than their stack",
+    (h) => (h.players[1].starting_stack = 1),
+    /p2 contributions exceed starting_stack/,
+  ],
+  [
+    "a raise below what the player already put in",
+    (h) =>
+      (h.rounds[0].actions[2] = {
+        action_number: 3,
+        player_id: "p2",
+        action: "Raise",
+        amount: 1,
+      }),
+    /decreases commitment/,
+  ],
+  [
+    "pots that do not add up to what was put in",
+    (h) => (h.pots[0].amount = h.pots[0].player_wins[0].win_amount = 4),
+    /recorded pots \(400\) do not match contributions \(300\)/,
+  ],
+  [
+    "no money put in",
+    (h) => {
+      h.rounds[0].actions = [
+        { action_number: 1, player_id: "p1", action: "Fold" },
+      ];
+      h.pots = [];
+    },
+    /no recorded contributions/,
+  ],
+  [
+    "a big blind of nothing",
+    (h) => (h.big_blind_amount = 0),
+    /big_blind_amount must be positive/,
+  ],
+  [
+    "a small blind above the big blind",
+    (h) => (h.small_blind_amount = 3),
+    /invalid small_blind_amount/,
+  ],
+  [
+    "winnings beyond safe integers",
+    (h) => {
+      for (const player of h.players) player.starting_stack = MAX_SAFE_DOLLARS;
+      h.pots[0].player_wins[0].win_amount = MAX_SAFE_DOLLARS;
+      h.pots[0].amount = MAX_SAFE_DOLLARS;
+      h.rounds[0].actions[1].amount = MAX_SAFE_DOLLARS - 1;
+    },
+    /overflow/,
+  ],
+];
+
+describe("parsing a recorded hand", () => {
+  it("reads a hand as recorded", () => {
+    const hand = parseRecordedHand(foldedHand(), "g");
+
+    assert.equal(hand.handNumber, 1);
+    assert.equal(hand.dealer_seat, 0);
+    assert.deepEqual(hand.players[1], {
+      id: "p2",
+      seat: 1,
+      name: "Bob",
+      starting_stack: 10000,
+    });
+  });
+
+  it("refuses a hand from another game", () => {
+    assert.throws(
+      () => parseChanged(() => {}, "other"),
+      /game_number g-1 does not belong to game other/,
+    );
+  });
+
+  it("refuses a hand that is not an object", () => {
+    assert.throws(() => parseRecordedHand([], "g"), /invalid hand/);
+  });
+
+  for (const [what, change, error] of REFUSED) {
+    it(`refuses ${what}`, () => {
+      assert.throws(() => parseChanged(change), error);
+    });
+  }
+
+  it("reads what a hand may leave out: ante, rake, tournament and game type", () => {
+    const hand = parseChanged((h) => {
+      delete h.ante_amount;
+      delete h.pots[0].player_wins[0].contributed_rake;
+      h.tournament = false;
+      h.game_type = "Holdem";
+    });
+
+    assert.equal(hand.ante_amount, 0);
+    assert.equal(hand.pots[0]?.player_wins[0]?.contributed_rake, 0);
+    assert.equal(hand.tournament, false);
+  });
+
+  it("reads a tournament speed recorded by its value as well as its label", () => {
+    const hand = parseChanged((h) => (h.tournament_info = sitAndGoInfo));
+
+    assert.equal(hand.tournament_info?.speed.type, "turbo");
+  });
+});
