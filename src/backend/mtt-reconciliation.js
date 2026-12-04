@@ -82,11 +82,10 @@ function getBreakCandidate(activeTables) {
 }
 
 /**
- * @param {ManagedTournament} tournament
  * @param {Array<{ table: ManagedTable, game: Game, activePlayers: number }>} destinationTables
  * @returns {{ table: ManagedTable, game: Game, activePlayers: number } | undefined}
  */
-function getReadyDestinationTable(tournament, destinationTables) {
+function getReadyDestinationTable(destinationTables) {
   return sortBySmallestTable(
     destinationTables
       .map((entry) => ({
@@ -96,7 +95,7 @@ function getReadyDestinationTable(tournament, destinationTables) {
       .filter(
         (entry) =>
           isTableReadyForRebalance(entry.game) &&
-          findAvailableSeat(entry.game, tournament) !== undefined,
+          findAvailableSeat(entry.game) !== undefined,
       ),
   )[0];
 }
@@ -116,13 +115,12 @@ function collapseTableIntoDestinations(
   changedTables,
   playerMoves,
 ) {
-  const activeSeats = getActiveSeatIndexes(
-    tournament,
-    breakCandidate.game,
-  ).sort((a, b) => b - a);
+  const activeSeats = getActiveSeatIndexes(breakCandidate.game).sort(
+    (a, b) => b - a,
+  );
 
   for (const seatIndex of activeSeats) {
-    const destination = getReadyDestinationTable(tournament, destinationTables);
+    const destination = getReadyDestinationTable(destinationTables);
     if (!destination) {
       return false;
     }
@@ -239,7 +237,7 @@ export function balanceWaitingTables(
 
     // Every player with chips at a tournament table is a seated entrant.
     const sourceSeatIndex = /** @type {number} */ (
-      Math.max(...getActiveSeatIndexes(tournament, fullest.game))
+      Math.max(...getActiveSeatIndexes(fullest.game))
     );
 
     playerMoves.push(
@@ -261,7 +259,7 @@ function seatWaitingEntrants(tournament, games, changedTables, playerMoves) {
     const destination = sortBySmallestTable(
       getOpenTables(tournament, games).flatMap((entry) => {
         if (!isTableReadyForRebalance(entry.game)) return [];
-        const seatIndex = findAvailableSeat(entry.game, tournament);
+        const seatIndex = findAvailableSeat(entry.game);
         return seatIndex === undefined ? [] : [{ ...entry, seatIndex }];
       }),
     )[0];

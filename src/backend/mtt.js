@@ -331,10 +331,9 @@ export function createMttManager({
     );
 
     for (const entry of tablesInMoveOrder) {
-      const activeSeatIndexes = getActiveSeatIndexes(
-        tournament,
-        entry.game,
-      ).sort((a, b) => a - b);
+      const activeSeatIndexes = getActiveSeatIndexes(entry.game).sort(
+        (a, b) => a - b,
+      );
       for (const seatIndex of activeSeatIndexes) {
         playerMoves.push(
           movePlayer(tournament, entry.game, seatIndex, finalGame),

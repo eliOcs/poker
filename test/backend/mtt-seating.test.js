@@ -6,7 +6,10 @@ import {
   getRemainingEntrants,
   getSeatedContenders,
   getWaitingEntrants,
+  movePlayer,
+  seatEntrantAtTable,
 } from "../../src/backend/mtt-seating.js";
+import { seatView } from "./poker/test-helpers.js";
 
 describe("mtt entrant populations", () => {
   it("names waiting, seated, and remaining entrant populations explicitly", () => {
@@ -45,6 +48,28 @@ describe("mtt entrant populations", () => {
       ),
       ["waiting-first", "seated", "waiting-later", "winner"],
     );
+  });
+
+  it("keeps a player's avatar when seating and moving them", () => {
+    const from = PokerGame.create({ seats: 2 });
+    const to = PokerGame.create({ seats: 2 });
+    const entrant = {
+      ...createEntrant("p1", "registered", 0),
+      avatarRevision: "rev1",
+    };
+    const tournament =
+      /** @type {import("../../src/backend/mtt.js").ManagedTournament} */ (
+        /** @type {unknown} */ ({
+          id: "mtt1",
+          entrants: new Map([["p1", entrant]]),
+        })
+      );
+
+    seatEntrantAtTable(from, entrant, 1);
+    movePlayer(tournament, from, 1, to);
+
+    assert.equal(seatView(to, 0).player?.avatarRevision, "rev1");
+    assert.equal(seatView(from, 1).empty, true);
   });
 });
 

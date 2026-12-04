@@ -10,36 +10,30 @@ import { findSeatIndex } from "./poker/seat-index.js";
 
 /**
  * @param {ManagedTournament} tournament
- * @param {string} [tableId]
+ * @param {TournamentEntrant} entrant - seated
  * @returns {number}
  */
-export function getTableCreatedOrder(tournament, tableId) {
-  if (!tableId) return Number.MAX_SAFE_INTEGER;
-  const table = tournament.tables.find((entry) => entry.tableId === tableId);
-  return table?.createdOrder ?? Number.MAX_SAFE_INTEGER;
+function getTableCreatedOrder(tournament, entrant) {
+  const table = tournament.tables.find(
+    (entry) => entry.tableId === entrant.tableId,
+  );
+  return /** @type {import('./mtt.js').ManagedTable} */ (table).createdOrder;
 }
 
 /**
+ * A seated entrant always holds the seat it records.
  * @param {Map<string, Game>} games
- * @param {TournamentEntrant} entrant
- * @returns {{ game: Game, seat: import("./poker/seat.js").OccupiedSeat } | undefined}
+ * @param {TournamentEntrant} entrant - seated
+ * @returns {{ game: Game, seat: import("./poker/seat.js").OccupiedSeat }}
  */
 export function getEntrantSeatContext(games, entrant) {
-  if (entrant.tableId === undefined || entrant.seatIndex === undefined) {
-    return;
-  }
-  const game = games.get(entrant.tableId);
-  if (!game) {
-    return;
-  }
-  const seat = game.seats[entrant.seatIndex];
-  if (!seat || seat.empty) {
-    return;
-  }
-  return {
-    game,
-    seat: /** @type {import("./poker/seat.js").OccupiedSeat} */ (seat),
-  };
+  const game = /** @type {Game} */ (
+    games.get(/** @type {string} */ (entrant.tableId))
+  );
+  const seat = /** @type {import("./poker/seat.js").OccupiedSeat} */ (
+    game.seats[/** @type {number} */ (entrant.seatIndex)]
+  );
+  return { game, seat };
 }
 
 /**
@@ -62,8 +56,7 @@ export function getSeatedContenders(tournament, games) {
     if (entrant.status !== "seated") {
       return false;
     }
-    const seatContext = getEntrantSeatContext(games, entrant);
-    return seatContext !== undefined && seatContext.seat.stack > 0;
+    return getEntrantSeatContext(games, entrant).seat.stack > 0;
   });
 }
 
@@ -87,18 +80,12 @@ export function getRemainingEntrants(tournament, games) {
 }
 
 /**
+ * Eliminated players leave their seats empty.
  * @param {Game} game
- * @param {ManagedTournament} tournament
  * @returns {import("./poker/seat-index.js").SeatIndex | undefined} undefined if the table is full
  */
-export function findAvailableSeat(game, tournament) {
-  return findSeatIndex(
-    game.seats,
-    (seat) =>
-      seat.empty ||
-      (seat.stack === 0 &&
-        tournament.entrants.get(seat.player.id)?.status === "eliminated"),
-  );
+export function findAvailableSeat(game) {
+  return findSeatIndex(game.seats, (seat) => seat.empty);
 }
 
 /**
@@ -127,26 +114,14 @@ export function seatEntrantAtTable(game, entrant, seatIndex) {
 }
 
 /**
- * @param {ManagedTournament} tournament
+ * Every player with chips at a tournament table is a seated entrant.
  * @param {Game} game
  * @returns {number[]}
  */
-export function getActiveSeatIndexes(tournament, game) {
-  /** @type {number[]} */
-  const activeSeatIndexes = [];
-  for (let i = 0; i < game.seats.length; i += 1) {
-    const seat = game.seats[i];
-    if (!seat || seat.empty) continue;
-    const occupiedSeat = /** @type {import("./poker/seat.js").OccupiedSeat} */ (
-      seat
-    );
-    if (occupiedSeat.stack <= 0) continue;
-    const entrant = tournament.entrants.get(occupiedSeat.player.id);
-    if (entrant?.status === "seated" || entrant?.status === "winner") {
-      activeSeatIndexes.push(i);
-    }
-  }
-  return activeSeatIndexes;
+export function getActiveSeatIndexes(game) {
+  return game.seats.flatMap((seat, seatIndex) =>
+    !seat.empty && seat.stack > 0 ? [seatIndex] : [],
+  );
 }
 
 /**
@@ -165,15 +140,13 @@ export function movePlayer(
   const sourceSeat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
     sourceGame.seats[sourceSeatIndex]
   );
-  const destinationSeatIndex = findAvailableSeat(destinationGame, tournament);
-  if (destinationSeatIndex === undefined) {
-    throw new Error("destination table has no available seat");
-  }
-
-  const entrant = tournament.entrants.get(sourceSeat.player.id);
-  if (!entrant) {
-    throw new Error("cannot move player without tournament entrant");
-  }
+  // Callers move players only to a table with a free seat.
+  const destinationSeatIndex = /** @type {number} */ (
+    findAvailableSeat(destinationGame)
+  );
+  const entrant = /** @type {TournamentEntrant} */ (
+    tournament.entrants.get(sourceSeat.player.id)
+  );
 
   const movedSeat = Seat.occupied(
     {
@@ -216,17 +189,12 @@ export function compareForcedFinishEntrants(tournament, a, b) {
     return b.stack - a.stack;
   }
   const tableOrderCompare =
-    getTableCreatedOrder(tournament, a.tableId) -
-    getTableCreatedOrder(tournament, b.tableId);
+    getTableCreatedOrder(tournament, a) - getTableCreatedOrder(tournament, b);
   if (tableOrderCompare !== 0) {
     return tableOrderCompare;
   }
-  if (
-    a.seatIndex !== undefined &&
-    b.seatIndex !== undefined &&
-    a.seatIndex !== b.seatIndex
-  ) {
-    return a.seatIndex - b.seatIndex;
-  }
-  return a.playerId.localeCompare(b.playerId);
+  // Two seated entrants at one table hold different seats.
+  return (
+    /** @type {number} */ (a.seatIndex) - /** @type {number} */ (b.seatIndex)
+  );
 }

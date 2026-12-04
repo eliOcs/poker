@@ -34,13 +34,11 @@ export function finishTournament(
 
   forcedEliminations.forEach((entrant, index) => {
     const finishPosition = index + 2;
-    const seatContext = getEntrantSeatContext(games, entrant);
-    if (seatContext) {
-      seatContext.seat.bustedPosition = finishPosition;
-      seatContext.seat.stack = 0;
-      seatContext.seat.bet = 0;
-      seatContext.seat.sittingOut = true;
-    }
+    const { seat } = getEntrantSeatContext(games, entrant);
+    seat.bustedPosition = finishPosition;
+    seat.stack = 0;
+    seat.bet = 0;
+    seat.sittingOut = true;
     entrant.status = "eliminated";
     entrant.stack = 0;
     delete entrant.tableId;
@@ -48,10 +46,7 @@ export function finishTournament(
     entrant.finishPosition = finishPosition;
   });
 
-  const winnerSeatContext =
-    /** @type {{ game: import('./poker/game.js').Game }} */ (
-      getEntrantSeatContext(games, resolvedWinner)
-    );
+  const winnerSeatContext = getEntrantSeatContext(games, resolvedWinner);
 
   const winnerEndedAt = now();
   resolvedWinner.status = "winner";

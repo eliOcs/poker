@@ -326,27 +326,43 @@ describe("mtt rebuy clocks", () => {
     );
   });
 
-  it("places a player busted at another table below the winner once the last decision expires", () => {
+  it("ranks players busted at other tables by stack, then table, then seat, once the last decision expires", () => {
     const { tournamentId, tournament } = createStartedTournament({
-      playerCount: 4,
+      playerCount: 8,
       tableSize: 2,
     });
-    const bustedGame = ctx.games.get(tournament.tables[0].tableId);
-    const otherGame = ctx.games.get(tournament.tables[1].tableId);
-    assert.ok(bustedGame && otherGame);
-    bustSeat(bustedGame, 0);
-    bustSeat(bustedGame, 1);
-    ctx.manager.handleHandFinalized(bustedGame);
-    const loser = bustSeat(otherGame, 0);
+    const [decidingGame, winnerGame, evenGame, unevenGame] =
+      tournament.tables.map(({ tableId }) => {
+        const game = ctx.games.get(tableId);
+        assert.ok(game);
+        return game;
+      });
+    bustSeat(decidingGame, 0);
+    bustSeat(decidingGame, 1);
+    ctx.manager.handleHandFinalized(decidingGame);
+    const busted = [
+      bustSeat(winnerGame, 0),
+      bustSeat(evenGame, 0),
+      bustSeat(evenGame, 1),
+      bustSeat(unevenGame, 0),
+      bustSeat(unevenGame, 1),
+    ].map((seat) => seat.player.id);
+    const biggest = /** @type {string} */ (busted[4]);
+    const entrant = tournament.entrants.get(biggest);
+    assert.ok(entrant);
+    entrant.stack *= 2;
 
     tournament.level = Tournament.BREAK_AFTER_LEVELS[0];
     tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
     tickTournament(tournamentId, ActionClock.CLOCK_DURATION_TICKS);
 
     assert.equal(tournamentView(ctx.manager, tournamentId).status, "finished");
-    assert.equal(
-      entrantView(ctx.manager, tournamentId, loser.player.id).finishPosition,
-      2,
+    assert.deepEqual(
+      [biggest, ...busted.slice(0, 4)].map(
+        (playerId) =>
+          entrantView(ctx.manager, tournamentId, playerId).finishPosition,
+      ),
+      [2, 3, 4, 5, 6],
     );
   });
 
