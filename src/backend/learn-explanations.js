@@ -283,7 +283,9 @@ export function explainLearnHand(
     check: () =>
       "Checking costs nothing and guarantees a flop without risking a limp-reraise.",
   };
-  const recommended = actions.filter((_, i) => (expected[i] ?? 0) > 0);
+  const recommended = actions.filter(
+    (_, i) => /** @type {number} */ (expected[i]) > 0,
+  );
   return [context, ...recommended.map((action) => reasons[action]())].join(" ");
 }
 

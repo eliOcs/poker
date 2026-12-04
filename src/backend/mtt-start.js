@@ -36,8 +36,9 @@ export function createStartingTables(tournament, createTable, ensureTableTick) {
     createdTableIds.push(game.id);
 
     for (let seatIndex = 0; seatIndex < tableSize; seatIndex += 1) {
-      const entrant = entrants[entrantIndex];
-      if (!entrant) break;
+      const entrant = /** @type {(typeof entrants)[number]} */ (
+        entrants[entrantIndex]
+      );
       seatEntrantAtTable(game, entrant, seatIndex);
       entrantIndex += 1;
     }

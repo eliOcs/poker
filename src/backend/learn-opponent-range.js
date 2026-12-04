@@ -35,7 +35,11 @@ export function conditionLearnRange(
           frequency: range.hands[hand]?.[actionIndex] ?? 0,
           ...(openingRange
             ? {
-                openingFrequency: openingRange.hands[hand]?.[openingIndex] ?? 0,
+                openingFrequency: /** @type {number} */ (
+                  /** @type {number[]} */ (openingRange.hands[hand])[
+                    openingIndex
+                  ]
+                ),
               }
             : {}),
           combinations,

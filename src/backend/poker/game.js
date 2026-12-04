@@ -330,12 +330,12 @@ export function createMttTable({
   const tournamentSchedule = Tournament.copyTournamentSchedule(
     schedule ?? Tournament.createDefaultTournamentSchedule(speed),
   );
-  const initialBlinds = tournamentSchedule.blindLevels.find(
-    (blindLevel) => blindLevel.level === level,
-  );
-  if (!initialBlinds) {
-    throw new Error(`Tournament blind schedule has no level ${level}`);
-  }
+  const initialBlinds =
+    /** @type {(typeof tournamentSchedule.blindLevels)[number]} */ (
+      tournamentSchedule.blindLevels.find(
+        (blindLevel) => blindLevel.level === level,
+      )
+    );
   const blinds = {
     ante: initialBlinds.ante,
     small: initialBlinds.small,

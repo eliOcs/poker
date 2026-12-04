@@ -26,8 +26,9 @@ export function collectBustedEntrants(tournament, game) {
     const occupiedSeat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
       seat
     );
-    const entrant = tournament.entrants.get(occupiedSeat.player.id);
-    if (!entrant) continue;
+    const entrant = /** @type {import('./mtt.js').TournamentEntrant} */ (
+      tournament.entrants.get(occupiedSeat.player.id)
+    );
 
     entrant.name = occupiedSeat.player.name ?? entrant.name;
     entrant.handsPlayed = occupiedSeat.handsPlayed;

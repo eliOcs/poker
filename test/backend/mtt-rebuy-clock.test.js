@@ -132,6 +132,24 @@ describe("mtt rebuy clocks", () => {
     assert.equal(acceptedRebuys(ctx.manager, tournamentId), 1);
   });
 
+  it("lets a player who has decided to rebuy call the clock on the others", () => {
+    const { tournamentId, tournament } = createStartedTournament();
+    const game = ctx.games.get(tournament.tables[0].tableId);
+    assert.ok(game);
+    const rebuyer = bustSeat(game, 1);
+    bustSeat(game, 2);
+    ctx.manager.handleHandFinalized(game);
+
+    ctx.manager.handleTableAction(rebuyer.player, game, "rebuy");
+    tickTournament(tournamentId, ActionClock.CLOCK_WAIT_TICKS);
+
+    assert.deepEqual(playerView(game, rebuyer.player).seats[1].actions, [
+      { action: "callClock" },
+      { action: "emote" },
+      { action: "chat" },
+    ]);
+  });
+
   it("starts an inactive clock at cutoff and advances the break concurrently", () => {
     const { tournamentId, tournament } = createStartedTournament();
     const game = ctx.games.get(tournament.tables[0].tableId);

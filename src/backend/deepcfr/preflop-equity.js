@@ -54,10 +54,8 @@ export function lookupPreflopEquities(hole) {
   const hi = Math.max(r0, r1);
   const lo = Math.min(r0, r1);
   const idx = (hole[0] & 3) === (hole[1] & 3) ? hi * 13 + lo : lo * 13 + hi;
-  const hu = PREFLOP_EQUITY_HU[idx];
-  const sixMax = PREFLOP_EQUITY_6MAX[idx];
-  if (hu === undefined || sixMax === undefined) {
-    throw new RangeError(`Preflop equity index ${idx} out of bounds`);
-  }
-  return { hu, sixMax };
+  return {
+    hu: /** @type {number} */ (PREFLOP_EQUITY_HU[idx]),
+    sixMax: /** @type {number} */ (PREFLOP_EQUITY_6MAX[idx]),
+  };
 }

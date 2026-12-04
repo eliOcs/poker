@@ -255,4 +255,24 @@ describe("game engine", () => {
       ]);
     });
   });
+
+  it("names the tournament in the timer log of a multi-table tournament table", (t) => {
+    const game = PokerGame.createMttTable({ tournamentId: "tournament-1" });
+    const lines = [];
+    t.mock.method(console, "log", (/** @type {string} */ line) => {
+      lines.push(line);
+    });
+
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    t.after(() => PokerGame.stopGameTick(game));
+    game.countdown = COUNTDOWN_TICKS;
+
+    PokerGame.ensureGameTick(game, () => ({
+      recipients: 0,
+      maxPayloadBytes: 0,
+    }));
+    t.mock.timers.tick(TIMER_INTERVAL);
+
+    assert.ok(lines.some((line) => line.includes("tournament-1")));
+  });
 });
