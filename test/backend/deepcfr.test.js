@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createBotEngine } from "../../src/backend/bot-engine.js";
-import { NLHE_FEATURE_DIM } from "../../src/backend/deepcfr/features.js";
+import { writeSyntheticDcp } from "./deepcfr-fixtures.js";
 import {
   decideRequest,
   loadPolicyModel,
@@ -29,116 +29,10 @@ const SERVE_PATH = new URL(
 ).pathname;
 
 /**
- * @typedef {[number, number, number, number, number, number, number, number]} EightBiases
  * @typedef {import("../../src/backend/poker/types.js").Cents} Cents
  * @typedef {import("../../src/backend/deepcfr/cards.js").CardId} CardId
  * @typedef {import("../../src/backend/deepcfr/model.js").StrategyChoice} StrategyChoice
  */
-
-/**
- * @param {number} totalFloats
- * @param {EightBiases | undefined} headBias
- */
-function buildSyntheticPayload(totalFloats, headBias) {
-  const payload = Buffer.alloc(totalFloats * 4);
-  if (headBias) {
-    const biasOffset = (totalFloats - headBias.length) * 4;
-    for (const [i, bias] of headBias.entries()) {
-      payload.writeFloatLE(bias, biasOffset + i * 4);
-    }
-    return payload;
-  }
-  for (let i = 0; i < totalFloats; i += 1) {
-    payload.writeFloatLE(((i % 19) - 9) * 0.01, i * 4);
-  }
-  return payload;
-}
-
-/**
- * @param {string} outPath
- * @param {{ hiddenDim?: number, cardEmbedDim?: number, numBlocks?: number, iteration?: number, headBias?: EightBiases }} [opts]
- */
-function writeSyntheticDcp(
-  outPath,
-  {
-    hiddenDim = 16,
-    cardEmbedDim = 8,
-    numBlocks = 1,
-    iteration = 7,
-    headBias,
-  } = {},
-) {
-  const featureDim = NLHE_FEATURE_DIM;
-  const numActions = 8;
-  const cardOut = cardEmbedDim * 2;
-  /** @type {Array<{ name: string, shape: number[] }>} */
-  const tensors = [
-    { name: "card_branch.rank_emb.weight", shape: [14, cardEmbedDim] },
-    { name: "card_branch.suit_emb.weight", shape: [5, cardEmbedDim] },
-    { name: "card_branch.card_emb.weight", shape: [53, cardEmbedDim] },
-    { name: "card_branch.fc1.weight", shape: [cardOut, cardEmbedDim * 4] },
-    { name: "card_branch.fc1.bias", shape: [cardOut] },
-    { name: "card_branch.fc2.weight", shape: [cardOut, cardOut] },
-    { name: "card_branch.fc2.bias", shape: [cardOut] },
-    { name: "card_branch.norm.weight", shape: [cardOut] },
-    { name: "card_branch.norm.bias", shape: [cardOut] },
-    { name: "bet_fc1.weight", shape: [hiddenDim, featureDim - 7] },
-    { name: "bet_fc1.bias", shape: [hiddenDim] },
-    { name: "bet_fc2.weight", shape: [hiddenDim, hiddenDim] },
-    { name: "bet_fc2.bias", shape: [hiddenDim] },
-    { name: "bet_norm.weight", shape: [hiddenDim] },
-    { name: "bet_norm.bias", shape: [hiddenDim] },
-    { name: "fuse.weight", shape: [hiddenDim, cardOut + hiddenDim] },
-    { name: "fuse.bias", shape: [hiddenDim] },
-  ];
-  for (let i = 0; i < numBlocks; i += 1) {
-    tensors.push(
-      { name: `blocks.${i}.norm.weight`, shape: [hiddenDim] },
-      { name: `blocks.${i}.norm.bias`, shape: [hiddenDim] },
-      { name: `blocks.${i}.fc1.weight`, shape: [hiddenDim, hiddenDim] },
-      { name: `blocks.${i}.fc1.bias`, shape: [hiddenDim] },
-      { name: `blocks.${i}.fc2.weight`, shape: [hiddenDim, hiddenDim] },
-      { name: `blocks.${i}.fc2.bias`, shape: [hiddenDim] },
-    );
-  }
-  tensors.push(
-    { name: "out_norm.weight", shape: [hiddenDim] },
-    { name: "out_norm.bias", shape: [hiddenDim] },
-    { name: "head.weight", shape: [numActions, hiddenDim] },
-    { name: "head.bias", shape: [numActions] },
-  );
-
-  const header = Buffer.from(
-    JSON.stringify({
-      formatVersion: 1,
-      dtype: "float32",
-      iteration,
-      featureDim,
-      numActions,
-      hiddenDim,
-      cardEmbedDim,
-      numBlocks,
-      tensors,
-    }),
-    "utf8",
-  );
-  const magic = Buffer.from("DEEPCFR1", "ascii");
-  const lenBuf = Buffer.alloc(4);
-  lenBuf.writeUInt32LE(header.byteLength, 0);
-  const padLen = (4 - ((magic.byteLength + 4 + header.byteLength) % 4)) % 4;
-  const pad = Buffer.alloc(padLen);
-
-  const totalFloats = tensors.reduce(
-    (sum, t) => sum + t.shape.reduce((p, d) => p * d, 1),
-    0,
-  );
-  const payload = buildSyntheticPayload(totalFloats, headBias);
-
-  fs.writeFileSync(
-    outPath,
-    Buffer.concat([magic, lenBuf, header, pad, payload]),
-  );
-}
 
 /** @param {() => boolean} condition */
 async function waitFor(condition) {

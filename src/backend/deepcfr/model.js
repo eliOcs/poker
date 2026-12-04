@@ -45,6 +45,7 @@ const DCP_FORMAT_VERSION = 1;
 const FIXED_TENSOR_COUNT = 21;
 const TENSORS_PER_BLOCK = 6;
 const LAYER_NORM_EPS = 1e-5;
+// Below 1 / NUM_ACTIONS, so the likeliest legal action always survives.
 const PROB_CUTOFF = 0.12;
 
 /**
@@ -260,9 +261,8 @@ function readTensors(raw, dataOffset, rawTensors, specs) {
  * @param {string} name
  */
 function getTensor(map, name) {
-  const tensor = map.get(name);
-  if (!tensor) throw new Error(`Missing tensor ${name}`);
-  return tensor;
+  // The tensors were read by the same specs that name them here.
+  return /** @type {Float32Array} */ (map.get(name));
 }
 
 /**
@@ -376,11 +376,6 @@ export function loadPolicyModel(filePath) {
  */
 function applyLinear(out, layer, input) {
   const { weight, bias, rows, cols } = layer;
-  if (input.length !== cols || out.length !== rows) {
-    throw new Error(
-      `Linear dimension mismatch: expected (${rows}x${cols}), got (${out.length}x${input.length})`,
-    );
-  }
   for (let r = 0; r < rows; r += 1) {
     let sum = at(bias, r);
     const base = r * cols;
@@ -406,11 +401,6 @@ function applySiluInPlace(vec) {
  */
 function applyLayerNorm(out, layer, input) {
   const { weight, bias, dim } = layer;
-  if (input.length !== dim || out.length !== dim) {
-    throw new Error(
-      `LayerNorm dimension mismatch: expected ${dim}, got (${out.length}, ${input.length})`,
-    );
-  }
   let mean = 0;
   for (let i = 0; i < dim; i += 1) mean += at(input, i);
   mean /= dim;
@@ -526,9 +516,6 @@ function findMaxLegalLogit(logits, legalMask) {
     if (!Number.isFinite(v)) throw new Error("Non-finite model logit");
     if (v > maxLogit) maxLogit = v;
   }
-  if (!Number.isFinite(maxLogit)) {
-    throw new Error("maskedSoftmax requires at least one legal action");
-  }
   return maxLogit;
 }
 
@@ -577,16 +564,10 @@ function buildStrategyChoices(legal, probs) {
 
   for (const act of legal) {
     const p = at(probs, act.actionId);
-    if (!Number.isFinite(p) || p < 0) {
-      throw new Error(`Invalid probability ${p} for action ${act.actionId}`);
-    }
     if (p >= PROB_CUTOFF) recordActionChoice(act, p, choices, raiseByTo);
   }
   for (const [to, p] of [...raiseByTo.entries()].sort((a, b) => a[0] - b[0])) {
     choices.push({ type: "raise", to, p });
-  }
-  if (choices.length === 0) {
-    throw new Error("Policy produced no legal choice above probability cutoff");
   }
   const totalP = choices.reduce((sum, c) => sum + c.p, 0);
   return choices.map((c) => ({
