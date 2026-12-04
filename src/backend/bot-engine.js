@@ -188,7 +188,6 @@ export function createBotEngine({ command, args }) {
       logger.info("bot engine output", { engine: { line } });
     });
     proc.on("close", (code, signal) => {
-      if (proc !== child) return;
       ready = false;
       rejectAll(new Error("bot engine exited"));
       if (closed) return;

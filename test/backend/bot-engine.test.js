@@ -105,6 +105,65 @@ describe("bot engine", () => {
     await assert.rejects(engine.decide(REQUEST), /unknown strategy choice/);
   });
 
+  for (const [answer, error] of /** @type {const} */ ([
+    [
+      '{ strategy: [{ type: "call" }], source: "blueprint" }',
+      /need a probability/,
+    ],
+    ['{ strategy: [], source: "blueprint" }', /at least one choice/],
+    [
+      '{ strategy: [{ type: "call", p: 1 }], source: "guess" }',
+      /unknown strategy source/,
+    ],
+  ])) {
+    it(`rejects the answer ${answer}`, async () => {
+      engine = scriptedEngine(`
+        send({ ready: true });
+        onRequest(({ id }) => send({ id, ...${answer} }));`);
+      await waitFor(() => engine.isReady());
+
+      await assert.rejects(engine.decide(REQUEST), error);
+    });
+  }
+
+  it("logs lines that answer nothing it asked", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    engine = scriptedEngine(`
+      console.log("not json");
+      console.log("[1]");
+      send({ strategy: [] });
+      send({ ready: true });
+      onRequest(({ id }) => {
+        const answer = { id, strategy: [{ type: "call", p: 1 }], source: "blueprint" };
+        send(answer);
+        send(answer);
+      });`);
+    await waitFor(() => engine.isReady());
+
+    await engine.decide(REQUEST);
+    await waitFor(() => errors.mock.callCount() === 4);
+
+    assert.deepEqual(
+      errors.mock.calls.map((call) =>
+        /invalid line/.test(String(call.arguments[0])) ? "invalid" : "unknown",
+      ),
+      ["invalid", "invalid", "unknown", "unknown"],
+    );
+  });
+
+  it("gives up on a stuck request and restarts the engine", async (t) => {
+    engine = scriptedEngine(`
+      send({ ready: true });
+      onRequest(() => {});`);
+    await waitFor(() => engine.isReady());
+    t.mock.timers.enable({ apis: ["setTimeout"] });
+
+    const decision = engine.decide(REQUEST);
+    t.mock.timers.tick(5000);
+
+    await assert.rejects(decision, /timed out/);
+  });
+
   it("rejects a strategy that gives no choice a probability", async () => {
     engine = scriptedEngine(`
       send({ ready: true });

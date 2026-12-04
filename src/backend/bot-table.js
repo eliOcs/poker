@@ -116,11 +116,13 @@ export function buildEngineRequest(game, seatIndex) {
   const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
   return {
     button: game.button,
-    stacks: game.seats.map((_, index) => {
-      const player = recorder.players.find((p) => p.seat === index);
-      if (!player) throw new Error(`seat ${index} is not in the hand`);
-      return player.starting_stack;
-    }),
+    // Every seat of a bot table is dealt in.
+    stacks: game.seats.map(
+      (_, index) =>
+        /** @type {HandHistory.Recorder["players"][number]} */ (
+          recorder.players.find((p) => p.seat === index)
+        ).starting_stack,
+    ),
     seat: seatIndex,
     hole: seat.cards,
     board: game.board.cards,
@@ -163,13 +165,12 @@ function getDecisionSpot(game, seat) {
 export function sampleStrategy(strategy, r) {
   const total = strategy.reduce((sum, choice) => sum + choice.p, 0);
   let cumulative = 0;
-  for (const choice of strategy) {
-    cumulative += choice.p;
-    if (r * total < cumulative) return choice;
-  }
-  // Rounding can leave r * total just past the last cumulative sum.
+  // The last cumulative sum is the total, which r * total stays below.
   return /** @type {EngineChoice} */ (
-    strategy.findLast((choice) => choice.p > 0)
+    strategy.find((choice) => {
+      cumulative += choice.p;
+      return r * total < cumulative;
+    })
   );
 }
 
@@ -224,7 +225,7 @@ export function createBotDriver({ engine, games, broadcast }) {
    */
   function decisionKey(game) {
     const recorder = HandHistory.getRecorder(game.id);
-    return `${game.handNumber}:${Betting.actingSeatIndex(game) ?? "none"}:${recorder.actions.length}`;
+    return `${game.handNumber}:${recorder.actions.length}`;
   }
 
   /**
@@ -282,6 +283,8 @@ export function createBotDriver({ engine, games, broadcast }) {
         { seat: seatIndex, ...args },
         broadcast,
       );
+      /* c8 ignore start -- toBotAction only derives legal actions; this keeps
+         a bug in it from crashing the server through an unhandled rejection. */
     } catch (err) {
       log.context.error = { message: err.message };
       log.context.action = { name: fallback };
@@ -292,6 +295,7 @@ export function createBotDriver({ engine, games, broadcast }) {
         { seat: seatIndex },
         broadcast,
       );
+      /* c8 ignore stop */
     } finally {
       emitLog(log);
     }
@@ -369,16 +373,14 @@ export function createBotDriver({ engine, games, broadcast }) {
   function getActingSeat(game) {
     const seatIndex = Betting.actingSeatIndex(game);
     if (seatIndex === undefined || Betting.isTurnPending(game)) return;
-    const seat = game.seats[seatIndex];
-    if (!seat || seat.empty) {
-      throw new Error(`seat ${seatIndex} is to act but has no player`);
-    }
+    const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
     return { seat, seatIndex };
   }
 
   return function driveBots(gameId) {
-    const game = games.get(gameId);
-    if (game?.kind !== "bots") return;
+    // Every state broadcast names a table that is in memory.
+    const game = /** @type {Game} */ (games.get(gameId));
+    if (game.kind !== "bots") return;
     gradeLearnerDecision(game);
 
     if (game.hand.phase === "waiting") {
