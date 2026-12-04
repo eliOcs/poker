@@ -354,6 +354,26 @@ describe("ws-message-handler", () => {
     assert.equal(seatView(ctx.game, 0).preAction, undefined);
   });
 
+  for (const preAction of [
+    { type: "raiseAny" },
+    { type: "callAmount" },
+    { type: "callAmount", amount: -50 },
+    { type: "callAmount", amount: "50" },
+  ]) {
+    it(`refuses the pre-action ${JSON.stringify(preAction)}`, () => {
+      const ctx = createHandlerContext();
+      ctx.game.seats[0] = Seat.occupied(ctx.player, 1_000);
+      ctx.game.hand.phase = "flop";
+
+      ctx.handler(JSON.stringify({ action: "preAction", ...preAction }));
+
+      assert.equal(seatView(ctx.game, 0).preAction, undefined);
+      assert.deepEqual(ctx.ws.sent, [
+        { error: { message: "invalid pre-action" } },
+      ]);
+    });
+  }
+
   for (const [field, message] of /** @type {const} */ ([
     [{ actionId: 5 }, "actionId must be a string"],
     [{ pingId: 5 }, "pingId must be a string"],

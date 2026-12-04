@@ -104,15 +104,21 @@ function handlePreAction(game, user, action, args, broadcastGameState, gameId) {
     throw new Error("no pre-action to set now");
   }
 
-  const preType = /** @type {'checkFold'|'callAmount'} */ (args.type);
-  seat.preAction =
-    preType === "checkFold"
-      ? { type: /** @type {const} */ ("checkFold") }
-      : {
-          type: /** @type {const} */ ("callAmount"),
-          amount: /** @type {number} */ (args.amount ?? 0),
-        };
+  seat.preAction = parsePreAction(args);
   broadcastGameState(gameId);
+}
+
+/**
+ * @param {Record<string, unknown>} args
+ * @returns {import('./poker/pre-action.js').PreAction}
+ */
+function parsePreAction({ type, amount }) {
+  if (type === "checkFold") return { type };
+  if (type === "callAmount" && Number.isSafeInteger(amount)) {
+    const cents = /** @type {number} */ (amount);
+    if (cents >= 0) return { type, amount: cents };
+  }
+  throw new Error("invalid pre-action");
 }
 
 /**
