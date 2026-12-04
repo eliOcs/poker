@@ -17,16 +17,27 @@ from deepcfr.arena import (
     benchmark_external_engine,
     play_duplicate_match,
 )
+from deepcfr.cli_args import (
+    non_negative_float,
+    non_negative_int,
+    parse_offtree_pools_arg,
+    parse_opponents_arg,
+    parse_torch_device,
+    percent_int,
+    positive_float,
+    positive_int,
+    prob_cutoff_float,
+    stack_bb_float,
+    unit_interval_float,
+)
 from deepcfr.evaluator import (
     NeuralAgent,
-    OpponentPoolName,
     evaluate_agents_head_to_head,
     evaluate_duplicate_6max,
     evaluate_multiway_lbr_probe,
-    parse_opponent_pool_name,
 )
 from deepcfr.export import export_policy_dcp
-from deepcfr.games.nlhe6max import BIG_BLIND, StackMode
+from deepcfr.games.nlhe6max import StackMode
 from deepcfr.gpu_cfr import GpuCfrSolver, compile_leduc, compute_exploitability
 from deepcfr.nlhe_train_config import (
     ExactStateResume,
@@ -40,10 +51,8 @@ from deepcfr.nlhe_train_config import (
 from deepcfr.offtree_eval import (
     DetailedEvalResult,
     NeuralConcreteAgent,
-    OffTreePoolName,
     evaluate_concrete_h2h,
     evaluate_offtree_pool,
-    parse_offtree_pool_name,
 )
 from deepcfr.policy import DeepCFRPolicy, load_policy
 from deepcfr.preflop_bench import evaluate_acevedo_preflop
@@ -598,104 +607,6 @@ def _cmd_vs_engine(args: argparse.Namespace) -> None:
                 )
 
 
-_MAX_INT32 = (1 << 31) - 1
-_MAX_STACK_BB = float(_MAX_INT32 // (16 * BIG_BLIND))
-
-
-def _stack_bb_float(raw: str) -> float:
-    value = float(raw)
-    if not math.isfinite(value) or value <= 0.0 or value > _MAX_STACK_BB:
-        raise argparse.ArgumentTypeError(
-            f"must be a finite number in (0, {_MAX_STACK_BB:.0f}], got {raw}"
-        )
-    return value
-
-
-def _positive_int(raw: str) -> int:
-    value = int(raw)
-    if value <= 0 or value > _MAX_INT32:
-        raise argparse.ArgumentTypeError(f"must be an integer in 1..{_MAX_INT32}, got {raw}")
-    return value
-
-
-def _non_negative_int(raw: str) -> int:
-    value = int(raw)
-    if value < 0:
-        raise argparse.ArgumentTypeError(f"must be a non-negative integer, got {raw}")
-    return value
-
-
-def _percent_int(raw: str) -> int:
-    value = int(raw)
-    if not (0 <= value <= 100):
-        raise argparse.ArgumentTypeError(f"must be an integer in 0..100, got {raw}")
-    return value
-
-
-def _positive_float(raw: str) -> float:
-    value = float(raw)
-    if not math.isfinite(value) or value <= 0.0:
-        raise argparse.ArgumentTypeError(f"must be a positive finite number, got {raw}")
-    return value
-
-
-def _non_negative_float(raw: str) -> float:
-    value = float(raw)
-    if not math.isfinite(value) or value < 0.0:
-        raise argparse.ArgumentTypeError(f"must be a non-negative finite number, got {raw}")
-    return value
-
-
-def _unit_interval_float(raw: str) -> float:
-    value = float(raw)
-    if not math.isfinite(value) or value <= 0.0 or value > 1.0:
-        raise argparse.ArgumentTypeError(f"must be a finite number in (0, 1], got {raw}")
-    return value
-
-
-def _parse_torch_device(raw: str) -> torch.device:
-    try:
-        dev = torch.device(raw)
-    except RuntimeError as exc:
-        raise argparse.ArgumentTypeError(f"invalid device {raw!r}: {exc}") from exc
-    if dev.type == "cuda" and not torch.cuda.is_available():
-        raise argparse.ArgumentTypeError("CUDA device requested but CUDA is not available")
-    return dev
-
-
-def _parse_opponents_arg(raw: str) -> list[OpponentPoolName]:
-    opponents: list[OpponentPoolName] = []
-    for item in raw.split(","):
-        name = item.strip()
-        if not name:
-            continue
-        try:
-            opponents.append(parse_opponent_pool_name(name))
-        except ValueError as exc:
-            raise argparse.ArgumentTypeError(str(exc)) from exc
-    return opponents
-
-
-def _parse_offtree_pools_arg(raw: str) -> list[OffTreePoolName]:
-    pools: list[OffTreePoolName] = []
-    for item in raw.split(","):
-        name = item.strip()
-        if not name:
-            continue
-        try:
-            pools.append(parse_offtree_pool_name(name))
-        except ValueError as exc:
-            raise argparse.ArgumentTypeError(str(exc)) from exc
-    return pools
-
-
-def _prob_cutoff_float(raw: str) -> float:
-    value = float(raw)
-    if not math.isfinite(value) or value < 0.0 or value > 1.0:
-        raise argparse.ArgumentTypeError(f"must be a finite number in [0, 1], got {raw}")
-    return value
-
-
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(prog="deepcfr", description="GPU Deep CFR & GPU-CFR Poker AI")
     sub = parser.add_subparsers(dest="command", required=True)
@@ -705,33 +616,33 @@ def main(argv: list[str] | None = None) -> None:
         "leduc-verify", help="Verify GPU-CFR (2609.11923) and Deep CFR (1811.00164) on Leduc"
     )
     p_lv.add_argument("--device", default=default_dev)
-    p_lv.add_argument("--cfr-iters", type=_positive_int, default=2000)
-    p_lv.add_argument("--deep-iters", type=_positive_int, default=60)
-    p_lv.add_argument("--traversals", type=_positive_int, default=1000)
-    p_lv.add_argument("--adv-steps", type=_positive_int, default=600)
-    p_lv.add_argument("--strat-steps", type=_positive_int, default=1500)
+    p_lv.add_argument("--cfr-iters", type=positive_int, default=2000)
+    p_lv.add_argument("--deep-iters", type=positive_int, default=60)
+    p_lv.add_argument("--traversals", type=positive_int, default=1000)
+    p_lv.add_argument("--adv-steps", type=positive_int, default=600)
+    p_lv.add_argument("--strat-steps", type=positive_int, default=1500)
     p_lv.set_defaults(func=_cmd_leduc_verify)
 
     p_tr = sub.add_parser("train", help="Train 6-max variable-stack NLHE Deep CFR bot on GPU")
-    p_tr.add_argument("--iters", type=_positive_int, default=30)
-    p_tr.add_argument("--traversals", type=_positive_int, default=2048)
-    p_tr.add_argument("--traversal-batch", type=_positive_int, default=512)
-    p_tr.add_argument("--adv-steps", type=_positive_int, default=1000)
-    p_tr.add_argument("--strat-steps", type=_positive_int, default=2500)
-    p_tr.add_argument("--batch-size", type=_positive_int, default=2048)
-    p_tr.add_argument("--hidden-dim", type=_positive_int, default=384)
-    p_tr.add_argument("--card-embed-dim", type=_positive_int, default=64)
-    p_tr.add_argument("--num-blocks", type=_positive_int, default=4)
-    p_tr.add_argument("--lr", type=_positive_float, default=1e-3)
-    p_tr.add_argument("--min-lr-ratio", type=_unit_interval_float, default=0.01)
+    p_tr.add_argument("--iters", type=positive_int, default=30)
+    p_tr.add_argument("--traversals", type=positive_int, default=2048)
+    p_tr.add_argument("--traversal-batch", type=positive_int, default=512)
+    p_tr.add_argument("--adv-steps", type=positive_int, default=1000)
+    p_tr.add_argument("--strat-steps", type=positive_int, default=2500)
+    p_tr.add_argument("--batch-size", type=positive_int, default=2048)
+    p_tr.add_argument("--hidden-dim", type=positive_int, default=384)
+    p_tr.add_argument("--card-embed-dim", type=positive_int, default=64)
+    p_tr.add_argument("--num-blocks", type=positive_int, default=4)
+    p_tr.add_argument("--lr", type=positive_float, default=1e-3)
+    p_tr.add_argument("--min-lr-ratio", type=unit_interval_float, default=0.01)
     p_tr.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
-    p_tr.add_argument("--min-stack-bb", type=_stack_bb_float, default=15.0)
-    p_tr.add_argument("--max-stack-bb", type=_stack_bb_float, default=400.0)
+    p_tr.add_argument("--min-stack-bb", type=stack_bb_float, default=15.0)
+    p_tr.add_argument("--max-stack-bb", type=stack_bb_float, default=400.0)
     p_tr.add_argument(
-        "--buf-cap", type=_positive_int, default=3_600_000, help="Reservoir buffer capacity"
+        "--buf-cap", type=positive_int, default=3_600_000, help="Reservoir buffer capacity"
     )
     p_tr.add_argument(
-        "--max-nodes", type=_positive_int, default=384, help="Max external-sampling nodes per hand"
+        "--max-nodes", type=positive_int, default=384, help="Max external-sampling nodes per hand"
     )
     p_tr.add_argument(
         "--chance-branches",
@@ -749,13 +660,13 @@ def main(argv: list[str] | None = None) -> None:
     )
     p_tr.add_argument(
         "--open-limp-pct",
-        type=_percent_int,
+        type=percent_int,
         default=None,
         help="Percent of deals allowing non-SB open-limps during training (native default: 20)",
     )
     p_tr.add_argument(
         "--sizing-jitter-pct",
-        type=_percent_int,
+        type=percent_int,
         default=0,
         help="Percent of deals using continuous off-tree bet-size jitter",
     )
@@ -772,7 +683,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     p_tr.add_argument(
         "--resume-warm-passes",
-        type=_non_negative_int,
+        type=non_negative_int,
         default=6,
         help="Warm-fill traversal passes when resuming",
     )
@@ -784,12 +695,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     p_tr.add_argument(
         "--save-state-every",
-        type=_non_negative_int,
+        type=non_negative_int,
         default=0,
         help="Persist full resumable train_state.pt every N iterations",
     )
-    p_tr.add_argument("--adv-weight-power", type=_non_negative_float, default=1.0)
-    p_tr.add_argument("--strat-weight-power", type=_non_negative_float, default=2.0)
+    p_tr.add_argument("--adv-weight-power", type=non_negative_float, default=1.0)
+    p_tr.add_argument("--strat-weight-power", type=non_negative_float, default=2.0)
     p_tr.add_argument(
         "--no-weighted-reservoir", action="store_true", help="Use uniform Vitter R reservoir"
     )
@@ -807,12 +718,12 @@ def main(argv: list[str] | None = None) -> None:
     )
     p_tr.add_argument("--warm-start-adv", action="store_true")
     p_tr.add_argument("--no-cuda-graph", action="store_true")
-    p_tr.add_argument("--seed", type=_non_negative_int, default=42)
+    p_tr.add_argument("--seed", type=non_negative_int, default=42)
     p_tr.add_argument("--device", default=default_dev)
     p_tr.add_argument("--out-dir", default="runs/default")
-    p_tr.add_argument("--save-every", type=_positive_int, default=10)
-    p_tr.add_argument("--sdcfr-snapshot-every", type=_non_negative_int, default=0)
-    p_tr.add_argument("--sdcfr-max-snapshots", type=_positive_int, default=24)
+    p_tr.add_argument("--save-every", type=positive_int, default=10)
+    p_tr.add_argument("--sdcfr-snapshot-every", type=non_negative_int, default=0)
+    p_tr.add_argument("--sdcfr-max-snapshots", type=positive_int, default=24)
     p_tr.set_defaults(func=_cmd_train)
 
     p_ev = sub.add_parser(
@@ -821,15 +732,15 @@ def main(argv: list[str] | None = None) -> None:
     p_ev.add_argument("--blueprint", required=True)
     p_ev.add_argument(
         "--opponents",
-        type=_parse_opponents_arg,
+        type=parse_opponents_arg,
         default="random,station,nit,maniac,tag_rec,mixed",
     )
-    p_ev.add_argument("--deals", type=_positive_int, default=200)
-    p_ev.add_argument("--lbr-deals", type=_non_negative_int, default=60)
+    p_ev.add_argument("--deals", type=positive_int, default=200)
+    p_ev.add_argument("--lbr-deals", type=non_negative_int, default=60)
     p_ev.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
     p_ev.add_argument("--mode", choices=["strategy", "advantage"], default="strategy")
     p_ev.add_argument("--ranges-json", default="../src/backend/learn-ranges.json")
-    p_ev.add_argument("--seed", type=_non_negative_int, default=123)
+    p_ev.add_argument("--seed", type=non_negative_int, default=123)
     p_ev.add_argument("--device", default=default_dev)
     p_ev.add_argument("--verbose", action="store_true")
     p_ev.set_defaults(func=_cmd_eval)
@@ -840,22 +751,22 @@ def main(argv: list[str] | None = None) -> None:
     p_eo.add_argument("--blueprint", required=True)
     p_eo.add_argument(
         "--pools",
-        type=_parse_offtree_pools_arg,
+        type=parse_offtree_pools_arg,
         default="limp_trapper,offtree_preflop,offtree_postflop,donk_multiway,concrete_station,home_game_mix",
     )
-    p_eo.add_argument("--deals", type=_positive_int, default=500)
-    p_eo.add_argument("--short-stack-deals", type=_non_negative_int, default=500)
+    p_eo.add_argument("--deals", type=positive_int, default=500)
+    p_eo.add_argument("--short-stack-deals", type=non_negative_int, default=500)
     p_eo.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
-    p_eo.add_argument("--min-stack-bb", type=_stack_bb_float, default=20.0)
-    p_eo.add_argument("--max-stack-bb", type=_stack_bb_float, default=200.0)
+    p_eo.add_argument("--min-stack-bb", type=stack_bb_float, default=20.0)
+    p_eo.add_argument("--max-stack-bb", type=stack_bb_float, default=200.0)
     p_eo.add_argument(
         "--baseline", default=None, help="Optional baseline checkpoint for concrete H2H"
     )
-    p_eo.add_argument("--h2h-deals", type=_non_negative_int, default=1000)
-    p_eo.add_argument("--prob-cutoff", type=_prob_cutoff_float, default=0.12)
+    p_eo.add_argument("--h2h-deals", type=non_negative_int, default=1000)
+    p_eo.add_argument("--prob-cutoff", type=prob_cutoff_float, default=0.12)
     p_eo.add_argument("--mode", choices=["strategy", "advantage"], default="strategy")
     p_eo.add_argument("--ranges-json", default="../src/backend/learn-ranges.json")
-    p_eo.add_argument("--seed", type=_non_negative_int, default=123)
+    p_eo.add_argument("--seed", type=non_negative_int, default=123)
     p_eo.add_argument("--device", default=default_dev)
     p_eo.add_argument("--out-json", default=None)
     p_eo.add_argument("--verbose", action="store_true")
@@ -880,10 +791,10 @@ def main(argv: list[str] | None = None) -> None:
     p_vc.add_argument("--b", required=True, help="Baseline Deep CFR .pt checkpoint")
     p_vc.add_argument("--mode-a", choices=["strategy", "advantage"], default="strategy")
     p_vc.add_argument("--mode-b", choices=["strategy", "advantage"], default="strategy")
-    p_vc.add_argument("--deals", type=_positive_int, default=500)
+    p_vc.add_argument("--deals", type=positive_int, default=500)
     p_vc.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
-    p_vc.add_argument("--seed", type=_non_negative_int, default=123)
-    p_vc.add_argument("--device", type=_parse_torch_device, default=default_dev)
+    p_vc.add_argument("--seed", type=non_negative_int, default=123)
+    p_vc.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_vc.set_defaults(func=_cmd_vs_ckpt)
 
     p_vs = sub.add_parser(
@@ -899,7 +810,7 @@ def main(argv: list[str] | None = None) -> None:
         help="Path to external engine blueprint (e.g. it-800m-r.nrc)",
     )
     p_vs.add_argument(
-        "--deals", type=_positive_int, default=100, help="Duplicate deals (x6 hands per direction)"
+        "--deals", type=positive_int, default=100, help="Duplicate deals (x6 hands per direction)"
     )
     p_vs.add_argument("--stack-mode", choices=["fixed", "variable"], default="fixed")
     p_vs.add_argument("--mode", choices=["strategy", "advantage"], default="strategy")
@@ -909,7 +820,7 @@ def main(argv: list[str] | None = None) -> None:
         help="Also run recreational & Acevedo benchmarks on external engine",
     )
     p_vs.add_argument("--ranges-json", default="../src/backend/learn-ranges.json")
-    p_vs.add_argument("--seed", type=_non_negative_int, default=123)
+    p_vs.add_argument("--seed", type=non_negative_int, default=123)
     p_vs.add_argument("--device", default=default_dev)
     p_vs.set_defaults(func=_cmd_vs_engine)
 
