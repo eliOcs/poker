@@ -159,4 +159,23 @@ describe("river odds", () => {
       "high card": "Ac Kd ? ? ?",
     });
   });
+
+  it("recomputes the odds asked for longest ago once 256 newer boards are kept", () => {
+    const board = ["2c", "7d", "9h", "Js"];
+    const rest = [..."23456789TJQKA"]
+      .flatMap((rank) => [..."shdc"].map((suit) => `${rank}${suit}`))
+      .filter((card) => !board.includes(card));
+    const holeCards = rest.flatMap((first, index) =>
+      rest.slice(index + 1).map((second) => [first, second]),
+    );
+    const [oldest, ...newer] = holeCards;
+    const oddsOfOldest = () => riverOdds(oldest, board);
+    const first = oddsOfOldest();
+    assert.strictEqual(oddsOfOldest(), first);
+
+    for (const cards of newer.slice(0, 256)) riverOdds(cards, board);
+
+    assert.notStrictEqual(oddsOfOldest(), first);
+    assert.deepStrictEqual(oddsOfOldest(), first);
+  });
 });

@@ -126,11 +126,7 @@ function findFlushSuit(cards) {
  * @returns {OutcomeCard[]}
  */
 function kickersBeside(made, sorted, count) {
-  const kickers = sorted.filter((card) => !made.includes(card)).slice(0, count);
-  if (kickers.length !== count) {
-    throw new Error(`Expected ${count} kickers beside ${made.length} cards`);
-  }
-  return kickers;
+  return sorted.filter((card) => !made.includes(card)).slice(0, count);
 }
 
 /**
@@ -209,11 +205,10 @@ const HAND_FINDERS = [
  * @returns {FinalHand}
  */
 function finalHand(sorted) {
-  const [first, second] = groupByRank(sorted);
-  const [highest] = sorted;
-  if (sorted.length !== 7 || !first || !second || !highest) {
-    throw new Error(`Expected seven cards, got ${sorted.length}`);
-  }
+  const [first, second] = /** @type {[OutcomeCard[], OutcomeCard[]]} */ (
+    groupByRank(sorted)
+  );
+  const highest = /** @type {OutcomeCard} */ (sorted[0]);
   const flushSuit = findFlushSuit(sorted);
   /** @type {SevenCards} */
   const cards = {
