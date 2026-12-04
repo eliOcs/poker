@@ -1,6 +1,4 @@
-import { existsSync, readdirSync } from "node:fs";
 import {
-  getDataDir,
   readHandsFromFileSync,
   readTournamentSummarySync,
   toCents,
@@ -25,8 +23,6 @@ import { calculateMttSchedule } from "./mtt-schedule.js";
  * @property {number} tableSize
  * @property {number} handNumber
  * @property {string} lastPlayedAt
- * @property {string} [speedType]
- * @property {number} [roundDuration]
  */
 
 /**
@@ -34,11 +30,7 @@ import { calculateMttSchedule } from "./mtt-schedule.js";
  * @returns {string}
  */
 function getPlayerName(playerId) {
-  try {
-    return Store.loadUser(playerId)?.name ?? playerId;
-  } catch {
-    return playerId;
-  }
+  return Store.loadUser(playerId)?.name ?? playerId;
 }
 
 /**
@@ -47,102 +39,34 @@ function getPlayerName(playerId) {
  * @returns {number}
  */
 function readHandNumber(hand, tableId) {
-  const gameNumber =
-    typeof hand.game_number === "string" ? hand.game_number : `${tableId}-0`;
-  const suffix = gameNumber.slice(`${tableId}-`.length);
-  const parsed = Number.parseInt(suffix, 10);
-  return Number.isFinite(parsed) ? parsed : 0;
+  return Number.parseInt(hand.game_number.slice(`${tableId}-`.length), 10);
 }
 
 /**
+ * A table is indexed once its first hand is in its file, and tournament
+ * tables are always named.
  * @param {string} tableId
- * @returns {RecoveredTable|undefined}
+ * @returns {RecoveredTable}
  */
 function recoverTable(tableId) {
-  const hands = readHandsFromFileSync(tableId);
-  if (hands.length === 0) return;
-
-  const lastHand = /** @type {OHHHand} */ (hands[hands.length - 1]);
+  const lastHand = /** @type {OHHHand} */ (
+    readHandsFromFileSync(tableId).at(-1)
+  );
   return {
     tableId,
-    tableName: lastHand.table_name ?? tableId,
+    tableName: /** @type {string} */ (lastHand.table_name),
     tableSize: lastHand.table_size,
     handNumber: readHandNumber(lastHand, tableId),
     lastPlayedAt: lastHand.start_date_utc,
-    speedType: lastHand.tournament_info?.speed.type,
-    roundDuration: lastHand.tournament_info?.speed.round_time,
   };
 }
 
 /**
- * @param {string} tournamentId
- * @returns {RecoveredTable[]}
- */
-function scanTournamentTables(tournamentId) {
-  const dataDir = getDataDir();
-  if (!existsSync(dataDir)) return [];
-
-  /** @type {RecoveredTable[]} */
-  const tables = [];
-  for (const file of readdirSync(dataDir)) {
-    if (!file.endsWith(".ohh")) continue;
-    const tableId = file.slice(0, -4);
-    try {
-      const hands = readHandsFromFileSync(tableId);
-      if (
-        hands.some(
-          (hand) =>
-            hand.tournament_info?.type === "MTT" &&
-            hand.tournament_info.tournament_number === tournamentId,
-        )
-      ) {
-        const table = recoverTable(tableId);
-        if (table) tables.push(table);
-      }
-    } catch {
-      // Ignore invalid history files while recovering a tournament archive.
-    }
-  }
-  return tables;
-}
-
-/**
- * @param {string} tournamentId
- * @returns {RecoveredTable[]}
- */
-function recoverTables(tournamentId) {
-  try {
-    const tables = Store.listTournamentTables(tournamentId).flatMap((table) => {
-      try {
-        const recoveredTable = recoverTable(table.tableId);
-        return recoveredTable ? [recoveredTable] : [];
-      } catch {
-        return [];
-      }
-    });
-    if (tables.length > 0) {
-      return tables;
-    }
-  } catch {
-    // Fall back to scanning history files when the DB index is unavailable.
-  }
-
-  return scanTournamentTables(tournamentId);
-}
-
-/**
- * @param {OTSSummary} summary
- * @param {RecoveredTable[]} tables
+ * @param {RecoveredTable[]} tables - at least one, as a finished tournament played hands
  * @returns {number}
  */
-function recoverTableSize(summary, tables) {
-  return (
-    tables.reduce((max, table) => Math.max(max, table.tableSize), 0) ||
-    Math.min(
-      summary.player_count || Tournament.DEFAULT_SEATS,
-      Tournament.DEFAULT_SEATS,
-    )
-  );
+function recoverTableSize(tables) {
+  return Math.max(...tables.map((table) => table.tableSize));
 }
 
 /**
@@ -158,31 +82,22 @@ function buildTableById(tables) {
  * @returns {Map<string, number>}
  */
 function buildRebuysByPlayer(summary) {
-  const rebuysByPlayer = new Map();
-  for (const rebuy of summary.tournament_rebuys ?? []) {
-    if (!Number.isSafeInteger(rebuy.rebuys) || rebuy.rebuys <= 0) continue;
-    rebuysByPlayer.set(
+  return new Map(
+    (summary.tournament_rebuys ?? []).map((rebuy) => [
       rebuy.player_name,
-      (rebuysByPlayer.get(rebuy.player_name) ?? 0) + rebuy.rebuys,
-    );
-  }
-  return rebuysByPlayer;
+      rebuy.rebuys,
+    ]),
+  );
 }
 
 /**
  * @param {OTSSummary} summary
- * @param {RecoveredTable[]} tables
  * @returns {Tournament.MttSpeed}
  */
-function recoverSpeed(summary, tables) {
-  const tableWithSpeed = tables.find(
-    (table) =>
-      table.speedType !== undefined || table.roundDuration !== undefined,
-  );
-  return Tournament.recoverMttSpeed(
-    summary.speed?.type ?? tableWithSpeed?.speedType,
-    summary.speed?.round_time ?? tableWithSpeed?.roundDuration,
-  );
+function recoverSpeed(summary) {
+  // Every MTT summary records its speed.
+  const speed = /** @type {NonNullable<OTSSummary["speed"]>} */ (summary.speed);
+  return Tournament.recoverMttSpeed(speed.type, speed.round_time);
 }
 
 /**
@@ -191,30 +106,25 @@ function recoverSpeed(summary, tables) {
  * @returns {number}
  */
 function recoverMaxRebuys(summary, rebuysByPlayer) {
-  const hasRebuyFields =
-    summary.rebuy_cost !== undefined ||
-    summary.tournament_rebuys !== undefined ||
-    summary.flags.includes("Re-Entry");
-  if (!hasRebuyFields) return 0;
+  if (!summary.flags.includes("Re-Entry")) return 0;
   return Math.max(1, ...rebuysByPlayer.values());
 }
 
 /**
+ * Every player who finished played at one of the tournament's tables,
+ * the one they played at last listed first.
  * @param {string} tournamentId
  * @param {string} playerId
  * @param {Map<string, RecoveredTable>} tableById
- * @returns {RecoveredTable|undefined}
+ * @returns {RecoveredTable}
  */
 function findPlayerLatestTable(tournamentId, playerId, tableById) {
-  try {
-    const latestLink = Store.listPlayerTablesForTournament(
-      playerId,
-      tournamentId,
-    ).find((link) => tableById.has(link.tableId));
-    return latestLink ? tableById.get(latestLink.tableId) : undefined;
-  } catch {
-    return;
-  }
+  const [latestLink] = Store.listPlayerTablesForTournament(
+    playerId,
+    tournamentId,
+  );
+  const { tableId } = /** @type {Store.PlayerTableLink} */ (latestLink);
+  return /** @type {RecoveredTable} */ (tableById.get(tableId));
 }
 
 /**
@@ -243,12 +153,10 @@ function recoverEntrants(summary, tables, tournamentId, rebuysByPlayer) {
         playerId: finish.player_name,
         name: getPlayerName(finish.player_name),
         status: isWinner ? "winner" : "eliminated",
-        stack: isWinner
-          ? toCents(summary.initial_stack || 0) * Math.max(totalEntries, 1)
-          : 0,
-        tableId: latestTable?.tableId,
+        stack: isWinner ? toCents(summary.initial_stack) * totalEntries : 0,
+        tableId: latestTable.tableId,
         finishPosition: finish.finish_position,
-        handsPlayed: latestTable?.handNumber ?? 0,
+        handsPlayed: latestTable.handNumber,
         rebuysUsed: rebuysByPlayer.get(finish.player_name) ?? 0,
         registrationOrder: index,
       };
@@ -283,7 +191,9 @@ export function recoverFinishedMttFromSummary(tournamentId) {
   const summary = readTournamentSummarySync(tournamentId);
   if (!summary || summary.type !== "MTT") return;
 
-  const tables = recoverTables(tournamentId);
+  const tables = Store.listTournamentTables(tournamentId).map((table) =>
+    recoverTable(table.tableId),
+  );
   const rebuysByPlayer = buildRebuysByPlayer(summary);
   const entrants = recoverEntrants(
     summary,
@@ -292,21 +202,21 @@ export function recoverFinishedMttFromSummary(tournamentId) {
     rebuysByPlayer,
   );
   const maxRebuys = recoverMaxRebuys(summary, rebuysByPlayer);
-  const speed = recoverSpeed(summary, tables);
-  const initialStack = toCents(summary.initial_stack || 0);
+  const speed = recoverSpeed(summary);
+  const initialStack = toCents(summary.initial_stack);
   const schedule = calculateMttSchedule({
-    entrantCount: Math.max(1, entrants.length),
+    entrantCount: entrants.length,
     initialStack,
     rebuysEnabled: maxRebuys > 0,
     speed,
   });
   return {
     id: tournamentId,
-    name: summary.tournament_name || tournamentId,
+    name: summary.tournament_name,
     status: "finished",
     ownerId: "unknown",
-    buyIn: toCents(summary.buyin_amount || 0),
-    tableSize: recoverTableSize(summary, tables),
+    buyIn: toCents(summary.buyin_amount),
+    tableSize: recoverTableSize(tables),
     initialStack,
     speed,
     maxRebuys,

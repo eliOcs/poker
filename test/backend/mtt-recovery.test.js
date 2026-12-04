@@ -14,6 +14,59 @@ import { entrantView, acceptedRebuys } from "./mtt-test-context.js";
 
 let testDataDir;
 
+/**
+ * Writes a tournament table's last hand, numbered 7, and indexes its players.
+ * @param {string} tournamentId
+ * @param {string} tableId
+ * @param {string[]} playerIds
+ */
+async function writeTournamentTable(tournamentId, tableId, playerIds) {
+  const hand = {
+    spec_version: "1.4.7",
+    site_name: "Pluton Poker",
+    game_number: `${tableId}-7`,
+    start_date_utc: "2026-04-01T12:30:00.000Z",
+    game_type: "Holdem",
+    bet_limit: { bet_type: "NL" },
+    table_name: "Final Table",
+    table_size: 6,
+    dealer_seat: 0,
+    small_blind_amount: 0.25,
+    big_blind_amount: 0.5,
+    ante_amount: 0,
+    players: playerIds.map((id, seat) => ({
+      id,
+      seat,
+      name: id,
+      starting_stack: 50,
+    })),
+    rounds: [{ id: 1, street: "Preflop", actions: [] }],
+    pots: [],
+    tournament: true,
+    tournament_info: {
+      tournament_number: tournamentId,
+      name: "Recovered MTT",
+      start_date_utc: "2026-04-01T12:00:00.000Z",
+      currency: "USD",
+      buyin_amount: 5,
+      fee_amount: 0,
+      initial_stack: 5000,
+      type: "MTT",
+      speed: { type: "Semi-Turbo", round_time: 15 },
+    },
+  };
+  await writeHandToFile(tableId, hand);
+  Store.recordPlayerTableActivity(
+    playerIds.map((playerId) => ({
+      playerId,
+      tableId,
+      tournamentId,
+      lastHandNumber: 7,
+      lastPlayedAt: hand.start_date_utc,
+    })),
+  );
+}
+
 describe("mtt recovery", () => {
   beforeEach(async () => {
     testDataDir = await createTempDataDir();
@@ -44,48 +97,7 @@ describe("mtt recovery", () => {
       settings: { volume: 0.75, vibration: true },
     });
 
-    const hand = {
-      spec_version: "1.4.7",
-      site_name: "Pluton Poker",
-      game_number: "table123-7",
-      start_date_utc: "2026-04-01T12:30:00.000Z",
-      game_type: "Holdem",
-      bet_limit: { bet_type: "NL" },
-      table_name: "Final Table",
-      table_size: 6,
-      dealer_seat: 0,
-      small_blind_amount: 0.25,
-      big_blind_amount: 0.5,
-      ante_amount: 0,
-      players: [
-        { id: "p1", seat: 0, name: "Winner", starting_stack: 50 },
-        { id: "p2", seat: 1, name: "Runner Up", starting_stack: 50 },
-      ],
-      rounds: [{ id: 1, street: "Preflop", actions: [] }],
-      pots: [],
-      tournament: true,
-      tournament_info: {
-        tournament_number: "mtt123",
-        name: "Recovered MTT",
-        start_date_utc: "2026-04-01T12:00:00.000Z",
-        currency: "USD",
-        buyin_amount: 5,
-        fee_amount: 0,
-        initial_stack: 5000,
-        type: "MTT",
-        speed: { type: "sEmI-tUrBo", round_time: 15 },
-      },
-    };
-    await writeHandToFile("table123", hand);
-    Store.recordPlayerTableActivity(
-      hand.players.map((player) => ({
-        playerId: player.id,
-        tableId: "table123",
-        tournamentId: "mtt123",
-        lastHandNumber: 7,
-        lastPlayedAt: hand.start_date_utc,
-      })),
-    );
+    await writeTournamentTable("mtt123", "table123", ["p1", "p2"]);
 
     await writeTournamentSummary("mtt123", {
       spec_version: "1.1.5",
@@ -100,6 +112,7 @@ describe("mtt recovery", () => {
       initial_stack: 5000,
       type: "MTT",
       flags: ["MTT"],
+      speed: { type: "sEmI-tUrBo", round_time: 15 },
       prize_pool: 10,
       player_count: 2,
       tournament_finishes_and_winnings: [
@@ -162,6 +175,7 @@ describe("mtt recovery", () => {
   });
 
   it("recovers rebuy usage, accounting, and the enlarged chip total", async () => {
+    await writeTournamentTable("mtt-rebuys", "table456", ["p1", "p2", "p3"]);
     await writeTournamentSummary("mtt-rebuys", {
       spec_version: "1.1.5",
       site_name: "Pluton Poker",
@@ -215,6 +229,20 @@ describe("mtt recovery", () => {
     assert.equal(view.standings[0].netWinnings, 2_000);
     assert.equal(view.standings[1].netWinnings, -500);
     assert.equal(view.standings[2].netWinnings, -1_500);
+
+    manager.close();
+  });
+
+  it("finds no tournament without a multi-table summary", async () => {
+    await writeTournamentSummary("sng1", { type: "STT" });
+    const manager = createMttManager({ games: new Map() });
+
+    for (const tournamentId of ["sng1", "missing"]) {
+      assert.throws(
+        () => manager.getTournamentView(tournamentId, "p1"),
+        /tournament not found/,
+      );
+    }
 
     manager.close();
   });
