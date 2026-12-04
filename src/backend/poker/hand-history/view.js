@@ -393,7 +393,9 @@ function getSplitWinnerCards(
   sharedWinningCards,
 ) {
   const holeCards = (playerCards.get(winnerId) ?? []).filter(isKnownCard);
-  if (holeCards.length !== 2) return sharedWinningCards;
+  if (holeCards.length !== 2 || boardCards.length < 3) {
+    return sharedWinningCards;
+  }
   const best = HandRankings.bestCombination([...holeCards, ...boardCards]);
   return best.cards;
 }
