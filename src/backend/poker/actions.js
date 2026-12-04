@@ -136,17 +136,12 @@ export function sit(game, { seat: requestedSeat, player }) {
   if (game.tournament?.active && game.tournament.level > 1) {
     throw new Error("registration closed");
   }
+  if (game.seats.some((s) => !s.empty && s.player.id === player.id)) {
+    throw new Error("already seated at this table");
+  }
   const seat = resolveSeatForSit(game, requestedSeat);
   if (!(/** @type {SeatType} */ (game.seats[seat]).empty))
     throw new Error("seat is already occupied");
-
-  const playerSeat = findSeatIndex(
-    game.seats,
-    (s) => !s.empty && s.player === player,
-  );
-  if (playerSeat !== undefined) {
-    game.seats[playerSeat] = Seat.empty();
-  }
   // Cash game players start sitting out until they buy in.
   // Tournament players get their stack immediately and are ready to play.
   game.seats[seat] = Seat.occupied(player, 0, true);

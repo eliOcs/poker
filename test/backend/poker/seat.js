@@ -25,13 +25,16 @@ describe("sit", function () {
     );
   });
 
-  it("should change seat if player is already seated", function () {
+  it("refuses a player who is already seated, so nobody leaves a hand by moving", function () {
     const g = Game.create();
     const p = Player.fromUser(User.create());
     sit(g, { seat: 0, player: p });
-    sit(g, { seat: 1, player: p });
-    assert.equal(seatView(g, 0).empty, true);
-    assert.deepEqual(seatView(g, 1).player, p);
+    assert.throws(
+      () => sit(g, { seat: 1, player: { ...p } }),
+      /already seated at this table/,
+    );
+    assert.deepEqual(seatView(g, 0).player, p);
+    assert.equal(seatView(g, 1).empty, true);
   });
 
   it("uses the first available seat when no seat is provided", function () {

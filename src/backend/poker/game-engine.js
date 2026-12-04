@@ -309,10 +309,9 @@ export function startHand(game) {
  * @returns {FinalizedHand | undefined}
  */
 function performAutoAction(game, seatIndex) {
-  const seat = /** @type {import('./seat.js').Seat} */ (game.seats[seatIndex]);
-  if (seat.empty) return;
-
-  const occupiedSeat = /** @type {import('./seat.js').OccupiedSeat} */ (seat);
+  const occupiedSeat = /** @type {import('./seat.js').OccupiedSeat} */ (
+    game.seats[seatIndex]
+  );
   if (occupiedSeat.bet === game.hand.currentBet) {
     Actions.check(game, { seat: seatIndex });
     HandHistory.recordAction(game.id, occupiedSeat.player.id, "check");
