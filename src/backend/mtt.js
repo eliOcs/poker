@@ -392,7 +392,13 @@ export function createMttManager({
       return false;
     }
 
-    finishTournament(tournament, games, ensureTableTick, now, contenders[0]);
+    finishTournament(
+      tournament,
+      games,
+      ensureTableTick,
+      now,
+      /** @type {TournamentEntrant} */ (contenders[0]),
+    );
     stopTicking(tournament);
     for (const table of tournament.tables) {
       changedTableIds.add(table.tableId);

@@ -326,6 +326,30 @@ describe("mtt rebuy clocks", () => {
     );
   });
 
+  it("places a player busted at another table below the winner once the last decision expires", () => {
+    const { tournamentId, tournament } = createStartedTournament({
+      playerCount: 4,
+      tableSize: 2,
+    });
+    const bustedGame = ctx.games.get(tournament.tables[0].tableId);
+    const otherGame = ctx.games.get(tournament.tables[1].tableId);
+    assert.ok(bustedGame && otherGame);
+    bustSeat(bustedGame, 0);
+    bustSeat(bustedGame, 1);
+    ctx.manager.handleHandFinalized(bustedGame);
+    const loser = bustSeat(otherGame, 0);
+
+    tournament.level = Tournament.BREAK_AFTER_LEVELS[0];
+    tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
+    tickTournament(tournamentId, ActionClock.CLOCK_DURATION_TICKS);
+
+    assert.equal(tournamentView(ctx.manager, tournamentId).status, "finished");
+    assert.equal(
+      entrantView(ctx.manager, tournamentId, loser.player.id).finishPosition,
+      2,
+    );
+  });
+
   it("fails visibly when an open managed table has no game state", () => {
     const { tournamentId, tournament } = createStartedTournament();
     ctx.games.delete(tournament.tables[0].tableId);

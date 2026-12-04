@@ -15,20 +15,18 @@ import * as logger from "./logger.js";
  * @param {Map<string, import('./poker/game.js').Game>} games
  * @param {(game: import('./poker/game.js').Game) => void} ensureTableTick
  * @param {() => string} now
- * @param {import('./mtt.js').TournamentEntrant} [winnerEntrant]
+ * @param {import('./mtt.js').TournamentEntrant} resolvedWinner - the one seated contender left
  */
 export function finishTournament(
   tournament,
   games,
   ensureTableTick,
   now,
-  winnerEntrant = undefined,
+  resolvedWinner,
 ) {
   const activeEntrants = [...tournament.entrants.values()].filter(
     (entrant) => entrant.status === "seated",
   );
-  const resolvedWinner = winnerEntrant ?? activeEntrants[0];
-  if (!resolvedWinner) return;
 
   const forcedEliminations = activeEntrants
     .filter((entrant) => entrant.playerId !== resolvedWinner.playerId)
@@ -50,8 +48,10 @@ export function finishTournament(
     entrant.finishPosition = finishPosition;
   });
 
-  const winnerSeatContext = getEntrantSeatContext(games, resolvedWinner);
-  if (!winnerSeatContext) return;
+  const winnerSeatContext =
+    /** @type {{ game: import('./poker/game.js').Game }} */ (
+      getEntrantSeatContext(games, resolvedWinner)
+    );
 
   const winnerEndedAt = now();
   resolvedWinner.status = "winner";
@@ -63,8 +63,9 @@ export function finishTournament(
 
   for (const table of tournament.tables) {
     table.closedAt = tournament.endedAt;
-    const game = games.get(table.tableId);
-    if (!game) continue;
+    const game = /** @type {import('./poker/game.js').Game} */ (
+      games.get(table.tableId)
+    );
     clearTableWinner(game);
     applyTournamentStateToTable(tournament, game);
     if (
@@ -83,7 +84,7 @@ export function finishTournament(
   void TournamentSummary.finalizeManagedTournament(tournament).catch((err) => {
     logger.error("mtt summary write failed", {
       tournamentId: tournament.id,
-      error: err instanceof Error ? err.message : String(err),
+      error: /** @type {Error} */ (err).message,
     });
   });
 }

@@ -10,6 +10,10 @@ import {
   tournamentView,
 } from "./mtt-test-context.js";
 import { spectatorView } from "./poker/test-helpers.js";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 /**
  * @param {ReturnType<typeof createMttContext>} ctx
@@ -224,5 +228,99 @@ describe("mtt-manager reconciliation", () => {
       assert.ok(entrant.tableId);
       assert.ok(openTableIds.includes(entrant.tableId));
     }
+  });
+
+  /**
+   * Starts thirteen players on tables of 5, 4 and 4, and busts one player
+   * from the first table, so that one table should break.
+   */
+  function startThreeTablesReadyToBreak() {
+    const tournamentId = ctx.manager.createTournament({
+      owner: createUser("owner", "Owner"),
+      buyIn: 500,
+      tableSize: 6,
+      maxRebuys: 0,
+    });
+    for (let i = 2; i <= 13; i++) {
+      ctx.manager.registerPlayer(tournamentId, createUser(`p${i}`));
+    }
+    ctx.manager.startTournament(tournamentId, "owner");
+    const [first, second, third] = openTables(ctx, tournamentId).map(
+      ({ tableId }) =>
+        /** @type {import("../../src/backend/poker/game.js").Game} */ (
+          ctx.games.get(tableId)
+        ),
+    );
+    const bustedSeat = first.seats.find(
+      (seat) => !seat.empty && seat.player.id !== "owner",
+    );
+    assert.ok(bustedSeat && !bustedSeat.empty);
+    bustedSeat.stack = 0;
+    bustedSeat.sittingOut = true;
+    return { tournamentId, tables: [first, second, third] };
+  }
+
+  it("waits until the other tables can take every player before breaking a table", () => {
+    const { tournamentId, tables } = startThreeTablesReadyToBreak();
+    const [first, second, third] = tables;
+    second.pendingHandHistory = [];
+    third.pendingHandHistory = [];
+
+    ctx.manager.handleHandFinalized(first);
+
+    assert.deepEqual(tablesClosed(ctx, tournamentId), [false, false, false]);
+
+    delete second.pendingHandHistory;
+    ctx.manager.handleHandFinalized(second);
+
+    assert.deepEqual(tablesClosed(ctx, tournamentId), [false, false, false]);
+
+    delete third.pendingHandHistory;
+    ctx.manager.handleHandFinalized(third);
+
+    assert.deepEqual(tablesClosed(ctx, tournamentId), [true, false, false]);
+    assert.deepEqual(
+      openTables(ctx, tournamentId).map((table) => table.playerCount),
+      [6, 6],
+    );
+  });
+
+  it("breaks no table while every table is between hands", () => {
+    const { tournamentId, tables } = startThreeTablesReadyToBreak();
+    for (const table of tables) table.pendingHandHistory = [];
+
+    ctx.manager.handleHandFinalized(tables[0]);
+
+    assert.deepEqual(tablesClosed(ctx, tournamentId), [false, false, false]);
+  });
+
+  it("logs a tournament summary it could not write", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const dir = await mkdtemp(join(tmpdir(), "mtt-summary-"));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    await writeFile(join(dir, "file"), "");
+    const originalDataDir = process.env.DATA_DIR;
+    process.env.DATA_DIR = join(dir, "file", "data");
+    t.after(() => {
+      process.env.DATA_DIR = originalDataDir;
+    });
+    startThreePlayerTournament(ctx);
+    for (const game of ctx.games.values()) {
+      for (const seat of game.seats) {
+        if (!seat.empty && seat.player.id !== "owner") seat.stack = 0;
+      }
+    }
+
+    for (const game of ctx.games.values()) {
+      ctx.manager.handleHandFinalized(game);
+    }
+    for (let i = 0; i < 100 && errors.mock.callCount() === 0; i += 1) {
+      await delay(10);
+    }
+
+    assert.match(
+      String(errors.mock.calls[0]?.arguments[0]),
+      /mtt summary write failed/,
+    );
   });
 });

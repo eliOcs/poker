@@ -226,25 +226,21 @@ export function balanceWaitingTables(
       return;
     }
 
-    const fullest = sortByLargestTable(readyTables)[0];
-    const emptiest = sortBySmallestTable(readyTables)[0];
-    if (
-      !fullest ||
-      !emptiest ||
-      fullest.table.tableId === emptiest.table.tableId
-    ) {
-      return;
-    }
+    // There are at least two ready tables to compare.
+    const fullest = /** @type {(typeof readyTables)[number]} */ (
+      sortByLargestTable(readyTables)[0]
+    );
+    const emptiest = /** @type {(typeof readyTables)[number]} */ (
+      sortBySmallestTable(readyTables)[0]
+    );
     if (fullest.activePlayers - emptiest.activePlayers <= 1) {
       return;
     }
 
-    const sourceSeatIndex = getActiveSeatIndexes(tournament, fullest.game).sort(
-      (a, b) => b - a,
-    )[0];
-    if (sourceSeatIndex === undefined) {
-      return;
-    }
+    // Every player with chips at a tournament table is a seated entrant.
+    const sourceSeatIndex = /** @type {number} */ (
+      Math.max(...getActiveSeatIndexes(tournament, fullest.game))
+    );
 
     playerMoves.push(
       movePlayer(tournament, fullest.game, sourceSeatIndex, emptiest.game),
