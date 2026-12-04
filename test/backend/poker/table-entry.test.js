@@ -3,7 +3,7 @@ import assert from "node:assert";
 import * as Game from "../../../src/backend/poker/game.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
-import { createHeadsUpGame, spectatorView } from "./test-helpers.js";
+import { createHeadsUpGame, seatView, spectatorView } from "./test-helpers.js";
 
 function createMttTable() {
   return Game.createMttTable({
@@ -15,8 +15,8 @@ function createMttTable() {
 
 function createSitAndGoWithTwoPlayers() {
   const game = Game.createTournament();
-  game.seats[0] = Seat.occupied({ id: "player1" }, 1000);
-  game.seats[1] = Seat.occupied({ id: "player2" }, 1000);
+  Actions.sit(game, { seat: 0, player: { id: "player1" } });
+  Actions.sit(game, { seat: 1, player: { id: "player2" } });
   return game;
 }
 
@@ -84,6 +84,24 @@ describe("table entry", () => {
       () => Actions.sit(createMttTable(), { seat: 0, player }),
       /table seating is managed by the tournament/,
     );
+  });
+
+  it("deals a Sit & Go player who joins during a hand into the next one", () => {
+    const game = createSitAndGoWithTwoPlayers();
+    Game.startHand(game);
+
+    Actions.sit(game, { seat: 2, player });
+
+    assert.equal(seatView(game, 2).folded, true);
+    while (spectatorView(game).hand.actingSeat !== undefined) {
+      const acting = spectatorView(game).hand.actingSeat;
+      assert.notEqual(acting, 2);
+      Actions.fold(game, { seat: acting });
+    }
+    Actions.endHand(game);
+    Game.startHand(game);
+    assert.equal(seatView(game, 2).folded, false);
+    assert.equal(seatView(game, 2).cards.length, 2);
   });
 
   it("refuses sitting at a finished Sit & Go", () => {

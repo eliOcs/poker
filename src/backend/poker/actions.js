@@ -150,6 +150,7 @@ export function sit(game, { seat: requestedSeat, player }) {
     const seatObj = /** @type {OccupiedSeat} */ (game.seats[seat]);
     seatObj.stack = game.tournament.initialStack;
     seatObj.sittingOut = false;
+    seatObj.folded = game.hand.phase !== "waiting";
   }
 }
 
@@ -451,10 +452,6 @@ function assertCanRevealHoleCards(seatObj, phase) {
 
   if (!Seat.hasInvestedInPot(seatObj)) {
     throw new Error("must invest chips before showing cards");
-  }
-
-  if (seatObj.cards.length < 2) {
-    throw new Error("no hole cards to show");
   }
 }
 
