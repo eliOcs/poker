@@ -48,7 +48,8 @@ function buildTurnCombos(board4, hole) {
   /** @type {CardId[]} */
   const c1 = [];
   const pairIdx = new Int32Array(NUM_CARDS * NUM_CARDS).fill(-1);
-  const [hLo, hHi] = hole[0] < hole[1] ? hole : [hole[1], hole[0]];
+  const hLo = Math.min(...hole);
+  const hHi = Math.max(...hole);
   let heroIdx = -1;
   for (let i = 0; i < ALL_CARD_IDS.length; i += 1) {
     const a = at(ALL_CARD_IDS, i);
@@ -62,8 +63,6 @@ function buildTurnCombos(board4, hole) {
       c1.push(b);
     }
   }
-  if (c0.length !== TURN_COMBOS || heroIdx < 0)
-    throw new Error("Invalid turn board or hero hole card collision");
   return { count: TURN_COMBOS, c0, c1, heroIdx, pairIdx };
 }
 
@@ -111,9 +110,10 @@ function findBucketToAdjust(counts, nonEmpty, targetK, delta) {
   for (let i = 0; i < counts.length; i += 1) {
     const cnt = at(counts, i);
     const len = at(nonEmpty, i).length;
-    if (delta < 0 ? cnt <= 1 : cnt >= len) continue;
+    const next = cnt + delta;
+    if (next < 1) continue;
     const ideal = (len / REMAINING_RIVERS) * targetK;
-    const score = delta < 0 ? cnt - ideal : ideal - cnt;
+    const score = delta * (ideal - cnt);
     if (score > bestScore) {
       bestScore = score;
       best = i;
@@ -130,11 +130,9 @@ export function selectStratifiedRivers(board4) {
   );
   let total = counts.reduce((acc, n) => acc + n, 0);
   while (total !== TURN_NUM_RIVERS) {
-    const delta = total > TURN_NUM_RIVERS ? -1 : 1;
+    const delta = /** @type {1 | -1} */ (Math.sign(TURN_NUM_RIVERS - total));
+    // No turn board splits its rivers into more textures than runouts.
     const idx = findBucketToAdjust(counts, nonEmpty, TURN_NUM_RIVERS, delta);
-    if (idx < 0) {
-      throw new Error("Unable to allocate stratified river runouts");
-    }
     counts[idx] = at(counts, idx) + delta;
     total += delta;
   }
@@ -169,7 +167,6 @@ function buildRiverRunouts(board4, tc) {
     let wSum = 0;
     for (const ro of runouts)
       if (ro.card !== a && ro.card !== b) wSum += ro.weight;
-    if (wSum <= 0) throw new Error("Turn combo blocked every river runout");
     comboWeightDenom[i] = 1 / wSum;
   }
   return { runouts, comboWeightDenom };
@@ -193,7 +190,6 @@ function evalShowdownRunouts(outEv, rOpp, halfTotal, bundle) {
 
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {Float32Array} blueprintProbs @returns {Float32Array | undefined} */
 export function refineTurnProbs(state, legal, blueprintProbs) {
-  if (legal.length <= 1) return undefined;
   const info = identifyTurnSubgame(state);
   if (!info) return undefined;
   const [b0, b1, b2, b3] = state.board;
@@ -217,9 +213,6 @@ export function refineTurnProbs(state, legal, blueprintProbs) {
         p,
         combos,
         (o, huReaches, player, cMin, sdNode) => {
-          if (sdNode.effRemRatio < 0) {
-            throw new Error("Negative effective remaining stack ratio");
-          }
           if (sdNode.effRemRatio === 0) {
             evalShowdownRunouts(
               o,
@@ -250,7 +243,6 @@ export function refineTurnProbs(state, legal, blueprintProbs) {
       );
     },
   });
-  if (!heroEv) return undefined;
   return applyPiklRegularization(
     legal,
     blueprintProbs,

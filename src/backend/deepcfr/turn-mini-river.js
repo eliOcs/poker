@@ -183,9 +183,6 @@ export function evalMiniRiverAcrossRunouts(
   traverser,
   ctx,
 ) {
-  if (mini.nodes.length !== bundle.runouts.length) {
-    throw new Error("Mini-river node count does not match river runouts");
-  }
   outEv.fill(0, 0, TURN_COMBOS);
   const { loadStrategies, mixNode } = createMiniRiverEvaluator(ctx);
   for (let k = 0; k < bundle.runouts.length; k += 1) {

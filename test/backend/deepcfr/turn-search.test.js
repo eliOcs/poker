@@ -143,6 +143,21 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     );
   });
 
+  it("trims river textures to six runouts when rounding gives each its own", () => {
+    const board4 = /** @type {const} */ ([
+      parseCard("4d"),
+      parseCard("Ad"),
+      parseCard("Ah"),
+      parseCard("As"),
+    ]);
+
+    const reps = selectStratifiedRivers(board4);
+    const totalWeight = reps.reduce((sum, { weight }) => sum + weight, 0);
+
+    assert.strictEqual(new Set(reps.map(({ card }) => card)).size, 6);
+    assert.ok(Math.abs(totalWeight - 1) < 1e-6);
+  });
+
   it("incorporates distilled range-net action likelihoods into turn entry ranges", () => {
     const f = { type: "fold" };
     const c = { type: "call" };

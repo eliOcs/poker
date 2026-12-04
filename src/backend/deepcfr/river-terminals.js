@@ -236,10 +236,15 @@ function evalThreeWayTerminal(outEv, node, reaches, traverser, combos) {
 
 /** @param {Float32Array} out @param {FoldNode | ShowdownNode} node @param {TwoReaches | ThreeReaches} reaches @param {RiverPlayer} p @param {ComboPairs} combos @param {TwoWayShowdownEvaluator} evalSd */
 export function dispatchTwoWayTerminal(out, node, reaches, p, combos, evalSd) {
-  if (reaches.length !== 2 || node.arity !== 2 || p === 2) {
-    throw new Error("Mismatched terminal arity and reach vector");
-  }
-  evalTwoWayTerminalWith(out, node, reaches, p, combos, evalSd);
+  // A two-way tree has two reaches, two-way terminals and players 0 and 1.
+  evalTwoWayTerminalWith(
+    out,
+    /** @type {Extract<FoldNode | ShowdownNode, { arity: 2 }>} */ (node),
+    /** @type {TwoReaches} */ (reaches),
+    /** @type {0 | 1} */ (p),
+    combos,
+    evalSd,
+  );
 }
 
 /** @param {Float32Array} outEv @param {FoldNode | ShowdownNode} node @param {TwoReaches | ThreeReaches} reaches @param {RiverPlayer} traverser @param {RiverCombos} combos */

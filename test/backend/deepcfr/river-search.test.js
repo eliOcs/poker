@@ -12,6 +12,7 @@ import {
  * @typedef {import("../../../src/backend/poker/deck.js").Card} Card
  * @typedef {import("../../../src/backend/deepcfr/state.js").SeatIndex} SeatIndex
  * @typedef {import("../../../src/backend/deepcfr/state.js").LegalAction} LegalAction
+ * @typedef {import("../../../src/backend/poker/types.js").Cents} Cents
  */
 
 /** @type {EngineAction} */
@@ -61,12 +62,13 @@ const BROADWAY_BOARD = ["As", "Ks", "Qs", "Jc", "9h"];
  * @param {[Card, Card]} hole
  * @param {[Card, Card, Card, Card, Card]} board
  * @param {EngineAction[]} actions
+ * @param {Cents} [buttonStack]
  */
-function riverDecision(seat, hole, board, actions) {
+function riverDecision(seat, hole, board, actions, buttonStack = 10000) {
   return reconstructStateFromRequest({
     id: 1,
     button: BUTTON,
-    stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+    stacks: [buttonStack, 10000, 10000, 10000, 10000, 10000],
     seat,
     hole,
     board,
@@ -117,18 +119,21 @@ describe("bot engine river search", () => {
     });
   }
 
-  it("answers the first player to act on a three-way river", () => {
-    const strategy = refinedStrategy(
-      riverDecision(
-        SMALL_BLIND,
-        ROYAL_FLUSH,
-        ROYAL_BOARD,
-        THREE_WAY_TO_SMALL_BLIND,
-      ),
-    );
-    const total = strategy.reduce((sum, choice) => sum + choice.p, 0);
+  it("leads the nuts into a short-stacked button more than into deep stacks", () => {
+    const leadShare = (/** @type {Cents} */ buttonStack) =>
+      betShare(
+        refinedStrategy(
+          riverDecision(
+            SMALL_BLIND,
+            ROYAL_FLUSH,
+            ROYAL_BOARD,
+            THREE_WAY_TO_SMALL_BLIND,
+            buttonStack,
+          ),
+        ),
+      );
 
-    assert.ok(Math.abs(total - 1) < 1e-5);
+    assert.ok(leadShare(600) > leadShare(10000));
   });
 
   it("leaves a river to the blueprint when no villain would play to it", () => {

@@ -372,12 +372,12 @@ function evaluateHeroActionValues(root, target, combos, initReaches, evalLeaf) {
 /**
  * @param {LegalAction[]} legal
  * @param {Float32Array} blueprintProbs
- * @param {Float64Array} heroActionEv
+ * @param {Float64Array | undefined} heroActionEv
  * @param {NLHEState} state
  * @param {import("./river-tree.js").SubgameInfo} info
  * @param {number} etaCheck
  * @param {number} etaBet
- * @returns {Float32Array}
+ * @returns {Float32Array | undefined}
  */
 export function applyPiklRegularization(
   legal,
@@ -388,6 +388,7 @@ export function applyPiklRegularization(
   etaCheck,
   etaBet,
 ) {
+  if (!heroActionEv) return undefined;
   let maxQ = -Infinity;
   for (let i = 0; i < legal.length; i += 1) {
     const q = at(heroActionEv, i);
@@ -435,7 +436,6 @@ export function refineRiverProbs(state, legal, blueprintProbs) {
       evalRiverTerminal(out, node, r, p, combos);
     },
   });
-  if (!heroActionEv) return undefined;
   return applyPiklRegularization(
     legal,
     blueprintProbs,
