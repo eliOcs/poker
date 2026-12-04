@@ -6,7 +6,7 @@ import math
 import torch
 
 from deepcfr.evaluator import OpponentPoolName, parse_opponent_pool_name
-from deepcfr.games.nlhe6max import BIG_BLIND
+from deepcfr.games.nlhe6max_state import BIG_BLIND
 from deepcfr.offtree_eval import OffTreePoolName, parse_offtree_pool_name
 
 _MAX_INT32 = (1 << 31) - 1

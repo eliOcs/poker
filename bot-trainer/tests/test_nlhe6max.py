@@ -6,14 +6,12 @@ import pytest
 from deepcfr.games.abstraction import ACT_CHECK_CALL, ACT_FOLD, ACT_RAISE_OVERBET
 from deepcfr.games.cards import parse_card
 from deepcfr.games.nlhe6max import (
-    CALL_ACTION,
-    FOLD_ACTION,
-    RaiseAction,
     apply_abstract_action,
     apply_concrete_action,
     deal_hand,
     sample_random_hands,
 )
+from deepcfr.games.nlhe6max_state import CALL_ACTION, FOLD_ACTION, RaiseAction
 
 
 def test_fuzz_variable_stack_hands_always_zero_sum() -> None:

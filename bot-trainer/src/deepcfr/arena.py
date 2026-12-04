@@ -30,6 +30,13 @@ from deepcfr.games.abstraction import (
 )
 from deepcfr.games.cards import format_card
 from deepcfr.games.nlhe6max import (
+    abstract_action_to_concrete,
+    apply_concrete_action,
+    deal_hand,
+    sample_random_hands,
+    validate_concrete_action_for_state,
+)
+from deepcfr.games.nlhe6max_state import (
     BIG_BLIND,
     NUM_SEATS,
     VISIBLE_BOARD_CARDS,
@@ -41,11 +48,6 @@ from deepcfr.games.nlhe6max import (
     NLHEState,
     StackMode,
     TerminalPhase,
-    abstract_action_to_concrete,
-    apply_concrete_action,
-    deal_hand,
-    sample_random_hands,
-    validate_concrete_action_for_state,
 )
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.preflop_bench import PreflopBenchmarkReport, evaluate_acevedo_preflop

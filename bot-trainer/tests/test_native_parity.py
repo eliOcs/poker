@@ -269,15 +269,8 @@ def test_v7_reservoir_stratification_separates_preflop_spots_and_streets() -> No
     import torch
 
     from deepcfr.features import encode_state
-    from deepcfr.games.nlhe6max import (
-        BIG_BLIND,
-        CALL_ACTION,
-        FOLD_ACTION,
-        RaiseAction,
-        apply_concrete_action,
-        deal_hand,
-        sample_random_hands,
-    )
+    from deepcfr.games.nlhe6max import apply_concrete_action, deal_hand, sample_random_hands
+    from deepcfr.games.nlhe6max_state import BIG_BLIND, CALL_ACTION, FOLD_ACTION, RaiseAction
     from deepcfr.training_reservoirs import nlhe_infoset_bucket_v7
 
     rng = np.random.default_rng(123)

@@ -20,7 +20,7 @@ import numpy as np
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.games.cards import CardId
-from deepcfr.games.nlhe6max import BIG_BLIND, StackMode
+from deepcfr.games.nlhe6max_state import BIG_BLIND, StackMode
 
 _DIR = Path(__file__).resolve().parent
 

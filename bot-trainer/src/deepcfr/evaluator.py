@@ -42,7 +42,8 @@ from deepcfr.games.cards import (
     evaluate_7cards_batch,
     evaluate_hand_5to7,
 )
-from deepcfr.games.nlhe6max import (
+from deepcfr.games.nlhe6max import Street, apply_abstract_action, deal_hand, sample_random_hands
+from deepcfr.games.nlhe6max_state import (
     BIG_BLIND,
     NUM_SEATS,
     VISIBLE_BOARD_CARDS,
@@ -50,11 +51,7 @@ from deepcfr.games.nlhe6max import (
     FoldedSeat,
     NLHEState,
     StackMode,
-    Street,
     TerminalPhase,
-    apply_abstract_action,
-    deal_hand,
-    sample_random_hands,
 )
 
 ArchetypeStyle = Literal["random", "station", "nit", "maniac", "tag_rec"]

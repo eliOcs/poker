@@ -7,7 +7,7 @@ from typing import Literal
 
 import torch
 
-from deepcfr.games.nlhe6max import StackMode
+from deepcfr.games.nlhe6max_state import StackMode
 from deepcfr.train_state import StoragePlan, StratifiedReservoir
 
 

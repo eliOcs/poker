@@ -12,15 +12,8 @@ from deepcfr.features import (
     encode_states_batch,
 )
 from deepcfr.games.abstraction import NUM_ACTIONS, AbstractActionId, LegalActionSet
-from deepcfr.games.nlhe6max import (
-    BIG_BLIND,
-    NUM_SEATS,
-    NLHEState,
-    StackMode,
-    TerminalPhase,
-    apply_abstract_action,
-    sample_random_hands,
-)
+from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
+from deepcfr.games.nlhe6max_state import BIG_BLIND, NUM_SEATS, NLHEState, StackMode, TerminalPhase
 from deepcfr.networks import NLHEDeepCFRNet, regret_matching
 
 

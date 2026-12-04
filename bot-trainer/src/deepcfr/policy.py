@@ -10,7 +10,7 @@ import torch
 
 from deepcfr.features import NLHE_FEATURE_DIM, encode_states_batch
 from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet
-from deepcfr.games.nlhe6max import NLHEState
+from deepcfr.games.nlhe6max_state import NLHEState
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.train_state import atomic_torch_save

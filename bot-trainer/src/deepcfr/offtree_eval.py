@@ -21,6 +21,11 @@ from deepcfr.games.abstraction import (
     min_raise_to_amount,
 )
 from deepcfr.games.nlhe6max import (
+    abstract_action_to_concrete,
+    apply_concrete_action,
+    sample_random_hands,
+)
+from deepcfr.games.nlhe6max_state import (
     CALL_ACTION,
     FOLD_ACTION,
     NUM_SEATS,
@@ -30,9 +35,6 @@ from deepcfr.games.nlhe6max import (
     RaiseAction,
     StackMode,
     WithPreflopAggressor,
-    abstract_action_to_concrete,
-    apply_concrete_action,
-    sample_random_hands,
 )
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.serve import PROB_CUTOFF

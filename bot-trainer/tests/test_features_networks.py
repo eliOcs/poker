@@ -12,7 +12,8 @@ from deepcfr.games.abstraction import (
     NUM_ACTIONS,
     AbstractActionId,
 )
-from deepcfr.games.nlhe6max import NLHEState, apply_abstract_action, sample_random_hands
+from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
+from deepcfr.games.nlhe6max_state import NLHEState
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import load_policy

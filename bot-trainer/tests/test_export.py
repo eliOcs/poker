@@ -13,14 +13,13 @@ from deepcfr.export import export_policy_dcp
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.games.cards import format_card
-from deepcfr.games.nlhe6max import (
+from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
+from deepcfr.games.nlhe6max_state import (
     VISIBLE_BOARD_CARDS,
     CallRecord,
     FoldRecord,
     NLHEState,
     RaiseRecord,
-    apply_abstract_action,
-    sample_random_hands,
 )
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.policy import load_policy

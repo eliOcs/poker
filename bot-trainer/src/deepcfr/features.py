@@ -16,7 +16,8 @@ from deepcfr.games.cards import (
     compute_hand_strength_pct,
     evaluate_hand_5to7,
 )
-from deepcfr.games.nlhe6max import (
+from deepcfr.games.nlhe6max import Street
+from deepcfr.games.nlhe6max_state import (
     NUM_SEATS,
     VISIBLE_BOARD_CARDS,
     ActiveSeat,
@@ -26,7 +27,6 @@ from deepcfr.games.nlhe6max import (
     NLHEState,
     NoAggressor,
     RaiseRecord,
-    Street,
     WithPreflopAggressor,
 )
 from deepcfr.games.preflop_equity import PREFLOP_EQUITY_6MAX, PREFLOP_EQUITY_HU, preflop_hand_index

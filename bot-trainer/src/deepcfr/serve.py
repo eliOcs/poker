@@ -15,7 +15,8 @@ from deepcfr.games.abstraction import (
     LegalRaise,
 )
 from deepcfr.games.cards import CardId, parse_card
-from deepcfr.games.nlhe6max import (
+from deepcfr.games.nlhe6max import apply_concrete_action, deal_hand
+from deepcfr.games.nlhe6max_state import (
     BIG_BLIND,
     CALL_ACTION,
     FOLD_ACTION,
@@ -26,8 +27,6 @@ from deepcfr.games.nlhe6max import (
     NLHEState,
     RaiseAction,
     TerminalPhase,
-    apply_concrete_action,
-    deal_hand,
 )
 from deepcfr.policy import DeepCFRPolicy, load_policy
 

@@ -13,14 +13,13 @@ import numpy as np
 
 from deepcfr.games.abstraction import ACT_ALL_IN, ACT_CHECK_CALL, ACT_FOLD, NUM_ACTIONS
 from deepcfr.games.cards import RANK_TO_INT, CardId
-from deepcfr.games.nlhe6max import (
+from deepcfr.games.nlhe6max import apply_concrete_action, deal_hand
+from deepcfr.games.nlhe6max_state import (
     BIG_BLIND,
     FOLD_ACTION,
     ConcreteAction,
     NLHEState,
     RaiseAction,
-    apply_concrete_action,
-    deal_hand,
 )
 
 POS_SEAT = {

@@ -31,7 +31,7 @@ from deepcfr.evaluator import (
     evaluate_multiway_lbr_probe,
 )
 from deepcfr.export import export_policy_dcp
-from deepcfr.games.nlhe6max import StackMode
+from deepcfr.games.nlhe6max_state import StackMode
 from deepcfr.gpu_cfr import GpuCfrSolver, compile_leduc, compute_exploitability
 from deepcfr.offtree_eval import (
     DetailedEvalResult,
