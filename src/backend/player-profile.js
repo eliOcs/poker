@@ -89,10 +89,7 @@ function resolvePlayerName(user, hands, playerId) {
  * @returns {string}
  */
 function resolveJoinedAt(user, hands) {
-  if (user?.createdAt) return user.createdAt;
-  const firstSeenAt = findFirstSeenAt(hands);
-  if (firstSeenAt) return firstSeenAt;
-  return new Date(0).toISOString();
+  return user ? user.createdAt : findFirstSeenAt(hands);
 }
 
 /**
@@ -178,29 +175,12 @@ async function summarizePlayerHistory(playerId, getLiveTournament) {
 }
 
 /**
- * @param {OHHHand[]} hands
- * @returns {OHHHand|void}
- */
-function findLatestHand(hands) {
-  const [firstHand, ...remainingHands] = hands;
-  if (!firstHand) return;
-
-  return remainingHands.reduce((latest, hand) => {
-    const dateCompare = hand.start_date_utc.localeCompare(
-      latest.start_date_utc,
-    );
-    if (dateCompare > 0) return hand;
-    if (dateCompare < 0) return latest;
-    return parseHandNumber(hand) > parseHandNumber(latest) ? hand : latest;
-  }, firstHand);
-}
-
-/**
  * @param {OHHHand} hand
  * @returns {number}
  */
 function parseHandNumber(hand) {
-  return parseInt(hand.game_number.split("-").pop() ?? "0", 10);
+  const { game_number: gameNumber } = hand;
+  return parseInt(gameNumber.slice(gameNumber.lastIndexOf("-") + 1), 10);
 }
 
 /**
@@ -209,9 +189,7 @@ function parseHandNumber(hand) {
  * @returns {string|void}
  */
 function findLatestPlayerName(hands, playerId) {
-  for (let i = hands.length - 1; i >= 0; i -= 1) {
-    const hand = hands[i];
-    if (!hand) continue;
+  for (const hand of hands.toReversed()) {
     const player = hand.players.find((entry) => entry.id === playerId);
     if (player?.name) return player.name;
   }
@@ -220,16 +198,13 @@ function findLatestPlayerName(hands, playerId) {
 }
 
 /**
- * @param {OHHHand[]} hands
- * @returns {string|void}
+ * @param {OHHHand[]} hands - at least one
+ * @returns {string}
  */
 function findFirstSeenAt(hands) {
-  if (hands.length === 0) return;
-
-  const sorted = [...hands].sort((a, b) =>
-    a.start_date_utc.localeCompare(b.start_date_utc),
-  );
-  return sorted[0]?.start_date_utc;
+  return hands
+    .map((hand) => hand.start_date_utc)
+    .reduce((first, date) => (date < first ? date : first));
 }
 
 /**
@@ -267,16 +242,13 @@ async function calculateSitAndGoNetResult(tableId, playerId) {
     return calculateTournamentSummaryNetResult(summary, playerId);
   }
 
-  const game = await recoverGameFromHistory(tableId);
-  if (!game?.tournament?.active) {
-    return 0;
-  }
-
-  return (
-    Ranking.computeRankings(game).find(
-      (ranking) => ranking.playerId === playerId,
-    )?.netWinnings ?? 0
+  // The player's hands are in this file, so it rebuilds a running Sit & Go
+  // that keeps them seated even once they bust.
+  const game = /** @type {Game} */ (await recoverGameFromHistory(tableId));
+  const ranking = Ranking.computeRankings(game).find(
+    (entry) => entry.playerId === playerId,
   );
+  return /** @type {Ranking.PlayerRanking} */ (ranking).netWinnings;
 }
 
 /**
@@ -356,8 +328,8 @@ async function summarizeTableHistory(tableLink, playerId, getLiveTournament) {
   );
   if (playerHands.length === 0) return;
 
-  const lastPlayedHand = findLatestHand(playerHands);
-  if (!lastPlayedHand) return;
+  // Hands are appended to their file as they finish.
+  const lastPlayedHand = /** @type {OHHHand} */ (playerHands.at(-1));
 
   const gameType = resolveGameType(playerHands);
   const netWinnings = await calculateTableNetResult(
@@ -449,20 +421,11 @@ async function summarizeMttHistory(
 }
 
 /**
- * @param {OHHHand[]} hands
+ * @param {OHHHand[]} hands - from one table, at least one
  * @returns {"cash"|"sitngo"|"mtt"}
  */
-function resolveGameType(hands) {
-  if (hands.some((hand) => hand.tournament_info?.type === "MTT")) {
-    return "mtt";
-  }
-  if (
-    hands.some(
-      (hand) =>
-        hand.tournament !== undefined || hand.tournament_info !== undefined,
-    )
-  ) {
-    return "sitngo";
-  }
-  return "cash";
+function resolveGameType([hand]) {
+  const type = /** @type {OHHHand} */ (hand).tournament_info?.type;
+  if (type === undefined) return "cash";
+  return type === "MTT" ? "mtt" : "sitngo";
 }
