@@ -120,6 +120,11 @@ from 1, as players do, while memory uses the 0-based `SeatIndex` of
 `parse.js` for recovery) convert, so the rest of the code never adds or
 subtracts 1.
 
+A hand is written only once it has finished completely, after every player's
+show-or-muck choice, so its record holds every show and muck. A choice still
+open when the next hand's countdown clears the table, or when a bot table
+closes, ends as a muck.
+
 `view.js` and `replay.js` build the history pages and step-by-step replays from
 stored hands. They apply the same privacy rule as live views, so history never
 reveals cards that were not shown.

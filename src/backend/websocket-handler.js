@@ -7,7 +7,7 @@ import {
 } from "./poker/hand-history/record.js";
 import * as ActionClock from "./poker/action-clock.js";
 import * as PokerGame from "./poker/game.js";
-import { finalizePendingHandHistory } from "./poker/game-hand-lifecycle.js";
+import { finalizeFinishedHand } from "./poker/game-hand-lifecycle.js";
 
 /**
  * @typedef {import('./poker/seat.js').Player} PlayerType
@@ -83,7 +83,7 @@ function handleSitOutOrLeave(game) {
   ) {
     delete game.countdown;
     PokerGame.stopGameTick(game);
-    if (game.pendingHandHistory) return finalizePendingHandHistory(game);
+    return finalizeFinishedHand(game);
   }
   return;
 }
@@ -103,6 +103,12 @@ export const POST_ACTION_HANDLERS = {
   sitOut: handleSitOutOrLeave,
   cancelSitOut: handleSitOutOrLeave,
   leave: handleSitOutOrLeave,
+  ...Object.fromEntries(
+    [...SHOW_CARD_ACTIONS, "muck"].map((action) => [
+      action,
+      finalizeFinishedHand,
+    ]),
+  ),
   callClock: (game) => {
     ActionClock.start(game.actionClock);
     return;

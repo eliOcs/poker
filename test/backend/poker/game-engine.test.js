@@ -63,6 +63,23 @@ function runTable(t, game = createGameWithPlayers()) {
   return { game, messages, act, wait, broadcast };
 }
 
+/**
+ * The shows and mucks in each hand history the table emitted.
+ * @param {import('../../../src/backend/poker/game.js').BroadcastMessage[]} messages
+ */
+function recordedCardChoices(messages) {
+  return messages.flatMap((message) =>
+    message.type === "handEnded"
+      ? [
+          message.historyHand.rounds
+            .flatMap((round) => round.actions)
+            .filter(({ action }) => /^(Shows|Mucks) Cards$/.test(action))
+            .map(({ player_id, action }) => `${player_id} ${action}`),
+        ]
+      : [],
+  );
+}
+
 describe("game engine", () => {
   it("opens the first turn after a pause", (t) => {
     const { game, wait } = runTable(t);
@@ -117,7 +134,7 @@ describe("game engine", () => {
       .flatMap((round) => round.actions)
       .filter((action) => action.action === "Mucks Cards")
       .map((action) => action.player_id);
-    assert.deepEqual(mucks, ["player2"]);
+    assert.deepEqual(mucks, ["player2", "player1", "player3"]);
   });
 
   it("mucks an uncontested winner's cards once their choice expires with no hand to follow", (t) => {
@@ -177,5 +194,65 @@ describe("game engine", () => {
     const { winnerMessage } = spectatorView(game);
     assert.equal(winnerMessage?.isSplit, true);
     assert.equal(winnerMessage && "playerName" in winnerMessage, false);
+  });
+
+  describe("hand history", () => {
+    /** @param {import('node:test').TestContext} t */
+    function winHeadsUpByFold(t) {
+      const table = runTable(t, createHeadsUpGame());
+      table.wait(TURN_PAUSE_MS);
+      table.act(0, "raise", { amount: 150 });
+      table.wait(TURN_PAUSE_MS);
+      return table;
+    }
+
+    it("closes once every show-or-muck choice has expired when no hand follows", (t) => {
+      const { messages, act, wait } = winHeadsUpByFold(t);
+      act(2, "sitOut");
+      act(2, "fold");
+
+      assert.deepEqual(recordedCardChoices(messages), []);
+      wait(MUCK_TIMEOUT_TICKS * TIMER_INTERVAL);
+
+      assert.deepEqual(recordedCardChoices(messages), [
+        ["player1 Mucks Cards", "player2 Mucks Cards"],
+      ]);
+    });
+
+    it("records a show made while it waits for another player's choice", (t) => {
+      const { messages, act, wait } = winHeadsUpByFold(t);
+      act(2, "sitOut");
+      act(2, "fold");
+
+      act(0, "showBothCards");
+      wait(MUCK_TIMEOUT_TICKS * TIMER_INTERVAL);
+
+      assert.deepEqual(recordedCardChoices(messages), [
+        ["player1 Shows Cards", "player2 Mucks Cards"],
+      ]);
+    });
+
+    it("waits for open choices when a player sitting out stops the next hand", (t) => {
+      const { messages, act, wait } = winHeadsUpByFold(t);
+      act(2, "fold");
+
+      act(2, "sitOut");
+      wait(MUCK_TIMEOUT_TICKS * TIMER_INTERVAL);
+
+      assert.deepEqual(recordedCardChoices(messages), [
+        ["player1 Mucks Cards", "player2 Mucks Cards"],
+      ]);
+    });
+
+    it("records the choices the next hand's countdown cuts short as mucks", (t) => {
+      const { messages, act, wait } = winHeadsUpByFold(t);
+      act(2, "fold");
+
+      wait(COUNTDOWN_TICKS * TIMER_INTERVAL);
+
+      assert.deepEqual(recordedCardChoices(messages), [
+        ["player1 Mucks Cards", "player2 Mucks Cards"],
+      ]);
+    });
   });
 });

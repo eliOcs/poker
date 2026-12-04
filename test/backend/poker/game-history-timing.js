@@ -6,6 +6,10 @@ import * as HandHistory from "../../../src/backend/poker/hand-history/index.js";
 import * as Store from "../../../src/backend/store.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import {
+  MUCK_TIMEOUT_TICKS,
+  TIMER_INTERVAL,
+} from "../../../src/backend/poker/game-constants.js";
+import {
   createHeadsUpGame,
   spectatorView,
   ticksUntilNextHandIsDue,
@@ -32,10 +36,13 @@ async function waitForHandHistoryFlush() {
 function handsEndedWhenNextHandStarts(game) {
   /** @type {import('../../../src/backend/poker/game-hand-lifecycle.js').FinalizedHand[]} */
   const endedHands = [];
-  Game.startHandAfterCountdown(game, (message) => {
+  /** @type {import('../../../src/backend/poker/game.js').BroadcastHandler} */
+  const broadcast = (message) => {
     if (message.type === "handEnded") endedHands.push(message);
     return { recipients: 0, maxPayloadBytes: 0 };
-  });
+  };
+  Game.startHandAfterCountdown(game, broadcast);
+  Game.ensureGameTick(game, broadcast);
   return endedHands;
 }
 
@@ -52,6 +59,7 @@ describe("game history timing", () => {
   });
 
   afterEach(() => {
+    Game.stopGameTick(game);
     Store.close();
     HandHistory.clearRecorder(game.id);
   });
@@ -152,7 +160,8 @@ describe("game history timing", () => {
     );
   });
 
-  it("reports the last Sit & Go hand for its history when the blinds alone end it", () => {
+  it("reports the last Sit & Go hand for its history when the blinds alone end it", (t) => {
+    t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
     const sitAndGo = Game.createTournament({ seats: 2 });
     sitAndGo.seats[0] = Seat.occupied({ id: "player1" }, 5);
     sitAndGo.seats[0].sittingOut = true;
@@ -161,6 +170,8 @@ describe("game history timing", () => {
     sitAndGo.button = 1;
 
     const endedHands = handsEndedWhenNextHandStarts(sitAndGo);
+    t.mock.timers.tick(MUCK_TIMEOUT_TICKS * TIMER_INTERVAL);
+    Game.stopGameTick(sitAndGo);
     HandHistory.clearRecorder(sitAndGo.id);
 
     assert.strictEqual(spectatorView(sitAndGo).tournament.winner, 1);

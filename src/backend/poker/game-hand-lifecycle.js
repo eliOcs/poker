@@ -38,11 +38,61 @@ export function finalizePendingHandHistory(game) {
 }
 
 /**
+ * @param {Game} game
+ * @returns {boolean}
+ */
+function hasOpenCardChoice(game) {
+  return game.seats.some((seat) => !seat.empty && seat.muckDecision);
+}
+
+/**
+ * Ends the show-or-muck choices still open as mucks.
+ * @param {Game} game
+ */
+function muckOpenCardChoices(game) {
+  for (const seat of game.seats) {
+    if (seat.empty || !seat.muckDecision) continue;
+    delete seat.muckDecision;
+    seat.mucked = true;
+    HandHistory.recordShowdown(game.id, seat.player.id, seat.cards, false);
+  }
+}
+
+/**
+ * Finalizes the hand once it has finished completely: every player has made
+ * their show-or-muck choice and no next hand is counting down to do it.
+ * @param {Game} game
+ * @returns {FinalizedHand | undefined}
+ */
+export function finalizeFinishedHand(game) {
+  if (
+    game.pendingHandHistory === undefined ||
+    game.countdown !== undefined ||
+    hasOpenCardChoice(game)
+  ) {
+    return;
+  }
+  return finalizePendingHandHistory(game);
+}
+
+/**
+ * Finalizes the last hand of a table that is closing, ending open choices as
+ * mucks.
+ * @param {Game} game
+ * @returns {FinalizedHand | undefined}
+ */
+export function closeHand(game) {
+  muckOpenCardChoices(game);
+  return game.pendingHandHistory ? finalizePendingHandHistory(game) : undefined;
+}
+
+/**
  * Takes the finished hand off the table just before the next one, so players
- * see the cards go before new ones arrive.
+ * see the cards go before new ones arrive. Choices still open end as mucks.
  * @param {Game} game
  */
 export function clearTable(game) {
+  muckOpenCardChoices(game);
   game.board.cards = [];
   delete game.winnerMessage;
   for (const seat of game.seats) {
@@ -73,9 +123,7 @@ export function autoStartNextHand(game) {
     game.tournament.winner === undefined &&
     playersWithChips === 1
   ) {
-    const handData = game.pendingHandHistory
-      ? finalizePendingHandHistory(game)
-      : undefined;
+    const handData = finalizeFinishedHand(game);
     const winnerIndex = /** @type {import('./seat-index.js').SeatIndex} */ (
       findSeatIndex(game.seats, (seat) => !seat.empty && seat.stack > 0)
     );
@@ -95,5 +143,5 @@ export function autoStartNextHand(game) {
     return;
   }
 
-  return game.pendingHandHistory ? finalizePendingHandHistory(game) : undefined;
+  return finalizeFinishedHand(game);
 }

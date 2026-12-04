@@ -13,6 +13,7 @@ import {
 } from "./game-runtime-helpers.js";
 import {
   clearTable,
+  finalizeFinishedHand,
   finalizePendingHandHistory,
 } from "./game-hand-lifecycle.js";
 import {
@@ -174,6 +175,7 @@ function startGameTick(game, onBroadcast) {
     };
 
     recordAutoMucks(game, result.autoMuckSeats ?? []);
+    emitHandEnded(game, onBroadcast, finalizeFinishedHand(game));
     handleCountdown(game, result, onBroadcast);
     if (result.autoActionSeat !== undefined) {
       emitHandEnded(

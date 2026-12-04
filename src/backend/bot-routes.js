@@ -1,7 +1,7 @@
 import * as PokerGame from "./poker/game.js";
 import * as Player from "./poker/player.js";
 import * as HandHistory from "./poker/hand-history/index.js";
-import { finalizePendingHandHistory } from "./poker/game-hand-lifecycle.js";
+import { closeHand } from "./poker/game-hand-lifecycle.js";
 import { HttpError } from "./http-error.js";
 import { getOrCreateUser, respondWithJson } from "./http-route-utils.js";
 import { createBotTable, isBotTableLearner } from "./bot-table.js";
@@ -18,8 +18,8 @@ const NO_BROADCAST = () => ({ recipients: 0, maxPayloadBytes: 0 });
 
 /**
  * A learner keeps one bot table: opening a new one ends the previous one, and
- * leaving ends it. A hand is recorded only when the next one is about to
- * start, so a hand that just ended is recorded first.
+ * leaving ends it. Ending a table records the hand that just ended, which
+ * would otherwise wait for the next hand or for its players' choices.
  * @param {Map<Id, Game>} games
  * @param {Id} userId
  * @param {BroadcastHandler} broadcast
@@ -28,13 +28,8 @@ function endBotTables(games, userId, broadcast) {
   for (const [gameId, game] of games) {
     if (game.kind !== "bots" || !isBotTableLearner(game, userId)) continue;
     PokerGame.stopGameTick(game);
-    if (game.pendingHandHistory) {
-      broadcast({
-        type: "handEnded",
-        gameId,
-        ...finalizePendingHandHistory(game),
-      });
-    }
+    const handData = closeHand(game);
+    if (handData) broadcast({ type: "handEnded", gameId, ...handData });
     games.delete(gameId);
     HandHistory.clearRecorder(gameId);
   }
