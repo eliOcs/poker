@@ -4,9 +4,18 @@ Tests exist to give confidence that a deploy works. They check behavior
 through public interfaces, and mocks appear only at system edges: email goes
 to a file sink, data goes to a temporary `DATA_DIR`, and the WebSocket is a
 real one. If a refactor that keeps behavior intact breaks a test, the test is
-wrong. Coverage numbers are a tool for finding gaps, not a target.
+wrong. Every code path should be covered by a test of the behavior it exists
+for; when no such behavior can be found, delete the path instead of covering
+it.
 
 ## Layers
+
+The layers trade speed for breadth, as in the
+[test pyramid](https://martinfowler.com/bliki/TestPyramid.html): many fast unit
+tests, fewer slow end-to-end tests. The goal is the most confidence a full
+validation run can give in at most five minutes. Unit tests aim at 100%
+coverage. Reaching that through end-to-end tests would be too slow, so their
+coverage instead measures how much confidence the end-to-end suite gives.
 
 Pick the cheapest layer that can observe the behavior.
 
@@ -64,7 +73,7 @@ tests, which take several minutes; run them when you change game flow.
 ### Coverage
 
 `npm run test:e2e:coverage` collects JavaScript and CSS usage from the browser
-and the server. Browser coverage counters die with the document. Call
+and the server. It measures the suite's reach, not a target. Browser coverage counters die with the document. Call
 `checkpointCoverage(page)` before anything that replaces the document: `goto`,
 `reload`, `goBack`, `goForward`, or an action that triggers a full navigation.
 Call `stopCoverage(page)` before closing a recorded page early. The report

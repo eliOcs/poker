@@ -54,7 +54,11 @@ Ordered by importance: when two conflict, the higher one wins. The
    messages, files and database rows are validated where they enter. Inside,
    types carry the guarantees, so values are not re-checked, and invalid
    state fails loudly instead of being ignored.
-8. **Test behavior, not implementation.** Mock only at system edges. A
+8. **Every code path is tested behavior.** Unit test coverage aims at 100%:
+   a test proves each path works, and its name describes the behavior. A path with
+   no behavior to test gets deleted, so writing tests is also how unneeded
+   code is found. Tests check behavior, not implementation, and mock only at
+   system edges, so the code can be restructured freely while they pass. A
    refactor that breaks tests without changing behavior shows the tests were
    wrong; see [test/README.md](test/README.md).
 9. **Data and functions over classes.** State is plain objects, behavior is
@@ -127,28 +131,52 @@ npm run validate:all    # both web and bot-trainer checks unconditionally
 
 `npm run validate` scopes checks to the changed project (web app, `bot-trainer`,
 or both on a clean tree or shared-contract change). Web checks need Docker
-running. Together they check:
+running. The checks run before every commit, not just in CI, so a problem
+never reaches master. A limit enforced on every commit cannot erode while it
+waits to be "fixed later", and whatever a tool checks, review no longer has
+to. A full run should take at most five minutes: the checks aim for as much
+confidence as fits in that budget. Together they check:
 
-- the size of the staged change, so each commit stays a small slice; files
-  marked `linguist-generated` in `.gitattributes` do not count;
+- the size of the staged change, so each commit stays a small slice that can
+  be reviewed in one sitting; files marked `linguist-generated` in
+  `.gitattributes` do not count;
 - formatting (Prettier for the web app, Ruff for Python, clang-format for C++),
-  linting (ESLint and Stylelint for JS and CSS, Ruff for Python) and types;
+  so nobody spends attention on brackets, semicolons or spacing, and diffs
+  show only behavior;
+- linting (ESLint and Stylelint for JS and CSS, Ruff for Python), which
+  rejects whole classes of bugs, and types, which prove statically what would
+  otherwise need a runtime check or a test (principles 6 and 7) and keep wide
+  refactors safe;
 - function complexity (ESLint for JS, Ruff for Python, clang-tidy for C++) and
   file length, not counting blank and comment lines (ESLint for JS, a script
-  for `bot-trainer`);
+  for `bot-trainer`). Agents write the code, but people still review and
+  maintain it, and nobody can properly review unbounded functions and nesting.
+  Hitting a limit forces extracting named pieces, which is where intent
+  belongs (principle 10);
 - unused code and dependencies (Knip for JS, Vulture and deptry for Python) and
-  duplication (jscpd);
+  duplication (jscpd). Dead code describes behavior that no longer exists, and
+  refactors leave it behind. Duplicated logic drifts when only one copy gets a
+  fix. Even now that code is nearly free to write, the right abstraction
+  expresses the same behavior with fewer lines and conditionals;
 - architectural rules (dependency-cruiser for JS: no cycles, no orphans, the
-  frontend never imports the backend; import-linter for Python layers);
+  frontend never imports the backend; import-linter for Python layers). They
+  are the architecture written as code, so unlike a diagram they cannot drift.
+  Clear layers keep behavior verifiable in isolation and new behavior easy to
+  add, and the frontend rule enforces backend authority;
 - strict C++17 compiler warnings and clang-tidy bug checks on the native
   traversal accelerator, whose tests also run under AddressSanitizer and
-  UndefinedBehaviorSanitizer;
+  UndefinedBehaviorSanitizer, so that `bot-trainer` meets the same bar as the
+  web app;
 - unit tests (`node:test`, web-test-runner, `pytest`), every e2e test except the
-  stress tests, and the UI catalog in Docker;
+  stress tests, and the UI catalog in Docker. Unit tests miss the wiring of
+  WebSocket, timers and rendering, and a visual regression raises no error, so
+  only these prove a slice works through every layer and keep every commit
+  deployable;
 - the uncommitted changes against the
   [semantic review rules](scripts/review/rules.md), using the Codex CLI
-  (`npm run review`). A failed review resumes its session on retry; a pass is
-  reused while the worktree is unchanged (`REVIEW_FRESH=1` forces a new one).
+  (`npm run review`), for what no tool can check. A failed review resumes its
+  session on retry; a pass is reused while the worktree is unchanged
+  (`REVIEW_FRESH=1` forces a new one).
 
 CI runs the same checks except the size check and the review, with the UI
 catalog running natively on Ubuntu instead of in Docker.
