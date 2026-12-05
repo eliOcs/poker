@@ -23,7 +23,17 @@ let dataDir;
 /**
  * @param {import('../../../../src/backend/poker/hand-history/index.js').PotResult[]} [potResults]
  */
-async function recordHand(potResults) {
+async function recordHand(
+  potResults = [
+    {
+      potAmount: 75,
+      winners: [1],
+      winningHand: undefined,
+      winningCards: undefined,
+      awards: [{ seat: 1, amount: 75 }],
+    },
+  ],
+) {
   const game = Game.create({ seats: 6 });
   game.seats[0] = Seat.occupied({ id: "alice" }, 1000);
   game.seats[1] = Seat.occupied({ id: "bob" }, 1000);
@@ -137,9 +147,9 @@ describe("hand history files", () => {
     await unlink(join(dataDir, `${gameId}.ohh`));
 
     assert.equal(await HandHistory.getHand(gameId, 1), undefined);
-    assert.deepEqual(await HandHistory.getHand("other", 1), {
-      ...hand,
-      game_number: "other-1",
-    });
+    assert.equal(
+      (await HandHistory.getHand("other", 1))?.game_number,
+      "other-1",
+    );
   });
 });

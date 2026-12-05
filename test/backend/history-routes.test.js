@@ -43,16 +43,30 @@ describe("history routes", () => {
               action: "Dealt Cards",
               cards: ["Qc", "Jc"],
             },
-            { action_number: 3, player_id: "player2", action: "Fold" },
+            {
+              action_number: 3,
+              player_id: "player1",
+              action: "Post SB",
+              amount: 25,
+            },
+            {
+              action_number: 4,
+              player_id: "player2",
+              action: "Post BB",
+              amount: 50,
+            },
+            { action_number: 5, player_id: "player1", action: "Fold" },
           ],
         },
       ],
       pots: [
         {
           number: 0,
-          amount: 0,
+          amount: 75,
           winning_hand: null,
-          player_wins: [],
+          player_wins: [
+            { player_id: "player2", win_amount: 75, contributed_rake: 0 },
+          ],
         },
       ],
     });

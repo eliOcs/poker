@@ -27,6 +27,27 @@ function createGameWithPlayers() {
   return { game, players };
 }
 
+/**
+ * @param {ReturnType<typeof Game.create>} game
+ * @param {ReturnType<typeof createPlayer>[]} players
+ */
+async function recordFoldedHand(game, [small, big]) {
+  game.handNumber++;
+  HandHistory.startHand(game);
+  HandHistory.recordBlind(game.id, small.id, "sb", 25);
+  HandHistory.recordBlind(game.id, big.id, "bb", 50);
+  HandHistory.recordAction(game.id, small.id, "fold");
+  return HandHistory.finalizeHand(game, [
+    {
+      potAmount: 75,
+      winners: [1],
+      winningHand: null,
+      winningCards: null,
+      awards: [{ seat: 1, amount: 75 }],
+    },
+  ]);
+}
+
 describe("hand-history-view", function () {
   let testGame;
 
@@ -60,15 +81,9 @@ describe("hand-history-view", function () {
       process.env.DATA_DIR = testDataDir;
 
       // Create two hands
-      game.handNumber++;
-      HandHistory.startHand(game);
-      HandHistory.recordBlind(game.id, players[0].id, "sb", 25);
-      await HandHistory.finalizeHand(game, []);
+      await recordFoldedHand(game, players);
 
-      game.handNumber++;
-      HandHistory.startHand(game);
-      HandHistory.recordBlind(game.id, players[0].id, "sb", 25);
-      await HandHistory.finalizeHand(game, []);
+      await recordFoldedHand(game, players);
 
       const hands = await HandHistory.getAllHands(game.id);
       assert.strictEqual(hands.length, 2);
@@ -173,15 +188,13 @@ describe("hand-history-view", function () {
     });
 
     it("numbers seats from 1 in the file and from 0 once read back", async function () {
-      const { game } = createGameWithPlayers();
+      const { game, players } = createGameWithPlayers();
       game.button = 1;
 
       testDataDir = await createTempDataDir();
       process.env.DATA_DIR = testDataDir;
 
-      game.handNumber++;
-      HandHistory.startHand(game);
-      await HandHistory.finalizeHand(game, []);
+      await recordFoldedHand(game, players);
 
       const content = await readFile(`${testDataDir}/${game.id}.ohh`, "utf8");
       const { ohh } = JSON.parse(content);
@@ -209,16 +222,10 @@ describe("hand-history-view", function () {
       process.env.DATA_DIR = testDataDir;
 
       // First hand
-      game.handNumber++;
-      HandHistory.startHand(game);
-      HandHistory.recordBlind(game.id, players[0].id, "sb", 25);
-      await HandHistory.finalizeHand(game, []);
+      await recordFoldedHand(game, players);
 
       // Second hand
-      game.handNumber++;
-      HandHistory.startHand(game);
-      HandHistory.recordBlind(game.id, players[0].id, "sb", 25);
-      await HandHistory.finalizeHand(game, []);
+      await recordFoldedHand(game, players);
 
       const content = await readFile(`${testDataDir}/${game.id}.ohh`, "utf8");
       const lines = content.split("\n\n").filter(Boolean);
@@ -282,9 +289,7 @@ describe("hand-history-view", function () {
       testDataDir = await createTempDataDir();
       process.env.DATA_DIR = testDataDir;
 
-      game.handNumber++;
-      HandHistory.startHand(game);
-      await HandHistory.finalizeHand(game, []);
+      await recordFoldedHand(game, players);
 
       await assert.rejects(
         () =>

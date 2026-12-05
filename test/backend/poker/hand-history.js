@@ -103,10 +103,7 @@ describe("hand-history", () => {
         },
       ];
 
-      await HandHistory.finalizeHand(game, potResults);
-
-      // Retrieve the hand from cache
-      const hand = await HandHistory.getHand(game.id, game.handNumber);
+      const hand = await HandHistory.finalizeHand(game, potResults);
 
       // Find the River round
       const riverRound = hand.rounds.find((r) => r.street === "River");
@@ -177,9 +174,7 @@ describe("hand-history", () => {
         },
       ];
 
-      await HandHistory.finalizeHand(game, potResults);
-
-      const hand = await HandHistory.getHand(game.id, game.handNumber);
+      const hand = await HandHistory.finalizeHand(game, potResults);
 
       // Count total board cards across all rounds
       let totalBoardCards = 0;
@@ -251,12 +246,7 @@ describe("hand-history", () => {
         },
       ];
 
-      await HandHistory.finalizeHand(tournamentGame, potResults);
-
-      const hand = await HandHistory.getHand(
-        tournamentGame.id,
-        tournamentGame.handNumber,
-      );
+      const hand = await HandHistory.finalizeHand(tournamentGame, potResults);
 
       assert.ok(hand.tournament, "should be marked as tournament hand");
       assert.ok(hand.tournament_info, "should have tournament_info");

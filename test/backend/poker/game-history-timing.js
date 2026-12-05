@@ -91,11 +91,11 @@ describe("game history timing", () => {
 
     game.pendingHandHistory = [
       {
-        potAmount: 25,
+        potAmount: 75,
         winners: [0],
         winningHand: null,
         winningCards: null,
-        awards: [{ seat: 0, amount: 25 }],
+        awards: [{ seat: 0, amount: 75 }],
       },
     ];
 

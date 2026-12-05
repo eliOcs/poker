@@ -297,7 +297,7 @@ describe("hand-history", function () {
       HandHistory.recordShowdown(game.id, players[0].id, ["Ah", "Kh"], true);
       HandHistory.recordShowdown(game.id, players[1].id, ["Qc", "Jc"], true);
 
-      await HandHistory.finalizeHand(game, [
+      const hand = await HandHistory.finalizeHand(game, [
         {
           visibleSeats: [0, 1],
           potAmount: 400,
@@ -306,8 +306,6 @@ describe("hand-history", function () {
           awards: [{ seat: 1, amount: 400 }],
         },
       ]);
-
-      const hand = await HandHistory.getHand(game.id, 1);
 
       // Should have 5 rounds: Preflop, Flop, Turn, River, Showdown
       assert.strictEqual(hand.rounds.length, 5);
@@ -379,7 +377,7 @@ describe("hand-history", function () {
       HandHistory.recordShowdown(game.id, players[1].id, ["Qc", "Jc"], true);
       HandHistory.recordShowdown(game.id, players[2].id, ["Ts", "9s"], true);
 
-      await HandHistory.finalizeHand(game, [
+      const hand = await HandHistory.finalizeHand(game, [
         {
           potAmount: 100,
           winners: [2],
@@ -388,8 +386,6 @@ describe("hand-history", function () {
           awards: [{ seat: 2, amount: 100 }],
         },
       ]);
-
-      const hand = await HandHistory.getHand(game.id, 1);
 
       // Should have exactly 5 rounds: Preflop, Flop, Turn, River, Showdown
       assert.strictEqual(hand.rounds.length, 5, "should have exactly 5 rounds");
@@ -439,7 +435,7 @@ describe("hand-history", function () {
       HandHistory.recordDealtCards(game.id, players[2].id, ["Ad", "Kd"]);
 
       // 3-way split of 100 cents = 34 + 33 + 33
-      await HandHistory.finalizeHand(game, [
+      const hand = await HandHistory.finalizeHand(game, [
         {
           potAmount: 100,
           winners: [0, 1, 2],
@@ -453,7 +449,6 @@ describe("hand-history", function () {
         },
       ]);
 
-      const hand = await HandHistory.getHand(game.id, 1);
       assert.ok(hand);
 
       // Verify the win amounts are correct (in dollars)
@@ -499,8 +494,17 @@ describe("hand-history", function () {
       game.handNumber++;
       HandHistory.startHand(game);
       HandHistory.recordBlind(game.id, players[0].id, "sb", 25);
+      HandHistory.recordBlind(game.id, players[1].id, "bb", 50);
 
-      await HandHistory.finalizeHand(game, []);
+      await HandHistory.finalizeHand(game, [
+        {
+          potAmount: 75,
+          winners: [1],
+          winningHand: null,
+          winningCards: null,
+          awards: [{ seat: 1, amount: 75 }],
+        },
+      ]);
 
       const hand = await HandHistory.getHand(game.id, 1);
       assert.ok(hand);

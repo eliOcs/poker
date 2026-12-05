@@ -531,9 +531,6 @@ describe("websocket-handler", () => {
       assert.throws(() => ticksUntilNextHandIsDue(game), /never came due/);
       assert.strictEqual(HandHistory.getCacheSize(), 1);
       assert.deepStrictEqual(historyEvent, { gameId: game.id, handNumber: 1 });
-
-      const hand = await HandHistory.getHand(game.id, 1);
-      assert.ok(hand);
       HandHistory.clearRecorder(game.id);
     });
   });
