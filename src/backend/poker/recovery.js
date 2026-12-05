@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { readFile } from "node:fs/promises";
 import * as Game from "./game.js";
 import * as Seat from "./seat.js";
@@ -437,30 +437,54 @@ function applyTournamentState(game, tournamentInfo, summary, blinds) {
 async function readHandsFromFile(gameId) {
   const filePath = `${getDataDir()}/${gameId}.ohh`;
   if (!existsSync(filePath)) return [];
+  return parseRecordedHands(await readFile(filePath, "utf8"), gameId);
+}
 
-  const content = await readFile(filePath, "utf8");
-  const blocks = content.split(/\n\s*\n/).map((line) => line.trim());
+/**
+ * The recorded hands of a game that has a history file, validated and in
+ * hand order.
+ * @param {string} gameId
+ * @returns {ParsedRecordedHand[]}
+ */
+export function readRecordedHandsSync(gameId) {
+  return parseRecordedHands(
+    readFileSync(`${getDataDir()}/${gameId}.ohh`, "utf8"),
+    gameId,
+  );
+}
+
+/** @param {string} content */
+function endsWithRecordSeparator(content) {
+  return /\n\s*\n\s*$/.test(content);
+}
+
+/**
+ * @param {string} content
+ * @param {string} gameId
+ * @returns {ParsedRecordedHand[]}
+ */
+function parseRecordedHands(content, gameId) {
+  const blocks = content
+    .split(/\n\s*\n/)
+    .map((line) => line.trim())
+    .filter(Boolean);
   /** @type {ParsedRecordedHand[]} */
   const hands = [];
 
-  for (let i = 0; i < blocks.length; i += 1) {
-    const block = blocks[i];
-    if (!block) continue;
-
+  for (const [i, block] of blocks.entries()) {
     let parsed;
     try {
       parsed = JSON.parse(block);
     } catch (err) {
-      logger.warn("invalid hand history entry ignored during recovery", {
+      if (i < blocks.length - 1 || endsWithRecordSeparator(content)) throw err;
+      logger.warn("unfinished last hand history entry ignored", {
         game: { tableId: gameId },
         recovery: { entryIndex: i },
         error: { message: err.message },
       });
       continue;
     }
-    if (parsed?.ohh?.game_number) {
-      hands.push(parseRecordedHand(parsed.ohh, gameId));
-    }
+    hands.push(parseRecordedHand(parsed?.ohh, gameId));
   }
 
   hands.sort((a, b) => a.handNumber - b.handNumber);

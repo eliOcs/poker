@@ -15,12 +15,31 @@ import { finishedSummary } from "./finished-summary.js";
 
 let testDataDir;
 
+/** @param {string[]} playerIds */
+function blindsThenFolds([small, big, ...others]) {
+  return [
+    { action_number: 1, player_id: small, action: "Post SB", amount: 0.25 },
+    { action_number: 2, player_id: big, action: "Post BB", amount: 0.5 },
+    ...[...others, small].map((playerId, index) => ({
+      action_number: index + 3,
+      player_id: playerId,
+      action: "Fold",
+    })),
+  ];
+}
+
 /**
  * @param {string} tournamentId
  * @param {string} tableId
  * @param {string[]} playerIds
+ * @param {Record<string, unknown>} [change]
  */
-async function writeTournamentTable(tournamentId, tableId, playerIds) {
+async function writeTournamentTable(
+  tournamentId,
+  tableId,
+  playerIds,
+  change = {},
+) {
   const hand = {
     spec_version: "1.4.7",
     site_name: "Pluton Poker",
@@ -30,18 +49,26 @@ async function writeTournamentTable(tournamentId, tableId, playerIds) {
     bet_limit: { bet_type: "NL" },
     table_name: "Final Table",
     table_size: 6,
-    dealer_seat: 0,
+    dealer_seat: 1,
     small_blind_amount: 0.25,
     big_blind_amount: 0.5,
     ante_amount: 0,
-    players: playerIds.map((id, seat) => ({
+    players: playerIds.map((id, index) => ({
       id,
-      seat,
+      seat: index + 1,
       name: id,
       starting_stack: 50,
     })),
-    rounds: [{ id: 1, street: "Preflop", actions: [] }],
-    pots: [],
+    rounds: [{ id: 1, street: "Preflop", actions: blindsThenFolds(playerIds) }],
+    pots: [
+      {
+        number: 0,
+        amount: 0.75,
+        player_wins: [
+          { player_id: playerIds[1], win_amount: 0.75, contributed_rake: 0 },
+        ],
+      },
+    ],
     tournament: true,
     tournament_info: {
       tournament_number: tournamentId,
@@ -55,7 +82,7 @@ async function writeTournamentTable(tournamentId, tableId, playerIds) {
       speed: { type: "Semi-Turbo", round_time: 15 },
     },
   };
-  await writeHandToFile(tableId, hand);
+  await writeHandToFile(tableId, { ...hand, ...change });
   Store.recordPlayerTableActivity(
     playerIds.map((playerId) => ({
       playerId,
@@ -65,6 +92,23 @@ async function writeTournamentTable(tournamentId, tableId, playerIds) {
       lastPlayedAt: hand.start_date_utc,
     })),
   );
+}
+
+/**
+ * @param {string} tournamentId
+ */
+async function viewFinished(tournamentId) {
+  await writeTournamentSummary(tournamentId, {
+    ...finishedSummary(tournamentId),
+    type: "MTT",
+    flags: ["MTT"],
+  });
+  const manager = createMttManager({ games: new Map() });
+  try {
+    return manager.getTournamentView(tournamentId, "p1");
+  } finally {
+    manager.close();
+  }
 }
 
 describe("mtt recovery", () => {
@@ -232,6 +276,27 @@ describe("mtt recovery", () => {
 
     manager.close();
   });
+
+  it("refuses to rebuild a tournament whose table numbers its hands wrongly", async () => {
+    await writeTournamentTable("mtt-bad", "table789", ["p1", "p2"], {
+      game_number: "table789-x",
+    });
+
+    await assert.rejects(
+      viewFinished("mtt-bad"),
+      /game_number table789-x does not belong to game table789/,
+    );
+  });
+
+  for (const field of ["table_name", "start_date_utc"]) {
+    it(`refuses to rebuild a tournament from a hand without its ${field}`, async () => {
+      await writeTournamentTable("mtt-bad", "table789", ["p1", "p2"], {
+        [field]: undefined,
+      });
+
+      await assert.rejects(viewFinished("mtt-bad"), /lacks its table or time/);
+    });
+  }
 
   it("finds no tournament without a multi-table summary", async () => {
     await writeTournamentSummary("sng1", finishedSummary("sng1"));

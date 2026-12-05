@@ -186,17 +186,6 @@ export async function readHandsFromFile(gameId) {
 }
 
 /**
- * @param {Id} gameId
- * @returns {OHHHand[]}
- */
-export function readHandsFromFileSync(gameId) {
-  const filePath = `${getDataDir()}/${gameId}.ohh`;
-  if (!existsSync(filePath)) return [];
-
-  return parseHandsFile(readFileSync(filePath, "utf8"));
-}
-
-/**
  * @param {string} content
  * @returns {OHHHand[]}
  */

@@ -7,7 +7,6 @@ import {
   addToCache,
   getDataDir,
   readHandsFromFile,
-  readHandsFromFileSync,
   readTournamentSummary,
   readTournamentSummarySync,
   rewritePlayerIdInHandHistory,
@@ -60,8 +59,8 @@ describe("hand history files", () => {
     assert.equal((await readHandsFromFile(gameId)).length, 1);
   });
 
-  it("reads no hands or summary for a game that has none", () => {
-    assert.deepEqual(readHandsFromFileSync("nothing-here"), []);
+  it("reads no hands or summary for a game that has none", async () => {
+    assert.deepEqual(await readHandsFromFile("nothing-here"), []);
     assert.equal(readTournamentSummarySync("nothing-here"), undefined);
   });
 
@@ -77,7 +76,7 @@ describe("hand history files", () => {
       },
     ]);
 
-    const [hand] = readHandsFromFileSync(gameId);
+    const [hand] = await readHandsFromFile(gameId);
     assert.deepEqual(hand?.pots[0]?.winning_cards, winningCards);
   });
 

@@ -427,6 +427,36 @@ describe("game recovery", () => {
     );
   });
 
+  it("refuses a history with a malformed entry before its last", async () => {
+    await writeOHH("corrupt", [], '{"ohh":\n\n{"ohh":{}}');
+
+    await assert.rejects(() => recoverGameFromHistory("corrupt"), SyntaxError);
+  });
+
+  it("refuses a malformed last entry that was written whole", async () => {
+    await writeOHH("corrupt", [], '{"ohh":\n\n');
+
+    await assert.rejects(() => recoverGameFromHistory("corrupt"), SyntaxError);
+  });
+
+  it("refuses a history entry that holds no hand", async () => {
+    await writeOHH("nohand", [], '{"note":"not a hand"}');
+
+    await assert.rejects(
+      () => recoverGameFromHistory("nohand"),
+      /invalid hand/,
+    );
+  });
+
+  it("refuses a history holding a hand without its number", async () => {
+    await writeOHH("nonumber", [{ table_size: 2 }]);
+
+    await assert.rejects(
+      () => recoverGameFromHistory("nonumber"),
+      /invalid game_number/,
+    );
+  });
+
   it("returns undefined when no hand history exists", async () => {
     const game = await recoverGameFromHistory("doesnotexist");
     assert.equal(game, null);

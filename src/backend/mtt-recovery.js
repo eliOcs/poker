@@ -1,7 +1,5 @@
-import {
-  readHandsFromFileSync,
-  readTournamentSummarySync,
-} from "./poker/hand-history/io.js";
+import { readTournamentSummarySync } from "./poker/hand-history/io.js";
+import { readRecordedHandsSync } from "./poker/recovery.js";
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "./mtt-entry-policy.js";
 import * as Store from "./store.js";
 import * as Tournament from "../shared/tournament.js";
@@ -11,7 +9,7 @@ import { calculateMttSchedule } from "./mtt-schedule.js";
  * @typedef {import('./mtt.js').ManagedTournament} ManagedTournament
  * @typedef {import('./mtt.js').TournamentEntrant} TournamentEntrant
  * @typedef {import('./mtt.js').ManagedTable} ManagedTable
- * @typedef {import('./poker/hand-history/index.js').OHHHand} OHHHand
+ * @typedef {import('./poker/hand-history/parse.js').ParsedRecordedHand} ParsedRecordedHand
  * @typedef {import('./poker/hand-history/parse-tournament-summary.js').ParsedTournamentSummary} ParsedTournamentSummary
  */
 
@@ -33,30 +31,24 @@ function getPlayerName(playerId) {
 }
 
 /**
- * @param {OHHHand} hand
- * @param {string} tableId
- * @returns {number}
- */
-function readHandNumber(hand, tableId) {
-  return Number.parseInt(hand.game_number.slice(`${tableId}-`.length), 10);
-}
-
-/**
- * A table is indexed once its first hand is in its file, and tournament
- * tables are always named.
+ * A table is indexed once its first hand is in its file.
  * @param {string} tableId
  * @returns {RecoveredTable}
  */
 function recoverTable(tableId) {
-  const lastHand = /** @type {OHHHand} */ (
-    readHandsFromFileSync(tableId).at(-1)
+  const lastHand = /** @type {ParsedRecordedHand} */ (
+    readRecordedHandsSync(tableId).at(-1)
   );
+  const { table_name, start_date_utc } = lastHand;
+  if (table_name === undefined || start_date_utc === undefined) {
+    throw new Error(`hand ${lastHand.game_number} lacks its table or time`);
+  }
   return {
     tableId,
-    tableName: /** @type {string} */ (lastHand.table_name),
+    tableName: table_name,
     tableSize: lastHand.table_size,
-    handNumber: readHandNumber(lastHand, tableId),
-    lastPlayedAt: lastHand.start_date_utc,
+    handNumber: lastHand.handNumber,
+    lastPlayedAt: start_date_utc,
   };
 }
 
