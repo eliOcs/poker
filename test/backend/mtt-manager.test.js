@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Store from "../../src/backend/store.js";
+import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import { createMttManager } from "../../src/backend/mtt.js";
 import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
 import {
@@ -47,17 +48,19 @@ describe("mtt manager", () => {
     );
   });
 
-  it("names its running tables after a rename", () => {
+  it("records its running tables' next hands under a new name", () => {
     const tournamentId = createTournament();
     ctx.manager.startTournament(tournamentId, "owner");
+    const table = firstTable(tournamentId);
 
     ctx.manager.renameTournament(tournamentId, "Friday Night", "owner");
+    HandHistory.startHand(table);
 
     assert.equal(
-      seatView(firstTable(tournamentId), 0) &&
-        firstTable(tournamentId).tournament?.name,
+      HandHistory.captureHand(table).tournament_info?.name,
       "Friday Night",
     );
+    HandHistory.clearRecorder(table.id);
   });
 
   it("lets players unregister only themselves, and only while registered", () => {
