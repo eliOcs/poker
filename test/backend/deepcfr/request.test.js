@@ -201,7 +201,7 @@ describe("bot engine requests", () => {
     assert.deepEqual(state.phase, { kind: "active", actingSeat: 1 });
   });
 
-  it("offers a raise to 2.4 times the bet after a preflop four-bet", () => {
+  it("offers a preflop four-bet to 2.4 times the three-bet", () => {
     const request = openingRequest();
     request.seat = 5;
     request.actions = [
