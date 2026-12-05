@@ -129,7 +129,7 @@ export function fillTensor({ header, payload }, name, value) {
 }
 
 /**
- * @param {Record<string, unknown>} header
+ * @param {Record<string, unknown> | unknown[]} header - an array for a malformed file
  * @param {Buffer} payload
  */
 export function encodeDcp(header, payload) {

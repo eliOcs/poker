@@ -54,7 +54,7 @@ const CORRUPTED = [
   ],
   [
     "a header that is not an object",
-    (dcp) => encodeDcp(/** @type {any} */ ([]), dcp.payload),
+    (dcp) => encodeDcp([], dcp.payload),
     /Invalid DCP header JSON/,
   ],
   [
@@ -91,10 +91,11 @@ const CORRUPTED = [
   ],
   [
     "a tensor entry that is not an object",
-    (dcp) => {
-      dcp.header.tensors[0] = /** @type {any} */ (null);
-      return encoded(dcp);
-    },
+    (dcp) =>
+      encodeDcp(
+        { ...dcp.header, tensors: [null, ...dcp.header.tensors.slice(1)] },
+        dcp.payload,
+      ),
     /Invalid DCP tensor entry for card_branch.rank_emb.weight/,
   ],
   [

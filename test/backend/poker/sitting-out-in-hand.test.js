@@ -28,12 +28,12 @@ function stacks(game, seats) {
 /**
  * @param {import('../../../src/backend/poker/game.js').Game} game
  * @param {number} seat
- * @param {string} action
- * @param {Record<string, unknown>} [args]
+ * @param {["call"] | ["fold"] | ["bet", import('../../../src/backend/poker/types.js').Cents]} play
  */
-function act(game, seat, action, args = {}) {
+function act(game, seat, ...play) {
   assert.equal(spectatorView(game).hand.actingSeat, seat);
-  /** @type {any} */ (Actions)[action](game, { seat, ...args });
+  if (play[0] === "bet") Actions.bet(game, { seat, amount: play[1] });
+  else Actions[play[0]](game, { seat });
   Game.processGameFlow(game);
 }
 
@@ -162,7 +162,7 @@ describe("a tournament player sitting out", () => {
     assert.equal(seatView(game, 2).lastAction, "check");
     runClock(t, game, 2);
     assert.equal(spectatorView(game).hand.phase, "flop");
-    act(game, 1, "bet", { amount: spectatorView(game).blinds.big });
+    act(game, 1, "bet", spectatorView(game).blinds.big);
 
     assert.equal(seatView(game, 2).folded, true);
   });
