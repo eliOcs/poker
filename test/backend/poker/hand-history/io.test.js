@@ -88,6 +88,17 @@ describe("hand history files", () => {
     assert.throws(() => readTournamentSummarySync("broken"), SyntaxError);
   });
 
+  it("fails to read a tournament summary its file system cannot read", async () => {
+    await mkdir(join(dataDir, "unreadable.ots"), { recursive: true });
+
+    await assert.rejects(readTournamentSummary("unreadable"), {
+      code: "EISDIR",
+    });
+    assert.throws(() => readTournamentSummarySync("unreadable"), {
+      code: "EISDIR",
+    });
+  });
+
   it("refuses a tournament summary that belongs to another tournament", async () => {
     await writeTournamentSummary("mine", finishedSummary("theirs"));
 
