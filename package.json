@@ -24,7 +24,6 @@
     "lint:css:fix": "stylelint --fix 'src/frontend/**/*.css'",
     "lint:fix": "eslint --fix . && npm run lint:css:fix",
     "prepare": "git config core.hooksPath .githooks",
-    "repair:ots-format": "node scripts/repair-ots-format.js",
     "review": "bash scripts/review.sh",
     "slice-size": "bash scripts/check-slice-size.sh",
     "start": "node --env-file=.env --watch src/backend",
