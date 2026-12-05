@@ -7,14 +7,9 @@ import { randomBytes } from "crypto";
  * @typedef {string} Id
  */
 
-/**
- * Generates a unique, time-sortable ID.
- * Format: base36 timestamp (8 chars) + random suffix (4 chars)
- * Example: "lz1abc12x9k2"
- * @returns {Id}
- */
+/** @returns {Id} */
 export function generate() {
   const timestamp = Date.now().toString(36).padStart(8, "0");
-  const random = randomBytes(2).toString("hex");
+  const random = randomBytes(6).toString("hex");
   return timestamp + random;
 }
