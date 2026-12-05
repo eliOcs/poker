@@ -271,34 +271,18 @@ export function createBotDriver({ engine, games, broadcast }) {
     const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
     const owes = seat.bet < game.hand.currentBet;
     const fallback = owes ? "fold" : "check";
-    try {
-      const { action, ...args } = choice
-        ? toBotAction(game, seatIndex, choice)
-        : { action: fallback };
-      log.context.action = { name: action, ...args };
-      applyGameAction(
-        game,
-        seat.player,
-        action,
-        { seat: seatIndex, ...args },
-        broadcast,
-      );
-      /* c8 ignore start -- toBotAction only derives legal actions; this keeps
-         a bug in it from crashing the server through an unhandled rejection. */
-    } catch (err) {
-      log.context.error = { message: err.message };
-      log.context.action = { name: fallback };
-      applyGameAction(
-        game,
-        seat.player,
-        fallback,
-        { seat: seatIndex },
-        broadcast,
-      );
-      /* c8 ignore stop */
-    } finally {
-      emitLog(log);
-    }
+    const { action, ...args } = choice
+      ? toBotAction(game, seatIndex, choice)
+      : { action: fallback };
+    log.context.action = { name: action, ...args };
+    applyGameAction(
+      game,
+      seat.player,
+      action,
+      { seat: seatIndex, ...args },
+      broadcast,
+    );
+    emitLog(log);
   }
 
   /**
