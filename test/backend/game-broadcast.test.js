@@ -158,6 +158,7 @@ describe("game broadcaster", () => {
     const broadcaster = createGameBroadcaster(
       new Map(),
       /** @type {Map<import("ws").WebSocket, any>} */ (clientConnections),
+      { getTournamentView: () => undefined },
     );
 
     const stats = broadcaster.broadcastGameMessage({
@@ -190,7 +191,7 @@ describe("game broadcaster", () => {
       broadcaster: createGameBroadcaster(
         games,
         /** @type {Map<import("ws").WebSocket, any>} */ (clientConnections),
-        options,
+        { getTournamentView: () => undefined, ...options },
       ),
     };
   }

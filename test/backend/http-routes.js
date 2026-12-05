@@ -9,6 +9,7 @@ import {
   logFrontendErrorReport,
 } from "../../src/backend/http-routes.js";
 import * as Store from "../../src/backend/store.js";
+import { createLog } from "../../src/backend/logger.js";
 
 describe("http-routes", () => {
   let originalConsoleError;
@@ -100,6 +101,7 @@ describe("http-routes", () => {
       { method: "GET", url: "/", headers: {} },
       response,
       routes,
+      { users, games: new Map(), broadcast: () => {}, log: createLog("test") },
     );
     await finished;
 
@@ -148,6 +150,12 @@ describe("http-routes", () => {
         { method: "GET", url: path, headers: {} },
         response,
         routes,
+        {
+          users: {},
+          games: new Map(),
+          broadcast: () => {},
+          log: createLog("test"),
+        },
       );
       await finished;
 

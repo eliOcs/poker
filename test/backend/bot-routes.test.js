@@ -18,9 +18,10 @@ const USERS = { [USER.id]: USER, [OTHER.id]: OTHER };
  * @param {{ id: string }} [user]
  */
 function callBotRoute(method, games, engine, user = USER) {
-  const route = createBotRoutes(USERS, games, engine).find(
-    (candidate) => candidate.method === method,
-  );
+  const route = createBotRoutes(USERS, games, engine, () => ({
+    recipients: 0,
+    maxPayloadBytes: 0,
+  })).find((candidate) => candidate.method === method);
   /** @type {{ status?: number, body?: any }} */
   const response = {};
   const res = {

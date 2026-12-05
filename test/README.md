@@ -35,6 +35,15 @@ Pick the cheapest layer that can observe the behavior.
   reading counters. To inspect intermediate steps, step through the dealing
   and showdown generators with `.next()`. Compare whole objects with deep
   equality rather than picking out fields.
+- **Backend coverage** must stay at 100% of lines, branches and functions:
+  `npm run test:backend` fails below it, so the pre-commit hook and CI do too
+  (`backend/c8.json`). An uncovered path either needs a test of the behavior
+  it exists for or has none and goes. When a type cannot express what the
+  code guarantees, a cast states it instead of a check no input can reach.
+  `c8 ignore` is a last resort for code that cannot run in a test, with a
+  comment saying why. c8 also records the Node processes a test starts, so
+  the entry points (`index.js`, `deepcfr/serve.js`) are covered by starting
+  them for real; only the files that hold only types are left out.
 - **Frontend** tests load the real `app.css` (see `web-test-runner.config.js`),
   so layout-dependent behavior matches production.
 - **The bot engine** is a system edge. Tests use `test/fake-bot-engine.js`,

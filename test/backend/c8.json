@@ -1,0 +1,9 @@
+{
+  "all": true,
+  "include": ["src/backend/**/*.js"],
+  "exclude": ["src/backend/learn-types.js", "src/backend/poker/types.js"],
+  "check-coverage": true,
+  "100": true,
+  "temp-directory": "coverage/backend/tmp",
+  "reports-dir": "coverage/backend"
+}

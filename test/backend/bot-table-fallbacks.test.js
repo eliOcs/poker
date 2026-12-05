@@ -2,6 +2,7 @@ import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import { createBotTable } from "../../src/backend/bot-table.js";
+import { UNAVAILABLE_BOT_ENGINE } from "../../src/backend/bot-engine.js";
 import { seatView, spectatorView } from "./poker/test-helpers.js";
 import {
   LEARNER,
@@ -56,6 +57,25 @@ describe("bot table fallbacks", () => {
 
     const bigBlind = seatView(table, 2);
     assert.ok(!bigBlind.empty && !bigBlind.folded);
+  });
+
+  it("folds bots facing a bet at a table recovered without an engine", async (t) => {
+    t.mock.method(console, "error", () => {});
+    const table = dealtTable();
+    game = table;
+    const { drive, waitFor } = drivenTable(
+      t,
+      UNAVAILABLE_BOT_ENGINE.decide,
+      table,
+    );
+
+    drive(table.id);
+    await waitFor(() => learnerActs(table));
+
+    assert.deepEqual(
+      [3, 4, 5].map((seat) => seatView(table, seat).folded),
+      [true, true, true],
+    );
   });
 
   it("grades a big blind who checks their option", async (t) => {

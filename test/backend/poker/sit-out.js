@@ -279,6 +279,15 @@ describe("sit out", () => {
       assert.equal(sitInCost(game, 0), spectatorView(game).blinds.big);
     });
 
+    it("still charges the big blind to sit in once that hand is over", () => {
+      Actions.sitOut(game, { seat: 0 });
+      Actions.startHand(game);
+
+      Actions.endHand(game);
+
+      assert.equal(sitInCost(game, 0), spectatorView(game).blinds.big);
+    });
+
     it("does not charge a player dealt into the hand to sit in later", () => {
       game.seats[0].sittingOut = false;
       game.seats[0].missedBigBlind = false;

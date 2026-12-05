@@ -395,4 +395,18 @@ describe("Hand Rankings", function () {
       assert.equal(aces.length, 2);
     });
   });
+
+  describe("formatHand", function () {
+    it("names a straight flush by its top card", function () {
+      assert.equal(
+        handRankings.formatHand({
+          name: "straight flush",
+          suit: "h",
+          from: "6",
+          to: "T",
+        }),
+        "Straight Flush, 10 high",
+      );
+    });
+  });
 });

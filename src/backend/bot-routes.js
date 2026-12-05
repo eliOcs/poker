@@ -13,9 +13,6 @@ import { createBotTable, isBotTableLearner } from "./bot-table.js";
  * @typedef {import('./poker/game.js').BroadcastHandler} BroadcastHandler
  */
 
-/** @type {BroadcastHandler} */
-const NO_BROADCAST = () => ({ recipients: 0, maxPayloadBytes: 0 });
-
 /**
  * A learner keeps one bot table: opening a new one ends the previous one, and
  * leaving ends it. Ending a table records the hand that just ended, which
@@ -39,15 +36,10 @@ function endBotTables(games, userId, broadcast) {
  * @param {Record<string, UserType>} users
  * @param {Map<Id, Game>} games
  * @param {{ isReady: () => boolean }} engine
- * @param {BroadcastHandler} [broadcast] - Receives the hands that ending a table records
+ * @param {BroadcastHandler} broadcast - Receives the hands that ending a table records
  * @returns {import('./http-routes.js').Route[]}
  */
-export function createBotRoutes(
-  users,
-  games,
-  engine,
-  broadcast = NO_BROADCAST,
-) {
+export function createBotRoutes(users, games, engine, broadcast) {
   return [
     {
       method: "POST",

@@ -21,11 +21,13 @@ import { sendWebSocketJson } from "./ws-json.js";
 /**
  * @param {Map<string, Game>} games
  * @param {Map<import('ws').WebSocket, ClientConn>} clientConnections
- * @param {{ getTournamentView?: (tournamentId: string, playerId: string) => unknown|void }} [options]
+ * @param {{ getTournamentView: (tournamentId: string, playerId: string) => unknown|void }} options
  */
-export function createGameBroadcaster(games, clientConnections, options = {}) {
-  const { getTournamentView = () => {} } = options;
-
+export function createGameBroadcaster(
+  games,
+  clientConnections,
+  { getTournamentView },
+) {
   /**
    * @param {string} gameId
    * @param {(ws: import('ws').WebSocket, conn: ClientConn) => void} callback

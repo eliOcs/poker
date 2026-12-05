@@ -1,5 +1,4 @@
 import { getFilePath, respondWithFile } from "./static-files.js";
-import { createLog } from "./logger.js";
 import { createSignInRoutes } from "./sign-in-routes.js";
 import { createGameRoutes } from "./game-routes.js";
 import { createLearnRoutes } from "./learn-routes.js";
@@ -137,19 +136,9 @@ function matchRoutePath(routePath, url) {
  * @param {Request} req
  * @param {Response} res
  * @param {Route[]} routes
- * @param {Omit<RouteContext, 'req'|'res'|'match'>} [context]
+ * @param {Omit<RouteContext, 'req'|'res'|'match'>} context
  */
-export async function handleRequest(
-  req,
-  res,
-  routes,
-  context = {
-    users: {},
-    games: new Map(),
-    broadcast: () => {},
-    log: createLog("http_request"),
-  },
-) {
+export async function handleRequest(req, res, routes, context) {
   // A request the HTTP server parsed always has its URL and method.
   const pathname = new URL(/** @type {string} */ (req.url), "http://localhost")
     .pathname;

@@ -71,6 +71,7 @@ describe("game message router", () => {
     const { broadcastGameMessage } = createGameBroadcaster(
       ctx.games,
       clientConnections,
+      { getTournamentView: () => undefined },
     );
     const driveBots = createBotDriver({
       engine: UNAVAILABLE_BOT_ENGINE,
