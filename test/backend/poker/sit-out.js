@@ -271,11 +271,10 @@ describe("sit out", () => {
   });
 
   describe("resetForNewHand", () => {
-    it("charges a player sitting out through a hand the big blind to sit in", () => {
-      game.seats[0].sittingOut = true;
-      game.seats[0].missedBigBlind = false;
+    it("charges a cash player sitting out through a hand the big blind to sit in", () => {
+      Actions.sitOut(game, { seat: 0 });
 
-      Seat.resetForNewHand(game.seats[0]);
+      Actions.startHand(game);
 
       assert.equal(sitInCost(game, 0), spectatorView(game).blinds.big);
     });

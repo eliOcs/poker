@@ -576,11 +576,11 @@ export function startHand(game) {
   // Reset hand state
   resetHandState(game, "preflop");
 
-  // Reset each occupied seat for new hand
+  const chargesMissedBlinds = !game.tournament?.active;
   for (const seat of game.seats) {
-    if (!seat.empty) {
-      Seat.resetForNewHand(seat);
-    }
+    if (seat.empty) continue;
+    Seat.resetForNewHand(seat);
+    if (seat.sittingOut && chargesMissedBlinds) seat.missedBigBlind = true;
   }
 }
 

@@ -129,6 +129,28 @@ describe("a tournament player sitting out", () => {
     assert.equal(seatView(game, 1).folded, false);
   });
 
+  it("sits back in between hands without posting a missed big blind", (t) => {
+    const game = sitAndGo([0, 1, 2]);
+    Actions.sitOut(game, { seat: 0 });
+    Game.startHand(game);
+    Game.processGameFlow(game);
+    act(game, 1, "fold");
+
+    /** @type {{ before: number, after: number } | undefined} */
+    let stacksAroundSitIn;
+    runClock(t, game, 30, () => {
+      if (stacksAroundSitIn || spectatorView(game).hand.phase !== "waiting") {
+        return;
+      }
+      const before = seatView(game, 0).stack;
+      Actions.sitIn(game, { seat: 0 });
+      stacksAroundSitIn = { before, after: seatView(game, 0).stack };
+    });
+
+    assert.ok(stacksAroundSitIn);
+    assert.equal(stacksAroundSitIn.after, stacksAroundSitIn.before);
+  });
+
   it("checks when checking is free and folds facing a bet", (t) => {
     const game = sitAndGo([0, 1, 2]);
     Actions.sitOut(game, { seat: 2 });

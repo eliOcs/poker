@@ -138,10 +138,6 @@ export function resetForNewHand(seat) {
   seat.bet = 0;
   seat.totalInvested = 0;
   delete seat.preAction;
-  // If sitting out, mark as having missed big blind
-  if (seat.sittingOut) {
-    seat.missedBigBlind = true;
-  }
 }
 
 /**
