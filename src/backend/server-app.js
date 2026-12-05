@@ -76,13 +76,10 @@ export function createServerApp(env) {
     broadcastTournamentStateMessage,
     buildTournamentStateMessage,
   } = createGameBroadcaster(games, clientConnections, {
-    getTournamentView: (tournamentId, playerId) => {
-      try {
-        return mttManager.getTournamentView(tournamentId, playerId);
-      } catch {
-        return undefined;
-      }
-    },
+    getTournamentView: (tournamentId, playerId) =>
+      mttManager.getTournamentView(tournamentId, playerId),
+    findTournamentView: (tournamentId, playerId) =>
+      mttManager.findTournamentView(tournamentId, playerId),
   });
 
   /** @type {import('./poker/game.js').BroadcastHandler} */

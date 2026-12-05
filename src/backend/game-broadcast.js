@@ -21,12 +21,15 @@ import { sendWebSocketJson } from "./ws-json.js";
 /**
  * @param {Map<string, Game>} games
  * @param {Map<import('ws').WebSocket, ClientConn>} clientConnections
- * @param {{ getTournamentView: (tournamentId: string, playerId: string) => unknown|void }} options
+ * @param {{
+ *   getTournamentView: (tournamentId: string, playerId: string) => import('./mtt.js').ManagedTournamentView,
+ *   findTournamentView: (tournamentId: string, playerId: string) => import('./mtt.js').ManagedTournamentView | undefined,
+ * }} tournaments - the first for tournaments being broadcast, which always exist
  */
 export function createGameBroadcaster(
   games,
   clientConnections,
-  { getTournamentView },
+  { getTournamentView, findTournamentView },
 ) {
   /**
    * @param {string} gameId
@@ -79,7 +82,7 @@ export function createGameBroadcaster(
    * @returns {TournamentStateMessage|void}
    */
   function buildTournamentStateMessage(tournamentId, user) {
-    const tournament = getTournamentView(tournamentId, user.id);
+    const tournament = findTournamentView(tournamentId, user.id);
     if (!tournament) return;
     return { type: "tournamentState", tournament };
   }
@@ -187,11 +190,6 @@ export function createGameBroadcaster(
       let maxPayloadBytes = 0;
       forEachTournamentClient(tournamentId, (ws, conn) => {
         const tournament = getTournamentView(tournamentId, conn.user.id);
-        if (!tournament) {
-          throw new Error(
-            `Cannot broadcast tournamentState: tournament ${tournamentId} not found`,
-          );
-        }
 
         const playerMove = playerMovesById.get(conn.user.id);
         if (playerMove) {

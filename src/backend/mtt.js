@@ -198,19 +198,27 @@ export function createMttManager({
 
   /**
    * @param {string} tournamentId
-   * @returns {ManagedTournament}
+   * @returns {ManagedTournament | undefined}
    */
-  function requireTournamentViewState(tournamentId) {
+  function findTournamentViewState(tournamentId) {
     const tournament = tournaments.get(tournamentId);
     if (tournament) return tournament;
 
     const recoveredTournament = recoverFinishedMttFromSummary(tournamentId);
-    if (!recoveredTournament) {
-      throw new Error("tournament not found");
+    if (recoveredTournament) {
+      tournaments.set(tournamentId, recoveredTournament);
     }
-
-    tournaments.set(tournamentId, recoveredTournament);
     return recoveredTournament;
+  }
+
+  /**
+   * @param {string} tournamentId
+   * @returns {ManagedTournament}
+   */
+  function requireTournamentViewState(tournamentId) {
+    const tournament = findTournamentViewState(tournamentId);
+    if (!tournament) throw new Error("tournament not found");
+    return tournament;
   }
 
   /**
@@ -673,6 +681,16 @@ export function createMttManager({
     getTournamentView(tournamentId, playerId) {
       const tournament = requireTournamentViewState(tournamentId);
       return buildTournamentView(tournament, games, playerId);
+    },
+
+    /**
+     * @param {string} tournamentId
+     * @param {string} playerId
+     * @returns {ManagedTournamentView | undefined}
+     */
+    findTournamentView(tournamentId, playerId) {
+      const tournament = findTournamentViewState(tournamentId);
+      return tournament && buildTournamentView(tournament, games, playerId);
     },
 
     /**

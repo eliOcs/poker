@@ -312,8 +312,8 @@ describe("ws-server", () => {
         ctx.games,
         clientConnections,
         {
-          getTournamentView: (id, playerId) =>
-            ctx.manager.getTournamentView(id, playerId),
+          getTournamentView: ctx.manager.getTournamentView,
+          findTournamentView: ctx.manager.findTournamentView,
         },
       );
       return {

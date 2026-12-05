@@ -1,7 +1,7 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { once } from "node:events";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { setTimeout as delay } from "node:timers/promises";
@@ -162,7 +162,7 @@ describe("server app", () => {
     assert.equal(code, WS_CLOSE_GAME_NOT_FOUND);
   });
 
-  it("deals a tournament's tables once its owner starts it", async () => {
+  it("deals a tournament's tables once its owner starts it and tells its lobby", async () => {
     await start();
     const owner = signedUpCookie("owner");
     const rival = signedUpCookie("rival");
@@ -173,11 +173,21 @@ describe("server app", () => {
     });
     const { id } = await created.json();
     await request(`/api/mtt/${id}/register`, { method: "POST", cookie: rival });
+    const rivalLobby = connect(`/mtt/${id}`, rival);
+    /** @type {string[]} */
+    const lobbyStatuses = [];
+    rivalLobby.on("message", (data) => {
+      lobbyStatuses.push(JSON.parse(String(data)).tournament?.status);
+    });
+    await once(rivalLobby, "message");
 
     const started = await request(`/api/mtt/${id}/start`, {
       method: "POST",
       cookie: owner,
     });
+    for (let i = 0; i < 100 && !lobbyStatuses.includes("running"); i++) {
+      await delay(10);
+    }
 
     assert.equal(started.status, 200);
     const lobby = await (
@@ -185,6 +195,26 @@ describe("server app", () => {
     ).json();
     assert.equal(lobby.status, "running");
     assert.equal(lobby.tables.length, 1);
+    assert.deepEqual(
+      [lobbyStatuses[0], lobbyStatuses.at(-1)],
+      ["registration", "running"],
+    );
+  });
+
+  it("fails a lobby connection whose tournament summary is corrupt", async (t) => {
+    t.mock.method(console, "error", () => {});
+    await start();
+    const cookie = await guestCookie();
+    await writeFile(join(dataDir, "brokenmtt.ots"), "{");
+
+    const lobby = connect("/mtt/brokenmtt", cookie);
+    lobby.on("error", () => {});
+    const answer = await Promise.race([
+      once(lobby, "unexpected-response").then(([, res]) => res.statusCode),
+      once(lobby, "close").then(([code]) => `closed with ${code}`),
+    ]);
+
+    assert.equal(answer, 500);
   });
 
   it("logs a guest cleanup the locked database refuses and keeps serving", async (t) => {

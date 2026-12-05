@@ -1,165 +1,88 @@
-import { describe, it } from "node:test";
+import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert";
 import { createGameBroadcaster } from "../../src/backend/game-broadcast.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
+import { createMttContext, createUser } from "./mtt-test-context.js";
 
+/** @typedef {import("ws").WebSocket & { sent: unknown[], terminated: boolean }} SocketStub */
+
+/** @returns {SocketStub} */
 function createWs() {
+  return /** @type {SocketStub} */ (
+    /** @type {unknown} */ ({
+      readyState: 1,
+      bufferedAmount: 0,
+      sent: [],
+      terminated: false,
+      /** @param {string} payload */
+      send(payload) {
+        this.sent.push(JSON.parse(payload));
+      },
+      terminate() {
+        this.terminated = true;
+        this.readyState = 2;
+      },
+    })
+  );
+}
+
+const SEND_QUEUE_LIMIT = 256 * 1024;
+
+/**
+ * @param {unknown} view - a table view a player was sent
+ * @returns {number}
+ */
+function ownSeatIndex(view) {
+  assert.ok(view && typeof view === "object" && "seats" in view);
+  assert.ok(Array.isArray(view.seats));
+  return view.seats.findIndex(
+    (/** @type {unknown} */ seat) =>
+      typeof seat === "object" &&
+      seat !== null &&
+      "isCurrentPlayer" in seat &&
+      seat.isCurrentPlayer === true,
+  );
+}
+
+/**
+ * @param {Record<string, { userId: string, gameId?: string, tournamentId?: string }>} connections - by socket name
+ * @param {Parameters<typeof createGameBroadcaster>[2]} tournaments
+ * @param {Map<string, import("../../src/backend/poker/game.js").Game>} [games]
+ */
+function broadcasterFor(connections, tournaments, games = new Map()) {
+  const sockets = Object.fromEntries(
+    Object.keys(connections).map((name) => [name, createWs()]),
+  );
+  const clientConnections = new Map(
+    Object.entries(connections).map(([name, { userId, ...conn }]) => [
+      /** @type {SocketStub} */ (sockets[name]),
+      { user: createUser(userId), ...conn },
+    ]),
+  );
   return {
-    readyState: 1,
-    bufferedAmount: 0,
-    sent: [],
-    terminated: false,
-    send(payload) {
-      this.sent.push(JSON.parse(payload));
-    },
-    terminate() {
-      this.terminated = true;
-      this.readyState = 2;
-    },
+    sockets,
+    clientConnections,
+    broadcaster: createGameBroadcaster(games, clientConnections, tournaments),
   };
 }
 
+const NO_TOURNAMENTS = {
+  /** @returns {object} */
+  getTournamentView: () => {
+    throw new Error("no tournament is broadcast");
+  },
+  findTournamentView: () => undefined,
+};
+
 describe("game broadcaster", () => {
-  it("sends player move events to the moved tournament player only", () => {
-    const movedPlayerTableSocket = createWs();
-    const movedPlayerLobbySocket = createWs();
-    const otherPlayerSocket = createWs();
-    const clientConnections = new Map([
-      [
-        movedPlayerTableSocket,
-        {
-          user: { id: "p1", name: "Player 1" },
-          gameId: "table1",
-          tournamentId: "mtt1",
-        },
-      ],
-      [
-        movedPlayerLobbySocket,
-        {
-          user: { id: "p1", name: "Player 1" },
-          gameId: null,
-          tournamentId: "mtt1",
-        },
-      ],
-      [
-        otherPlayerSocket,
-        {
-          user: { id: "p2", name: "Player 2" },
-          gameId: "table1",
-          tournamentId: "mtt1",
-        },
-      ],
-    ]);
-
-    const broadcaster = createGameBroadcaster(new Map(), clientConnections, {
-      getTournamentView: (tournamentId, playerId) => ({
-        id: tournamentId,
-        currentPlayer: {
-          tableId: playerId === "p1" ? "table2" : "table1",
-        },
-        tables: [
-          { tableId: "table1", tableName: "Table 1" },
-          { tableId: "table2", tableName: "Table 2" },
-        ],
-      }),
-    });
-
-    broadcaster.broadcastTournamentStateMessage("mtt1", [
-      {
-        playerId: "p1",
-        tournamentId: "mtt1",
-        tableId: "table2",
-        tableName: "Table 2",
-      },
-    ]);
-
-    assert.deepEqual(
-      movedPlayerTableSocket.sent.map((message) => message.type),
-      ["playerMoved", "tournamentState"],
-    );
-    assert.deepEqual(movedPlayerTableSocket.sent[0], {
-      type: "playerMoved",
-      tournamentId: "mtt1",
-      tableId: "table2",
-      tableName: "Table 2",
-    });
-    assert.deepEqual(
-      movedPlayerLobbySocket.sent.map((message) => message.type),
-      ["playerMoved", "tournamentState"],
-    );
-    assert.deepEqual(
-      otherPlayerSocket.sent.map((message) => message.type),
-      ["tournamentState"],
-    );
-  });
-
-  it("does not replay a player move to a socket that subscribes afterwards", () => {
-    const closingLobbySocket = createWs();
-    closingLobbySocket.readyState = 2;
-    const clientConnections = new Map([
-      [
-        closingLobbySocket,
-        {
-          user: { id: "p1", name: "Player 1" },
-          gameId: null,
-          tournamentId: "mtt1",
-        },
-      ],
-    ]);
-    const broadcaster = createGameBroadcaster(new Map(), clientConnections, {
-      getTournamentView: (tournamentId) => ({
-        id: tournamentId,
-        currentPlayer: { tableId: "table2" },
-      }),
-    });
-
-    // The player is reseated while switching from the lobby socket to a table
-    // socket, so no open socket receives the move.
-    broadcaster.broadcastTournamentStateMessage("mtt1", [
-      {
-        playerId: "p1",
-        tournamentId: "mtt1",
-        tableId: "table2",
-        tableName: "Table 2",
-      },
-    ]);
-    const tableSocket = createWs();
-    clientConnections.set(tableSocket, {
-      user: { id: "p1", name: "Player 1" },
-      gameId: "table1",
-      tournamentId: "mtt1",
-    });
-    broadcaster.broadcastTournamentStateMessage("mtt1");
-
-    assert.deepEqual(closingLobbySocket.sent, []);
-    assert.deepEqual(
-      tableSocket.sent.map((message) => message.type),
-      ["tournamentState"],
-    );
-    assert.equal(
-      tableSocket.sent[0].tournament.currentPlayer.tableId,
-      "table2",
-    );
-  });
-
   it("does not count clients whose send queue has exceeded the limit", () => {
-    const slowSocket = createWs();
-    slowSocket.bufferedAmount = 256 * 1024;
-    const clientConnections = new Map([
-      [
-        slowSocket,
-        {
-          user: { id: "p1", name: "Player 1" },
-          gameId: "table1",
-        },
-      ],
-    ]);
-    const broadcaster = createGameBroadcaster(
-      new Map(),
-      /** @type {Map<import("ws").WebSocket, any>} */ (clientConnections),
-      { getTournamentView: () => undefined },
+    const { sockets, broadcaster } = broadcasterFor(
+      { slow: { userId: "p1", gameId: "table1" } },
+      NO_TOURNAMENTS,
     );
+    const slow = /** @type {SocketStub} */ (sockets.slow);
+    slow.bufferedAmount = SEND_QUEUE_LIMIT;
 
     const stats = broadcaster.broadcastGameMessage({
       type: "social",
@@ -170,31 +93,9 @@ describe("game broadcaster", () => {
     });
 
     assert.deepEqual(stats, { recipients: 0, maxPayloadBytes: 0 });
-    assert.equal(slowSocket.terminated, true);
-    assert.deepEqual(slowSocket.sent, []);
+    assert.equal(slow.terminated, true);
+    assert.deepEqual(slow.sent, []);
   });
-
-  /**
-   * @param {Record<string, { user: { id: string, name?: string }, gameId?: string, tournamentId?: string }>} connections - by socket name
-   * @param {Partial<Parameters<typeof createGameBroadcaster>[2]>} [options]
-   * @param {Map<string, import("../../src/backend/poker/game.js").Game>} [games]
-   */
-  function broadcasterFor(connections, options = {}, games = new Map()) {
-    const sockets = Object.fromEntries(
-      Object.keys(connections).map((name) => [name, createWs()]),
-    );
-    const clientConnections = new Map(
-      Object.entries(connections).map(([name, conn]) => [sockets[name], conn]),
-    );
-    return {
-      sockets,
-      broadcaster: createGameBroadcaster(
-        games,
-        /** @type {Map<import("ws").WebSocket, any>} */ (clientConnections),
-        { getTournamentView: () => undefined, ...options },
-      ),
-    };
-  }
 
   it("sends each player at a table their own view of it", () => {
     const game = PokerGame.create({ kind: "cash" });
@@ -202,18 +103,18 @@ describe("game broadcaster", () => {
     game.seats[1] = Seat.occupied({ id: "p2" }, 1000);
     const { sockets, broadcaster } = broadcasterFor(
       {
-        alice: { user: { id: "p1" }, gameId: game.id },
-        bob: { user: { id: "p2" }, gameId: game.id },
+        alice: { userId: "p1", gameId: game.id },
+        bob: { userId: "p2", gameId: game.id },
       },
-      {},
+      NO_TOURNAMENTS,
       new Map([[game.id, game]]),
     );
 
     broadcaster.broadcastGameStateMessage(game.id);
 
     assert.deepEqual(
-      [sockets.alice, sockets.bob].map((ws) => ws.sent[0].seats.length),
-      [game.seats.length, game.seats.length],
+      [sockets.alice, sockets.bob].map((ws) => ownSeatIndex(ws?.sent[0])),
+      [0, 1],
     );
     assert.equal(
       broadcaster.broadcastGameMessage({
@@ -228,7 +129,7 @@ describe("game broadcaster", () => {
   });
 
   it("refuses to broadcast the state of a table that is gone", () => {
-    const { broadcaster } = broadcasterFor({});
+    const { broadcaster } = broadcasterFor({}, NO_TOURNAMENTS);
 
     assert.throws(
       () => broadcaster.broadcastGameStateMessage("gone"),
@@ -237,9 +138,10 @@ describe("game broadcaster", () => {
   });
 
   it("tells a table that a hand was recorded", () => {
-    const { sockets, broadcaster } = broadcasterFor({
-      alice: { user: { id: "p1" }, gameId: "table1" },
-    });
+    const { sockets, broadcaster } = broadcasterFor(
+      { alice: { userId: "p1", gameId: "table1" } },
+      NO_TOURNAMENTS,
+    );
 
     broadcaster.broadcastGameMessage({
       type: "history",
@@ -248,63 +150,139 @@ describe("game broadcaster", () => {
       handNumber: 3,
     });
 
-    assert.deepEqual(sockets.alice.sent, [
+    assert.deepEqual(sockets.alice?.sent, [
       { type: "history", event: "handRecorded", handNumber: 3 },
     ]);
   });
 
-  it("builds a lobby's state, and nothing for a missing tournament", () => {
-    const { broadcaster } = broadcasterFor(
-      {},
-      {
-        getTournamentView: (tournamentId) =>
-          tournamentId === "mtt1" ? { id: "mtt1" } : undefined,
-      },
-    );
-    const user = { id: "p1", settings: {} };
+  describe("for a running tournament", () => {
+    const ctx = createMttContext();
+    /** @type {string} */
+    let tournamentId;
+    /** @type {string} */
+    let tableId;
 
-    assert.deepEqual(broadcaster.buildTournamentStateMessage("mtt1", user), {
-      type: "tournamentState",
-      tournament: { id: "mtt1" },
+    beforeEach(() => {
+      ctx.setup();
+      tournamentId = ctx.manager.createTournament({
+        owner: createUser("p1"),
+        buyIn: 500,
+        tableSize: 6,
+      });
+      ctx.manager.registerPlayer(tournamentId, createUser("p2"));
+      ctx.manager.startTournament(tournamentId, "p1");
+      tableId = /** @type {string} */ (
+        ctx.manager.getTournamentView(tournamentId, "p1").currentPlayer.tableId
+      );
     });
-    assert.equal(
-      broadcaster.buildTournamentStateMessage("gone", user),
-      undefined,
-    );
-  });
 
-  it("refuses to broadcast the state of a tournament that is gone", () => {
-    const { broadcaster } = broadcasterFor(
-      { alice: { user: { id: "p1" }, tournamentId: "gone" } },
-      { getTournamentView: () => undefined },
-    );
+    afterEach(() => ctx.teardown());
 
-    assert.throws(
-      () => broadcaster.broadcastTournamentStateMessage("gone"),
-      /tournament gone not found/,
-    );
-  });
+    /** @param {Parameters<typeof broadcasterFor>[0]} connections */
+    function tournamentBroadcaster(connections) {
+      return broadcasterFor(
+        connections,
+        {
+          getTournamentView: ctx.manager.getTournamentView,
+          findTournamentView: ctx.manager.findTournamentView,
+        },
+        ctx.games,
+      );
+    }
 
-  it("counts no tournament client whose send queue is full", () => {
-    const { sockets, broadcaster } = broadcasterFor(
-      {
-        moved: { user: { id: "p1" }, tournamentId: "mtt1" },
-        stayed: { user: { id: "p2" }, tournamentId: "mtt1" },
-      },
-      { getTournamentView: () => ({ id: "mtt1" }) },
-    );
-    sockets.moved.bufferedAmount = 256 * 1024;
-    sockets.stayed.bufferedAmount = 256 * 1024;
+    /** @param {string} playerId */
+    function lobbyState(playerId) {
+      return JSON.parse(
+        JSON.stringify({
+          type: "tournamentState",
+          tournament: ctx.manager.getTournamentView(tournamentId, playerId),
+        }),
+      );
+    }
 
-    const stats = broadcaster.broadcastTournamentStateMessage("mtt1", [
-      {
+    function moveOfP1() {
+      return {
         playerId: "p1",
-        tournamentId: "mtt1",
-        tableId: "table2",
-        tableName: "Table 2",
-      },
-    ]);
+        tournamentId,
+        tableId,
+        tableName: "Table 1",
+      };
+    }
 
-    assert.deepEqual(stats, { recipients: 0, maxPayloadBytes: 0 });
+    it("sends player move events to the moved tournament player only", () => {
+      const { sockets, broadcaster } = tournamentBroadcaster({
+        movedTable: { userId: "p1", gameId: tableId, tournamentId },
+        movedLobby: { userId: "p1", tournamentId },
+        other: { userId: "p2", gameId: tableId, tournamentId },
+      });
+
+      broadcaster.broadcastTournamentStateMessage(tournamentId, [moveOfP1()]);
+
+      const moved = {
+        type: "playerMoved",
+        tournamentId,
+        tableId,
+        tableName: "Table 1",
+      };
+      assert.deepEqual(sockets.movedTable?.sent, [moved, lobbyState("p1")]);
+      assert.deepEqual(sockets.movedLobby?.sent, [moved, lobbyState("p1")]);
+      assert.deepEqual(sockets.other?.sent, [lobbyState("p2")]);
+    });
+
+    it("does not replay a player move to a socket that subscribes afterwards", () => {
+      const { sockets, clientConnections, broadcaster } = tournamentBroadcaster(
+        { closingLobby: { userId: "p1", tournamentId } },
+      );
+      const closingLobby = /** @type {SocketStub} */ (sockets.closingLobby);
+      closingLobby.readyState = 2;
+
+      broadcaster.broadcastTournamentStateMessage(tournamentId, [moveOfP1()]);
+      const tableSocket = createWs();
+      clientConnections.set(tableSocket, {
+        user: createUser("p1"),
+        gameId: tableId,
+        tournamentId,
+      });
+      broadcaster.broadcastTournamentStateMessage(tournamentId);
+
+      assert.deepEqual(closingLobby.sent, []);
+      assert.deepEqual(tableSocket.sent, [lobbyState("p1")]);
+    });
+
+    it("builds a lobby's state, and nothing for a missing tournament", () => {
+      const { broadcaster } = tournamentBroadcaster({});
+
+      assert.deepEqual(
+        JSON.parse(
+          JSON.stringify(
+            broadcaster.buildTournamentStateMessage(
+              tournamentId,
+              createUser("p1"),
+            ),
+          ),
+        ),
+        lobbyState("p1"),
+      );
+      assert.equal(
+        broadcaster.buildTournamentStateMessage("gone", createUser("p1")),
+        undefined,
+      );
+    });
+
+    it("counts no tournament client whose send queue is full", () => {
+      const { sockets, broadcaster } = tournamentBroadcaster({
+        moved: { userId: "p1", tournamentId },
+        stayed: { userId: "p2", tournamentId },
+      });
+      for (const socket of Object.values(sockets)) {
+        socket.bufferedAmount = SEND_QUEUE_LIMIT;
+      }
+
+      const stats = broadcaster.broadcastTournamentStateMessage(tournamentId, [
+        moveOfP1(),
+      ]);
+
+      assert.deepEqual(stats, { recipients: 0, maxPayloadBytes: 0 });
+    });
   });
 });
