@@ -75,7 +75,7 @@ function isSamePlayerPresence(activeConn, closedConn, closedGame) {
  * Handles the disconnection of a player from a game seat.
  * @param {{ gameId?: string, tournamentId?: string, user: UserType }} conn
  * @param {WebSocketServerParams["games"]} games
- * @param {WebSocketServerParams["clientConnections"]} clientConnections
+ * @param {ReadonlyMap<Pick<import("ws").WebSocket, "readyState">, import("./ws-json.js").ClientConn>} clientConnections
  * @param {WebSocketServerParams["broadcastGameMessage"]} broadcastGameMessage
  * @param {WebSocketServerParams["broadcastGameStateMessage"]} broadcastGameStateMessage
  */

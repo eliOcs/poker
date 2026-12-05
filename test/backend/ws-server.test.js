@@ -1,16 +1,17 @@
-import { describe, it } from "node:test";
+import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert";
 import http from "node:http";
 import { WebSocket } from "ws";
 import { once } from "node:events";
+import { setTimeout as delay } from "node:timers/promises";
 import {
   createWebSocketServer,
   createHeartbeatTimeoutLogger,
 } from "../../src/backend/ws-server.js";
-import {
-  createRateLimiter,
-  RateLimitError,
-} from "../../src/backend/rate-limit.js";
+import { createRateLimiter } from "../../src/backend/rate-limit.js";
+import { createGameBroadcaster } from "../../src/backend/game-broadcast.js";
+import { createUpgradeGameResolver } from "../../src/backend/upgrade-game-resolver.js";
+import { createMttContext, createUser } from "./mtt-test-context.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import { createTestGame, seatView } from "./poker/test-helpers.js";
@@ -82,6 +83,29 @@ function observeWebSocketConnection(url, cookie) {
   });
 }
 
+/**
+ * @param {string} url
+ * @param {string} cookie
+ * @param {number} count
+ * @returns {Promise<Record<string, unknown>[]>}
+ */
+function firstMessages(url, cookie, count) {
+  return new Promise((resolve, reject) => {
+    /** @type {Record<string, unknown>[]} */
+    const messages = [];
+    const ws = new WebSocket(url, { headers: { cookie } });
+    ws.on("message", (data) => {
+      messages.push(JSON.parse(data.toString("utf8")));
+      if (messages.length === count) {
+        resolve(messages);
+        ws.terminate();
+      }
+    });
+    ws.on("close", () => reject(new Error(`closed after ${messages.length}`)));
+    ws.on("error", reject);
+  });
+}
+
 describe("ws-server", () => {
   it("closes with WS_CLOSE_GAME_NOT_FOUND when an authenticated player opens a missing game", async () => {
     const user = { id: "u1", name: "Alice", settings: {} };
@@ -138,18 +162,19 @@ describe("ws-server", () => {
   it("refuses an upgrade over the rate limit, saying when to retry", async () => {
     await withWsServer(
       {
-        actionRateLimiter: {
-          check() {
-            throw new RateLimitError(7, { remaining: 0 });
-          },
-        },
+        actionRateLimiter: createRateLimiter({
+          maxActions: 1,
+          windowMs: 7000,
+        }),
       },
       async (port) => {
-        const result = await observeWebSocketConnection(
-          `ws://127.0.0.1:${port}/cash/table1`,
-        );
-        assert.strictEqual(result.unexpectedStatus, 429);
-        assert.strictEqual(result.retryAfter, "7");
+        const url = `ws://127.0.0.1:${port}/cash/table1`;
+        const first = await observeWebSocketConnection(url);
+        const second = await observeWebSocketConnection(url);
+
+        assert.strictEqual(first.unexpectedStatus, 401);
+        assert.strictEqual(second.unexpectedStatus, 429);
+        assert.strictEqual(second.retryAfter, "7");
       },
     );
   });
@@ -183,32 +208,6 @@ describe("ws-server", () => {
     );
   });
 
-  it("sends a tournament lobby its state and connects the player at its tables", async () => {
-    const table = PokerGame.createMttTable({ tournamentId: "mtt1" });
-    table.seats[0] = Seat.occupied({ id: user.id, name: "Alice" }, 1000);
-    table.seats[0].disconnected = true;
-    await withWsServer(
-      {
-        users: { [user.id]: user },
-        games: new Map([[table.id, table]]),
-        buildTournamentStateMessage: (tournamentId) => ({
-          type: "tournamentState",
-          tournamentId,
-        }),
-      },
-      async (port) => {
-        const result = await observeWebSocketConnection(
-          `ws://127.0.0.1:${port}/mtt/mtt1`,
-          `phg=${user.id}`,
-        );
-        assert.deepStrictEqual(result.messages, [
-          { type: "tournamentState", tournamentId: "mtt1" },
-        ]);
-        assert.strictEqual(seatView(table, 0).disconnected, false);
-      },
-    );
-  });
-
   it("closes a lobby for a tournament that does not exist", async () => {
     await withWsServer({ users: { [user.id]: user } }, async (port) => {
       const result = await observeWebSocketConnection(
@@ -217,33 +216,6 @@ describe("ws-server", () => {
       );
       assert.strictEqual(result.code, WS_CLOSE_GAME_NOT_FOUND);
     });
-  });
-
-  it("opens a tournament table with both its table and its tournament", async () => {
-    const asked = [];
-    await withWsServer(
-      {
-        users: { [user.id]: user },
-        resolveGameForUpgrade: async (_user, gameId) => {
-          asked.push(["table", gameId]);
-          return undefined;
-        },
-        buildTournamentStateMessage: (tournamentId) => {
-          asked.push(["tournament", tournamentId]);
-          return { type: "tournamentState" };
-        },
-      },
-      async (port) => {
-        await observeWebSocketConnection(
-          `ws://127.0.0.1:${port}/mtt/mtt1/tables/table1`,
-          `phg=${user.id}`,
-        );
-        assert.deepStrictEqual(asked, [
-          ["table", "table1"],
-          ["tournament", "mtt1"],
-        ]);
-      },
-    );
   });
 
   it("leaves seats alone when sockets close after shutdown forgot them", async () => {
@@ -299,5 +271,115 @@ describe("ws-server", () => {
       String(warnings.mock.calls[0]?.arguments[0]),
       /ws heartbeat timeout/,
     );
+  });
+
+  describe("with a running tournament", () => {
+    const ctx = createMttContext();
+    const alice = createUser("alice", "Alice");
+    /** @type {string} */
+    let tournamentId;
+    /** @type {import("../../src/backend/poker/game.js").Game} */
+    let table;
+
+    beforeEach(() => {
+      ctx.setup();
+      tournamentId = ctx.manager.createTournament({
+        owner: alice,
+        buyIn: 500,
+        tableSize: 6,
+      });
+      ctx.manager.registerPlayer(tournamentId, createUser("bob"));
+      ctx.manager.startTournament(tournamentId, alice.id);
+      table = /** @type {import("../../src/backend/poker/game.js").Game} */ (
+        ctx.games.get(
+          /** @type {string} */ (
+            ctx.manager.getTournamentView(tournamentId, alice.id).currentPlayer
+              .tableId
+          ),
+        )
+      );
+    });
+
+    afterEach(() => {
+      for (const game of ctx.games.values()) PokerGame.stopGameTick(game);
+      ctx.teardown();
+    });
+
+    /** @param {Partial<import('../../src/backend/ws-server.js').WebSocketServerParams>} overrides */
+    function tournamentServer(overrides = {}) {
+      const clientConnections = new Map();
+      const { buildTournamentStateMessage } = createGameBroadcaster(
+        ctx.games,
+        clientConnections,
+        {
+          getTournamentView: (id, playerId) =>
+            ctx.manager.getTournamentView(id, playerId),
+        },
+      );
+      return {
+        users: { [alice.id]: alice },
+        games: ctx.games,
+        clientConnections,
+        buildTournamentStateMessage,
+        ...overrides,
+      };
+    }
+
+    it("sends a tournament lobby its state and connects the player at its tables", async () => {
+      const seatIndex = table.seats.findIndex(
+        (seat) => !seat.empty && seat.player.id === alice.id,
+      );
+      const seat =
+        /** @type {import("../../src/backend/poker/seat.js").OccupiedSeat} */ (
+          table.seats[seatIndex]
+        );
+      seat.disconnected = true;
+
+      await withWsServer(tournamentServer(), async (port) => {
+        const result = await observeWebSocketConnection(
+          `ws://127.0.0.1:${port}/mtt/${tournamentId}`,
+          `phg=${alice.id}`,
+        );
+
+        assert.deepStrictEqual(result.messages, [
+          {
+            type: "tournamentState",
+            tournament: JSON.parse(
+              JSON.stringify(
+                ctx.manager.getTournamentView(tournamentId, alice.id),
+              ),
+            ),
+          },
+        ]);
+        assert.strictEqual(seatView(table, seatIndex).disconnected, false);
+      });
+    });
+
+    it("opens a tournament table with both its table and its tournament", async () => {
+      const server = tournamentServer({
+        resolveGameForUpgrade: createUpgradeGameResolver(ctx.games),
+      });
+      await withWsServer(server, async (port) => {
+        const messages = await firstMessages(
+          `ws://127.0.0.1:${port}/mtt/${tournamentId}/tables/${table.id}`,
+          `phg=${alice.id}`,
+          2,
+        );
+
+        const [lobby, view] = messages;
+        const seats =
+          /** @type {{ isCurrentPlayer?: boolean, player?: { id: string } }[]} */ (
+            view?.seats
+          );
+        assert.strictEqual(lobby?.type, "tournamentState");
+        assert.strictEqual(
+          seats.find((seat) => seat.isCurrentPlayer)?.player?.id,
+          alice.id,
+        );
+        for (let i = 0; i < 100 && server.clientConnections.size > 0; i++) {
+          await delay(10);
+        }
+      });
+    });
   });
 });

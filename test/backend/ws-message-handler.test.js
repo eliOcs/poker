@@ -3,7 +3,7 @@ import assert from "node:assert";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import { createMessageHandler } from "../../src/backend/ws-message-handler.js";
-import { RateLimitError } from "../../src/backend/rate-limit.js";
+import { createRateLimiter } from "../../src/backend/rate-limit.js";
 import { seatView } from "./poker/test-helpers.js";
 
 function createWs() {
@@ -408,17 +408,14 @@ describe("ws-message-handler", () => {
 
   it("refuses an action over the rate limit", () => {
     const ctx = createHandlerContext({
-      actionRateLimiter: {
-        check() {
-          throw new RateLimitError(3, { remaining: 0 });
-        },
-      },
+      actionRateLimiter: createRateLimiter({ maxActions: 1 }),
     });
 
-    ctx.handler(JSON.stringify({ action: "fold" }));
+    ctx.handler(JSON.stringify({ action: "ping" }));
+    ctx.handler(JSON.stringify({ action: "ping" }));
 
-    assert.deepEqual(ctx.ws.sent, [
-      { error: { message: "Too many requests" } },
-    ]);
+    assert.deepEqual(ctx.ws.sent.at(-1), {
+      error: { message: "Too many requests" },
+    });
   });
 });

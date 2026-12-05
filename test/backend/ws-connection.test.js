@@ -6,7 +6,6 @@ import {
   handlePlayerDisconnected,
   markPlayerConnected,
   markTournamentPlayerConnected,
-  sendInitialTournamentMessage,
 } from "../../src/backend/ws-connection.js";
 import { createTestGame, seatView } from "./poker/test-helpers.js";
 
@@ -63,9 +62,7 @@ describe("ws-connection", () => {
     game.seats[0] = Seat.occupied({ id: "player-1", name: "Player 1" }, 1000);
 
     const games = new Map([[game.id, game]]);
-    const otherSocket = /** @type {import("ws").WebSocket} */ ({
-      readyState: 1,
-    });
+    const otherSocket = { readyState: 1 };
     const clientConnections = new Map([
       [
         otherSocket,
@@ -106,9 +103,7 @@ describe("ws-connection", () => {
     game.seats[0] = Seat.occupied({ id: "player-1", name: "Player 1" }, 1000);
 
     const games = new Map([[game.id, game]]);
-    const lobbySocket = /** @type {import("ws").WebSocket} */ ({
-      readyState: 1,
-    });
+    const lobbySocket = { readyState: 1 };
     const clientConnections = new Map([
       [
         lobbySocket,
@@ -166,7 +161,7 @@ describe("ws-connection", () => {
   /**
    * @param {{ gameId?: string, tournamentId?: string, user: { id: string, name: string } }} conn
    * @param {Map<string, import("../../src/backend/poker/game.js").Game>} games
-   * @param {Map<unknown, unknown>} [clientConnections]
+   * @param {Map<Pick<import("ws").WebSocket, "readyState">, import("../../src/backend/ws-json.js").ClientConn>} [clientConnections]
    */
   function disconnect(conn, games, clientConnections = new Map()) {
     /** @type {string[]} */
@@ -174,7 +169,7 @@ describe("ws-connection", () => {
     handlePlayerDisconnected(
       conn,
       games,
-      /** @type {any} */ (clientConnections),
+      clientConnections,
       () => {},
       (gameId) => broadcasts.push(gameId),
     );
@@ -234,26 +229,5 @@ describe("ws-connection", () => {
 
     assert.deepEqual(broadcasts, []);
     assert.equal(seatView(cashGame, 0).disconnected, true);
-  });
-
-  it("sends a tournament lobby its state as soon as it connects", () => {
-    const sent = [];
-    const ws = /** @type {import("ws").WebSocket} */ (
-      /** @type {unknown} */ ({
-        bufferedAmount: 0,
-        send: (/** @type {string} */ payload) => sent.push(payload),
-      })
-    );
-
-    sendInitialTournamentMessage(
-      ws,
-      { user: { id: "p1", name: "P1" }, tournamentId: "mtt-1" },
-      { type: "tournamentState" },
-    );
-
-    assert.deepEqual(
-      sent.map((payload) => JSON.parse(payload)),
-      [{ type: "tournamentState" }],
-    );
   });
 });
