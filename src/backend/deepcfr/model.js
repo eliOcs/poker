@@ -5,7 +5,7 @@ import { reconstructStateFromRequest } from "./request.js";
 import { refineRiverProbs } from "./river-search.js";
 import { NUM_ACTIONS, computeLegalActions } from "./state.js";
 import { refineTurnProbs } from "./turn-search.js";
-import { at } from "./indexed.js";
+import { at } from "./at.js";
 
 /**
  * @typedef {import("../poker/types.js").Cents} Cents

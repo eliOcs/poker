@@ -1,4 +1,4 @@
-import { at } from "./indexed.js";
+import { at } from "./at.js";
 
 /**
  * @typedef {import("../poker/types.js").Cents} Cents

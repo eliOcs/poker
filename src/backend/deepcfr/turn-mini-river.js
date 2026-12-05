@@ -1,6 +1,6 @@
 import { RIVER_COMBOS, TURN_COMBOS } from "./river-ranges.js";
 import { evalTwoWayFold, evalTwoWayShowdown } from "./river-terminals.js";
-import { at } from "./indexed.js";
+import { at } from "./at.js";
 
 /**
  * @typedef {import("./river-ranges.js").BoardCombos} BoardCombos

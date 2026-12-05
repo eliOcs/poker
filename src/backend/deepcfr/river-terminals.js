@@ -1,5 +1,5 @@
 import { NUM_CARDS, RIVER_COMBOS, TURN_COMBOS } from "./river-ranges.js";
-import { at } from "./indexed.js";
+import { at } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId

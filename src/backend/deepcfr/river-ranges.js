@@ -6,7 +6,7 @@ import {
   estimateDistilledEntryRanges,
 } from "./river-range-net.js";
 import { VISIBLE_BOARD_CARDS, seatAtOffset } from "./state.js";
-import { at } from "./indexed.js";
+import { at } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId

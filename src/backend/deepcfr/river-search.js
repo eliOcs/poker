@@ -12,7 +12,7 @@ import {
   identifyRiverSubgame,
 } from "./river-tree.js";
 import { NUM_ACTIONS } from "./state.js";
-import { at } from "./indexed.js";
+import { at } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
