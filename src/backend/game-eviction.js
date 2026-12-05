@@ -5,8 +5,8 @@ import { clearRecorder } from "./poker/hand-history/index.js";
  * @typedef {import('./user.js').User} UserType
  */
 
-export const DEFAULT_GAME_INACTIVITY_MS = 60 * 60 * 1000; // 1 hour
-export const DEFAULT_EVICTION_INTERVAL_MS = 60 * 60 * 1000; // 60 minutes
+const DEFAULT_GAME_INACTIVITY_MS = 60 * 60 * 1000;
+const DEFAULT_EVICTION_INTERVAL_MS = 60 * 60 * 1000;
 
 /**
  * @param {string|undefined} value

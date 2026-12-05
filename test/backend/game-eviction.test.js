@@ -2,11 +2,11 @@ import { afterEach, describe, it } from "node:test";
 import assert from "node:assert";
 import {
   createInactiveGameEvictor,
-  DEFAULT_EVICTION_INTERVAL_MS,
-  DEFAULT_GAME_INACTIVITY_MS,
   getGameEvictionIntervalMs,
   getGameInactivityMs,
 } from "../../src/backend/game-eviction.js";
+
+const ONE_HOUR_MS = 60 * 60 * 1000;
 
 /**
  * @returns {Map<import('ws').WebSocket, { user: { id: string }, gameId: string }>}
@@ -273,8 +273,8 @@ describe("eviction timing", () => {
     delete process.env.GAME_INACTIVITY_MS;
     delete process.env.GAME_EVICTION_INTERVAL_MS;
 
-    assert.equal(getGameInactivityMs(), DEFAULT_GAME_INACTIVITY_MS);
-    assert.equal(getGameEvictionIntervalMs(), DEFAULT_EVICTION_INTERVAL_MS);
+    assert.equal(getGameInactivityMs(), ONE_HOUR_MS);
+    assert.equal(getGameEvictionIntervalMs(), ONE_HOUR_MS);
   });
 
   it("reads the times from the environment", () => {
@@ -289,7 +289,7 @@ describe("eviction timing", () => {
     it(`ignores a time of ${value}`, () => {
       process.env.GAME_INACTIVITY_MS = value;
 
-      assert.equal(getGameInactivityMs(), DEFAULT_GAME_INACTIVITY_MS);
+      assert.equal(getGameInactivityMs(), ONE_HOUR_MS);
     });
   }
 
