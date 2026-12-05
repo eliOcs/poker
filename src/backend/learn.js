@@ -36,7 +36,7 @@ const POSITION_LABELS = {
 };
 /**
  * JSON imports widen action literals to string; narrow them at the data boundary.
- * @param {Record<string, { actions: string[] }>} data
+ * @param {Record<RangeKey, Omit<LearnRange, "actions"> & { actions: string[] }>} data
  * @returns {Record<RangeKey, LearnRange>}
  */
 export function parseLearnRanges(data) {
@@ -53,7 +53,9 @@ export function parseLearnRanges(data) {
             return action;
           throw new Error(`Invalid learning action in ${key}: ${action}`);
         });
-        return [key, { ...range, actions }];
+        /** @type {LearnRange} */
+        const parsed = { ...range, actions };
+        return [key, parsed];
       }),
     )
   );
