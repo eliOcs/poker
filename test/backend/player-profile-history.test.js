@@ -103,6 +103,12 @@ describe("player-profile history", function () {
           still_playing: false,
           prize: 6,
         },
+        ...[3, 4, 5, 6].map((place) => ({
+          player_name: `player${place}`,
+          finish_position: place,
+          still_playing: false,
+          prize: 0,
+        })),
       ],
     });
 
