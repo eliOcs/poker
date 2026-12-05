@@ -4,7 +4,6 @@ import { parseRecordedHand } from "../../../../src/backend/poker/hand-history/pa
 
 const MAX_SAFE_DOLLARS = Number.MAX_SAFE_INTEGER / 100;
 
-/** A hand the small blind folds to the big blind, as an OHH file holds it. */
 function foldedHand() {
   return {
     game_number: "g-1",

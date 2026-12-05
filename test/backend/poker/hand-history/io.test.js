@@ -21,7 +21,6 @@ import { createTempDataDir, restoreDataDir } from "../../temp-data-dir.js";
 let dataDir;
 
 /**
- * Records a hand that alice wins with a pair of aces at showdown.
  * @param {import('../../../../src/backend/poker/hand-history/index.js').PotResult[]} [potResults]
  */
 async function recordHand(potResults) {

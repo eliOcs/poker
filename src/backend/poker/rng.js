@@ -19,8 +19,6 @@ export function mulberry32(seed) {
 }
 
 /**
- * A table's starting random state: `RNG_SEED` when set, so tests replay the
- * same deals, otherwise none, so it draws from `Math.random`.
  * @returns {number | undefined}
  */
 export function initialRandomState() {

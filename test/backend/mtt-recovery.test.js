@@ -15,7 +15,6 @@ import { entrantView, acceptedRebuys } from "./mtt-test-context.js";
 let testDataDir;
 
 /**
- * Writes a tournament table's last hand, numbered 7, and indexes its players.
  * @param {string} tournamentId
  * @param {string} tableId
  * @param {string[]} playerIds

@@ -6,7 +6,6 @@ import {
   computeLegalActions,
 } from "../../../src/backend/deepcfr/state.js";
 
-/** The first decision of a hand: seat 3 acts after the blinds. */
 function openingRequest() {
   return {
     id: 1,

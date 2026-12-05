@@ -266,7 +266,6 @@ describe("tournament-summary", () => {
         "2nd place should be recorded",
       );
 
-      // (autoStartNextHand would do this but we need to await it)
       await TournamentSummary.finalizeTournament(game, FIRST_SEAT);
 
       // Verify OTS file has all 3 finishes

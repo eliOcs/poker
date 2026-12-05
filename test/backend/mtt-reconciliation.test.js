@@ -230,10 +230,6 @@ describe("mtt-manager reconciliation", () => {
     }
   });
 
-  /**
-   * Starts thirteen players on tables of 5, 4 and 4, and busts one player
-   * from the first table, so that one table should break.
-   */
   function startThreeTablesReadyToBreak() {
     const tournamentId = ctx.manager.createTournament({
       owner: createUser("owner", "Owner"),

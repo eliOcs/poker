@@ -15,8 +15,6 @@ export function runAll(gen) {
 }
 
 /**
- * Acts for a player who is not there to: checks when that is free, folds
- * otherwise.
  * @param {Game} game
  * @param {import('./seat-index.js').SeatIndex} seatIndex
  */

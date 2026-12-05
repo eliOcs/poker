@@ -109,12 +109,11 @@ export function syntheticDcp({
 }
 
 /**
- * Sets every weight of one tensor.
  * @param {Dcp} dcp
  * @param {string} name
  * @param {number} value
  */
-export function setTensor({ header, payload }, name, value) {
+export function fillTensor({ header, payload }, name, value) {
   let offset = 0;
   for (const tensor of header.tensors) {
     const count = floatCount(tensor);

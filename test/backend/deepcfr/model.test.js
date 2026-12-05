@@ -7,7 +7,7 @@ import {
   decideRequest,
   loadPolicyModel,
 } from "../../../src/backend/deepcfr/model.js";
-import { encodeDcp, setTensor, syntheticDcp } from "./fixtures.js";
+import { encodeDcp, fillTensor, syntheticDcp } from "./fixtures.js";
 
 /** @typedef {import("./fixtures.js").Dcp} Dcp */
 
@@ -117,7 +117,7 @@ const CORRUPTED = [
   [
     "a weight that is not a number",
     (dcp) => {
-      setTensor(dcp, "head.bias", Number.NaN);
+      fillTensor(dcp, "head.bias", Number.NaN);
       return encoded(dcp);
     },
     /Non-finite weight in DCP tensor head.bias/,
@@ -142,9 +142,9 @@ describe("bot engine policy models", () => {
 
   it("refuses to answer when the network's output overflows", () => {
     const dcp = syntheticDcp();
-    setTensor(dcp, "out_norm.weight", 0);
-    setTensor(dcp, "out_norm.bias", 1);
-    setTensor(dcp, "head.weight", 3e38);
+    fillTensor(dcp, "out_norm.weight", 0);
+    fillTensor(dcp, "out_norm.bias", 1);
+    fillTensor(dcp, "head.weight", 3e38);
     const model = load(encoded(dcp));
 
     assert.throws(

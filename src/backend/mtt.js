@@ -376,7 +376,6 @@ export function createMttManager({
    * @returns {boolean}
    */
   function maybeFinishTournament(tournament, changedTableIds) {
-    // A player all in at another table may still win their hand.
     const tablesSettled = getOpenTables(tournament, games).every((entry) =>
       isTableReadyForNextHand(entry.game),
     );

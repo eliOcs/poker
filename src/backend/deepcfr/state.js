@@ -363,7 +363,6 @@ export function computeLegalActions(state) {
  */
 function nextClockwiseIn(start, activeSet) {
   const clockwise = SEAT_INDICES.map((off) => seatAtOffset(start + off + 1));
-  // Every hand is dealt to at least two seats with chips.
   return /** @type {SeatIndex} */ (
     clockwise.find((seat) => activeSet.has(seat))
   );

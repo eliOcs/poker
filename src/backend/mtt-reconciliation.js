@@ -224,7 +224,6 @@ export function balanceWaitingTables(
       return;
     }
 
-    // There are at least two ready tables to compare.
     const fullest = /** @type {(typeof readyTables)[number]} */ (
       sortByLargestTable(readyTables)[0]
     );

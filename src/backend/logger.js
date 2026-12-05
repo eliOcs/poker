@@ -8,7 +8,6 @@
  */
 
 /**
- * Text unless deployment config opts into JSON explicitly.
  * @param {string|undefined} value
  * @returns {"text"|"json"}
  */
