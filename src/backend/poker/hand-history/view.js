@@ -2,7 +2,7 @@ import {
   buildContributionsByPlayer,
   calculateNetResult,
 } from "./contributions.js";
-import { toCents } from "./io.js";
+import { toCents } from "./to-cents.js";
 import HandRankings from "../hand-rankings.js";
 import { toSeatNumber } from "../seat-index.js";
 import { HIDDEN } from "../deck.js";

@@ -1,4 +1,4 @@
-import { toCents } from "./io.js";
+import { toCents } from "./to-cents.js";
 
 /**
  * @typedef {import("../../id.js").Id} Id

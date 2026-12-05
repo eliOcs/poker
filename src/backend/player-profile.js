@@ -5,8 +5,8 @@ import { recoverGameFromHistory } from "./poker/recovery.js";
 import {
   readHandsFromFile,
   readTournamentSummary,
-  toCents,
 } from "./poker/hand-history/io.js";
+import { toCents } from "./poker/hand-history/to-cents.js";
 import { getUserAvatarRevision } from "./avatar.js";
 import { isBotTableHand } from "./bot-roster.js";
 import { getTournamentNetWinnings } from "./mtt-view.js";

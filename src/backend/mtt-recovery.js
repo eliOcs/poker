@@ -1,8 +1,8 @@
 import {
   readHandsFromFileSync,
   readTournamentSummarySync,
-  toCents,
 } from "./poker/hand-history/io.js";
+import { toCents } from "./poker/hand-history/to-cents.js";
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "./mtt-entry-policy.js";
 import * as Store from "./store.js";
 import * as Tournament from "../shared/tournament.js";

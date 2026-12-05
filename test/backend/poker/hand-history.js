@@ -1,7 +1,7 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert";
 import * as HandHistory from "../../../src/backend/poker/hand-history/index.js";
-import { toDollars } from "../../../src/backend/poker/hand-history/io.js";
+import { toDollars } from "../../../src/backend/poker/hand-history/to-cents.js";
 import * as Game from "../../../src/backend/poker/game.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Actions from "../../../src/backend/poker/actions.js";

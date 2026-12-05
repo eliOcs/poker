@@ -4,7 +4,8 @@
  * https://ts-specs.handhistory.org/
  */
 
-import { toDollars, writeTournamentSummary } from "./hand-history/io.js";
+import { writeTournamentSummary } from "./hand-history/io.js";
+import { toDollars } from "./hand-history/to-cents.js";
 import * as Tournament from "../../shared/tournament.js";
 import { calculatePrizePool } from "../mtt-rebuy-policy.js";
 

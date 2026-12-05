@@ -4,7 +4,7 @@ import {
   isContributionActionTag,
   recordContributionAction,
 } from "./contributions.js";
-import { toCents } from "./io.js";
+import { toCents } from "./to-cents.js";
 import {
   parseArray,
   parseDollars,

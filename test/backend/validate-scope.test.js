@@ -48,7 +48,7 @@ describe("validate scope selection", () => {
     );
     assert.deepEqual(
       selectValidationTargets(
-        ["src/backend/poker/hand-history/io.js"],
+        ["src/backend/poker/hand-history/to-cents.js"],
         rootDir,
       ),
       { web: true, bot: true },

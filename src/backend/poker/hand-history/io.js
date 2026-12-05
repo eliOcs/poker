@@ -37,22 +37,6 @@ import {
  * @property {OHHHand['tournament_info']} [tournament_info]
  */
 
-/**
- * @param {Cents} cents
- * @returns {number}
- */
-export function toDollars(cents) {
-  return cents / 100;
-}
-
-/**
- * @param {number} dollars
- * @returns {Cents}
- */
-export function toCents(dollars) {
-  return Math.round(dollars * 100);
-}
-
 // FIFO cache for recent hands
 const CACHE_LIMIT = 1000;
 /** @type {Map<string, OHHHand>} */

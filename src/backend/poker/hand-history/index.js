@@ -1,6 +1,7 @@
 /* eslint-disable no-restricted-syntax -- OHH requires explicit null for selected absent fields. */
 import HandRankings from "../hand-rankings.js";
-import { toDollars, writeHandToFile, addToCache } from "./io.js";
+import { writeHandToFile, addToCache } from "./io.js";
+import { toDollars } from "./to-cents.js";
 import * as Tournament from "../../../shared/tournament.js";
 import { FIRST_SEAT, seatIndex } from "../seat-index.js";
 

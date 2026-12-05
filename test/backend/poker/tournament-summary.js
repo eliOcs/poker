@@ -7,10 +7,8 @@ import { FIRST_SEAT } from "../../../src/backend/poker/seat-index.js";
 import * as TournamentSummary from "../../../src/backend/poker/tournament-summary.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Tournament from "../../../src/shared/tournament.js";
-import {
-  getDataDir,
-  toDollars,
-} from "../../../src/backend/poker/hand-history/io.js";
+import { getDataDir } from "../../../src/backend/poker/hand-history/io.js";
+import { toDollars } from "../../../src/backend/poker/hand-history/to-cents.js";
 import { seatView, spectatorView } from "./test-helpers.js";
 
 describe("tournament-summary", () => {

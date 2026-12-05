@@ -119,8 +119,8 @@ Hands are stored in [Open Hand History](https://hh-specs.handhistory.org/)
 format, one JSON object per hand appended to `<table-id>.ohh`. Tournament
 results use [Open Tournament Summary](https://ts-specs.handhistory.org/)
 (`tournament-summary.js`). Following the specs, amounts in these files are
-decimal dollars. `io.js` converts at the file boundary, and everything in
-memory is integer `Cents`. Seats follow the same rule: the files number them
+decimal dollars. The code that writes these files or reads amounts from
+them converts with `to-cents.js`, and game state is integer `Cents`. Seats follow the same rule: the files number them
 from 1, as players do, while memory uses the 0-based `SeatIndex` of
 `game.seats`. Only the readers and writer of `.ohh` files (`io.js`, and
 `parse.js` for recovery) convert, so the rest of the code never adds or
