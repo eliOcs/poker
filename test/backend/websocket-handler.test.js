@@ -468,14 +468,28 @@ describe("websocket-handler", () => {
       HandHistory.clearRecorder(game.id);
     });
 
-    it("rejects a buy-in from a player in the hand", () => {
+    it("rejects a buy-in from a player all in in the hand", () => {
       const game = startHeadsUpHand();
+      const acting = game.seats[spectatorView(game).hand.actingSeat];
+      assert.ok(acting && !acting.empty);
+      processPokerAction(game, acting.player, "allIn", {});
 
       assert.throws(
-        () => processPokerAction(game, alice, "buyIn", { amount: 50 }),
+        () => processPokerAction(game, acting.player, "buyIn", { amount: 50 }),
         /cannot buy in while playing a hand/,
       );
       HandHistory.clearRecorder(game.id);
+    });
+
+    it("rejects a buy-in from a player who still holds chips", () => {
+      const game = createTestGame({ seats: 3 });
+      processPokerAction(game, alice, "sit", {});
+      processPokerAction(game, alice, "buyIn", { amount: 50 });
+
+      assert.throws(
+        () => processPokerAction(game, alice, "buyIn", { amount: 50 }),
+        /cannot buy in while holding chips/,
+      );
     });
   });
 

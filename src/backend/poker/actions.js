@@ -166,6 +166,9 @@ export function buyIn(game, { seat, amount }) {
   }
 
   const occupiedSeat = getOccupiedSeat(game, seat);
+  if (occupiedSeat.stack > 0) {
+    throw new Error("cannot buy in while holding chips");
+  }
   const handInProgress = game.hand.phase !== "waiting";
   if (handInProgress && !occupiedSeat.sittingOut) {
     throw new Error("cannot buy in while playing a hand");

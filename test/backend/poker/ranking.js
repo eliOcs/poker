@@ -26,8 +26,9 @@ describe("ranking", () => {
       assert.equal(seatView(game, 0).stack, 1000);
       assert.equal(rankingOf(game, 0).totalBuyIn, 1000);
 
+      game.seats[0].stack = 0;
       Actions.buyIn(game, { seat: 0, amount: 10 }); // 10 * 50 = 500
-      assert.equal(seatView(game, 0).stack, 1500);
+      assert.equal(seatView(game, 0).stack, 500);
       assert.equal(rankingOf(game, 0).totalBuyIn, 1500);
     });
 
