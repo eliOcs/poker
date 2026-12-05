@@ -9,18 +9,6 @@ import { findSeatIndex } from "./poker/seat-index.js";
  */
 
 /**
- * @param {ManagedTournament} tournament
- * @param {TournamentEntrant} entrant - seated
- * @returns {number}
- */
-function getTableCreatedOrder(tournament, entrant) {
-  const table = tournament.tables.find(
-    (entry) => entry.tableId === entrant.tableId,
-  );
-  return /** @type {import('./mtt.js').ManagedTable} */ (table).createdOrder;
-}
-
-/**
  * A seated entrant always holds the seat it records.
  * @param {Map<string, Game>} games
  * @param {TournamentEntrant} entrant - seated
@@ -176,25 +164,4 @@ export function movePlayer(
     tableId: destinationGame.id,
     tableName: /** @type {string} */ (destinationGame.tableName),
   };
-}
-
-/**
- * @param {ManagedTournament} tournament
- * @param {TournamentEntrant} a
- * @param {TournamentEntrant} b
- * @returns {number}
- */
-export function compareForcedFinishEntrants(tournament, a, b) {
-  if (a.stack !== b.stack) {
-    return b.stack - a.stack;
-  }
-  const tableOrderCompare =
-    getTableCreatedOrder(tournament, a) - getTableCreatedOrder(tournament, b);
-  if (tableOrderCompare !== 0) {
-    return tableOrderCompare;
-  }
-  // Two seated entrants at one table hold different seats.
-  return (
-    /** @type {number} */ (a.seatIndex) - /** @type {number} */ (b.seatIndex)
-  );
 }

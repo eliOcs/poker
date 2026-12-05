@@ -326,73 +326,28 @@ describe("mtt rebuy clocks", () => {
     );
   });
 
-  it("ranks players busted at other tables by stack, then table, then seat, once the last decision expires", () => {
-    const { tournamentId, tournament } = createStartedTournament({
-      playerCount: 8,
-      tableSize: 2,
-    });
-    const [decidingGame, winnerGame, evenGame, unevenGame] =
-      tournament.tables.map(({ tableId }) => {
-        const game = ctx.games.get(tableId);
-        assert.ok(game);
-        return game;
-      });
-    bustSeat(decidingGame, 0);
-    bustSeat(decidingGame, 1);
-    ctx.manager.handleHandFinalized(decidingGame);
-    const busted = [
-      bustSeat(winnerGame, 0),
-      bustSeat(evenGame, 0),
-      bustSeat(evenGame, 1),
-      bustSeat(unevenGame, 0),
-      bustSeat(unevenGame, 1),
-    ].map((seat) => seat.player.id);
-    const biggest = /** @type {string} */ (busted[4]);
-    const entrant = tournament.entrants.get(biggest);
-    assert.ok(entrant);
-    entrant.stack *= 2;
-
-    tournament.level = Tournament.BREAK_AFTER_LEVELS[0];
-    tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
-    tickTournament(tournamentId, ActionClock.CLOCK_DURATION_TICKS);
-
-    assert.equal(tournamentView(ctx.manager, tournamentId).status, "finished");
-    assert.deepEqual(
-      [biggest, ...busted.slice(0, 4)].map(
-        (playerId) =>
-          entrantView(ctx.manager, tournamentId, playerId).finishPosition,
-      ),
-      [2, 3, 4, 5, 6],
-    );
-  });
-
-  it("declares no winner until another table's all-in hand is over", () => {
+  it("declares no winner while every player at another table is all in", () => {
     const { tournamentId, tournament } = createStartedTournament({
       playerCount: 4,
       tableSize: 2,
     });
     const bustedGame = ctx.games.get(tournament.tables[0].tableId);
-    const playingGame = ctx.games.get(tournament.tables[1].tableId);
-    assert.ok(bustedGame && playingGame);
+    const allInGame = ctx.games.get(tournament.tables[1].tableId);
+    assert.ok(bustedGame && allInGame);
     bustSeat(bustedGame, 0);
-    bustSeat(bustedGame, 1);
     ctx.manager.handleHandFinalized(bustedGame);
-    const allIn = playingGame.seats[0];
-    assert.ok(!allIn.empty);
-    allIn.stack = 0;
-    playingGame.hand.phase = "turn";
+    for (const seat of allInGame.seats) {
+      if (!seat.empty) seat.stack = 0;
+    }
+    allInGame.hand.phase = "turn";
 
     tournament.level = Tournament.BREAK_AFTER_LEVELS[0];
     tournament.levelTicks = Tournament.LEVEL_DURATION_TICKS - 1;
     tickTournament(tournamentId, ActionClock.CLOCK_DURATION_TICKS);
 
+    assert.equal(seatView(allInGame, 0).empty, false);
     assert.equal(seatView(bustedGame, 0).empty, true);
     assert.equal(tournamentView(ctx.manager, tournamentId).status, "running");
-
-    playingGame.hand.phase = "waiting";
-    ctx.manager.handleHandFinalized(playingGame);
-
-    assert.equal(tournamentView(ctx.manager, tournamentId).status, "finished");
   });
 
   it("fails visibly when an open managed table has no game state", () => {

@@ -281,11 +281,15 @@ describe("mtt-manager reconciliation", () => {
     );
   });
 
-  it("breaks no table while every table is between hands", () => {
+  it("breaks no table on a tick while every table plays or records a hand", () => {
     const { tournamentId, tables } = startThreeTablesReadyToBreak();
-    for (const table of tables) table.pendingHandHistory = [];
+    const [first, second, third] = tables;
+    second.pendingHandHistory = [];
+    third.pendingHandHistory = [];
+    ctx.manager.handleHandFinalized(first);
+    first.hand.phase = "preflop";
 
-    ctx.manager.handleHandFinalized(tables[0]);
+    ctx.manager.tickTournament(tournamentId);
 
     assert.deepEqual(tablesClosed(ctx, tournamentId), [false, false, false]);
   });
@@ -300,16 +304,23 @@ describe("mtt-manager reconciliation", () => {
     t.after(() => {
       process.env.DATA_DIR = originalDataDir;
     });
-    startThreePlayerTournament(ctx);
-    for (const game of ctx.games.values()) {
-      for (const seat of game.seats) {
-        if (!seat.empty && seat.player.id !== "owner") seat.stack = 0;
-      }
+    const tournamentId = ctx.manager.createTournament({
+      owner: createUser("owner", "Owner"),
+      buyIn: 500,
+      tableSize: 2,
+      maxRebuys: 0,
+    });
+    ctx.manager.registerPlayer(tournamentId, createUser("p2", "Bob"));
+    ctx.manager.startTournament(tournamentId, "owner");
+    const [table] = openTables(ctx, tournamentId).map(({ tableId }) =>
+      ctx.games.get(tableId),
+    );
+    assert.ok(table);
+    for (const seat of table.seats) {
+      if (!seat.empty && seat.player.id === "p2") seat.stack = 0;
     }
 
-    for (const game of ctx.games.values()) {
-      ctx.manager.handleHandFinalized(game);
-    }
+    ctx.manager.handleHandFinalized(table);
     for (let i = 0; i < 100 && errors.mock.callCount() === 0; i += 1) {
       await delay(10);
     }

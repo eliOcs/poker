@@ -3,10 +3,7 @@ import {
   clearTableWinner,
 } from "./mtt-table-state.js";
 import * as ActionClock from "./poker/action-clock.js";
-import {
-  compareForcedFinishEntrants,
-  getEntrantSeatContext,
-} from "./mtt-seating.js";
+import { getEntrantSeatContext } from "./mtt-seating.js";
 import * as TournamentSummary from "./poker/tournament-summary.js";
 import * as logger from "./logger.js";
 
@@ -24,28 +21,6 @@ export function finishTournament(
   now,
   resolvedWinner,
 ) {
-  const activeEntrants = [...tournament.entrants.values()].filter(
-    (entrant) => entrant.status === "seated",
-  );
-
-  const forcedEliminations = activeEntrants
-    .filter((entrant) => entrant.playerId !== resolvedWinner.playerId)
-    .sort((a, b) => compareForcedFinishEntrants(tournament, a, b));
-
-  forcedEliminations.forEach((entrant, index) => {
-    const finishPosition = index + 2;
-    const { seat } = getEntrantSeatContext(games, entrant);
-    seat.bustedPosition = finishPosition;
-    seat.stack = 0;
-    seat.bet = 0;
-    seat.sittingOut = true;
-    entrant.status = "eliminated";
-    entrant.stack = 0;
-    delete entrant.tableId;
-    delete entrant.seatIndex;
-    entrant.finishPosition = finishPosition;
-  });
-
   const winnerSeatContext = getEntrantSeatContext(games, resolvedWinner);
 
   const winnerEndedAt = now();

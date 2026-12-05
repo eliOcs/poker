@@ -755,9 +755,6 @@ export function createMttManager({
       const tournament = /** @type {ManagedTournament} */ (
         tournaments.get(game.tournamentId)
       );
-      if (tournament.status !== "running") {
-        return;
-      }
 
       /** @type {Set<string>} */
       const changedTableIds = new Set([game.id]);
