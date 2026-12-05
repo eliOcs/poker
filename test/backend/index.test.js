@@ -55,4 +55,19 @@ describe("server process", () => {
     assert.equal(up.status, 200);
     assert.equal(code, 0);
   });
+
+  it("refuses to start with an RNG_SEED that is not a whole number", async () => {
+    dataDir = await createTempDataDir();
+    const server = spawn(process.execPath, [INDEX_PATH], {
+      env: { ...process.env, DATA_DIR: dataDir, RNG_SEED: "12a" },
+      stdio: ["ignore", "ignore", "pipe"],
+    });
+    let errors = "";
+    server.stderr.on("data", (chunk) => (errors += chunk));
+
+    const [code] = await once(server, "close");
+
+    assert.equal(code, 1);
+    assert.match(errors, /RNG_SEED must be a whole number, got 12a/);
+  });
 });

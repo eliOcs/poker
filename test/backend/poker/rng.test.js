@@ -1,10 +1,16 @@
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import {
-  initialRandomState,
-  mulberry32,
-  nextRandom,
-} from "../../../src/backend/poker/rng.js";
+import { mulberry32, nextRandom } from "../../../src/backend/poker/rng.js";
+
+/** @param {string | undefined} seed */
+async function loadWithSeed(seed) {
+  if (seed === undefined) delete process.env.RNG_SEED;
+  else process.env.RNG_SEED = seed;
+  const url = new URL("../../../src/backend/poker/rng.js", import.meta.url);
+  // Node caches ES modules by URL, so a new query loads the module again.
+  url.searchParams.set("seed", String(seed));
+  return import(url.href);
+}
 
 describe("rng", () => {
   const runSeed = process.env.RNG_SEED;
@@ -14,21 +20,22 @@ describe("rng", () => {
     else process.env.RNG_SEED = runSeed;
   });
 
-  it("leaves a table unseeded without RNG_SEED, so it draws from Math.random", () => {
-    delete process.env.RNG_SEED;
-    assert.equal(initialRandomState(), undefined);
+  it("leaves a table unseeded without RNG_SEED, so it draws from Math.random", async () => {
+    const rng = await loadWithSeed(undefined);
+
+    assert.equal(rng.initialRandomState(), undefined);
   });
 
-  it("starts every table from RNG_SEED, so tests replay the same deals", () => {
-    process.env.RNG_SEED = "12345";
-    assert.equal(initialRandomState(), 12345);
+  it("starts every table from RNG_SEED, so tests replay the same deals", async () => {
+    const rng = await loadWithSeed("12345");
+
+    assert.equal(rng.initialRandomState(), 12345);
   });
 
-  it("refuses an RNG_SEED that is not a whole number", () => {
+  it("refuses to load with an RNG_SEED that is not a whole number", async () => {
     for (const value of ["1e4", "-3", "seed"]) {
-      process.env.RNG_SEED = value;
-      assert.throws(
-        () => initialRandomState(),
+      await assert.rejects(
+        loadWithSeed(value),
         /RNG_SEED must be a whole number/,
       );
     }

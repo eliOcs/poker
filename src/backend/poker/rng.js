@@ -19,15 +19,24 @@ export function mulberry32(seed) {
 }
 
 /**
+ * @param {string | undefined} value
  * @returns {number | undefined}
  */
-export function initialRandomState() {
-  const value = process.env.RNG_SEED;
+function parseRandomSeed(value) {
   if (!value) return undefined;
   if (!/^\d+$/.test(value)) {
     throw new Error(`RNG_SEED must be a whole number, got ${value}`);
   }
   return Number(value);
+}
+
+const RUN_SEED = parseRandomSeed(process.env.RNG_SEED);
+
+/**
+ * @returns {number | undefined}
+ */
+export function initialRandomState() {
+  return RUN_SEED;
 }
 
 /**
