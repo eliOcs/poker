@@ -280,6 +280,28 @@ describe("tournament-summary", () => {
       assert.equal(finishes[2].finish_position, 3);
     });
 
+    it("places a busted player behind those sitting out with chips", () => {
+      TournamentSummary.startTournament(game);
+      game.seats[0].sittingOut = true;
+      game.seats[1].stack = 0;
+
+      Actions.endHand(game);
+
+      assert.equal(seatView(game, 1).bustedPosition, 3);
+    });
+
+    it("places the last player to bust second when the winner sat out", () => {
+      TournamentSummary.startTournament(game);
+      game.seats[0].sittingOut = true;
+      game.seats[1].stack = 0;
+      game.seats[1].sittingOut = true;
+      game.seats[2].stack = 0;
+
+      Actions.endHand(game);
+
+      assert.equal(seatView(game, 2).bustedPosition, 2);
+    });
+
     it("autoStartNextHand should detect winner and set tournament.winner", () => {
       TournamentSummary.startTournament(game);
 

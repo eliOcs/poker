@@ -606,9 +606,7 @@ export function endHand(game) {
       seat.sittingOut = true;
       // In tournaments, record the busted position
       if (game.tournament?.kind === "sitngo") {
-        // Position = number of players still with chips + 1
-        const playersWithChips = countPlayersWithChips(game);
-        seat.bustedPosition = playersWithChips + 1;
+        seat.bustedPosition = countAlivePlayersWithChips(game) + 1;
         // Record elimination for tournament summary
         TournamentSummary.recordElimination(game, seat, seat.bustedPosition);
       }
