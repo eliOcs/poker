@@ -1,3 +1,7 @@
+import { isValidCard } from "../deck.js";
+
+/** @typedef {import("../deck.js").Card} Card */
+
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const MAX_SAFE_DOLLARS = Number.MAX_SAFE_INTEGER / 100;
 
@@ -107,4 +111,18 @@ export function parseDollars(value, label) {
     throw new Error(`invalid ${label}`);
   }
   return value;
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} label
+ * @returns {Card[]}
+ */
+export function parseCards(value, label) {
+  return parseArray(value, label).map((card) => {
+    if (typeof card !== "string" || !isValidCard(card)) {
+      throw new Error(`invalid card ${String(card)} in ${label}`);
+    }
+    return card;
+  });
 }

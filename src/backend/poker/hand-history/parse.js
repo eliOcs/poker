@@ -7,6 +7,7 @@ import {
 import { toCents } from "./to-cents.js";
 import {
   parseArray,
+  parseCards,
   parseDollars,
   parseIntAtLeast,
   parseIsoUtcTimestamp,
@@ -40,11 +41,11 @@ import * as Tournament from "../../../shared/tournament.js";
 
 const VALID_GAME_TYPES = new Set(["Holdem", "Hold'em"]);
 const VALID_TOURNAMENT_TYPES = new Set(["SnG", "MTT"]);
+const CARD_OHH_ACTIONS = new Set(["Dealt Cards", "Shows Cards"]);
 const NO_AMOUNT_OHH_ACTIONS = new Set([
+  ...CARD_OHH_ACTIONS,
   "Fold",
   "Check",
-  "Dealt Cards",
-  "Shows Cards",
   "Mucks Cards",
   "Sits Out",
   "Stand Up",
@@ -171,7 +172,10 @@ function parseRecordedAction(entry, gameNumber, playerIds) {
     1,
     `action_number in ${gameNumber}`,
   );
+  const ctx = `on ${action} in ${gameNumber}`;
+  checkActionCards(a.cards, action, ctx);
   if (isContributionActionTag(action)) {
+    parseOptionalBoolean(a.is_allin, `is_allin ${ctx}`);
     return {
       action_number,
       player_id,
@@ -182,14 +186,53 @@ function parseRecordedAction(entry, gameNumber, playerIds) {
   if (!NO_AMOUNT_OHH_ACTIONS.has(action)) {
     throw new Error(`unknown action tag ${action} in ${gameNumber}`);
   }
-  if (a.amount !== undefined) {
-    throw new Error(`unexpected amount on ${action} in ${gameNumber}`);
-  }
+  if (a.amount !== undefined) throw new Error(`unexpected amount ${ctx}`);
+  if (a.is_allin !== undefined) throw new Error(`unexpected is_allin ${ctx}`);
   return {
     action_number,
     player_id,
     action: /** @type {NoAmountActionTag} */ (action),
   };
+}
+
+/**
+ * A player is dealt both hole cards and may show either or both; no other
+ * action carries cards.
+ * @param {unknown} value
+ * @param {string} action
+ * @param {string} ctx
+ */
+function checkActionCards(value, action, ctx) {
+  if (!CARD_OHH_ACTIONS.has(action)) {
+    if (value !== undefined) throw new Error(`unexpected cards ${ctx}`);
+    return;
+  }
+  const count = parseCards(value, `cards ${ctx}`).length;
+  const fewest = action === "Dealt Cards" ? 2 : 1;
+  if (count < fewest || count > 2) throw new Error(`${count} cards ${ctx}`);
+}
+
+/** Each street's round records the cards that street deals. */
+const BOARD_CARDS_BY_STREET = new Map([
+  ["Flop", 3],
+  ["Turn", 1],
+  ["River", 1],
+]);
+
+/**
+ * @param {unknown} value
+ * @param {ReplayStreet} street
+ * @param {string} gameNumber
+ */
+function checkBoardCards(value, street, gameNumber) {
+  const label = `${street} cards in ${gameNumber}`;
+  const dealt = BOARD_CARDS_BY_STREET.get(street) ?? 0;
+  if (dealt === 0) {
+    if (value !== undefined) throw new Error(`unexpected ${label}`);
+    return;
+  }
+  const count = parseCards(value, label).length;
+  if (count !== dealt) throw new Error(`${count} ${label}`);
 }
 
 /**
@@ -212,6 +255,7 @@ function parseRecordedRounds(raw, gameNumber, playerIds) {
     const street = getReplayStreet(r.street);
     if (seenStreets.has(street)) throw new Error(`duplicate street ${street}`);
     seenStreets.add(street);
+    checkBoardCards(r.cards, street, gameNumber);
     return {
       id: parseIntAtLeast(r.id, 0, `round.id in ${gameNumber}`),
       street,
@@ -265,6 +309,9 @@ function parseRecordedPots(raw, gameNumber, playerIds) {
     }, 0);
     if (accountedCents !== amount) {
       throw new Error(`pot payouts do not match pot amount ${ctx}`);
+    }
+    if (pot.winning_cards !== undefined && pot.winning_cards !== null) {
+      parseCards(pot.winning_cards, `winning_cards ${ctx}`);
     }
     return {
       number: parseIntAtLeast(pot.number, 0, `pot.number ${ctx}`),

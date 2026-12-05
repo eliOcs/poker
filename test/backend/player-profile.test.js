@@ -180,7 +180,7 @@ describe("player-profile", function () {
     assert.strictEqual(profile, undefined);
   });
 
-  it("uses tournament ranking values instead of tournament chip swings", async function () {
+  it("ranks a running Sit & Go by rebuilding it from its hands, not by its chip swings", async function () {
     const tournamentHand = {
       spec_version: "1.4.6",
       site_name: "Pluton Poker",
@@ -228,6 +228,7 @@ describe("player-profile", function () {
         {
           id: 2,
           street: "Flop",
+          cards: ["2c", "7d", "Jh"],
           actions: [
             {
               action_number: 6,

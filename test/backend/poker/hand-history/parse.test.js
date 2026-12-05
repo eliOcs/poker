@@ -37,6 +37,11 @@ function foldedHand() {
   };
 }
 
+/** @param {unknown[]} cards */
+function flop(cards) {
+  return { id: 1, street: "Flop", cards, actions: [] };
+}
+
 const sitAndGoInfo = {
   tournament_number: "g",
   name: "Sit & Go",
@@ -240,6 +245,94 @@ const REFUSED = [
     /invalid small_blind_amount/,
   ],
   [
+    "a board card that is not a card",
+    (h) => h.rounds.push(flop(["Zz", "2c", "3d"])),
+    /invalid card Zz in Flop cards/,
+  ],
+  [
+    "a card that is not text",
+    (h) => h.rounds.push(flop([7, "2c", "3d"])),
+    /invalid card 7/,
+  ],
+  [
+    "a flop of two cards",
+    (h) => h.rounds.push(flop(["2c", "3d"])),
+    /2 Flop cards/,
+  ],
+  [
+    "board cards before the flop",
+    (h) => (h.rounds[0].cards = ["2c"]),
+    /unexpected Preflop cards/,
+  ],
+  [
+    "dealt cards without their cards",
+    (h) =>
+      h.rounds[0].actions.push({
+        action_number: 4,
+        player_id: "p1",
+        action: "Dealt Cards",
+      }),
+    /cards on Dealt Cards/,
+  ],
+  [
+    "shown cards that show nothing",
+    (h) =>
+      h.rounds[0].actions.push({
+        action_number: 4,
+        player_id: "p1",
+        action: "Shows Cards",
+        cards: [],
+      }),
+    /0 cards on Shows Cards/,
+  ],
+  [
+    "shown cards beyond the two a player holds",
+    (h) =>
+      h.rounds[0].actions.push({
+        action_number: 4,
+        player_id: "p1",
+        action: "Shows Cards",
+        cards: ["As", "Ks", "Qs"],
+      }),
+    /3 cards on Shows Cards/,
+  ],
+  [
+    "a deal of one card",
+    (h) =>
+      h.rounds[0].actions.push({
+        action_number: 4,
+        player_id: "p1",
+        action: "Dealt Cards",
+        cards: ["As"],
+      }),
+    /1 cards on Dealt Cards/,
+  ],
+  [
+    "an all-in flag on a fold",
+    (h) => (h.rounds[0].actions[2].is_allin = false),
+    /unexpected is_allin on Fold/,
+  ],
+  [
+    "cards on a fold",
+    (h) => (h.rounds[0].actions[2].cards = ["As"]),
+    /unexpected cards on Fold/,
+  ],
+  [
+    "cards on a blind",
+    (h) => (h.rounds[0].actions[0].cards = ["As"]),
+    /unexpected cards on Post SB/,
+  ],
+  [
+    "an all-in flag that is not true or false",
+    (h) => (h.rounds[0].actions[0].is_allin = "yes"),
+    /is_allin/,
+  ],
+  [
+    "winning cards that are not a list",
+    (h) => (h.pots[0].winning_cards = "AsKs"),
+    /winning_cards/,
+  ],
+  [
     "winnings beyond safe integers",
     (h) => {
       for (const player of h.players) player.starting_stack = MAX_SAFE_DOLLARS;
@@ -293,6 +386,37 @@ describe("parsing a recorded hand", () => {
     assert.equal(hand.ante_amount, 0);
     assert.equal(hand.pots[0]?.player_wins[0]?.contributed_rake, 0);
     assert.equal(hand.tournament, false);
+  });
+
+  it("accepts a hand recording its board, deals, shows, all-ins and winning cards", () => {
+    const hand = parseChanged((h) => {
+      h.rounds.push(flop(["2c", "3d", "4h"]));
+      h.rounds[0].actions.push(
+        {
+          action_number: 4,
+          player_id: "p1",
+          action: "Dealt Cards",
+          cards: ["As", "Kd"],
+        },
+        {
+          action_number: 5,
+          player_id: "p1",
+          action: "Shows Cards",
+          cards: ["As"],
+        },
+        { action_number: 6, player_id: "p2", action: "Mucks Cards" },
+      );
+      h.rounds[0].actions[1].is_allin = false;
+      h.pots[0].winning_cards = ["As", "Ah", "Kd", "Qc", "9h"];
+    });
+
+    assert.equal(hand.rounds.length, 2);
+  });
+
+  it("accepts a pot that names no winning cards", () => {
+    const hand = parseChanged((h) => (h.pots[0].winning_cards = null));
+
+    assert.equal(hand.pots.length, 1);
   });
 
   it("reads a tournament speed recorded by its value as well as its label", () => {
