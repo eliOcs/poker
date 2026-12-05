@@ -14,7 +14,7 @@ import { sendWebSocketJson } from "./ws-json.js";
  *   gameId: string,
  *   msgType: "gameState"|"history"|"social",
  *   context?: Record<string, unknown>,
- *   buildMessage: (conn: ClientConn) => unknown
+ *   buildMessage: (conn: ClientConn) => object
  * }} BroadcastDispatch
  */
 
@@ -54,7 +54,7 @@ export function createGameBroadcaster(
 
   /**
    * @param {string} gameId
-   * @param {(conn: ClientConn) => unknown} buildMessage
+   * @param {(conn: ClientConn) => object} buildMessage
    * @returns {BroadcastStats}
    */
   function broadcastToGameClients(gameId, buildMessage) {

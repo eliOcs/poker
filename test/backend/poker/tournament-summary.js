@@ -3,6 +3,7 @@ import assert from "node:assert";
 import { existsSync, readFileSync } from "node:fs";
 import * as Game from "../../../src/backend/poker/game.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
+import { FIRST_SEAT } from "../../../src/backend/poker/seat-index.js";
 import * as TournamentSummary from "../../../src/backend/poker/tournament-summary.js";
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Tournament from "../../../src/shared/tournament.js";
@@ -120,12 +121,10 @@ describe("tournament-summary", () => {
     it("should clean up recorder after finalization", async () => {
       TournamentSummary.startTournament(game);
 
-      // Set winner
       game.seats[1].stack = 0;
       game.seats[2].stack = 0;
-      game.tournament.winner = 0;
 
-      await TournamentSummary.finalizeTournament(game);
+      await TournamentSummary.finalizeTournament(game, FIRST_SEAT);
 
       const recorder = TournamentSummary.getRecorderForTest(game.id);
       assert.equal(
@@ -150,12 +149,10 @@ describe("tournament-summary", () => {
       TournamentSummary.recordElimination(game, seat3, 3);
       TournamentSummary.recordElimination(game, seat2, 2);
 
-      // Set winner
       game.seats[1].stack = 0;
       game.seats[2].stack = 0;
-      game.tournament.winner = 0;
 
-      await TournamentSummary.finalizeTournament(game);
+      await TournamentSummary.finalizeTournament(game, FIRST_SEAT);
 
       // Verify file exists
       const otsFilePath = `${getDataDir()}/${game.id}.ots`;
@@ -211,10 +208,8 @@ describe("tournament-summary", () => {
       TournamentSummary.recordElimination(game, seat3, 3);
       TournamentSummary.recordElimination(game, seat2, 2);
 
-      // Set winner
       game.seats[1].stack = 0;
       game.seats[2].stack = 0;
-      game.tournament.winner = 0;
 
       // We can verify the recorder state
       const recorder = TournamentSummary.getRecorderForTest(game.id);
@@ -271,12 +266,8 @@ describe("tournament-summary", () => {
         "2nd place should be recorded",
       );
 
-      // Verify winner detection and finalization
-      // (autoStartNextHand calls finalizeTournament which is fire-and-forget)
-      // Directly call finalizeTournament to test the OTS output
       // (autoStartNextHand would do this but we need to await it)
-      game.tournament.winner = 0; // Set winner as autoStartNextHand would
-      await TournamentSummary.finalizeTournament(game);
+      await TournamentSummary.finalizeTournament(game, FIRST_SEAT);
 
       // Verify OTS file has all 3 finishes
       const otsFilePath = `${getDataDir()}/${game.id}.ots`;

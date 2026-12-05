@@ -224,7 +224,7 @@ function buildEliminatedFinishes(recorder, prizeByPosition) {
 
 /**
  * @param {Game} game
- * @param {number} winnerSeatIndex
+ * @param {import('./seat-index.js').SeatIndex} winnerSeatIndex
  * @param {Map<number, number>} prizeByPosition - Map of position -> prize in dollars
  * @returns {OTSFinish}
  */
@@ -237,9 +237,10 @@ function buildWinnerFinish(game, winnerSeatIndex, prizeByPosition) {
  * Builds the OTS summary object
  * @param {TournamentRecorder} recorder
  * @param {import('./game.js').ActiveSitAndGoGame} game
+ * @param {import('./seat-index.js').SeatIndex} winnerSeatIndex
  * @returns {OTSSummary}
  */
-function buildOTSSummary(recorder, game) {
+function buildOTSSummary(recorder, game, winnerSeatIndex) {
   const endTime = new Date().toISOString();
   const tournament = game.tournament;
 
@@ -252,11 +253,7 @@ function buildOTSSummary(recorder, game) {
 
   const finishes = [
     ...buildEliminatedFinishes(recorder, prizeByPosition),
-    buildWinnerFinish(
-      game,
-      /** @type {number} */ (tournament.winner),
-      prizeByPosition,
-    ),
+    buildWinnerFinish(game, winnerSeatIndex, prizeByPosition),
   ];
 
   return buildSummary({
@@ -331,12 +328,14 @@ function buildManagedTournamentSummary(tournament) {
  * Finalizes the tournament and writes the OTS file
  * Called when a winner is detected
  * @param {Game} game
+ * @param {import('./seat-index.js').SeatIndex} winnerSeatIndex
  */
-export async function finalizeTournament(game) {
+export async function finalizeTournament(game, winnerSeatIndex) {
   const recorder = /** @type {TournamentRecorder} */ (recorders.get(game.id));
   const summary = buildOTSSummary(
     recorder,
     /** @type {import('./game.js').ActiveSitAndGoGame} */ (game),
+    winnerSeatIndex,
   );
 
   await writeTournamentSummary(game.id, summary);

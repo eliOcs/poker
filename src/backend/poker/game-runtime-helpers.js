@@ -18,7 +18,7 @@ export function runAll(gen) {
  * Acts for a player who is not there to: checks when that is free, folds
  * otherwise.
  * @param {Game} game
- * @param {number} seatIndex
+ * @param {import('./seat-index.js').SeatIndex} seatIndex
  */
 export function actForAbsentPlayer(game, seatIndex) {
   const seat = /** @type {import('./seat.js').OccupiedSeat} */ (

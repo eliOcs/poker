@@ -20,7 +20,7 @@ import * as TournamentTick from "./tournament-tick.js";
  * @property {boolean} shouldBroadcast - Whether to broadcast state to clients
  * @property {boolean} clearTable - Whether to take the finished hand off the table
  * @property {boolean} startHand - Whether to start a new hand
- * @property {number} [autoActionSeat] - Seat index to auto-action (check/fold)
+ * @property {import("./seat-index.js").SeatIndex} [autoActionSeat] - Seat index to auto-action (check/fold)
  * @property {'clock'} [autoActionReason] - Why auto-action triggered
  * @property {number[]} [autoMuckSeats] - Seats whose show-or-muck decision expired
  * @property {boolean} tournamentLevelChanged - Whether tournament blind level changed
@@ -53,7 +53,7 @@ function handleCountdown(game, result) {
 /**
  * Handles clock expiry auto-action check
  * @param {Game} game
- * @param {number} actingSeat
+ * @param {import('./seat-index.js').SeatIndex} actingSeat
  * @param {TickResult} result
  */
 function handleClockExpiry(game, actingSeat, result) {

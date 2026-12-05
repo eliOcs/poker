@@ -115,7 +115,7 @@ function handlePreAction(game, user, action, args, broadcastGameState, gameId) {
 function parsePreAction({ type, amount }) {
   if (type === "checkFold") return { type };
   if (type === "callAmount" && Number.isSafeInteger(amount)) {
-    const cents = /** @type {number} */ (amount);
+    const cents = /** @type {import("./poker/types.js").Cents} */ (amount);
     if (cents >= 0) return { type, amount: cents };
   }
   throw new Error("invalid pre-action");

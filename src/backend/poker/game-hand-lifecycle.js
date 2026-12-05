@@ -134,7 +134,7 @@ export function autoStartNextHand(game) {
     );
     winnerSeat.sittingOut = true;
     winnerSeat.pendingSitOut = false;
-    TournamentSummary.finalizeTournament(game);
+    TournamentSummary.finalizeTournament(game, winnerIndex);
     return handData;
   }
 

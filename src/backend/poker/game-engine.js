@@ -308,7 +308,7 @@ export function startHand(game) {
 
 /**
  * @param {Game} game
- * @param {number} seatIndex
+ * @param {import('./seat-index.js').SeatIndex} seatIndex
  * @returns {FinalizedHand | undefined}
  */
 function performAutoAction(game, seatIndex) {

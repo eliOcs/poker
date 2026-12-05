@@ -89,8 +89,8 @@ function findStraight(cards) {
 }
 
 /**
- * @param {OutcomeCard[]} cards - Strongest first
- * @returns {OutcomeCard[][]} Cards grouped by rank, largest groups first, then higher ranks
+ * @param {OutcomeCard[]} cards - Seven cards, strongest first
+ * @returns {[OutcomeCard[], OutcomeCard[], ...OutcomeCard[][]]} Cards grouped by rank, largest groups first, then higher ranks
  */
 function groupByRank(cards) {
   /** @type {OutcomeCard[][]} */
@@ -100,7 +100,10 @@ function groupByRank(cards) {
     if (group?.[0]?.value === card.value) group.push(card);
     else groups.push([card]);
   }
-  return groups.sort((a, b) => b.length - a.length);
+  // Seven cards hold at most four of a rank, so they make two groups or more.
+  return /** @type {[OutcomeCard[], OutcomeCard[], ...OutcomeCard[][]]} */ (
+    groups.sort((a, b) => b.length - a.length)
+  );
 }
 
 /**
@@ -205,9 +208,7 @@ const HAND_FINDERS = [
  * @returns {FinalHand}
  */
 function finalHand(sorted) {
-  const [first, second] = /** @type {[OutcomeCard[], OutcomeCard[]]} */ (
-    groupByRank(sorted)
-  );
+  const [first, second] = groupByRank(sorted);
   const highest = /** @type {OutcomeCard} */ (sorted[0]);
   const flushSuit = findFlushSuit(sorted);
   /** @type {SevenCards} */
