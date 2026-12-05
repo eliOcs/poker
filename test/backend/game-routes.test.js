@@ -9,7 +9,7 @@ import {
 } from "../../src/backend/game-routes.js";
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "../../src/backend/mtt-entry-policy.js";
 import { spectatorView } from "./poker/test-helpers.js";
-import { serveRoutes } from "./route-server.js";
+import { serveRoutes } from "./serve-routes.js";
 import {
   createMttContext,
   createUser,

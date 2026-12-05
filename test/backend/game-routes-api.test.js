@@ -5,7 +5,8 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Store from "../../src/backend/store.js";
 import { createGameRoutes } from "../../src/backend/game-routes.js";
 import { createMttContext, createUser } from "./mtt-test-context.js";
-import { serveRoutes } from "./route-server.js";
+import { serveRoutes } from "./serve-routes.js";
+import { spectatorView } from "./poker/test-helpers.js";
 
 describe("game routes over HTTP", () => {
   const ctx = createMttContext();
@@ -79,8 +80,22 @@ describe("game routes over HTTP", () => {
       body: { name: 5 },
     });
 
+    const me = await server.request("/api/users/me", { userId: owner.id });
     assert.equal(response.status, 400);
-    assert.equal(owner.name, "Owner");
+    assert.equal((await me.json()).name, "Owner");
+  });
+
+  it("refuses a body that is not JSON", async () => {
+    const response = await server.request("/api/users/me", {
+      method: "PUT",
+      userId: owner.id,
+      text: "{",
+    });
+
+    assert.deepEqual(await response.json(), {
+      error: "Invalid JSON payload",
+      status: 400,
+    });
   });
 
   it("refuses an amount display the settings do not offer", async () => {
@@ -90,8 +105,12 @@ describe("game routes over HTTP", () => {
       body: { settings: { amountDisplay: "cents" } },
     });
 
+    const me = await server.request("/api/users/me", { userId: owner.id });
     assert.equal(response.status, 400);
-    assert.equal(owner.settings.amountDisplay, undefined);
+    assert.deepEqual((await me.json()).settings, {
+      volume: 0.75,
+      vibration: true,
+    });
   });
 
   it("accepts a frontend error report", async (t) => {
@@ -114,8 +133,16 @@ describe("game routes over HTTP", () => {
     });
 
     const { id, type } = await response.json();
+    const view = spectatorView(
+      /** @type {import("../../src/backend/poker/game.js").Game} */ (
+        ctx.games.get(id)
+      ),
+    );
     assert.equal(type, "cash");
-    assert.equal(ctx.games.get(id)?.seats.length, 6);
+    assert.deepEqual(
+      { seats: view.seats.length, blinds: view.blinds },
+      { seats: 6, blinds: { ante: 0, small: 25, big: 50 } },
+    );
   });
 
   it("renames a tournament, falling back to the default without a name", async () => {
@@ -132,6 +159,7 @@ describe("game routes over HTTP", () => {
     assert.equal((await rename({ name: "Friday Night" })).name, "Friday Night");
     assert.equal((await rename({ name: 7 })).name, "Multi-Table Tournament");
     assert.equal((await rename([])).name, "Multi-Table Tournament");
+    assert.equal((await rename(undefined)).name, "Multi-Table Tournament");
   });
 
   it("shows a tournament lobby", async () => {
@@ -156,15 +184,26 @@ describe("game routes over HTTP", () => {
     await register("missing");
 
     assert.deepEqual(
-      server.logs.map(({ context }) => {
-        const { mode, result, seating } = /** @type {any} */ (
-          context.mttRegistration
-        );
-        return { mode, result, seating };
-      }),
+      server.logs.map(({ context }) =>
+        JSON.parse(JSON.stringify(context.mttRegistration)),
+      ),
       [
-        { mode: "pre-start", result: "accepted", seating: "pre-start" },
-        { mode: "pre-start", result: "rejected", seating: undefined },
+        {
+          tournamentId,
+          playerId: player.id,
+          mode: "pre-start",
+          level: 1,
+          entryPeriodLevels: 4,
+          result: "accepted",
+          seating: "pre-start",
+        },
+        {
+          tournamentId: "missing",
+          playerId: player.id,
+          mode: "pre-start",
+          result: "rejected",
+          error: "tournament not found",
+        },
       ],
     );
   });
@@ -185,15 +224,16 @@ describe("game routes over HTTP", () => {
         userId,
       });
 
-    await register(player.id);
+    const seated = await (await register(player.id)).json();
     table.hand.phase = "flop";
-    await register("late");
+    const queued = await (await register("late")).json();
 
     assert.deepEqual(
-      server.logs.map(
-        ({ context }) => /** @type {any} */ (context.mttRegistration).seating,
-      ),
-      ["immediate", "queued"],
+      [seated.currentPlayer, queued.currentPlayer],
+      [
+        { isOwner: false, status: "seated", tableId: table.id, seatIndex: 2 },
+        { isOwner: false, status: "registered" },
+      ],
     );
   });
 

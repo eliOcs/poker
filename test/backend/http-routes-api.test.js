@@ -8,7 +8,8 @@ import * as Seat from "../../src/backend/poker/seat.js";
 import * as Store from "../../src/backend/store.js";
 import * as Stakes from "../../src/shared/stakes.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
-import { serveRoutes } from "./route-server.js";
+import { serveRoutes } from "./serve-routes.js";
+import { spectatorView } from "./poker/test-helpers.js";
 
 describe("http routes", () => {
   const user = { id: "alice", name: "Alice", settings: {} };
@@ -42,6 +43,36 @@ describe("http routes", () => {
     await rm(dataDir, { recursive: true, force: true });
   });
 
+  it("starts a new guest for a session nobody stored", async () => {
+    const response = await server.request("/api/users/me", {
+      userId: "ghost",
+    });
+
+    const { id } = await response.json();
+    assert.notEqual(id, "ghost");
+    assert.ok(
+      String(response.headers.get("set-cookie")).startsWith(`phg=${id};`),
+    );
+  });
+
+  it("shares the session cookie across the configured domain", async (t) => {
+    const domain = process.env.DOMAIN;
+    t.after(() => {
+      if (domain === undefined) delete process.env.DOMAIN;
+      else process.env.DOMAIN = domain;
+    });
+    process.env.DOMAIN = "plutonpoker.com";
+
+    const response = await server.request("/api/users/me", {
+      userId: user.id,
+    });
+
+    assert.match(
+      String(response.headers.get("set-cookie")),
+      /Domain=plutonpoker\.com;/,
+    );
+  });
+
   it("answers the health check", async () => {
     const response = await server.request("/up");
 
@@ -66,7 +97,10 @@ describe("http routes", () => {
     });
 
     const { id } = await response.json();
-    assert.deepEqual(games.get(id)?.blinds, {
+    const game = /** @type {import("../../src/backend/poker/game.js").Game} */ (
+      games.get(id)
+    );
+    assert.deepEqual(spectatorView(game).blinds, {
       ante: 0,
       small: Stakes.DEFAULT.small,
       big: Stakes.DEFAULT.big,

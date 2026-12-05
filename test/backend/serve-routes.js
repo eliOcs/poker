@@ -5,10 +5,9 @@ import { handleRequestError } from "../../src/backend/http-error.js";
 import { createLog } from "../../src/backend/logger.js";
 
 /**
- * @typedef {object} RouteRequest
- * @property {string} [method]
- * @property {string} [userId] - sent as the session cookie
- * @property {unknown} [body] - sent as JSON
+ * @typedef {{ method?: string, userId?: string }
+ *   & ({ body?: unknown, text?: undefined } | { body?: undefined, text: string })} RouteRequest
+ *   userId is sent as the session cookie, body as JSON, text as it is.
  */
 
 /**
@@ -49,15 +48,16 @@ export async function serveRoutes(
      * @param {string} path
      * @param {RouteRequest} [request]
      */
-    request(path, { method = "GET", userId, body } = {}) {
+    request(path, { method = "GET", userId, body, text } = {}) {
       /** @type {Record<string, string>} */
       const headers = {};
       if (userId) headers.cookie = `phg=${userId}`;
-      if (body !== undefined) headers["content-type"] = "application/json";
+      const sent = body === undefined ? text : JSON.stringify(body);
+      if (sent !== undefined) headers["content-type"] = "application/json";
       return fetch(`http://127.0.0.1:${port}${path}`, {
         method,
         headers,
-        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
+        ...(sent === undefined ? {} : { body: sent }),
       });
     },
     async close() {

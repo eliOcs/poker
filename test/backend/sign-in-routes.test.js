@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { createRoutes } from "../../src/backend/http-routes.js";
 import { clearEmailSignInTokens } from "../../src/backend/sign-in.js";
 import * as Store from "../../src/backend/store.js";
-import { serveRoutes } from "./route-server.js";
+import { serveRoutes } from "./serve-routes.js";
 
 const originalAppOrigin = process.env.APP_ORIGIN;
 

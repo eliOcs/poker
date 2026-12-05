@@ -112,6 +112,7 @@ describe("server app", () => {
     const player = await request("/up", { cookie });
 
     assert.equal(anonymous.status, 429);
+    assert.equal(anonymous.headers.get("retry-after"), "1800");
     assert.equal(player.status, 200);
   });
 
