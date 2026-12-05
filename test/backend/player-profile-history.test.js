@@ -303,6 +303,13 @@ describe("player-profile history", function () {
         lastHandNumber: 2,
         lastPlayedAt: tableTwoHand.start_date_utc,
       },
+      {
+        playerId: "player3",
+        tableId: "mtttable2",
+        tournamentId: "mtt999",
+        lastHandNumber: 2,
+        lastPlayedAt: tableTwoHand.start_date_utc,
+      },
     ]);
     Store.recordPlayerTournamentActivity([
       {
@@ -368,5 +375,11 @@ describe("player-profile history", function () {
         lastHandNumber: 2,
       },
     ]);
+    const winnerProfile = await getPlayerProfile(
+      new Map(),
+      "player3",
+      () => undefined,
+    );
+    assert.equal(winnerProfile?.totalNetWinnings, 400 - 500 - 100);
   });
 });
