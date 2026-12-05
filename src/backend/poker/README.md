@@ -21,8 +21,9 @@ A few modules form the **runtime** that drives those rules:
   start a hand. The engine then performs
   those effects. Separating the decision from the effect keeps all time-based
   behavior testable without fake timers.
-- `hand-history/` records the hand as it happens and appends it to disk when
-  the hand ends. `recovery.js` reads those files back.
+- `hand-history/` records the hand as it happens, appends it to disk when
+  the hand ends and reads those files back, checking every hand.
+  `recovery.js` rebuilds a game from the hands it reads.
 
 **Time is counted in ticks, not wall-clock time.** A tick is one second. Clocks
 and delays are tick counters, so `TIMER_SPEED` (used by e2e tests) speeds up

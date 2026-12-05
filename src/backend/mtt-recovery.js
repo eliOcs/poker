@@ -1,5 +1,7 @@
-import { readTournamentSummarySync } from "./poker/hand-history/io.js";
-import { readRecordedHandsSync } from "./poker/recovery.js";
+import {
+  readRecordedHandsSync,
+  readTournamentSummarySync,
+} from "./poker/hand-history/io.js";
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "./mtt-entry-policy.js";
 import * as Store from "./store.js";
 import * as Tournament from "../shared/tournament.js";

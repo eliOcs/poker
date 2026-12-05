@@ -1,14 +1,10 @@
-import { existsSync, readFileSync } from "node:fs";
-import { readFile } from "node:fs/promises";
 import * as Game from "./game.js";
 import * as Seat from "./seat.js";
 import * as Actions from "./actions.js";
 import { findSeatIndex, seatIndex } from "./seat-index.js";
-import { parseRecordedHand } from "./hand-history/parse.js";
 import { addSafeCents } from "./hand-history/contributions.js";
-import { getDataDir, readTournamentSummary } from "./hand-history/io.js";
+import { readRecordedHands, readTournamentSummary } from "./hand-history/io.js";
 import * as Tournament from "../../shared/tournament.js";
-import * as logger from "../logger.js";
 import { findBot, isBotTableHand } from "../bot-roster.js";
 
 /**
@@ -432,67 +428,6 @@ function applyTournamentState(game, tournamentInfo, summary, blinds) {
 
 /**
  * @param {string} gameId
- * @returns {Promise<ParsedRecordedHand[]>}
- */
-async function readHandsFromFile(gameId) {
-  const filePath = `${getDataDir()}/${gameId}.ohh`;
-  if (!existsSync(filePath)) return [];
-  return parseRecordedHands(await readFile(filePath, "utf8"), gameId);
-}
-
-/**
- * The recorded hands of a game that has a history file, validated and in
- * hand order.
- * @param {string} gameId
- * @returns {ParsedRecordedHand[]}
- */
-export function readRecordedHandsSync(gameId) {
-  return parseRecordedHands(
-    readFileSync(`${getDataDir()}/${gameId}.ohh`, "utf8"),
-    gameId,
-  );
-}
-
-/** @param {string} content */
-function endsWithRecordSeparator(content) {
-  return /\n\s*\n\s*$/.test(content);
-}
-
-/**
- * @param {string} content
- * @param {string} gameId
- * @returns {ParsedRecordedHand[]}
- */
-function parseRecordedHands(content, gameId) {
-  const blocks = content
-    .split(/\n\s*\n/)
-    .map((line) => line.trim())
-    .filter(Boolean);
-  /** @type {ParsedRecordedHand[]} */
-  const hands = [];
-
-  for (const [i, block] of blocks.entries()) {
-    let parsed;
-    try {
-      parsed = JSON.parse(block);
-    } catch (err) {
-      if (i < blocks.length - 1 || endsWithRecordSeparator(content)) throw err;
-      logger.warn("unfinished last hand history entry ignored", {
-        game: { tableId: gameId },
-        recovery: { entryIndex: i },
-        error: { message: err.message },
-      });
-      continue;
-    }
-    hands.push(parseRecordedHand(parsed?.ohh, gameId));
-  }
-
-  hands.sort((a, b) => a.handNumber - b.handNumber);
-  return hands;
-}
-
-/**
- * @param {string} gameId
  * @param {ParsedRecordedHand[]} hands
  * @param {ParsedRecordedHand} lastHand
  * @returns {PokerGame}
@@ -583,7 +518,7 @@ export function rebuildGameFromHistory(gameId, hands, summary) {
  * @returns {Promise<PokerGame|undefined>}
  */
 export async function recoverGameFromHistory(gameId) {
-  const hands = await readHandsFromFile(gameId);
+  const hands = await readRecordedHands(gameId);
   if (hands.length === 0) return;
 
   const summary = await readTournamentSummary(gameId);
