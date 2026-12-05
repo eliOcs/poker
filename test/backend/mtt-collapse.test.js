@@ -184,14 +184,14 @@ describe("mtt-manager table collapse", () => {
       assert.equal(summary.tournament_name, "Multi-Table Tournament");
       assert.equal(summary.type, "MTT");
       assert.deepEqual(summary.flags, ["MTT"]);
-      assert.equal(summary.buyin_amount, 5);
-      assert.equal(summary.prize_pool, 10);
+      assert.equal(summary.buyin_amount, 500);
+      assert.equal(summary.prize_pool, 1000);
       assert.deepEqual(summary.tournament_finishes_and_winnings, [
         {
           player_name: "owner",
           finish_position: 1,
           still_playing: false,
-          prize: 10,
+          prize: 1000,
         },
         {
           player_name: "p2",

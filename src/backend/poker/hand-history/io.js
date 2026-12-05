@@ -2,6 +2,7 @@
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { existsSync, readFileSync } from "node:fs";
 import { isValidCard } from "../deck.js";
+import { parseTournamentSummary } from "./parse-tournament-summary.js";
 import {
   parseSeatNumber,
   parseTableSize,
@@ -12,6 +13,7 @@ import {
  * @typedef {import('../types.js').Cents} Cents
  * @typedef {import('./index.js').OHHHand} OHHHand
  * @typedef {import('../tournament-summary.js').OTSSummary} OTSSummary
+ * @typedef {import('./parse-tournament-summary.js').ParsedTournamentSummary} ParsedTournamentSummary
  * @typedef {import('../../id.js').Id} Id
  * @typedef {import('../deck.js').Card} Card
  */
@@ -320,7 +322,7 @@ export async function writeTournamentSummary(gameId, summary) {
 /**
  * Reads a tournament summary from the .ots file
  * @param {Id} gameId
- * @returns {Promise<OTSSummary|undefined>}
+ * @returns {Promise<ParsedTournamentSummary|undefined>}
  */
 export async function readTournamentSummary(gameId) {
   const filePath = `${getDataDir()}/${gameId}.ots`;
@@ -329,13 +331,16 @@ export async function readTournamentSummary(gameId) {
     return;
   }
 
-  return JSON.parse(await readFile(filePath, "utf8")).ots;
+  return parseTournamentSummary(
+    JSON.parse(await readFile(filePath, "utf8")).ots,
+    gameId,
+  );
 }
 
 /**
  * Reads a tournament summary from the .ots file synchronously.
  * @param {Id} gameId
- * @returns {OTSSummary|undefined}
+ * @returns {ParsedTournamentSummary|undefined}
  */
 export function readTournamentSummarySync(gameId) {
   const filePath = `${getDataDir()}/${gameId}.ots`;
@@ -344,5 +349,8 @@ export function readTournamentSummarySync(gameId) {
     return;
   }
 
-  return JSON.parse(readFileSync(filePath, "utf8")).ots;
+  return parseTournamentSummary(
+    JSON.parse(readFileSync(filePath, "utf8")).ots,
+    gameId,
+  );
 }

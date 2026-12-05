@@ -6,7 +6,6 @@ import {
   readHandsFromFile,
   readTournamentSummary,
 } from "./poker/hand-history/io.js";
-import { toCents } from "./poker/hand-history/to-cents.js";
 import { getUserAvatarRevision } from "./avatar.js";
 import { isBotTableHand } from "./bot-roster.js";
 import { getTournamentNetWinnings } from "./mtt-view.js";
@@ -252,17 +251,15 @@ async function calculateSitAndGoNetResult(tableId, playerId) {
 }
 
 /**
- * @param {import('./poker/tournament-summary.js').OTSSummary} summary
+ * @param {import('./poker/hand-history/parse-tournament-summary.js').ParsedTournamentSummary} summary
  * @param {string} playerId
  * @returns {Cents}
  */
 function calculateTournamentSummaryNetResult(summary, playerId) {
-  const buyIn = toCents(summary.buyin_amount);
-  const fee = toCents(summary.fee_amount);
-  const rebuys = (summary.tournament_rebuys ?? [])
-    .filter((rebuy) => rebuy.player_name === playerId)
-    .reduce((total, rebuy) => total + rebuy.rebuys, 0);
-  const rebuyCost = toCents(summary.rebuy_cost ?? 0);
+  const rebuys =
+    summary.tournament_rebuys?.find((rebuy) => rebuy.player_name === playerId)
+      ?.rebuys ?? 0;
+  const rebuyCost = summary.rebuy_cost ?? 0;
   const finish = summary.tournament_finishes_and_winnings.find(
     (entry) => entry.player_name === playerId,
   );
@@ -271,7 +268,12 @@ function calculateTournamentSummaryNetResult(summary, playerId) {
     return 0;
   }
 
-  return toCents(finish.prize) - buyIn - fee - rebuyCost * rebuys;
+  return (
+    finish.prize -
+    summary.buyin_amount -
+    summary.fee_amount -
+    rebuyCost * rebuys
+  );
 }
 
 /**

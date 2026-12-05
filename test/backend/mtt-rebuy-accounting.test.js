@@ -66,7 +66,7 @@ describe("mtt rebuy accounting", () => {
     const summary = await readTournamentSummary(tournament.id);
     assert.ok(summary);
     assert.deepEqual(summary.flags, ["MTT"]);
-    assert.equal(summary.prize_pool, 15);
+    assert.equal(summary.prize_pool, 1500);
     assert.equal("rebuy_cost" in summary, false);
     assert.equal("tournament_rebuys" in summary, false);
   });
@@ -86,15 +86,15 @@ describe("mtt rebuy accounting", () => {
     assert.ok(summary);
     assert.deepEqual(summary.flags, ["MTT", "Re-Entry"]);
     assert.deepEqual(summary.speed, { type: "turbo", round_time: 600 });
-    assert.equal(summary.rebuy_cost, 5);
-    assert.equal(summary.prize_pool, 30);
+    assert.equal(summary.rebuy_cost, 500);
+    assert.equal(summary.prize_pool, 3000);
     assert.deepEqual(summary.tournament_rebuys, [
       { player_name: "owner", rebuys: 1 },
       { player_name: "p3", rebuys: 2 },
     ]);
     assert.deepEqual(
       summary.tournament_finishes_and_winnings.map((finish) => finish.prize),
-      [30, 0, 0],
+      [3000, 0, 0],
     );
   });
 
@@ -107,7 +107,7 @@ describe("mtt rebuy accounting", () => {
     assert.ok(summary);
     assert.equal(tournament.maxRebuys, 1);
     assert.deepEqual(summary.flags, ["MTT", "Re-Entry"]);
-    assert.equal(summary.rebuy_cost, 5);
+    assert.equal(summary.rebuy_cost, 500);
     assert.deepEqual(summary.tournament_rebuys, []);
   });
 

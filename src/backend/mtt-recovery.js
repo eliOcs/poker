@@ -2,7 +2,6 @@ import {
   readHandsFromFileSync,
   readTournamentSummarySync,
 } from "./poker/hand-history/io.js";
-import { toCents } from "./poker/hand-history/to-cents.js";
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "./mtt-entry-policy.js";
 import * as Store from "./store.js";
 import * as Tournament from "../shared/tournament.js";
@@ -13,7 +12,7 @@ import { calculateMttSchedule } from "./mtt-schedule.js";
  * @typedef {import('./mtt.js').TournamentEntrant} TournamentEntrant
  * @typedef {import('./mtt.js').ManagedTable} ManagedTable
  * @typedef {import('./poker/hand-history/index.js').OHHHand} OHHHand
- * @typedef {import('./poker/tournament-summary.js').OTSSummary} OTSSummary
+ * @typedef {import('./poker/hand-history/parse-tournament-summary.js').ParsedTournamentSummary} ParsedTournamentSummary
  */
 
 /**
@@ -78,7 +77,7 @@ function buildTableById(tables) {
 }
 
 /**
- * @param {OTSSummary} summary
+ * @param {ParsedTournamentSummary} summary
  * @returns {Map<string, number>}
  */
 function buildRebuysByPlayer(summary) {
@@ -91,17 +90,18 @@ function buildRebuysByPlayer(summary) {
 }
 
 /**
- * @param {OTSSummary} summary
+ * @param {ParsedTournamentSummary} summary
  * @returns {Tournament.MttSpeed}
  */
 function recoverSpeed(summary) {
-  // Every MTT summary records its speed.
-  const speed = /** @type {NonNullable<OTSSummary["speed"]>} */ (summary.speed);
-  return Tournament.recoverMttSpeed(speed.type, speed.round_time);
+  return Tournament.recoverMttSpeed(
+    summary.speed.type,
+    summary.speed.round_time,
+  );
 }
 
 /**
- * @param {OTSSummary} summary
+ * @param {ParsedTournamentSummary} summary
  * @param {Map<string, number>} rebuysByPlayer
  * @returns {number}
  */
@@ -128,7 +128,7 @@ function findPlayerLatestTable(tournamentId, playerId, tableById) {
 }
 
 /**
- * @param {OTSSummary} summary
+ * @param {ParsedTournamentSummary} summary
  * @param {RecoveredTable[]} tables
  * @param {string} tournamentId
  * @param {Map<string, number>} rebuysByPlayer
@@ -153,7 +153,7 @@ function recoverEntrants(summary, tables, tournamentId, rebuysByPlayer) {
         playerId: finish.player_name,
         name: getPlayerName(finish.player_name),
         status: isWinner ? "winner" : "eliminated",
-        stack: isWinner ? toCents(summary.initial_stack) * totalEntries : 0,
+        stack: isWinner ? summary.initial_stack * totalEntries : 0,
         tableId: latestTable.tableId,
         finishPosition: finish.finish_position,
         handsPlayed: latestTable.handNumber,
@@ -203,7 +203,7 @@ export function recoverFinishedMttFromSummary(tournamentId) {
   );
   const maxRebuys = recoverMaxRebuys(summary, rebuysByPlayer);
   const speed = recoverSpeed(summary);
-  const initialStack = toCents(summary.initial_stack);
+  const initialStack = summary.initial_stack;
   const schedule = calculateMttSchedule({
     entrantCount: entrants.length,
     initialStack,
@@ -215,7 +215,7 @@ export function recoverFinishedMttFromSummary(tournamentId) {
     name: summary.tournament_name,
     status: "finished",
     ownerId: "unknown",
-    buyIn: toCents(summary.buyin_amount),
+    buyIn: summary.buyin_amount,
     tableSize: recoverTableSize(tables),
     initialStack,
     speed,

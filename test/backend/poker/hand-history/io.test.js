@@ -11,7 +11,9 @@ import {
   readTournamentSummary,
   readTournamentSummarySync,
   rewritePlayerIdInHandHistory,
+  writeTournamentSummary,
 } from "../../../../src/backend/poker/hand-history/io.js";
+import { finishedSummary } from "../../finished-summary.js";
 import * as Game from "../../../../src/backend/poker/game.js";
 import * as Seat from "../../../../src/backend/poker/seat.js";
 import { createTempDataDir, restoreDataDir } from "../../temp-data-dir.js";
@@ -85,6 +87,13 @@ describe("hand history files", () => {
 
     await assert.rejects(readTournamentSummary("broken"), SyntaxError);
     assert.throws(() => readTournamentSummarySync("broken"), SyntaxError);
+  });
+
+  it("refuses a tournament summary that belongs to another tournament", async () => {
+    await writeTournamentSummary("mine", finishedSummary("theirs"));
+
+    await assert.rejects(readTournamentSummary("mine"), /tournament_number/);
+    assert.throws(() => readTournamentSummarySync("mine"), /tournament_number/);
   });
 
   it("reads a hand that is not cached from its file, then keeps it", async () => {

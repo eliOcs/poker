@@ -64,9 +64,9 @@ import { calculatePrizePool } from "../mtt-rebuy-policy.js";
  * @property {number} buyin_amount
  * @property {number} fee_amount
  * @property {number} initial_stack
- * @property {string} type
+ * @property {"STT"|"MTT"} type
  * @property {string[]} flags
- * @property {{ type: string, round_time: number }} [speed]
+ * @property {{ type: string, round_time: number }} speed
  * @property {number} prize_pool
  * @property {number} player_count
  * @property {OTSFinish[]} tournament_finishes_and_winnings
