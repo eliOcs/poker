@@ -6,6 +6,16 @@ import {
 } from "./contributions.js";
 import { toCents } from "./io.js";
 import {
+  parseArray,
+  parseDollars,
+  parseIntAtLeast,
+  parseIsoUtcTimestamp,
+  parseNonEmptyString,
+  parsePositiveFiniteNumber,
+  parseRecord,
+  parseString,
+} from "./parse-values.js";
+import {
   MIN_TABLE_SIZE,
   parseSeatNumber,
   parseTableSize,
@@ -28,7 +38,6 @@ import * as Tournament from "../../../shared/tournament.js";
  * @typedef {"SnG" | "MTT"} TournamentType
  */
 
-const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
 const VALID_GAME_TYPES = new Set(["Holdem", "Hold'em"]);
 const VALID_TOURNAMENT_TYPES = new Set(["SnG", "MTT"]);
 const NO_AMOUNT_OHH_ACTIONS = new Set([
@@ -52,100 +61,6 @@ const NO_AMOUNT_OHH_ACTIONS = new Set([
 /**
  * @param {unknown} value
  * @param {string} label
- * @returns {Record<string, unknown>}
- */
-function parseRecord(value, label) {
-  if (typeof value !== "object" || !value || Array.isArray(value)) {
-    throw new Error(`invalid ${label}`);
-  }
-  return /** @type {Record<string, unknown>} */ (value);
-}
-
-/**
- * @param {unknown} value
- * @param {string} label
- * @returns {unknown[]}
- */
-function parseArray(value, label) {
-  if (!Array.isArray(value)) throw new Error(`invalid ${label}`);
-  return value;
-}
-
-/**
- * @param {unknown} value
- * @param {string} label
- * @returns {string}
- */
-function parseNonEmptyString(value, label) {
-  if (typeof value !== "string" || value.length === 0) {
-    throw new Error(`invalid ${label}`);
-  }
-  return value;
-}
-
-/**
- * @param {unknown} value
- * @param {string} label
- * @returns {string}
- */
-function parseString(value, label) {
-  if (typeof value !== "string") throw new Error(`invalid ${label}`);
-  return value;
-}
-
-/**
- * @param {unknown} value
- * @param {number} min
- * @param {string} label
- * @param {number} [max]
- * @returns {number}
- */
-function parseIntAtLeast(value, min, label, max = Number.MAX_SAFE_INTEGER) {
-  if (
-    typeof value !== "number" ||
-    !Number.isInteger(value) ||
-    value < min ||
-    value > max
-  ) {
-    throw new Error(`invalid ${label}`);
-  }
-  return value;
-}
-
-const MAX_SAFE_DOLLARS = Number.MAX_SAFE_INTEGER / 100;
-
-/**
- * @param {unknown} value
- * @param {string} label
- * @returns {number}
- */
-function parsePositiveFiniteNumber(value, label) {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    throw new Error(`invalid ${label}`);
-  }
-  return value;
-}
-
-/**
- * @param {unknown} value
- * @param {string} label
- * @returns {Cents}
- */
-function parseDollarsToCents(value, label) {
-  if (
-    typeof value !== "number" ||
-    !Number.isFinite(value) ||
-    value < 0 ||
-    value > MAX_SAFE_DOLLARS
-  ) {
-    throw new Error(`invalid ${label}`);
-  }
-  return toCents(value);
-}
-
-/**
- * @param {unknown} value
- * @param {string} label
  * @returns {string | null}
  */
 function parseNullableString(value, label) {
@@ -157,18 +72,10 @@ function parseNullableString(value, label) {
 /**
  * @param {unknown} value
  * @param {string} label
- * @returns {string}
+ * @returns {Cents}
  */
-function parseIsoUtcTimestamp(value, label) {
-  const text = parseNonEmptyString(value, label);
-  const ms = ISO_UTC_RE.test(text) ? Date.parse(text) : Number.NaN;
-  if (
-    Number.isNaN(ms) ||
-    !new Date(ms).toISOString().startsWith(text.slice(0, 19))
-  ) {
-    throw new Error(`invalid ${label}`);
-  }
-  return text;
+function parseDollarsToCents(value, label) {
+  return toCents(parseDollars(value, label));
 }
 
 /**
