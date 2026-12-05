@@ -1,9 +1,10 @@
 # Backend
 
 One Node.js process serves the frontend, the JSON APIs and the WebSocket
-connections, and runs every live game. `index.js` wires the pieces together and
-owns the in-memory state: cached users, live games, open connections and the MTT
-manager. Poker rules live in [`poker/`](poker/README.md). This directory covers
+connections, and runs every live game. `server-app.js` wires the pieces together
+and owns the in-memory state: cached users, live games, open connections and the
+MTT manager. `index.js` only hands it the environment, listens and shuts it down
+on a signal, so the whole server runs in tests on a free port. Poker rules live in [`poker/`](poker/README.md). This directory covers
 everything around them.
 
 ![Backend dependency graph](../../doc/deps-backend.svg)
