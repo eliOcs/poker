@@ -1,12 +1,12 @@
 /* eslint-disable no-restricted-syntax -- OHH requires explicit null for selected absent fields. */
 import HandRankings from "../hand-rankings.js";
-import { writeHandToFile, addToCache } from "./io.js";
+import { writeHandToFile } from "./io.js";
 import { toDollars } from "./to-cents.js";
 import * as Tournament from "../../../shared/tournament.js";
 import { FIRST_SEAT, seatIndex } from "../seat-index.js";
 
 // Re-export from io.js (only non-currency-conversion functions)
-export { getHand, getAllHands, clearCache, getCacheSize } from "./io.js";
+export { getHand, getAllHands } from "./io.js";
 
 // Re-export types and functions from view.js
 // All currency values in these exports are in Cents
@@ -477,10 +477,6 @@ export function captureHand(
     hand.tournament = true;
     hand.tournament_info = tournamentInfo;
   }
-
-  // Add to cache
-  const cacheKey = `${game.id}-${handNumber}`;
-  addToCache(cacheKey, hand);
 
   // Reset recorder immediately so a quickly starting next hand cannot be wiped
   // by this hand's asynchronous file write completion.

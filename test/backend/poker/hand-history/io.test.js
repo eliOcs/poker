@@ -1,10 +1,9 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, rm, unlink, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as HandHistory from "../../../../src/backend/poker/hand-history/index.js";
 import {
-  addToCache,
   getDataDir,
   readHandsFromFile,
   readTournamentSummary,
@@ -50,7 +49,6 @@ describe("hand history files", () => {
   beforeEach(async () => {
     dataDir = join(await createTempDataDir(), "not", "yet", "made");
     process.env.DATA_DIR = dataDir;
-    HandHistory.clearCache();
   });
 
   afterEach(async () => {
@@ -116,15 +114,17 @@ describe("hand history files", () => {
     assert.throws(() => readTournamentSummarySync("mine"), /tournament_number/);
   });
 
-  it("reads a hand that is not cached from its file, then keeps it", async () => {
-    const gameId = await recordHand();
-    HandHistory.clearCache();
+  it("leaves a file alone when renaming a player would leave a record that is not JSON", async () => {
+    await mkdir(dataDir, { recursive: true });
+    const filePath = join(dataDir, "broken.ohh");
+    const content = '{"ohh":{"players":[{"id":"carol"}\n\n';
+    await writeFile(filePath, content, "utf8");
 
-    const hand = await HandHistory.getHand(gameId, 1);
-    await unlink(join(dataDir, `${gameId}.ohh`));
-
-    assert.equal(hand?.game_number, `${gameId}-1`);
-    assert.deepEqual(await HandHistory.getHand(gameId, 1), hand);
+    await assert.rejects(
+      rewritePlayerIdInHandHistory("broken", "carol", "dave"),
+      SyntaxError,
+    );
+    assert.equal(await readFile(filePath, "utf8"), content);
   });
 
   it("leaves a file alone when the player to rename never played in it", async () => {
@@ -133,23 +133,6 @@ describe("hand history files", () => {
     assert.equal(
       await rewritePlayerIdInHandHistory(gameId, "carol", "dave"),
       false,
-    );
-  });
-
-  it("forgets the hand cached longest ago once it holds a thousand", async () => {
-    const gameId = await recordHand();
-    const [hand] = await readHandsFromFile(gameId);
-    assert.ok(hand);
-
-    for (let i = 1; i <= 1000; i += 1) {
-      addToCache(`other-${i}`, { ...hand, game_number: `other-${i}` });
-    }
-    await unlink(join(dataDir, `${gameId}.ohh`));
-
-    assert.equal(await HandHistory.getHand(gameId, 1), undefined);
-    assert.equal(
-      (await HandHistory.getHand("other", 1))?.game_number,
-      "other-1",
     );
   });
 });

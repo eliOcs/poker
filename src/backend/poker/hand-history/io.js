@@ -42,11 +42,6 @@ import {
  * @property {OHHHand['tournament_info']} [tournament_info]
  */
 
-// FIFO cache for recent hands
-const CACHE_LIMIT = 1000;
-/** @type {Map<string, OHHHand>} */
-const cache = new Map();
-
 /**
  * Converts file-level nullable fields to app-level undefined fields.
  * @param {OHHHandFile} hand
@@ -290,48 +285,19 @@ export async function rewritePlayerIdInHandHistory(
 
   if (rewrittenContent === originalContent) return false;
 
+  parseHandsFile(rewrittenContent);
   await writeFile(filePath, rewrittenContent, "utf8");
-
-  const hands = await readHandsFromFile(gameId);
-  for (const hand of hands) {
-    addToCache(hand.game_number, hand);
-  }
-
   return true;
 }
 
 /**
- * Adds a hand to the cache
- * @param {string} cacheKey
- * @param {OHHHand} hand
- */
-export function addToCache(cacheKey, hand) {
-  cache.set(cacheKey, structuredClone(hand));
-
-  // Evict oldest if over limit
-  if (cache.size > CACHE_LIMIT) {
-    cache.delete(/** @type {string} */ (cache.keys().next().value));
-  }
-}
-
-/**
- * Gets a hand from cache or file
  * @param {Id} gameId
  * @param {number} handNumber
  * @returns {Promise<OHHHand|undefined>}
  */
 export async function getHand(gameId, handNumber) {
-  const cacheKey = `${gameId}-${handNumber}`;
-
-  const cached = cache.get(cacheKey);
-  if (cached) return cached;
-
   const hands = await readHandsFromFile(gameId);
-  const hand = hands.find((h) => h.game_number === `${gameId}-${handNumber}`);
-
-  if (hand) addToCache(cacheKey, hand);
-
-  return hand;
+  return hands.find((h) => h.game_number === `${gameId}-${handNumber}`);
 }
 
 /**
@@ -341,21 +307,6 @@ export async function getHand(gameId, handNumber) {
  */
 export async function getAllHands(gameId) {
   return readHandsFromFile(gameId);
-}
-
-/**
- * Clears the cache (for testing)
- */
-export function clearCache() {
-  cache.clear();
-}
-
-/**
- * Gets cache size (for testing)
- * @returns {number}
- */
-export function getCacheSize() {
-  return cache.size;
 }
 
 /**

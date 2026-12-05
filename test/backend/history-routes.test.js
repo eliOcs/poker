@@ -1,16 +1,26 @@
-import { describe, it, afterEach } from "node:test";
+import { describe, it, afterEach, beforeEach } from "node:test";
 import assert from "node:assert/strict";
+import { rm } from "node:fs/promises";
 import { createHistoryRoutes } from "../../src/backend/history-routes.js";
-import {
-  addToCache,
-  clearCache,
-} from "../../src/backend/poker/hand-history/io.js";
+import { writeHandToFile } from "../../src/backend/poker/hand-history/io.js";
+import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 
-afterEach(() => clearCache());
+/** @type {string | undefined} */
+let dataDir;
+
+beforeEach(async () => {
+  dataDir = await createTempDataDir();
+  process.env.DATA_DIR = dataDir;
+});
+afterEach(async () => {
+  restoreDataDir();
+  if (dataDir) await rm(dataDir, { recursive: true, force: true });
+  dataDir = undefined;
+});
 
 describe("history routes", () => {
   it("returns replay snapshots without exposing unshown opponent cards", async () => {
-    addToCache("table1-1", {
+    await writeHandToFile("table1", {
       spec_version: "1.4.6",
       site_name: "Pluton Poker",
       game_number: "table1-1",

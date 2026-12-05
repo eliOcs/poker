@@ -37,7 +37,6 @@ describe("hand-history", function () {
     // Create a fresh game for each test
     testGame = Game.create({ seats: 6 });
     // Clear cache and recorders before each test
-    HandHistory.clearCache();
     HandHistory.clearRecorder(testGame.id);
   });
 
@@ -461,31 +460,37 @@ describe("hand-history", function () {
     });
   });
 
-  describe("cache", function () {
-    it("starts empty", function () {
-      assert.strictEqual(HandHistory.getCacheSize(), 0);
-    });
-
-    it("adds hands to cache on finalize", async function () {
+  describe("getHand", function () {
+    it("finds a captured hand only once its file is written", async function () {
       const { game, players } = createGameWithPlayers();
-
-      // Set test data directory
       testDataDir = await createTempDataDir();
       process.env.DATA_DIR = testDataDir;
-
       game.handNumber++;
       HandHistory.startHand(game);
       HandHistory.recordBlind(game.id, players[0].id, "sb", 25);
+      HandHistory.recordBlind(game.id, players[1].id, "bb", 50);
 
-      await HandHistory.finalizeHand(game, []);
+      const captured = HandHistory.captureHand(game, [
+        {
+          potAmount: 75,
+          winners: [1],
+          winningHand: null,
+          winningCards: null,
+          awards: [{ seat: 1, amount: 75 }],
+        },
+      ]);
+      const beforeWrite = await HandHistory.getHand(game.id, 1);
+      await HandHistory.persistHand(game.id, captured);
 
-      assert.strictEqual(HandHistory.getCacheSize(), 1);
-
-      // Restore
+      assert.strictEqual(beforeWrite, undefined);
+      assert.strictEqual(
+        (await HandHistory.getHand(game.id, 1))?.game_number,
+        `${game.id}-1`,
+      );
       restoreDataDir();
     });
 
-    it("retrieves hand from cache", async function () {
+    it("retrieves a recorded hand from its file", async function () {
       const { game, players } = createGameWithPlayers();
 
       testDataDir = await createTempDataDir();

@@ -433,10 +433,6 @@ describe("websocket-handler", () => {
       return game;
     }
 
-    afterEach(() => {
-      HandHistory.clearCache();
-    });
-
     it("lets a player who sits down mid-hand buy in and deals them into the next hand", () => {
       const game = startHeadsUpHand();
       processPokerAction(game, carol, "sit", {});
@@ -503,7 +499,6 @@ describe("websocket-handler", () => {
       game.handNumber = 1;
       game.countdown = 3;
 
-      HandHistory.clearCache();
       HandHistory.clearRecorder(game.id);
       HandHistory.startHand(game);
       HandHistory.recordBlind(game.id, "p1", "sb", 25);
@@ -529,7 +524,7 @@ describe("websocket-handler", () => {
       }
 
       assert.throws(() => ticksUntilNextHandIsDue(game), /never came due/);
-      assert.strictEqual(HandHistory.getCacheSize(), 1);
+      assert.ok(await HandHistory.getHand(game.id, 1));
       assert.deepStrictEqual(historyEvent, { gameId: game.id, handNumber: 1 });
       HandHistory.clearRecorder(game.id);
     });

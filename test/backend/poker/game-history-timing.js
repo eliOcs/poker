@@ -18,7 +18,6 @@ const HAND_SETTLE_TICKS = 20;
 async function waitForHandHistoryFlush() {
   for (let i = 0; i < 200; i += 1) {
     if (
-      HandHistory.getCacheSize() === 1 &&
       Store.listPlayerTables("player1").length === 1 &&
       Store.listPlayerTables("player2").length === 1
     ) {
@@ -54,7 +53,6 @@ describe("game history timing", () => {
     Store._reset();
     Store.initialize(":memory:");
     game = createHeadsUpGame();
-    HandHistory.clearCache();
     HandHistory.clearRecorder(game.id);
   });
 
@@ -64,7 +62,7 @@ describe("game history timing", () => {
     HandHistory.clearRecorder(game.id);
   });
 
-  it("defers hand history finalization until after the post-hand countdown", () => {
+  it("defers hand history finalization until after the post-hand countdown", async () => {
     game.handNumber = 1;
     HandHistory.startHand(game);
     HandHistory.recordBlind(game.id, "player1", "sb", 25);
@@ -77,10 +75,11 @@ describe("game history timing", () => {
     };
     game.seats[2].folded = true;
 
-    Game.processGameFlow(game);
+    const finalized = Game.processGameFlow(game);
 
     assert.ok(spectatorView(game).winnerMessage, "the result should show");
-    assert.strictEqual(HandHistory.getCacheSize(), 0);
+    assert.strictEqual(finalized, undefined);
+    assert.deepStrictEqual(await HandHistory.getAllHands(game.id), []);
     assert.strictEqual(ticksUntilNextHandIsDue(game), 5);
   });
 
@@ -119,7 +118,7 @@ describe("game history timing", () => {
     await waitForHandHistoryFlush();
 
     assert.strictEqual(spectatorView(game).handNumber, 2);
-    assert.strictEqual(HandHistory.getCacheSize(), 1);
+    assert.strictEqual((await HandHistory.getAllHands(game.id)).length, 1);
     assert.strictEqual(Store.listPlayerTables("player1").length, 1);
     assert.strictEqual(Store.listPlayerTables("player1")[0].tableId, game.id);
     assert.strictEqual(Store.listPlayerTables("player2").length, 1);

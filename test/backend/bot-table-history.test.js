@@ -85,7 +85,6 @@ describe("bot table history", () => {
       PokerGame.stopGameTick(game);
       HandHistory.clearRecorder(game.id);
     }
-    HandHistory.clearCache();
     Store.close();
     await rm(dataDir, { recursive: true, force: true });
     restoreDataDir();

@@ -53,7 +53,6 @@ describe("hand-history-view", function () {
 
   beforeEach(function () {
     testGame = Game.create({ seats: 6 });
-    HandHistory.clearCache();
     HandHistory.clearRecorder(testGame.id);
   });
 
@@ -204,7 +203,6 @@ describe("hand-history-view", function () {
         [1, 2, 3],
       );
 
-      HandHistory.clearCache();
       const [hand] = await HandHistory.getAllHands(game.id);
       assert.strictEqual(hand.dealer_seat, 1);
       assert.deepStrictEqual(

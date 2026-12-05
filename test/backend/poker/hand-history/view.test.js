@@ -11,7 +11,6 @@ describe("hand-history-view", function () {
     // Create a fresh game for each test
     testGame = Game.create({ seats: 6 });
     // Clear cache and recorders before each test
-    HandHistory.clearCache();
     HandHistory.clearRecorder(testGame.id);
   });
 
