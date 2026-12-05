@@ -1,12 +1,11 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, unlink, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import * as HandHistory from "../../../../src/backend/poker/hand-history/index.js";
 import {
   addToCache,
   getDataDir,
-  hasInCache,
   readHandsFromFile,
   readHandsFromFileSync,
   readTournamentSummary,
@@ -93,9 +92,10 @@ describe("hand history files", () => {
     HandHistory.clearCache();
 
     const hand = await HandHistory.getHand(gameId, 1);
+    await unlink(join(dataDir, `${gameId}.ohh`));
 
     assert.equal(hand?.game_number, `${gameId}-1`);
-    assert.equal(hasInCache(`${gameId}-1`), true);
+    assert.deepEqual(await HandHistory.getHand(gameId, 1), hand);
   });
 
   it("leaves a file alone when the player to rename never played in it", async () => {
@@ -112,9 +112,15 @@ describe("hand history files", () => {
     const [hand] = await readHandsFromFile(gameId);
     assert.ok(hand);
 
-    for (let i = 0; i <= 1000; i += 1) addToCache(`hand-${i}`, hand);
+    for (let i = 1; i <= 1000; i += 1) {
+      addToCache(`other-${i}`, { ...hand, game_number: `other-${i}` });
+    }
+    await unlink(join(dataDir, `${gameId}.ohh`));
 
-    assert.equal(hasInCache("hand-0"), false);
-    assert.equal(hasInCache("hand-1"), true);
+    assert.equal(await HandHistory.getHand(gameId, 1), undefined);
+    assert.deepEqual(await HandHistory.getHand("other", 1), {
+      ...hand,
+      game_number: "other-1",
+    });
   });
 });

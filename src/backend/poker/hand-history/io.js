@@ -275,24 +275,6 @@ export function addToCache(cacheKey, hand) {
 }
 
 /**
- * Gets a hand from cache
- * @param {string} cacheKey
- * @returns {OHHHand|undefined}
- */
-export function getFromCache(cacheKey) {
-  return cache.get(cacheKey);
-}
-
-/**
- * Checks if a hand is in cache
- * @param {string} cacheKey
- * @returns {boolean}
- */
-export function hasInCache(cacheKey) {
-  return cache.has(cacheKey);
-}
-
-/**
  * Gets a hand from cache or file
  * @param {Id} gameId
  * @param {number} handNumber
@@ -301,19 +283,13 @@ export function hasInCache(cacheKey) {
 export async function getHand(gameId, handNumber) {
   const cacheKey = `${gameId}-${handNumber}`;
 
-  // Check cache first
-  if (hasInCache(cacheKey)) {
-    return getFromCache(cacheKey);
-  }
+  const cached = cache.get(cacheKey);
+  if (cached) return cached;
 
-  // Read from file
   const hands = await readHandsFromFile(gameId);
   const hand = hands.find((h) => h.game_number === `${gameId}-${handNumber}`);
 
-  if (hand) {
-    // Add to cache for future requests
-    addToCache(cacheKey, hand);
-  }
+  if (hand) addToCache(cacheKey, hand);
 
   return hand;
 }

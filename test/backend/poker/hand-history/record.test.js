@@ -19,8 +19,8 @@ describe("recording a player's action", () => {
     game = createHeadsUpGame();
     Game.startHand(game);
     openTurn(game);
-    const seat = spectatorView(game).hand.actingSeat;
-    const acting = game.seats[seat];
+    const { hand, seats } = spectatorView(game);
+    const acting = seats[hand.actingSeat];
     assert.ok(acting && !acting.empty);
     const stack = acting.stack + acting.bet;
 
