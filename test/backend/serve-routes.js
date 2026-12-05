@@ -2,7 +2,7 @@ import http from "node:http";
 import { once } from "node:events";
 import { handleRequest } from "../../src/backend/http-routes.js";
 import { handleRequestError } from "../../src/backend/http-error.js";
-import { createLog } from "../../src/backend/logger.js";
+import { createLog, emitLog } from "../../src/backend/logger.js";
 
 /**
  * @typedef {{ method?: string, userId?: string }
@@ -11,7 +11,8 @@ import { createLog } from "../../src/backend/logger.js";
  */
 
 /**
- * Serves routes on a free local port, answering errors as the server does.
+ * Serves routes on a free local port, answering errors and logging requests
+ * as the server does.
  * @param {import("../../src/backend/http-routes.js").Route[]} routes
  * @param {{ users?: Record<string, import("../../src/backend/user.js").User>, games?: Map<string, import("../../src/backend/poker/game.js").Game> }} [context]
  */
@@ -33,6 +34,8 @@ export async function serveRoutes(
       });
     } catch (error) {
       handleRequestError(res, log, error);
+    } finally {
+      emitLog(log);
     }
   });
   server.listen(0, "127.0.0.1");

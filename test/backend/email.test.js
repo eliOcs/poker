@@ -52,7 +52,7 @@ describe("sending email", () => {
   it("sends through SES from the site's address otherwise", async (t) => {
     delete process.env.EMAIL_SINK_DIR;
     delete process.env.SES_FROM_EMAIL;
-    /** @type {any[]} */
+    /** @type {import("@aws-sdk/client-ses").SendEmailCommandInput[]} */
     const sent = [];
     t.mock.method(SESClient.prototype, "send", async (command) => {
       sent.push(command.input);

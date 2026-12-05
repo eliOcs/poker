@@ -1,54 +1,50 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { handleRequestError } from "../../src/backend/http-error.js";
-import { createLog } from "../../src/backend/logger.js";
-
-/** @param {boolean} headersSent */
-function createResponse(headersSent) {
-  const response = {
-    headersSent,
-    /** @type {number|undefined} */
-    status: undefined,
-    body: "",
-    /** @param {number} status */
-    writeHead(status) {
-      response.status = status;
-    },
-    /** @param {string} body */
-    end(body) {
-      response.body = body;
-    },
-  };
-  return response;
-}
+import { serveRoutes } from "./serve-routes.js";
 
 describe("handling a request error", () => {
-  it("answers an unexpected error with a 500 that hides and logs its message", () => {
-    const response = createResponse(false);
-    const log = createLog("request");
+  it("answers an unexpected error with a 500 that hides and logs its message", async (t) => {
+    const lines = t.mock.method(console, "log", () => {});
+    const server = await serveRoutes([
+      {
+        method: "GET",
+        path: "/fails",
+        handler: () => {
+          throw new Error("database is locked");
+        },
+      },
+    ]);
+    t.after(() => server.close());
 
-    handleRequestError(
-      /** @type {any} */ (response),
-      log,
-      new Error("database is locked"),
-    );
+    const response = await server.request("/fails");
 
     assert.equal(response.status, 500);
-    assert.deepEqual(JSON.parse(response.body), {
+    assert.deepEqual(await response.json(), {
       error: "Internal server error",
     });
-    assert.deepEqual(log.context.error, { message: "database is locked" });
+    assert.match(
+      String(lines.mock.calls[0]?.arguments[0]),
+      /http_request.*database is locked/,
+    );
   });
 
-  it("leaves a response that has already started alone", () => {
-    const response = createResponse(true);
+  it("leaves a response that has already started alone", async (t) => {
+    const server = await serveRoutes([
+      {
+        method: "GET",
+        path: "/started",
+        handler: ({ res }) => {
+          res.writeHead(202);
+          res.end("accepted");
+          throw "not even an error";
+        },
+      },
+    ]);
+    t.after(() => server.close());
 
-    handleRequestError(
-      /** @type {any} */ (response),
-      createLog("request"),
-      "not even an error",
-    );
+    const response = await server.request("/started");
 
-    assert.equal(response.status, undefined);
+    assert.equal(response.status, 202);
+    assert.equal(await response.text(), "accepted");
   });
 });

@@ -24,14 +24,9 @@ describe("mtt entrant populations", () => {
       createEntrant("waiting-first", "registered", 0),
       createEntrant("winner", "winner", 5),
     ];
-    const tournament =
-      /** @type {import("../../src/backend/mtt.js").ManagedTournament} */ (
-        /** @type {unknown} */ ({
-          entrants: new Map(
-            entrants.map((entrant) => [entrant.playerId, entrant]),
-          ),
-        })
-      );
+    const tournament = {
+      entrants: new Map(entrants.map((entrant) => [entrant.playerId, entrant])),
+    };
     const games = new Map([[game.id, game]]);
 
     assert.deepEqual(
@@ -57,13 +52,7 @@ describe("mtt entrant populations", () => {
       ...createEntrant("p1", "registered", 0),
       avatarRevision: "rev1",
     };
-    const tournament =
-      /** @type {import("../../src/backend/mtt.js").ManagedTournament} */ (
-        /** @type {unknown} */ ({
-          id: "mtt1",
-          entrants: new Map([["p1", entrant]]),
-        })
-      );
+    const tournament = { id: "mtt1", entrants: new Map([["p1", entrant]]) };
 
     seatEntrantAtTable(from, entrant, 1);
     movePlayer(tournament, from, 1, to);

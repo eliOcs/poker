@@ -37,7 +37,7 @@ export function getEntrantSeatContext(games, entrant) {
 }
 
 /**
- * @param {ManagedTournament} tournament
+ * @param {Pick<ManagedTournament, "entrants">} tournament
  * @returns {TournamentEntrant[]}
  */
 export function getWaitingEntrants(tournament) {
@@ -47,7 +47,7 @@ export function getWaitingEntrants(tournament) {
 }
 
 /**
- * @param {ManagedTournament} tournament
+ * @param {Pick<ManagedTournament, "entrants">} tournament
  * @param {Map<string, Game>} games
  * @returns {TournamentEntrant[]}
  */
@@ -61,7 +61,7 @@ export function getSeatedContenders(tournament, games) {
 }
 
 /**
- * @param {ManagedTournament} tournament
+ * @param {Pick<ManagedTournament, "entrants">} tournament
  * @param {Map<string, Game>} games
  * @returns {TournamentEntrant[]}
  */
@@ -125,7 +125,7 @@ export function getActiveSeatIndexes(game) {
 }
 
 /**
- * @param {ManagedTournament} tournament
+ * @param {Pick<ManagedTournament, "id" | "entrants">} tournament
  * @param {Game} sourceGame
  * @param {number} sourceSeatIndex
  * @param {Game} destinationGame

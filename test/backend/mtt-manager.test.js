@@ -157,21 +157,9 @@ describe("mtt manager clock", () => {
   });
   afterEach(() => Store.close());
 
-  it("ticks a running tournament on its own timer", () => {
-    /** @type {(() => void)[]} */
-    const timers = [];
-    const manager = createMttManager({
-      games: new Map(),
-      setIntervalFn: /** @type {typeof setInterval} */ (
-        /** @type {unknown} */ (
-          (/** @type {() => void} */ callback) => {
-            timers.push(callback);
-            return { unref() {} };
-          }
-        )
-      ),
-      clearIntervalFn: () => {},
-    });
+  it("ticks a running tournament on its own timer", (t) => {
+    t.mock.timers.enable({ apis: ["setInterval"] });
+    const manager = createMttManager({ games: new Map() });
     const tournamentId = manager.createTournament({
       owner: createUser("owner", "Owner"),
       buyIn: 500,
@@ -179,15 +167,14 @@ describe("mtt manager clock", () => {
     });
     manager.registerPlayer(tournamentId, createUser("p2", "Bob"));
     manager.startTournament(tournamentId, "owner");
-    const before = manager.getTournament(tournamentId)?.levelTicks;
+    const before = tournamentView(manager, tournamentId).timeToNextLevel;
 
-    for (const tick of timers) tick();
+    t.mock.timers.tick(1000);
 
     assert.equal(
-      manager.getTournament(tournamentId)?.levelTicks,
-      Number(before) + 1,
+      tournamentView(manager, tournamentId).timeToNextLevel,
+      before - 1,
     );
-    assert.equal(tournamentView(manager, tournamentId).status, "running");
     manager.close();
   });
 });

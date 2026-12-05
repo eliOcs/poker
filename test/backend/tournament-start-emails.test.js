@@ -221,11 +221,14 @@ describe("tournament start emails", () => {
       alice: createUser("alice"),
       bob: createUser("bob"),
     };
-    const tournament = /** @type {any} */ ({
-      id: "mtt1",
-      name: "Friday Night",
-      entrants: ["owner", "alice", "bob"].map((playerId) => ({ playerId })),
+    const tournamentId = ctx.manager.createTournament({
+      owner: users.owner,
+      buyIn: 500,
+      tableSize: 6,
     });
+    ctx.manager.registerPlayer(tournamentId, users.alice);
+    ctx.manager.registerPlayer(tournamentId, users.bob);
+    const tournament = ctx.manager.getTournamentView(tournamentId, "owner");
 
     await emailMttStart(tournament, "owner", users, async ({ toEmail }) => {
       if (toEmail === "bob@example.com") throw new Error("mailbox full");
