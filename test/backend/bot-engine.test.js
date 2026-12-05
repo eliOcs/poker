@@ -1,6 +1,10 @@
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert";
 import { setTimeout as delay } from "node:timers/promises";
+import { readFileSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { createBotEngine } from "../../src/backend/bot-engine.js";
 
 const FAKE_ENGINE = new URL("../fake-bot-engine.js", import.meta.url).pathname;
@@ -152,16 +156,34 @@ describe("bot engine", () => {
   });
 
   it("gives up on a stuck request and restarts the engine", async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), "bot-engine-"));
+    t.after(() => rm(dir, { recursive: true, force: true }));
+    const starts = join(dir, "starts");
     engine = scriptedEngine(`
+      const fs = require("fs");
+      const restarted = fs.existsSync(${JSON.stringify(starts)});
+      fs.appendFileSync(${JSON.stringify(starts)}, "start\\n");
       send({ ready: true });
-      onRequest(() => {});`);
+      onRequest(({ id }) => {
+        if (restarted) send({ id, strategy: [{ type: "call", p: 1 }], source: "blueprint" });
+      });`);
     await waitFor(() => engine.isReady());
     t.mock.timers.enable({ apis: ["setTimeout"] });
 
-    const decision = engine.decide(REQUEST);
+    const stuck = engine.decide(REQUEST);
     t.mock.timers.tick(5000);
+    await assert.rejects(stuck, /timed out/);
+    t.mock.timers.reset();
+    await waitFor(
+      () =>
+        readFileSync(starts, "utf8").split("\n").length === 3 &&
+        engine.isReady(),
+    );
 
-    await assert.rejects(decision, /timed out/);
+    assert.deepStrictEqual(await engine.decide(REQUEST), {
+      strategy: [{ type: "call", p: 1 }],
+      source: "blueprint",
+    });
   });
 
   it("rejects a strategy that gives no choice a probability", async () => {
@@ -171,6 +193,15 @@ describe("bot engine", () => {
     await waitFor(() => engine.isReady());
 
     await assert.rejects(engine.decide(REQUEST), /give some choice/);
+  });
+
+  it("rejects a strategy whose probabilities add up past any number", async () => {
+    engine = scriptedEngine(`
+      send({ ready: true });
+      onRequest(({ id }) => send({ id, strategy: [{ type: "fold", p: 0 }, { type: "call", p: 1e308 }, { type: "raise", to: 300, p: 1e308 }], source: "blueprint" }));`);
+    await waitFor(() => engine.isReady());
+
+    await assert.rejects(engine.decide(REQUEST), /finite sum/);
   });
 
   it("fails pending requests when the engine exits, then restarts it", async () => {

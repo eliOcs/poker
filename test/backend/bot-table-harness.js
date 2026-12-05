@@ -67,9 +67,12 @@ export function drivenTable(t, decide, game) {
     broadcast({ type: "gameState", gameId });
     PokerGame.ensureGameTick(game, broadcast);
   };
-  /** @param {() => boolean} condition */
-  const waitFor = async (condition) => {
-    for (let i = 0; i < 100 && !condition(); i += 1) {
+  /**
+   * @param {() => boolean} condition
+   * @param {{ seconds?: number }} [options] - how much table time to allow
+   */
+  const waitFor = async (condition, { seconds = 10 } = {}) => {
+    for (let i = 0; i < seconds * 10 && !condition(); i += 1) {
       await settleEngineAnswers();
       t.mock.timers.tick(100);
     }

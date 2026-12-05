@@ -1,6 +1,7 @@
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import * as PokerGame from "../../src/backend/poker/game.js";
+import * as Seat from "../../src/backend/poker/seat.js";
 import { createBotTable } from "../../src/backend/bot-table.js";
 import { UNAVAILABLE_BOT_ENGINE } from "../../src/backend/bot-engine.js";
 import { seatView, spectatorView } from "./poker/test-helpers.js";
@@ -105,18 +106,18 @@ describe("bot table fallbacks", () => {
    * Deals a table whose engine holds its advice for the learner until
    * answered, then waits for the learner's turn.
    * @param {import('node:test').TestContext} t
+   * @param {import('../../src/backend/poker/game.js').Game} [table]
    */
-  async function tableAwaitingAdvice(t) {
-    const table = dealtTable();
+  async function tableAwaitingAdvice(t, table = dealtTable()) {
     game = table;
-    /** @type {(decision: typeof CALL) => void} */
-    let answerLearner = () => {};
+    /** @type {((decision: typeof CALL) => void)[]} */
+    const learnerAnswers = [];
     const driven = drivenTable(
       t,
       (request) =>
         request.seat === 0
           ? new Promise((resolve) => {
-              answerLearner = resolve;
+              learnerAnswers.push(resolve);
             })
           : Promise.resolve(CALL),
       table,
@@ -125,7 +126,7 @@ describe("bot table fallbacks", () => {
     await driven.waitFor(() =>
       driven.requests.some((request) => request.seat === 0),
     );
-    return { table, ...driven, answer: () => answerLearner(CALL) };
+    return { table, ...driven, answer: () => learnerAnswers[0]?.(CALL) };
   }
 
   it("drops advice for a table that ended", async (t) => {
@@ -141,27 +142,40 @@ describe("bot table fallbacks", () => {
     assert.equal(learner.decisionFeedback, undefined);
   });
 
-  it("drops advice that arrives once the hand is over", async (t) => {
-    const { table, answer } = await tableAwaitingAdvice(t);
-
+  it("drops advice that arrives once the next hand is dealt", async (t) => {
+    const firstToAct = createBotTable(LEARNER);
+    delete firstToAct.countdown;
+    firstToAct.button = 3;
+    PokerGame.startHand(firstToAct);
+    const { table, answer, drive, waitFor } = await tableAwaitingAdvice(
+      t,
+      firstToAct,
+    );
     act(table, "fold");
-    table.handNumber += 1;
+    drive(table.id);
+    await waitFor(() => spectatorView(table).handNumber === 2, {
+      seconds: 60,
+    });
+
     answer();
-    await settleEngineAnswers();
+    drive(table.id);
+    await waitFor(() => learnerActs(table));
 
     const learner = seatView(table, 0);
     assert.ok(!learner.empty);
     assert.equal(learner.decisionFeedback, undefined);
   });
 
-  it("leaves other kinds of tables alone", (t) => {
+  it("leaves a cash table that could deal alone", (t) => {
     const cashGame = PokerGame.create({ kind: "cash" });
     game = cashGame;
+    cashGame.seats[0] = Seat.occupied({ id: "alice", name: "Alice" }, 10000);
+    cashGame.seats[1] = Seat.occupied({ id: "bob", name: "Bob" }, 10000);
     const { requests, drive } = drivenTable(t, async () => CALL, cashGame);
 
     drive(cashGame.id);
 
     assert.deepEqual(requests, []);
-    assert.equal(spectatorView(cashGame).hand.phase, "waiting");
+    assert.equal(spectatorView(cashGame).countdown, undefined);
   });
 });

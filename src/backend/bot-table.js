@@ -158,20 +158,20 @@ function getDecisionSpot(game, seat) {
 
 /**
  * Picks a choice from a mixed strategy.
- * @param {EngineChoice[]} strategy
+ * @param {import('./bot-engine.js').EngineDecision["strategy"]} strategy
  * @param {number} r - Uniform in [0, 1)
  * @returns {EngineChoice}
  */
 export function sampleStrategy(strategy, r) {
-  const total = strategy.reduce((sum, choice) => sum + choice.p, 0);
-  let cumulative = 0;
-  // The last cumulative sum is the total, which r * total stays below.
-  return /** @type {EngineChoice} */ (
-    strategy.find((choice) => {
-      cumulative += choice.p;
-      return r * total < cumulative;
-    })
-  );
+  const target = r * strategy.reduce((sum, choice) => sum + choice.p, 0);
+  const [first, ...rest] = strategy;
+  let picked = first;
+  let start = first.p;
+  for (const choice of rest) {
+    if (choice.p > 0 && start <= target) picked = choice;
+    start += choice.p;
+  }
+  return picked;
 }
 
 /**

@@ -108,6 +108,35 @@ describe("bot table", () => {
     );
   });
 
+  it("never samples a choice the strategy gives no probability", () => {
+    assert.deepStrictEqual(
+      [
+        sampleStrategy(
+          [
+            { type: "fold", p: 0 },
+            { type: "call", p: 1 },
+          ],
+          0,
+        ),
+        sampleStrategy(
+          [
+            { type: "fold", p: 0.5 },
+            { type: "call", p: 0 },
+            { type: "raise", to: 300, p: 0.5 },
+          ],
+          0.5,
+        ),
+      ].map((choice) => choice.type),
+      ["call", "raise"],
+    );
+  });
+
+  it("samples the only choice even when its probability is too small to scale", () => {
+    const choice = sampleStrategy([{ type: "call", p: 5e-324 }], 0.75);
+
+    assert.deepStrictEqual(choice, { type: "call", p: 5e-324 });
+  });
+
   it("turns engine actions into legal table actions", () => {
     game = dealtTable();
 

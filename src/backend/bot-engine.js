@@ -8,7 +8,7 @@ import * as logger from "./logger.js";
  * @typedef {{ type: "fold" } | { type: "call" } | { type: "raise", to: Cents }} EngineAction - `call` also checks; `to` is the total street commitment
  * @typedef {EngineAction & { p: number }} EngineChoice
  * @typedef {"blueprint"|"unseen"|"capped"|"search"} EngineSource
- * @typedef {{ strategy: EngineChoice[], source: EngineSource }} EngineDecision
+ * @typedef {{ strategy: [EngineChoice, ...EngineChoice[]], source: EngineSource }} EngineDecision
  *
  * @typedef {object} EngineRequest
  * @property {number} button
@@ -81,9 +81,14 @@ function parseDecision(message) {
   if (!SOURCES.includes(/** @type {string} */ (source))) {
     throw new Error(`unknown strategy source ${JSON.stringify(source)}`);
   }
-  const choices = strategy.map(parseChoice);
+  const choices = /** @type {EngineDecision["strategy"]} */ (
+    strategy.map(parseChoice)
+  );
   if (!choices.some((choice) => choice.p > 0)) {
     throw new Error("the strategy must give some choice a probability");
+  }
+  if (!Number.isFinite(choices.reduce((sum, choice) => sum + choice.p, 0))) {
+    throw new Error("the strategy's probabilities must have a finite sum");
   }
   return { strategy: choices, source: /** @type {EngineSource} */ (source) };
 }
