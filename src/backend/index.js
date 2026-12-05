@@ -22,6 +22,7 @@ import { createBotEngine, UNAVAILABLE_BOT_ENGINE } from "./bot-engine.js";
 import { createBotDriver } from "./bot-table.js";
 import { createUpgradeGameResolver } from "./upgrade-game-resolver.js";
 import { createHandRecorder } from "./hand-recorder.js";
+import { createGameMessageRouter } from "./game-message-router.js";
 
 /**
  * @typedef {import('./user.js').User} UserType
@@ -66,23 +67,16 @@ const botEngine =
       })
     : UNAVAILABLE_BOT_ENGINE;
 
-/** @param {import('./poker/game.js').BroadcastMessage} message */
-function broadcastGameMessage(message) {
-  if (message.type === "handEnded") {
-    const game = games.get(message.gameId);
-    if (game) {
-      if (game.kind === "mtt" && mttManager) {
-        mttManager.handleHandFinalized(game);
-      }
-      void recordHand(game, message.handNumber, message.historyHand);
-    }
-    return { recipients: 0, maxPayloadBytes: 0 };
-  }
-  // Before the broadcast, so the view already shows what the bots start.
-  if (message.type === "gameState") driveBots(message.gameId);
-  return rawBroadcastGameMessage(message);
-}
-const recordHand = createHandRecorder(rawBroadcastGameMessage);
+const broadcastGameMessage = createGameMessageRouter({
+  broadcast: rawBroadcastGameMessage,
+  recordHand: createHandRecorder(rawBroadcastGameMessage),
+  finishTournamentHand: (game) => {
+    mttManager.handleHandFinalized(game);
+  },
+  driveBots: (gameId) => {
+    driveBots(gameId);
+  },
+});
 const driveBots = createBotDriver({
   engine: botEngine,
   games,

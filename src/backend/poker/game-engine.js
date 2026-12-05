@@ -98,7 +98,7 @@ function emitHandEnded(game, onBroadcast, handData) {
   if (handData) {
     onBroadcast({
       type: "handEnded",
-      gameId: game.id,
+      game,
       handNumber: handData.handNumber,
       potResults: handData.potResults,
       historyHand: handData.historyHand,

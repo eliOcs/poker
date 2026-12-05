@@ -242,7 +242,7 @@ export function applyGameAction(
   if (handData) {
     broadcastGameMessage({
       type: "handEnded",
-      gameId: game.id,
+      game,
       handNumber: handData.handNumber,
       potResults: handData.potResults,
       historyHand: handData.historyHand,

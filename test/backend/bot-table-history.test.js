@@ -256,8 +256,6 @@ describe("bot table history", () => {
       tables,
       { isReady: () => true },
       (message) => {
-        // Recording looks the table up, so it must still be live.
-        assert.ok(tables.has(message.gameId));
         messages.push(message);
         return { recipients: 0, maxPayloadBytes: 0 };
       },

@@ -29,7 +29,7 @@ function endBotTables(games, userId, broadcast) {
     if (game.kind !== "bots" || !isBotTableLearner(game, userId)) continue;
     PokerGame.stopGameTick(game);
     const handData = closeHand(game);
-    if (handData) broadcast({ type: "handEnded", gameId, ...handData });
+    if (handData) broadcast({ type: "handEnded", game, ...handData });
     games.delete(gameId);
     HandHistory.clearRecorder(gameId);
   }
