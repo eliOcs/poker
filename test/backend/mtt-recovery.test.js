@@ -11,6 +11,7 @@ import {
 } from "../../src/backend/poker/hand-history/io.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { entrantView, acceptedRebuys } from "./mtt-test-context.js";
+import { finishedSummary } from "./finished-summary.js";
 
 let testDataDir;
 
@@ -233,7 +234,7 @@ describe("mtt recovery", () => {
   });
 
   it("finds no tournament without a multi-table summary", async () => {
-    await writeTournamentSummary("sng1", { type: "STT" });
+    await writeTournamentSummary("sng1", finishedSummary("sng1"));
     const manager = createMttManager({ games: new Map() });
 
     for (const tournamentId of ["sng1", "missing"]) {

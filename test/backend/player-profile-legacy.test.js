@@ -12,6 +12,7 @@ import * as Seat from "../../src/backend/poker/seat.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { createHand } from "./player-profile-test-helpers.js";
 import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
+import { finishedSummary } from "./finished-summary.js";
 
 const EPOCH = new Date(0).toISOString();
 
@@ -241,7 +242,7 @@ describe("player profile from incomplete records", () => {
     assert.equal(profile?.totalHands, 1);
   });
 
-  it("counts nothing for a Sit & Go player missing from its summary", async () => {
+  it("counts nothing for a Sit & Go player missing from a summary that names players", async () => {
     await writeFoldedHand(
       "sng1",
       1,
@@ -249,10 +250,14 @@ describe("player profile from incomplete records", () => {
       SIT_AND_GO_SCALE,
     );
     linkTable("sng1");
+    const summary = finishedSummary("sng1");
     await writeTournamentSummary("sng1", {
-      buyin_amount: 5,
-      fee_amount: 0,
-      tournament_finishes_and_winnings: [],
+      ...summary,
+      tournament_finishes_and_winnings:
+        summary.tournament_finishes_and_winnings.map((finish, index) => ({
+          ...finish,
+          player_name: ["Bob", "Alice"][index],
+        })),
     });
 
     const profile = await profileOf();

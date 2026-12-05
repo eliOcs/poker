@@ -6,6 +6,7 @@ import { recoverGameFromHistory } from "../../../src/backend/poker/recovery.js";
 import * as Game from "../../../src/backend/poker/game.js";
 import { createTempDataDir, restoreDataDir } from "../temp-data-dir.js";
 import { seatView, spectatorView } from "./test-helpers.js";
+import { finishedSummary } from "../finished-summary.js";
 
 let testDataDir;
 
@@ -314,17 +315,9 @@ describe("game recovery", () => {
       JSON.stringify(
         {
           ots: {
-            tournament_number: gameId,
+            ...finishedSummary(gameId),
             buyin_amount: 10,
-            initial_stack: 5000,
             start_date_utc: "2026-02-07T08:00:00.000Z",
-            tournament_finishes_and_winnings: [
-              {
-                player_name: "p1",
-                finish_position: 1,
-              },
-              { player_name: "p2", finish_position: 2 },
-            ],
           },
         },
         null,
