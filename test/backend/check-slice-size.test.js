@@ -72,3 +72,13 @@ test("deletions and renames do not count", (t) => {
   stageLines(cwd, "added.js", 300);
   assert.equal(check(cwd).status, 0);
 });
+
+test("lines that change only in whitespace do not count", (t) => {
+  const cwd = repository(t);
+  stageLines(cwd, "a.js", 600);
+  git(cwd, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x");
+  const indented = Array.from({ length: 600 }, (_, i) => `  line ${i}\n`);
+  writeFileSync(join(cwd, "a.js"), indented.join(""));
+  git(cwd, "add", "a.js");
+  assert.equal(check(cwd).status, 0);
+});

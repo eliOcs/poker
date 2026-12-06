@@ -138,7 +138,8 @@ to. A full run should take at most five minutes: the checks aim for as much
 confidence as fits in that budget. Together they check:
 
 - the size of the staged change, so each commit stays a small slice that can
-  be reviewed in one sitting; files marked `linguist-generated` in
+  be reviewed in one sitting; lines that change only in whitespace, such as
+  re-indented ones, and files marked `linguist-generated` in
   `.gitattributes` do not count;
 - formatting (Prettier for the web app, Ruff for Python, clang-format for C++),
   so nobody spends attention on brackets, semicolons or spacing, and diffs
