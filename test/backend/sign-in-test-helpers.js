@@ -47,7 +47,7 @@ export function findRoute(routes, method, path) {
  * Sends a fresh guest a link to sign in to the account "registered-user",
  * running `prepare` with the guest's id once the link is sent. `verify`
  * opens the link.
- * @param {{ users: Record<string, import('../../src/backend/user.js').User>, games: Map<string, import('../../src/backend/poker/game.js').Game>, clientConnections: Map<object, { user: import('../../src/backend/user.js').User, gameId?: string }>, broadcast: (gameId: string) => void, prepare: (guestUserId: string) => void }} options
+ * @param {{ users: Record<string, import('../../src/backend/user.js').User>, games: Map<string, import('../../src/backend/poker/game.js').Game>, clientConnections: Map<object, { user: import('../../src/backend/user.js').User, gameId?: string }>, broadcast: (gameId: string) => void, prepare: (guestUserId: string) => void | Promise<void> }} options
  */
 export async function signGuestIntoRegisteredAccount({
   users,
@@ -86,7 +86,7 @@ export async function signGuestIntoRegisteredAccount({
     /phg=([^;]+)/,
   )?.[1];
   assert.ok(guestUserId);
-  prepare(guestUserId);
+  await prepare(guestUserId);
 
   const token = new URL(signInUrl).searchParams.get("token");
   const verify = async () => {

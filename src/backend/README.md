@@ -52,7 +52,9 @@ which is persisted, and stores its ID in the `phg` cookie. Signing in uses
 passwordless email links (`sign-in*.js`, sent through AWS SES by `email.js`).
 Completing sign-in merges the guest into the registered account. Hand
 histories, activity rows, live seats and open connections are all rewritten
-to the registered ID, so nothing played as a guest is lost. One player cannot hold two seats, so sign-in is refused while the guest sits
+to the registered ID, so nothing played as a guest is lost. The guest's tables that left memory are brought back first, so its seats there
+are checked and moved like any other. One player cannot hold two seats, so
+sign-in is refused while the guest sits
 at a table where the account sits, unless its tournament is over; there the
 guest's seat keeps the guest's ID. So does a recorded hand where both sat:
 with the guest gone, no profile counts that seat and the merged session

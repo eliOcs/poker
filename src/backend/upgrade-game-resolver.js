@@ -33,27 +33,38 @@ function recoverGame(gameId) {
 }
 
 /**
+ * The game, from memory or else rebuilt from its history and kept in memory.
+ * @param {Map<Id, Game>} games
+ * @param {Id} gameId
+ * @returns {Promise<Game | undefined>}
+ */
+export async function bringBackGame(games, gameId) {
+  const existingGame = games.get(gameId);
+  if (existingGame) return existingGame;
+
+  const recoveredGame = await recoverGame(gameId);
+  const installedGame = games.get(gameId);
+  if (installedGame) return installedGame;
+  if (!recoveredGame) return undefined;
+
+  games.set(gameId, recoveredGame);
+  logger.info("game recovered from hand history", {
+    game: {
+      id: gameId,
+      handNumber: recoveredGame.handNumber,
+      tournament: !!recoveredGame.tournament,
+    },
+  });
+  return recoveredGame;
+}
+
+/**
  * @param {Map<Id, Game>} games
  * @returns {(user: User, gameId: Id) => Promise<Game | undefined>}
  */
 export function createUpgradeGameResolver(games) {
   return async (user, gameId) => {
-    const existingGame = games.get(gameId);
-    if (existingGame) {
-      return isOpenTo(existingGame, user) ? existingGame : undefined;
-    }
-
-    const recoveredGame = await recoverGame(gameId);
-    if (!recoveredGame || !isOpenTo(recoveredGame, user)) return undefined;
-
-    games.set(gameId, recoveredGame);
-    logger.info("game recovered from hand history", {
-      game: {
-        id: gameId,
-        handNumber: recoveredGame.handNumber,
-        tournament: !!recoveredGame.tournament,
-      },
-    });
-    return recoveredGame;
+    const game = await bringBackGame(games, gameId);
+    return game && isOpenTo(game, user) ? game : undefined;
   };
 }

@@ -3,6 +3,7 @@ import { setSessionCookie } from "./http-route-utils.js";
 import * as Store from "./store.js";
 import { sendSignInEmail as sendEmail } from "./email.js";
 import { rewritePlayerIdInHandHistory } from "./poker/hand-history/io.js";
+import { bringBackGame } from "./upgrade-game-resolver.js";
 import {
   buildEmailSignInUrl,
   consumeEmailSignInToken,
@@ -54,6 +55,19 @@ function refuseGuestSeatedBesideAccount(games, signIn) {
 }
 
 /**
+ * Brings the guest's tables that left memory back into it, so that its
+ * seats there are checked and moved like any other. A running MTT is not
+ * restored, so its tables stay out.
+ * @param {Map<Id, import('./poker/game.js').Game>} games
+ * @param {Id} guestUserId
+ */
+async function bringBackGuestTables(games, guestUserId) {
+  for (const { tableId, tournamentId } of Store.listPlayerTables(guestUserId)) {
+    if (tournamentId === undefined) await bringBackGame(games, tableId);
+  }
+}
+
+/**
  * @param {Map<Id, import('./poker/game.js').Game>} games
  * @param {Id} guestUserId
  * @param {import('./user.js').User} targetUser
@@ -74,7 +88,6 @@ function migrateGuestSeatsToRegisteredUser(games, guestUserId, targetUser) {
       if (!seat.empty && seat.player.id === guestUserId) {
         seat.player.id = targetUser.id;
         seat.player.name = targetUser.name;
-        seat.disconnected = false;
         changed = true;
       }
     }
@@ -298,7 +311,10 @@ export function createSignInRoutes(services = {}) {
             : "";
 
         const pending = findEmailSignInToken(token);
-        if (pending) refuseGuestSeatedBesideAccount(games, pending);
+        if (pending) {
+          await bringBackGuestTables(games, pending.userId);
+          refuseGuestSeatedBesideAccount(games, pending);
+        }
         const signIn = consumeEmailSignInToken(token);
         if (!signIn) {
           throw new HttpError(400, "Invalid or expired sign-in link");

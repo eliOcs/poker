@@ -6,12 +6,46 @@ import { clearEmailSignInTokens } from "../../src/backend/sign-in.js";
 import * as Store from "../../src/backend/store.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
+import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { seatView } from "./poker/test-helpers.js";
 import { signGuestIntoRegisteredAccount } from "./sign-in-test-helpers.js";
 
 /** @type {string} */
 let testDataDir;
+
+/**
+ * Records a hand two players played at a table that has since left memory.
+ * @param {string} tableId
+ * @param {[string, string]} playerIds
+ * @param {import('../../src/backend/poker/game.js').Game} [game]
+ */
+async function evictedTable(
+  tableId,
+  [first, second],
+  game = PokerGame.create({ seats: 2 }),
+) {
+  game.id = tableId;
+  game.seats[0] = Seat.occupied({ id: first }, 1000);
+  game.seats[1] = Seat.occupied({ id: second }, 1000);
+  game.handNumber = 1;
+  HandHistory.startHand(game);
+  HandHistory.recordBlind(game.id, first, "sb", 25);
+  HandHistory.recordBlind(game.id, second, "bb", 50);
+  await HandHistory.finalizeHand(game, [
+    { potAmount: 75, winners: [1], awards: [{ seat: 1, amount: 75 }] },
+  ]);
+  HandHistory.clearRecorder(game.id);
+  Store.recordHandActivity(
+    [first, second].map((playerId) => ({
+      playerId,
+      tableId,
+      ...(game.kind === "mtt" ? { tournamentId: game.tournamentId } : {}),
+      lastHandNumber: 1,
+      lastPlayedAt: "2026-01-01T00:00:00.000Z",
+    })),
+  );
+}
 
 describe("refusing to sign a guest in beside its account", () => {
   beforeEach(() => {
@@ -70,6 +104,67 @@ describe("refusing to sign a guest in beside its account", () => {
     assert.equal((await verify()).statusCode, 200);
     assert.equal(Store.loadUser(guestUserId), null);
   });
+  it("refuses a guest seated beside its account at a table that left memory", async (t) => {
+    t.mock.method(console, "log", () => {});
+    const games = new Map();
+
+    const { verify } = await signGuestIntoRegisteredAccount({
+      users: {},
+      games,
+      clientConnections: new Map(),
+      broadcast: () => {},
+      prepare: (guestUserId) =>
+        evictedTable("evicted", [guestUserId, "registered-user"]),
+    });
+
+    await assert.rejects(verify(), { status: 409 });
+  });
+
+  it("moves a guest's seat at a table that left memory to its account", async (t) => {
+    t.mock.method(console, "log", () => {});
+    const games = new Map();
+
+    await signGuestIntoRegisteredAccount({
+      users: {},
+      games,
+      clientConnections: new Map(),
+      broadcast: () => {},
+      prepare: (guestUserId) =>
+        evictedTable("evicted", [guestUserId, "someone-else"]),
+    }).then(({ verify }) => verify());
+
+    assert.equal(
+      seatView(games.get("evicted"), 0).player.id,
+      "registered-user",
+    );
+    assert.equal(seatView(games.get("evicted"), 0).disconnected, true);
+  });
+
+  it("leaves the tables of a running MTT out, as they are not restored", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const games = new Map();
+
+    await signGuestIntoRegisteredAccount({
+      users: {},
+      games,
+      clientConnections: new Map(),
+      broadcast: () => {},
+      prepare: (guestUserId) =>
+        evictedTable(
+          "mtt-table",
+          [guestUserId, "someone-else"],
+          PokerGame.createMttTable({
+            tournamentId: "mtt1",
+            tableName: "Table 1",
+            startTime: "2026-01-01T00:00:00.000Z",
+          }),
+        ),
+    }).then(({ verify }) => verify());
+
+    assert.equal(games.size, 0);
+    assert.equal(errors.mock.callCount(), 0);
+  });
+
   it("asks a guest seated beside its account in a tournament under way to sign in once it is over", async () => {
     const game = PokerGame.createTournament({ seats: 2 });
     game.id = "test-sitngo";

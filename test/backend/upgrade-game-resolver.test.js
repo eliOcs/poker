@@ -87,6 +87,20 @@ describe("upgrade game resolver", () => {
     );
   });
 
+  it("gives two requests that bring back the same table the same game", async (t) => {
+    t.mock.method(console, "log", () => {});
+    const played = PokerGame.create({ kind: "cash" });
+    await writePlayedHand(played, "alice", "bob");
+
+    const [first, second] = await Promise.all([
+      resolve(alice, played.id),
+      resolve(bob, played.id),
+    ]);
+
+    assert.ok(first);
+    assert.equal(second, first);
+  });
+
   it("resolves nothing for a table without a history", async () => {
     assert.equal(await resolve(alice, "missing"), undefined);
     assert.equal(games.size, 0);
@@ -114,6 +128,6 @@ describe("upgrade game resolver", () => {
     await writePlayedHand(played, "alice", BOT_ID);
 
     assert.equal(await resolve(bob, played.id), undefined);
-    assert.equal(games.size, 0);
+    assert.equal((await resolve(alice, played.id))?.id, played.id);
   });
 });
