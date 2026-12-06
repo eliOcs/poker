@@ -5,6 +5,7 @@
     "src/frontend/app.js",
     // Match the Node and Web Test Runner test commands.
     "test/backend/**/*.js",
+    "test/.kamal/**/*.test.js",
     "test/frontend/**/*.test.js",
     "web-test-runner.config.js",
     // Invoked by AWS Lambda.

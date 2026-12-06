@@ -1,0 +1,14 @@
+#!/bin/sh
+# Kamal boots the new container before it stops the old one. The app keeps
+# its live tables in memory and saves them at shutdown, so stop the running
+# app first: the new one then starts from those saves, and no table is ever
+# played by two processes.
+set -eu
+
+for host in $(echo "$KAMAL_HOSTS" | tr ',' ' '); do
+  ssh -i ~/.ssh/poker_ed25519 "ubuntu@$host" "
+    set -e
+    running=\$(docker ps --quiet --filter label=service=$KAMAL_SERVICE --filter label=role=web)
+    if [ -n \"\$running\" ]; then docker stop \$running; fi
+  "
+done

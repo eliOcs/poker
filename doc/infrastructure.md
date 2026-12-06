@@ -67,11 +67,20 @@ workstation instead, you need Kamal, the AWS CLI with the `personal` profile,
 and the server's SSH key (`~/.ssh/poker_ed25519`):
 
 ```bash
-kamal deploy          # build, push, deploy with zero downtime
-kamal rollback        # previous version
+kamal deploy          # build, push, stop the running app, boot the new one
+kamal rollback VERSION  # an earlier version, as `kamal app containers` lists them
 kamal app logs -f     # follow application logs
 kamal app exec -i sh  # shell in the running container
 ```
+
+A deploy is not zero-downtime. Kamal would boot the new container before
+stopping the old one, but the app keeps live tables in memory and saves them at
+shutdown, so two processes must never hold the same tables. The
+`.kamal/hooks/pre-app-boot` hook stops the running app first, on every deploy,
+rollback and `kamal app boot`, and players reconnect a few seconds later. What
+a shutdown saves, and what it loses (a hand in progress, a running MTT), is in
+the [backend README](../src/backend/README.md). If the new version fails to
+boot, the site stays down until `kamal rollback VERSION`.
 
 `.kamal/secrets` fetches a registry password with `aws ecr get-login-password`.
 ECR passwords expire after 12 hours, so an authentication error usually means
