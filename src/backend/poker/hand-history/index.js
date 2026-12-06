@@ -513,10 +513,10 @@ export function captureHand(
 /**
  * @param {string} gameId
  * @param {OHHHand} hand
- * @returns {Promise<OHHHand>}
+ * @returns {OHHHand}
  */
-export async function persistHand(gameId, hand) {
-  await writeHandToFile(gameId, hand);
+export function persistHand(gameId, hand) {
+  writeHandToFile(gameId, hand);
   return hand;
 }
 
@@ -533,7 +533,7 @@ export async function finalizeHand(
   handNumber = game.handNumber,
 ) {
   const hand = captureHand(game, potResults, handNumber);
-  await writeHandToFile(game.id, hand);
+  writeHandToFile(game.id, hand);
   return hand;
 }
 

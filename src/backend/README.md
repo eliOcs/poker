@@ -85,7 +85,7 @@ Start.
 
 | Store                    | Holds                                                           | Why                                                                                 |
 | ------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Memory                   | Live games, tournaments, connections, sign-in tokens            | Single process; the hot path never touches disk                                     |
+| Memory                   | Live games, tournaments, connections, sign-in tokens            | Single process; play reaches disk only between hands                                |
 | `data/poker.db` (SQLite) | Users (guests and registered), who played at which table or MTT | Accounts and indexed lookups for profiles and history                               |
 | `data/<id>.ohh`          | Every hand at a table, appended as it finishes                  | Open format, append-only, one file per table. This is the system of record for play |
 | `data/<id>.ots`          | Tournament summaries                                            | Open format for results                                                             |
@@ -103,15 +103,21 @@ state lives in memory and in OTS files, and `tournament_id` in the activity
 tables is only a grouping key.
 
 **Saved games.** So that a deploy does not end games in progress, a cash game,
-Sit & Go or bot table is saved whole as JSON (`poker/saved-game.js`) once each
-hand it records is written: as it stood before the next hand, without the
-finished one, which its history holds. A save that fails removes the previous
-one. A table not in memory is loaded from its save, or else, as when its save
-is refused, rebuilt from its history by `poker/recovery.js`. A save is the
-server's own state, read by the code that wrote it, so loading checks only
-its format's version, raised when old saves no longer fit. Signing a guest in
-saves the tables whose seats it moves. Finished MTTs are rebuilt from their
-OTS summary for viewing. A running MTT is not restored after a restart.
+Sit & Go or bot table is saved whole as JSON (`poker/saved-game.js`) after each
+hand it records, which is written first, both before the next hand is dealt: so
+the save holds the table as it stood between the two, without the finished hand,
+which its history holds, and never runs ahead of the history. It is saved again
+when it leaves memory, at eviction (`game-eviction.js`) or shutdown. A hand in
+progress then is lost and logged: the table comes back as saved before it. A
+save that fails removes the previous one. A hand that fails to reach its history
+is logged, and later saves still hold the table as it is, so the history then
+misses that hand rather than the players their chips. A table not in memory is
+loaded from its save, or else, as when its save is refused, rebuilt from its
+history by `poker/recovery.js`. A save is the server's own state, read by the
+code that wrote it, so loading checks only its format's version, raised when old
+saves no longer fit. Signing a guest in saves the tables whose seats it moves.
+Finished MTTs are rebuilt from their OTS summary for viewing. A running MTT is
+not restored after a restart.
 
 ## Tournaments
 

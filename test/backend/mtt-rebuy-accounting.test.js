@@ -134,7 +134,7 @@ describe("mtt rebuy accounting", () => {
     // One hand at the table, so the profile lists the tournament.
     const startedAt = "2026-03-14T00:01:00.000Z";
     const players = ["owner", "p2", "p3"];
-    await writeHandToFile(tableId, {
+    writeHandToFile(tableId, {
       spec_version: "1.4.6",
       site_name: "Pluton Poker",
       game_number: `${tableId}-1`,

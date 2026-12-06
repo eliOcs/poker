@@ -118,7 +118,7 @@ describe("bot table history", () => {
     games.push(game);
     playStealHand(game);
     const { historyHand } = finalizePendingHandHistory(game);
-    await HandHistory.persistHand(game.id, historyHand);
+    HandHistory.persistHand(game.id, historyHand);
 
     const recovered = await recoverGameFromHistory(game.id);
 
@@ -149,7 +149,7 @@ describe("bot table history", () => {
     games.push(game);
     playStealHand(game);
     const { historyHand } = finalizePendingHandHistory(game);
-    await HandHistory.persistHand(game.id, historyHand);
+    HandHistory.persistHand(game.id, historyHand);
 
     const recovered = await recoverGameFromHistory(game.id);
 
@@ -168,7 +168,7 @@ describe("bot table history", () => {
     smallBlind.totalBuyIn = 1550;
     playStealHand(game);
     const { historyHand } = finalizePendingHandHistory(game);
-    await HandHistory.persistHand(game.id, historyHand);
+    HandHistory.persistHand(game.id, historyHand);
 
     const recovered = await recoverGameFromHistory(game.id);
 
@@ -226,7 +226,7 @@ describe("bot table history", () => {
     games.push(game);
     playStealHand(game);
     const { historyHand } = finalizePendingHandHistory(game);
-    await HandHistory.persistHand(game.id, historyHand);
+    HandHistory.persistHand(game.id, historyHand);
     Store.recordHandActivity([
       {
         playerId: LEARNER.id,

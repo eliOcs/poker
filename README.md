@@ -94,7 +94,8 @@ Hand history files are the system of record for play. They follow
 [Open Tournament Summary](https://ts-specs.handhistory.org/), so the records
 work with other poker tools and outlive this code. SQLite holds accounts and
 lookup indices. A cash game, Sit & Go or bot table is also saved whole after
-every hand, so a deploy does not end it: the next time someone connects, it is
+every hand, when it is evicted from memory after an hour idle, and at
+shutdown, so a deploy does not end it: the next time someone connects, it is
 loaded back.
 
 ### Where things live

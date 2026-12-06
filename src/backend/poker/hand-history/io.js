@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import {
   appendFileSync,
   existsSync,
+  mkdirSync,
   readFileSync,
   truncateSync,
   writeFileSync,
@@ -179,9 +180,9 @@ export function getDataDir() {
  * @param {Id} gameId
  * @param {OHHHand} hand
  */
-export async function writeHandToFile(gameId, hand) {
+export function writeHandToFile(gameId, hand) {
   const dataDir = getDataDir();
-  await mkdir(dataDir, { recursive: true });
+  mkdirSync(dataDir, { recursive: true });
 
   const filePath = `${dataDir}/${gameId}.ohh`;
   const content = JSON.stringify({ ohh: denormalizeForFile(hand) }) + "\n\n";

@@ -82,7 +82,7 @@ async function writeTournamentTable(
       speed: { type: "Semi-Turbo", round_time: 15 },
     },
   };
-  await writeHandToFile(tableId, { ...hand, ...change });
+  writeHandToFile(tableId, { ...hand, ...change });
   Store.recordPlayerTableActivity(
     playerIds.map((playerId) => ({
       playerId,

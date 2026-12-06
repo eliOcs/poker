@@ -23,6 +23,7 @@ import { createBotDriver } from "./bot-table.js";
 import { createUpgradeGameResolver } from "./upgrade-game-resolver.js";
 import { createHandRecorder } from "./hand-recorder.js";
 import { createGameMessageRouter } from "./game-message-router.js";
+import { saveLeavingMemory } from "./poker/saved-game.js";
 
 /**
  * @typedef {import('./user.js').User} User
@@ -204,7 +205,10 @@ export function createServerApp(env) {
         ws.close(1001, "Server shutting down");
       }
       clientConnections.clear();
-      for (const game of games.values()) PokerGame.stopGameTick(game);
+      for (const game of games.values()) {
+        PokerGame.stopGameTick(game);
+        saveLeavingMemory(game);
+      }
       games.clear();
       mttManager.close();
       botEngine.close();

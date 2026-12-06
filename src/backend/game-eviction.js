@@ -1,4 +1,6 @@
 import { clearRecorder } from "./poker/hand-history/index.js";
+import { saveLeavingMemory } from "./poker/saved-game.js";
+import { stopGameTick } from "./poker/game.js";
 
 /**
  * @typedef {import('./poker/game.js').Game} Game
@@ -61,6 +63,18 @@ export function hasConnectedClientsForGame(clientConnections, gameId) {
  */
 function canEvictGame(game) {
   return game.kind !== "mtt";
+}
+
+/**
+ * @param {Map<string, Game>} games
+ * @param {string} gameId
+ * @param {Game} game
+ */
+function evict(games, gameId, game) {
+  stopGameTick(game);
+  saveLeavingMemory(game);
+  games.delete(gameId);
+  clearRecorder(gameId);
 }
 
 /**
@@ -149,12 +163,7 @@ export function createInactiveGameEvictor(
         continue;
       }
 
-      if (game.tickTimer) {
-        clearInterval(game.tickTimer);
-        delete game.tickTimer;
-      }
-      games.delete(gameId);
-      clearRecorder(gameId);
+      evict(games, gameId, game);
       trackedByGameId.delete(gameId);
       evictedCount += 1;
       evictedGameIds.push(gameId);

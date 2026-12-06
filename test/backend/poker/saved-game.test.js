@@ -11,8 +11,10 @@ import {
   loadSavedGame,
   resaveGame,
   saveGame,
+  saveLeavingMemory,
 } from "../../../src/backend/poker/saved-game.js";
-import { runClock, spectatorView } from "./test-helpers.js";
+import { createHeadsUpGame, runClock, spectatorView } from "./test-helpers.js";
+import * as Actions from "../../../src/backend/poker/actions.js";
 import { createTempDataDir, restoreDataDir } from "../temp-data-dir.js";
 
 /** A Sit & Go two players sit at, one of them busted out. */
@@ -157,6 +159,74 @@ describe("saved games", () => {
       await mkdir(`${savedFile(game.id)}.tmp`, { recursive: true });
 
       resaveGame(game);
+
+      assert.match(
+        String(errors.mock.calls[0]?.arguments[0]),
+        /game save failed/,
+      );
+    });
+  });
+
+  describe("leaving memory", () => {
+    it("saves a game between hands", () => {
+      const game = sitAndGo();
+
+      saveLeavingMemory(game);
+
+      assert.equal(loadSavedGame(game.id)?.handNumber, 7);
+    });
+
+    it("keeps the last save of a game in the middle of a hand, and says so", (t) => {
+      const warnings = t.mock.method(console, "warn", () => {});
+      const game = sitAndGo();
+      saveGame(game);
+      game.handNumber = 8;
+      game.hand.phase = "flop";
+
+      saveLeavingMemory(game);
+
+      assert.equal(loadSavedGame(game.id)?.handNumber, 7);
+      assert.match(
+        String(warnings.mock.calls[0]?.arguments[0]),
+        /hand in progress lost/,
+      );
+    });
+
+    it("keeps the last save of a game whose finished hand is not recorded yet", (t) => {
+      t.mock.method(console, "warn", () => {});
+      const game = createHeadsUpGame();
+      saveGame(game);
+      PokerGame.startHand(game);
+      const seat = Number(spectatorView(game).hand.actingSeat);
+      Actions.fold(game, { seat });
+      PokerGame.processGameFlow(game);
+
+      saveLeavingMemory(game);
+
+      assert.equal(loadSavedGame(game.id)?.handNumber, 0);
+    });
+
+    it("passes over a table of a running MTT", (t) => {
+      const warnings = t.mock.method(console, "warn", () => {});
+      const game = PokerGame.createMttTable({
+        tournamentId: "mtt1",
+        tableName: "Table 1",
+        startTime: "2026-01-01T00:00:00.000Z",
+      });
+      game.hand.phase = "flop";
+
+      saveLeavingMemory(game);
+
+      assert.equal(warnings.mock.callCount(), 0);
+    });
+
+    it("logs a game it cannot save", async (t) => {
+      const errors = t.mock.method(console, "error", () => {});
+      const notADirectory = join(dataDir, "file");
+      await writeFile(notADirectory, "");
+      process.env.DATA_DIR = notADirectory;
+
+      saveLeavingMemory(sitAndGo());
 
       assert.match(
         String(errors.mock.calls[0]?.arguments[0]),

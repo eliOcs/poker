@@ -193,7 +193,7 @@ describe("hand history files", () => {
   it("drops a write cut short before it writes the next hand", async () => {
     const { gameId, second } = await recordHandThenCutShort('{"ohh":{"game_n');
 
-    await writeHandToFile(gameId, second);
+    writeHandToFile(gameId, second);
 
     const hands = await readRecordedHands(gameId);
     assert.deepEqual(
@@ -207,7 +207,7 @@ describe("hand history files", () => {
       await recordHandThenCutShort("");
     await writeFile(filePath, recorded.trimEnd(), "utf8");
 
-    await writeHandToFile(gameId, second);
+    writeHandToFile(gameId, second);
 
     assert.equal((await readRecordedHands(gameId)).length, 2);
   });
@@ -216,7 +216,7 @@ describe("hand history files", () => {
     const { gameId, filePath, second } = await recordHandThenCutShort("");
     await writeFile(filePath, '{"ohh":{"game_n', "utf8");
 
-    await writeHandToFile(gameId, second);
+    writeHandToFile(gameId, second);
 
     const hands = await readRecordedHands(gameId);
     assert.deepEqual(
@@ -229,7 +229,7 @@ describe("hand history files", () => {
     const { gameId, filePath, second } = await recordHandThenCutShort("");
     await writeFile(filePath, "", "utf8");
 
-    await writeHandToFile(gameId, second);
+    writeHandToFile(gameId, second);
 
     assert.equal((await readRecordedHands(gameId)).length, 1);
   });
@@ -239,7 +239,7 @@ describe("hand history files", () => {
       await recordHandThenCutShort('{"ohh":{}}');
     const content = await readFile(filePath, "utf8");
 
-    await assert.rejects(writeHandToFile(gameId, second), /game_number/);
+    assert.throws(() => writeHandToFile(gameId, second), /game_number/);
     assert.equal(await readFile(filePath, "utf8"), content);
   });
 

@@ -66,7 +66,7 @@ async function writeFoldedHand(tableId, handNumber, changes = {}, scale = 1) {
     })),
     ...changes,
   });
-  await writeHandToFile(tableId, hand);
+  writeHandToFile(tableId, hand);
 }
 
 const SIT_AND_GO_SCALE = 100;

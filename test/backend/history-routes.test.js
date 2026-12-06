@@ -20,7 +20,7 @@ afterEach(async () => {
 
 describe("history routes", () => {
   it("returns replay snapshots without exposing unshown opponent cards", async () => {
-    await writeHandToFile("table1", {
+    writeHandToFile("table1", {
       spec_version: "1.4.6",
       site_name: "Pluton Poker",
       game_number: "table1-1",

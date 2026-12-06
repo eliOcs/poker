@@ -9,6 +9,7 @@ import { WebSocket } from "ws";
 import { createServerApp } from "../../src/backend/server-app.js";
 import { GUEST_CLEANUP_INTERVAL_MS } from "../../src/backend/guest-user-cleanup.js";
 import * as Store from "../../src/backend/store.js";
+import { loadSavedGame } from "../../src/backend/poker/saved-game.js";
 import { WS_CLOSE_GAME_NOT_FOUND } from "../../src/shared/ws-close-codes.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 
@@ -252,5 +253,6 @@ describe("server app", () => {
     const [code] = await closed;
     assert.equal(code, 1001);
     await serverClosed;
+    assert.equal(loadSavedGame(id)?.id, id);
   });
 });

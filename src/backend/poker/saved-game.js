@@ -44,7 +44,7 @@ function isBetweenHands(game) {
  * @param {Game} game
  * @returns {string | undefined}
  */
-export function snapshotGame(game) {
+function snapshotGame(game) {
   if (game.kind === "mtt") return;
   const copy = /** @type {Game} */ (
     JSON.parse(
@@ -69,7 +69,7 @@ export function snapshotGame(game) {
  * @param {Id} gameId
  * @param {string} snapshot
  */
-export function writeSavedGame(gameId, snapshot) {
+function writeSavedGame(gameId, snapshot) {
   const filePath = savedGamePath(gameId);
   rmSync(filePath, { force: true });
   mkdirSync(getDataDir(), { recursive: true });
@@ -115,6 +115,22 @@ export function resaveGame(game) {
   try {
     if (isBetweenHands(game)) saveGame(game);
     else rmSync(savedGamePath(game.id), { force: true });
+  } catch (err) {
+    logger.error("game save failed", { err, game: { tableId: game.id } });
+  }
+}
+
+/** @param {Game} game */
+export function saveLeavingMemory(game) {
+  if (game.kind === "mtt") return;
+  if (!isBetweenHands(game)) {
+    logger.warn("hand in progress lost", {
+      game: { tableId: game.id, handNumber: game.handNumber },
+    });
+    return;
+  }
+  try {
+    saveGame(game);
   } catch (err) {
     logger.error("game save failed", { err, game: { tableId: game.id } });
   }

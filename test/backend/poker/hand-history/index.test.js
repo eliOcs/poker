@@ -480,7 +480,7 @@ describe("hand-history", function () {
         },
       ]);
       const beforeWrite = await HandHistory.getHand(game.id, 1);
-      await HandHistory.persistHand(game.id, captured);
+      HandHistory.persistHand(game.id, captured);
 
       assert.strictEqual(beforeWrite, undefined);
       assert.strictEqual(

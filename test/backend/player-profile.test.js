@@ -81,7 +81,7 @@ describe("player-profile", function () {
       ],
       [{ player_id: "player1", win_amount: 1, contributed_rake: 0 }],
     );
-    await writeHandToFile("gamea123", hand1);
+    writeHandToFile("gamea123", hand1);
     recordHandPlayers(hand1, "gamea123");
 
     const hand2 = createHand(
@@ -105,7 +105,7 @@ describe("player-profile", function () {
       ],
       [{ player_id: "player2", win_amount: 0.75, contributed_rake: 0 }],
     );
-    await writeHandToFile("gameb456", hand2);
+    writeHandToFile("gameb456", hand2);
     recordHandPlayers(hand2, "gameb456");
 
     const game = Game.create({ seats: 6 });
@@ -172,7 +172,7 @@ describe("player-profile", function () {
       [{ player_id: "player1", win_amount: 0.85, contributed_rake: 0 }],
     );
     hand.ante_amount = 0.1;
-    await writeHandToFile("ante123", hand);
+    writeHandToFile("ante123", hand);
     recordHandPlayers(hand, "ante123");
 
     const profile = await getPlayerProfile(
@@ -213,8 +213,8 @@ describe("player-profile", function () {
       { id: "player2", seat: 1, name: "Bob", starting_stack: 9.75 },
       { id: "player3", seat: 2, name: "Carol", starting_stack: 10 },
     ];
-    await writeHandToFile("sitout1", played);
-    await writeHandToFile("sitout1", satOut);
+    writeHandToFile("sitout1", played);
+    writeHandToFile("sitout1", satOut);
     recordHandPlayers(played, "sitout1");
     recordHandPlayers(satOut, "sitout1");
 
@@ -238,7 +238,7 @@ describe("player-profile", function () {
         number === 1 ? "2026-03-01T12:00:00.000Z" : "2026-03-02T12:00:00.000Z",
     }));
     for (const hand of hands) {
-      await writeHandToFile("sametime", hand);
+      writeHandToFile("sametime", hand);
       recordHandPlayers(hand, "sametime");
     }
 
@@ -343,7 +343,7 @@ describe("player-profile", function () {
         speed: { type: "Semi-Turbo", round_time: 15 },
       },
     };
-    await writeHandToFile("tour123", tournamentHand);
+    writeHandToFile("tour123", tournamentHand);
     recordHandPlayers(tournamentHand, "tour123");
 
     const profile = await getPlayerProfile(

@@ -71,7 +71,7 @@ describe("player-profile history", function () {
         speed: { type: "Semi-Turbo", round_time: 15 },
       },
     };
-    await writeHandToFile("tour456", tournamentHand);
+    writeHandToFile("tour456", tournamentHand);
     recordHandPlayers(tournamentHand, "tour456");
 
     await writeTournamentSummary("tour456", {
@@ -211,9 +211,9 @@ describe("player-profile history", function () {
     ];
     hand4.start_date_utc = "2026-03-04T12:00:00.000Z";
 
-    await writeHandToFile("gamec789", hand1);
-    await writeHandToFile("gamec789", hand3);
-    await writeHandToFile("gamec789", hand4);
+    writeHandToFile("gamec789", hand1);
+    writeHandToFile("gamec789", hand3);
+    writeHandToFile("gamec789", hand4);
     recordHandPlayers(hand1, "gamec789");
     recordHandPlayers(hand3, "gamec789");
 
@@ -291,8 +291,8 @@ describe("player-profile history", function () {
     };
     tableTwoHand.start_date_utc = "2026-03-11T12:00:00.000Z";
 
-    await writeHandToFile("mtttable1", tableOneHand);
-    await writeHandToFile("mtttable2", tableTwoHand);
+    writeHandToFile("mtttable1", tableOneHand);
+    writeHandToFile("mtttable2", tableTwoHand);
 
     Store.recordPlayerTableActivity([
       {
