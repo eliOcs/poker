@@ -177,8 +177,8 @@ function startGameTick(game, onBroadcast) {
     };
 
     recordAutoMucks(game, result.autoMuckSeats ?? []);
-    emitHandEnded(game, onBroadcast, finalizeFinishedHand(game));
     handleCountdown(game, result, onBroadcast);
+    emitHandEnded(game, onBroadcast, finalizeFinishedHand(game));
     if (result.autoActionSeat !== undefined) {
       emitHandEnded(
         game,

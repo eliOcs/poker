@@ -11,7 +11,12 @@ import {
   entrantView,
   tournamentView,
 } from "./mtt-test-context.js";
-import { seatView } from "./poker/test-helpers.js";
+import { seatView, spectatorView } from "./poker/test-helpers.js";
+import { applyGameAction } from "../../src/backend/websocket-handler.js";
+import {
+  TIMER_INTERVAL,
+  TURN_PAUSE_MS,
+} from "../../src/backend/poker/game-constants.js";
 
 describe("mtt manager", () => {
   const ctx = createMttContext();
@@ -131,6 +136,42 @@ describe("mtt manager", () => {
       ctx.manager.handleTableAction({ id: "p2" }, cashGame, "rebuy"),
       false,
     );
+  });
+
+  it("leaves the cards of the hand after a show-or-muck choice on the table", (t) => {
+    t.mock.timers.enable({ apis: ["setInterval", "setTimeout"] });
+    const tournamentId = createTournament();
+    ctx.manager.startTournament(tournamentId, "owner");
+    const table = firstTable(tournamentId);
+    /** @type {import("../../src/backend/poker/game.js").BroadcastHandler} */
+    const broadcast = (message) => {
+      if (message.type === "handEnded" && message.game.kind === "mtt") {
+        ctx.manager.handleHandFinalized(message.game);
+      }
+      return { recipients: 0, maxPayloadBytes: 0 };
+    };
+    PokerGame.ensureGameTick(table, broadcast);
+    t.after(() => PokerGame.stopGameTick(table));
+    /** @param {number} handNumber */
+    const waitForHand = (handNumber) => {
+      for (let ticks = 0; ticks < 100; ticks++) {
+        if (spectatorView(table).handNumber === handNumber) return;
+        t.mock.timers.tick(TIMER_INTERVAL);
+      }
+      assert.fail(`hand ${handNumber} was never dealt`);
+    };
+    waitForHand(1);
+    t.mock.timers.tick(TURN_PAUSE_MS);
+    const actingSeat = Number(spectatorView(table).hand.actingSeat);
+    const folder = table.seats[actingSeat];
+    assert.ok(folder && !folder.empty);
+    applyGameAction(table, folder.player, "fold", {}, broadcast);
+
+    waitForHand(2);
+    t.mock.timers.tick(4 * TIMER_INTERVAL);
+
+    assert.equal(spectatorView(table).handNumber, 2);
+    assert.equal(seatView(table, actingSeat).cards.length, 2);
   });
 
   it("holds a late entrant until a pending rebuy decision is made", () => {
