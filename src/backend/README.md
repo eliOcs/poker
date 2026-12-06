@@ -54,7 +54,10 @@ Completing sign-in merges the guest into the registered account. Hand
 histories, activity rows, live seats and open connections are all rewritten
 to the registered ID, so nothing played as a guest is lost. One player cannot hold two seats, so sign-in is refused while the guest sits
 at a table where the account sits, unless its tournament is over; there the
-guest's seat keeps the guest's ID. The merge runs without yielding, its
+guest's seat keeps the guest's ID. So does a recorded hand where both sat:
+with the guest gone, no profile counts that seat and the merged session
+sees only the cards it showed, but the record keeps it. A history file is rewritten
+only if recovery can read it, and one it cannot read stops the merge. The merge runs without yielding, its
 history files rewritten synchronously, so no seat can be taken between that
 check and the move of the seats.
 

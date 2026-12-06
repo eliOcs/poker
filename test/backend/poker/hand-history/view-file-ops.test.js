@@ -37,13 +37,16 @@ async function recordFoldedHand(game, [small, big]) {
   HandHistory.recordBlind(game.id, small.id, "sb", 25);
   HandHistory.recordBlind(game.id, big.id, "bb", 50);
   HandHistory.recordAction(game.id, small.id, "fold");
+  const bigSeat = game.seats.findIndex(
+    (seat) => !seat.empty && seat.player.id === big.id,
+  );
   return HandHistory.finalizeHand(game, [
     {
       potAmount: 75,
-      winners: [1],
+      winners: [bigSeat],
       winningHand: null,
       winningCards: null,
-      awards: [{ seat: 1, amount: 75 }],
+      awards: [{ seat: bigSeat, amount: 75 }],
     },
   ]);
 }
@@ -278,6 +281,46 @@ describe("hand-history-view", function () {
         "registered-player",
       );
 
+      restoreDataDir();
+    });
+
+    it("keeps the guest's id in a hand where the account sat too", async function () {
+      const { game, players } = createGameWithPlayers();
+      const [guest, account, other] = players;
+      testDataDir = await createTempDataDir();
+      process.env.DATA_DIR = testDataDir;
+      await recordFoldedHand(game, [guest, account]);
+      game.seats[1] = Seat.empty();
+      await recordFoldedHand(game, [guest, other]);
+
+      rewritePlayerIdInHandHistory(game.id, guest.id, account.id);
+
+      const [shared, guestOnly] = await HandHistory.getAllHands(game.id);
+      assert.deepEqual(
+        shared?.players.map((player) => player.id),
+        [guest.id, account.id, other.id],
+      );
+      assert.deepEqual(
+        guestOnly?.players.map((player) => player.id),
+        [account.id, other.id],
+      );
+      restoreDataDir();
+    });
+
+    it("changes nothing when every hand of the guest seats the account too", async function () {
+      const { game, players } = createGameWithPlayers();
+      const [guest, account] = players;
+      testDataDir = await createTempDataDir();
+      process.env.DATA_DIR = testDataDir;
+      await recordFoldedHand(game, [guest, account]);
+      const filePath = `${testDataDir}/${game.id}.ohh`;
+      const content = await readFile(filePath, "utf8");
+
+      assert.equal(
+        rewritePlayerIdInHandHistory(game.id, guest.id, account.id),
+        false,
+      );
+      assert.equal(await readFile(filePath, "utf8"), content);
       restoreDataDir();
     });
 

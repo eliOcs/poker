@@ -269,31 +269,36 @@ function endsWithRecordSeparator(content) {
  * @returns {ParsedRecordedHand[]}
  */
 function parseRecordedHands(content, gameId) {
+  return readRecords(content, gameId)
+    .map(({ hand }) => hand)
+    .sort((a, b) => a.handNumber - b.handNumber);
+}
+
+/**
+ * The records of a history file with the hands they hold, apart from a
+ * last one that a write cut short.
+ * @param {string} content
+ * @param {string} gameId
+ * @returns {{ text: string, hand: ParsedRecordedHand }[]}
+ */
+function readRecords(content, gameId) {
   const blocks = content
     .split(/\n\s*\n/)
     .map((line) => line.trim())
     .filter(Boolean);
-  /** @type {ParsedRecordedHand[]} */
-  const hands = [];
-
-  for (const [i, block] of blocks.entries()) {
-    let parsed;
-    try {
-      parsed = JSON.parse(block);
-    } catch (err) {
-      if (i < blocks.length - 1 || endsWithRecordSeparator(content)) throw err;
-      logger.warn("unfinished last hand history entry ignored", {
-        game: { tableId: gameId },
-        recovery: { entryIndex: i },
-        error: { message: err.message },
-      });
-      continue;
-    }
-    hands.push(parseRecordedHand(parsed?.ohh, gameId));
+  const last = blocks.at(-1);
+  const cutShort =
+    last !== undefined && !endsWithRecordSeparator(content) && !isJson(last);
+  if (cutShort) {
+    logger.warn("unfinished last hand history entry ignored", {
+      game: { tableId: gameId },
+      recovery: { entryIndex: blocks.length - 1 },
+    });
   }
-
-  hands.sort((a, b) => a.handNumber - b.handNumber);
-  return hands;
+  return (cutShort ? blocks.slice(0, -1) : blocks).map((text) => ({
+    text,
+    hand: parseRecordedHand(JSON.parse(text)?.ohh, gameId),
+  }));
 }
 
 /**
@@ -314,15 +319,20 @@ export function rewritePlayerIdInHandHistory(gameId, fromPlayerId, toPlayerId) {
     return false;
   }
 
-  const originalContent = readFileSync(filePath, "utf8");
   const fromLiteral = JSON.stringify(fromPlayerId);
   const toLiteral = JSON.stringify(toPlayerId);
-  const rewrittenContent = originalContent.replaceAll(fromLiteral, toLiteral);
+  const content = readFileSync(filePath, "utf8");
+  const rewritten = readRecords(content, gameId)
+    .map(({ text, hand }) =>
+      hand.players.some(({ id }) => id === toPlayerId)
+        ? text
+        : text.replaceAll(fromLiteral, toLiteral),
+    )
+    .map((text) => `${text}\n\n`)
+    .join("");
+  if (rewritten === content) return false;
 
-  if (rewrittenContent === originalContent) return false;
-
-  parseHandsFile(rewrittenContent);
-  writeFileSync(filePath, rewrittenContent, "utf8");
+  writeFileSync(filePath, rewritten, "utf8");
   return true;
 }
 

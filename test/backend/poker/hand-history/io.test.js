@@ -198,6 +198,48 @@ describe("hand history files", () => {
     assert.equal(await readFile(filePath, "utf8"), content);
   });
 
+  it("drops a write cut short when it renames a player", async () => {
+    const { gameId, filePath, recorded } =
+      await recordHandThenCutShort('{"ohh":');
+
+    assert.equal(rewritePlayerIdInHandHistory(gameId, "alice", "dave"), true);
+    assert.equal(
+      await readFile(filePath, "utf8"),
+      recorded.replaceAll('"alice"', '"dave"'),
+    );
+  });
+
+  it("drops a write cut short even when it renames no one", async () => {
+    const { gameId, filePath, recorded } =
+      await recordHandThenCutShort('{"ohh":');
+
+    assert.equal(rewritePlayerIdInHandHistory(gameId, "carol", "dave"), true);
+    assert.equal(await readFile(filePath, "utf8"), recorded);
+  });
+
+  it("renames a player in a last hand that lost only its separator", async () => {
+    const { gameId, filePath, recorded } = await recordHandThenCutShort("");
+    await writeFile(filePath, recorded.trimEnd(), "utf8");
+
+    assert.equal(rewritePlayerIdInHandHistory(gameId, "alice", "dave"), true);
+    assert.equal(
+      await readFile(filePath, "utf8"),
+      recorded.replaceAll('"alice"', '"dave"'),
+    );
+  });
+
+  it("leaves a file alone when one of its hands is not a valid hand", async () => {
+    const { gameId, filePath } = await recordHandThenCutShort("");
+    const content = `${await readFile(filePath, "utf8")}{"ohh":{}}\n\n`;
+    await writeFile(filePath, content, "utf8");
+
+    assert.throws(
+      () => rewritePlayerIdInHandHistory(gameId, "alice", "dave"),
+      /game_number/,
+    );
+    assert.equal(await readFile(filePath, "utf8"), content);
+  });
+
   it("leaves a file alone when the player to rename never played in it", async () => {
     const gameId = await recordHand();
 
