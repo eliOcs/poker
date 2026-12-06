@@ -1,12 +1,15 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { rm } from "node:fs/promises";
+import { rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
 import { createUpgradeGameResolver } from "../../src/backend/upgrade-game-resolver.js";
 import { BOTS } from "../../src/backend/bot-roster.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import * as User from "../../src/backend/user.js";
+import { saveGame } from "../../src/backend/poker/saved-game.js";
+import { seatView } from "./poker/test-helpers.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 
 /**
@@ -81,9 +84,36 @@ describe("upgrade game resolver", () => {
 
     assert.equal(recovered?.id, played.id);
     assert.equal(games.get(played.id), recovered);
+    assert.match(String(info.mock.calls[0]?.arguments[0]), /game restored/);
+  });
+
+  it("restores a saved table rather than rebuild it from its history", async (t) => {
+    t.mock.method(console, "log", () => {});
+    const played = PokerGame.create({ kind: "cash" });
+    await writePlayedHand(played, "alice", "bob");
+    played.seats[2] = Seat.occupied({ id: "carol" }, 500);
+    saveGame(played);
+
+    const restored = await resolve(bob, played.id);
+
+    assert.ok(restored);
+    assert.equal(seatView(restored, 2).player?.id, "carol");
+  });
+
+  it("rebuilds a table from its history when its save does not fit", async (t) => {
+    t.mock.method(console, "log", () => {});
+    const errors = t.mock.method(console, "error", () => {});
+    const played = PokerGame.create({ kind: "cash" });
+    await writePlayedHand(played, "alice", "bob");
+    await writeFile(join(dataDir, `${played.id}.game.json`), "{");
+
+    const restored = await resolve(bob, played.id);
+
+    assert.ok(restored);
+    assert.equal(seatView(restored, 1).player?.id, "bob");
     assert.match(
-      String(info.mock.calls[0]?.arguments[0]),
-      /game recovered from hand history/,
+      String(errors.mock.calls[0]?.arguments[0]),
+      /saved game refused/,
     );
   });
 

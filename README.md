@@ -93,9 +93,9 @@ Hand history files are the system of record for play. They follow
 [Open Hand History](https://hh-specs.handhistory.org/) and
 [Open Tournament Summary](https://ts-specs.handhistory.org/), so the records
 work with other poker tools and outlive this code. SQLite holds accounts and
-lookup indices. Idle games are evicted from memory; after an eviction or a
-restart, a cash game, Sit & Go or bot table is rebuilt from its history file
-the next time someone connects to it.
+lookup indices. A cash game, Sit & Go or bot table is also saved whole after
+every hand, so a deploy does not end it: the next time someone connects, it is
+loaded back.
 
 ### Where things live
 

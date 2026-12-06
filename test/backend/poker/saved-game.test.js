@@ -1,0 +1,167 @@
+import { describe, it, beforeEach, afterEach } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync } from "node:fs";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { join } from "node:path";
+import { createBotTable } from "../../../src/backend/bot-table.js";
+import * as PokerGame from "../../../src/backend/poker/game.js";
+import * as Seat from "../../../src/backend/poker/seat.js";
+import {
+  SAVED_GAME_VERSION,
+  loadSavedGame,
+  resaveGame,
+  saveGame,
+} from "../../../src/backend/poker/saved-game.js";
+import { runClock, spectatorView } from "./test-helpers.js";
+import { createTempDataDir, restoreDataDir } from "../temp-data-dir.js";
+
+/** A Sit & Go two players sit at, one of them busted out. */
+function sitAndGo() {
+  const game = PokerGame.createTournament({ seats: 6 });
+  game.seats[0] = Seat.occupied({ id: "alice", name: "Alice" }, 9000);
+  game.seats[2] = {
+    ...Seat.occupied({ id: "bob", name: "Bob" }, 0, true),
+    bustedPosition: 2,
+  };
+  game.handNumber = 7;
+  return game;
+}
+
+describe("saved games", () => {
+  /** @type {string} */
+  let dataDir;
+
+  beforeEach(async () => {
+    dataDir = await createTempDataDir();
+    process.env.DATA_DIR = join(dataDir, "not", "yet", "made");
+  });
+
+  afterEach(async () => {
+    restoreDataDir();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  /** @param {string} gameId */
+  const savedFile = (gameId) =>
+    join(dataDir, "not", "yet", "made", `${gameId}.game.json`);
+
+  it("brings a game back as it was saved, without its process's timers and hand log, or a hand counting down", () => {
+    const game = sitAndGo();
+    const expected = {
+      ...game,
+      deck: [],
+      seats: game.seats.map((seat) =>
+        seat.empty ? seat : { ...seat, disconnected: true },
+      ),
+    };
+    game.tickTimer = setInterval(() => {}, 1000);
+    game.handLog = { level: "info", message: "", timestamp: 0, context: {} };
+    game.countdown = 3;
+
+    saveGame(game);
+    clearInterval(game.tickTimer);
+
+    // JSON leaves out fields that hold undefined, as absent ones read the same.
+    assert.deepEqual(
+      loadSavedGame(game.id),
+      JSON.parse(JSON.stringify(expected)),
+    );
+    assert.equal(existsSync(`${savedFile(game.id)}.tmp`), false);
+  });
+
+  it("keeps the bots at a bot table connected and deals on", (t) => {
+    const game = createBotTable({ id: "alice", name: "Alice" });
+    saveGame(game);
+
+    const restored = loadSavedGame(game.id);
+    assert.ok(restored);
+    assert.deepEqual(
+      restored.seats.map((seat) => !seat.empty && seat.disconnected),
+      [true, false, false, false, false, false],
+    );
+    runClock(t, restored, 10);
+    assert.equal(spectatorView(restored).handNumber, 1);
+  });
+
+  it("saves no table of a running MTT, which is not restored", () => {
+    const game = PokerGame.createMttTable({
+      tournamentId: "mtt1",
+      tableName: "Table 1",
+      startTime: "2026-01-01T00:00:00.000Z",
+    });
+
+    saveGame(game);
+
+    assert.equal(loadSavedGame(game.id), undefined);
+  });
+
+  it("refuses a saved game written for another version or table", async () => {
+    const game = sitAndGo();
+    saveGame(game);
+    const saved = JSON.parse(await readFile(savedFile(game.id), "utf8"));
+    await writeFile(savedFile("other"), JSON.stringify(saved));
+    saved.version = SAVED_GAME_VERSION + 1;
+    await writeFile(savedFile(game.id), JSON.stringify(saved));
+
+    for (const gameId of [game.id, "other"]) {
+      assert.throws(() => loadSavedGame(gameId), /does not fit this version/);
+    }
+  });
+
+  it("keeps the finished hand, which its history holds, out of the save", () => {
+    const game = sitAndGo();
+    game.board.cards = ["As", "Kd", "7c"];
+    game.winnerMessage = { playerName: "Alice", amount: 300, isSplit: false };
+    const alice =
+      /** @type {import('../../../src/backend/poker/seat.js').OccupiedSeat} */ (
+        game.seats[0]
+      );
+    alice.cards = ["Ah", "Ad"];
+    alice.totalInvested = 300;
+    alice.handResult = 300;
+
+    saveGame(game);
+
+    const restored = loadSavedGame(game.id);
+    assert.deepEqual(restored?.board.cards, []);
+    assert.deepEqual(restored?.deck, []);
+    assert.equal(restored?.winnerMessage, undefined);
+    assert.deepEqual(restored?.seats[0], {
+      ...Seat.occupied({ id: "alice", name: "Alice" }, 9000),
+      disconnected: true,
+    });
+  });
+
+  describe("bringing a save in line with its table", () => {
+    it("saves a table between hands", () => {
+      const game = sitAndGo();
+
+      resaveGame(game);
+
+      assert.equal(loadSavedGame(game.id)?.handNumber, 7);
+    });
+
+    it("removes the save of a table in the middle of a hand", () => {
+      const game = sitAndGo();
+      saveGame(game);
+      game.hand.phase = "flop";
+
+      resaveGame(game);
+
+      assert.equal(loadSavedGame(game.id), undefined);
+    });
+
+    it("logs a save it cannot write", async (t) => {
+      const errors = t.mock.method(console, "error", () => {});
+      const game = sitAndGo();
+      await mkdir(`${savedFile(game.id)}.tmp`, { recursive: true });
+
+      resaveGame(game);
+
+      assert.match(
+        String(errors.mock.calls[0]?.arguments[0]),
+        /game save failed/,
+      );
+    });
+  });
+});

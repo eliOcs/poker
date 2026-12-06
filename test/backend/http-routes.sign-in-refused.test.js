@@ -6,6 +6,7 @@ import { clearEmailSignInTokens } from "../../src/backend/sign-in.js";
 import * as Store from "../../src/backend/store.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
+import { loadSavedGame, saveGame } from "../../src/backend/poker/saved-game.js";
 import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { seatView } from "./poker/test-helpers.js";
@@ -138,6 +139,27 @@ describe("refusing to sign a guest in beside its account", () => {
       "registered-user",
     );
     assert.equal(seatView(games.get("evicted"), 0).disconnected, true);
+  });
+
+  it("moves a guest's seat in its table's save, so a restart does not give it back", async (t) => {
+    t.mock.method(console, "log", () => {});
+    const games = new Map();
+    const game = PokerGame.create({ seats: 2 });
+
+    await signGuestIntoRegisteredAccount({
+      users: {},
+      games,
+      clientConnections: new Map(),
+      broadcast: () => {},
+      prepare: async (guestUserId) => {
+        await evictedTable("saved", [guestUserId, "someone-else"], game);
+        saveGame(game);
+      },
+    }).then(({ verify }) => verify());
+
+    const restored = loadSavedGame("saved");
+    assert.ok(restored);
+    assert.equal(seatView(restored, 0).player?.id, "registered-user");
   });
 
   it("leaves the tables of a running MTT out, as they are not restored", async (t) => {

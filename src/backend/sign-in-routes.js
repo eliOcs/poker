@@ -4,6 +4,7 @@ import * as Store from "./store.js";
 import { sendSignInEmail as sendEmail } from "./email.js";
 import { rewritePlayerIdInHandHistory } from "./poker/hand-history/io.js";
 import { bringBackGame } from "./upgrade-game-resolver.js";
+import { resaveGame } from "./poker/saved-game.js";
 import {
   buildEmailSignInUrl,
   consumeEmailSignInToken,
@@ -148,6 +149,9 @@ function migrateGuestSessionToRegisteredUser(
   );
 
   for (const gameId of changedGameIds) {
+    resaveGame(
+      /** @type {import('./poker/game.js').Game} */ (games.get(gameId)),
+    );
     broadcast(gameId);
   }
 }

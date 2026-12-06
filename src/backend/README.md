@@ -89,6 +89,7 @@ Start.
 | `data/poker.db` (SQLite) | Users (guests and registered), who played at which table or MTT | Accounts and indexed lookups for profiles and history                               |
 | `data/<id>.ohh`          | Every hand at a table, appended as it finishes                  | Open format, append-only, one file per table. This is the system of record for play |
 | `data/<id>.ots`          | Tournament summaries                                            | Open format for results                                                             |
+| `data/<id>.game.json`    | A table's state between hands                                   | Restores live games after a restart; never the record of play                       |
 
 `DATA_DIR` sets the directory; production mounts it from a dedicated EBS volume
 (see [infrastructure](../../doc/infrastructure.md)).
@@ -101,11 +102,16 @@ server instead of corrupting data. There is no tournaments table: tournament
 state lives in memory and in OTS files, and `tournament_id` in the activity
 tables is only a grouping key.
 
-**Recovery.** Games idle for an hour are evicted from memory
-(`game-eviction.js`). When someone connects to a cash game, Sit & Go or bot
-table that is not in memory, after an eviction or a restart,
-`poker/recovery.js` rebuilds it from its hand history. Finished MTTs are rebuilt from their OTS summary for
-viewing. A running MTT is not restored after a restart.
+**Saved games.** So that a deploy does not end games in progress, a cash game,
+Sit & Go or bot table is saved whole as JSON (`poker/saved-game.js`) once each
+hand it records is written: as it stood before the next hand, without the
+finished one, which its history holds. A save that fails removes the previous
+one. A table not in memory is loaded from its save, or else, as when its save
+is refused, rebuilt from its history by `poker/recovery.js`. A save is the
+server's own state, read by the code that wrote it, so loading checks only
+its format's version, raised when old saves no longer fit. Signing a guest in
+saves the tables whose seats it moves. Finished MTTs are rebuilt from their
+OTS summary for viewing. A running MTT is not restored after a restart.
 
 ## Tournaments
 
@@ -157,16 +163,16 @@ and showdown are the same code as everywhere else. What differs:
   history. Only the learner gets an activity row, which sign-in merges like
   any other; bots are not users. Player profiles skip bot tables: practice
   against bots is not a result against people. An evicted or restarted bot
-  table is rebuilt from its history when the learner opens its URL again;
-  recovery recognizes it by the roster's bot ids, which are therefore
-  permanent. The hand history cannot say how a bot chose, so each
+  table is restored when the learner opens its URL again, from its saved
+  game or else from its history, where recovery recognizes it by the
+  roster's bot ids, which are therefore permanent. The hand history cannot say how a bot chose, so each
   `bot_action` log line carries the engine request, the strategy it returned
   and the sampled draw. Replaying a logged request through the same engine
   binary and blueprint reproduces that strategy.
 - **Private.** Only the seated learner may connect, nobody else can sit, and
   the learner cannot give up the seat. Leaving (`DELETE /api/learn/bots`) or
   opening a new table ends the live table, after recording the hand that just
-  ended; its URL resumes it from its history. With nobody to talk to, chat and
+  ended; its URL resumes it from its save. With nobody to talk to, chat and
   emotes are neither offered nor relayed.
 - **Variable cash-game stacks, always six, no clock.** Every seat starts at
   a full stack, and stacks carry over between hands like a real cash game. A

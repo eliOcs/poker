@@ -1,6 +1,6 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { rm, writeFile } from "node:fs/promises";
+import { mkdir, rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createHandRecorder } from "../../src/backend/hand-recorder.js";
 import { BOTS } from "../../src/backend/bot-roster.js";
@@ -8,6 +8,9 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import * as Store from "../../src/backend/store.js";
+import { readRecordedHands } from "../../src/backend/poker/hand-history/io.js";
+import { spectatorView } from "./poker/test-helpers.js";
+import { loadSavedGame } from "../../src/backend/poker/saved-game.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 
 /** @typedef {import("../../src/backend/poker/game.js").BroadcastMessage} BroadcastMessage */
@@ -110,6 +113,70 @@ describe("hand recording", () => {
         (table) => table.tableId,
       ),
       [game.id],
+    );
+  });
+
+  it("saves the game as it stood between the hand it records and the next", async () => {
+    const game = PokerGame.create({ kind: "cash" });
+    const hand = playedHand(game, "bob");
+
+    const recording = record(game, 1, hand);
+    game.handNumber = 2;
+    game.hand.phase = "preflop";
+    await recording;
+
+    const saved = loadSavedGame(game.id);
+    assert.ok(saved);
+    assert.equal(spectatorView(saved).handNumber, 1);
+    assert.equal(spectatorView(saved).hand.phase, "waiting");
+  });
+
+  it("saves a written hand's table even when indexing it fails", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const game = PokerGame.create({ kind: "cash" });
+    const hand = playedHand(game, "bob");
+    Store.close();
+
+    await record(game, 1, hand);
+    Store.initialize();
+
+    assert.ok(loadSavedGame(game.id));
+    assert.match(
+      String(errors.mock.calls[0]?.arguments[0]),
+      /hand finalization failed/,
+    );
+  });
+
+  it("keeps the last save of a table whose hand it cannot write", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const game = PokerGame.create({ kind: "cash" });
+    await record(game, 1, playedHand(game, "bob"));
+    await rm(join(dataDir, `${game.id}.ohh`));
+    await mkdir(join(dataDir, `${game.id}.ohh`));
+    game.handNumber = 2;
+
+    await record(game, 2, playedHand(game, "bob"));
+
+    assert.equal(loadSavedGame(game.id)?.handNumber, 1);
+    assert.match(
+      String(errors.mock.calls[0]?.arguments[0]),
+      /hand finalization failed/,
+    );
+  });
+
+  it("leaves a table whose save it cannot write to its history", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const game = PokerGame.create({ kind: "cash" });
+    await record(game, 1, playedHand(game, "bob"));
+    await mkdir(join(dataDir, `${game.id}.game.json.tmp`));
+
+    await record(game, 2, playedHand(game, "bob"));
+
+    assert.equal(loadSavedGame(game.id), undefined);
+    assert.equal((await readRecordedHands(game.id)).length, 2);
+    assert.match(
+      String(errors.mock.calls[0]?.arguments[0]),
+      /game save failed/,
     );
   });
 
