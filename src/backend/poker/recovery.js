@@ -3,6 +3,7 @@ import * as Seat from "./seat.js";
 import * as Actions from "./actions.js";
 import { findSeatIndex, seatIndex } from "./seat-index.js";
 import { addSafeCents } from "./hand-history/contributions.js";
+import { placeBusts } from "./place-busts.js";
 import { readRecordedHands, readTournamentSummary } from "./hand-history/io.js";
 import * as Tournament from "../../shared/tournament.js";
 import { findBot, isBotTableHand } from "../bot-roster.js";
@@ -39,6 +40,7 @@ import { findBot, isBotTableHand } from "../bot-roster.js";
  * @property {Cents} stack
  * @property {Cents} totalBuyIn
  * @property {number} handsPlayed
+ * @property {number} [bustedPosition] - Where a tournament player who lost their last chips finished
  */
 
 /**
@@ -46,6 +48,7 @@ import { findBot, isBotTableHand } from "../bot-roster.js";
  * @property {Map<number, RecoveredSeatState>} seatsByIndex
  * @property {Map<Id, number>} seatByPlayerId
  * @property {Map<Id, Cents>} buyInByPlayer
+ * @property {Map<Id, number>} bustedPositionByPlayer
  * @property {Map<Id, number>} handsPlayedByPlayer
  */
 
@@ -136,6 +139,7 @@ function createRecoveryTracker() {
     seatsByIndex: new Map(),
     seatByPlayerId: new Map(),
     buyInByPlayer: new Map(),
+    bustedPositionByPlayer: new Map(),
     handsPlayedByPlayer: new Map(),
   };
 }
@@ -202,12 +206,15 @@ function upsertRecoveredSeat(tracker, player, endingStacks) {
   clearPreviousSeatIfMoved(tracker, playerId, player.seat);
   clearSeatIfReplaced(tracker, playerId, player.seat);
   const totalBuyIn = countBuyIn(tracker, player);
+  const bustedPosition = tracker.bustedPositionByPlayer.get(playerId);
 
+  /** @type {RecoveredSeatState} */
   const recovered = {
     playerId,
     stack: /** @type {Cents} */ (endingStacks.get(playerId)),
     totalBuyIn,
     handsPlayed: countHandPlayed(tracker, player),
+    ...(bustedPosition === undefined ? {} : { bustedPosition }),
   };
   const playerName = player.name ?? undefined;
   if (playerName !== undefined) {
@@ -218,10 +225,32 @@ function upsertRecoveredSeat(tracker, player, endingStacks) {
 }
 
 /**
+ * @param {RecoveryTracker} tracker
+ * @param {ParsedRecordedHand} hand
+ */
+function placeBustedSeats(tracker, hand) {
+  const startingStacks = new Map(
+    hand.players.map((player) => [player.id, player.starting_stack]),
+  );
+  const contenders = [...tracker.seatsByIndex.entries()]
+    .sort(([a], [b]) => a - b)
+    .map(([, seat]) => ({
+      ...seat,
+      startingStack: startingStacks.get(seat.playerId) ?? seat.stack,
+      seat,
+    }));
+  for (const { contender, position } of placeBusts(contenders)) {
+    contender.seat.bustedPosition = position;
+    tracker.bustedPositionByPlayer.set(contender.playerId, position);
+  }
+}
+
+/**
  * @param {ParsedRecordedHand[]} hands
+ * @param {boolean} placesBusts
  * @returns {Map<number, RecoveredSeatState>}
  */
-function buildRecoveredSeatStates(hands) {
+function buildRecoveredSeatStates(hands, placesBusts) {
   const tracker = createRecoveryTracker();
 
   for (const hand of hands) {
@@ -229,6 +258,7 @@ function buildRecoveredSeatStates(hands) {
     for (const player of hand.players) {
       upsertRecoveredSeat(tracker, player, endingStacks);
     }
+    if (placesBusts) placeBustedSeats(tracker, hand);
   }
 
   return tracker.seatsByIndex;
@@ -353,6 +383,9 @@ function applyRecoveredSeats(
     occupied.disconnected = true;
     occupied.sittingOut =
       occupied.stack <= 0 || !playersInLastHand.has(recoveredSeat.playerId);
+    if (isTournament && recoveredSeat.bustedPosition !== undefined) {
+      occupied.bustedPosition = recoveredSeat.bustedPosition;
+    }
 
     game.seats[i] = occupied;
   }
@@ -500,8 +533,11 @@ function rebuildBotTable(gameId, hands, lastHand) {
 export function rebuildGameFromHistory(gameId, hands, summary) {
   const lastHand = /** @type {ParsedRecordedHand} */ (hands[hands.length - 1]);
   if (isBotTableHand(lastHand)) return rebuildBotTable(gameId, hands, lastHand);
-  const recoveredSeats = buildRecoveredSeatStates(hands);
   const shell = createGameShell(gameId, lastHand, summary);
+  const recoveredSeats = buildRecoveredSeatStates(
+    hands,
+    shell.isTournament && !summary,
+  );
   applyRecoveredSeats(
     shell.game,
     recoveredSeats,

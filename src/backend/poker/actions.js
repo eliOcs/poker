@@ -6,6 +6,7 @@ import { invalidateCallPreActions } from "./pre-action.js";
 import { snapToStep } from "../../shared/snap-to-step.js";
 import * as ActionClock from "./action-clock.js";
 import * as TournamentSummary from "./tournament-summary.js";
+import { placeBusts } from "./place-busts.js";
 import * as TournamentTick from "./tournament-tick.js";
 import {
   BOT_TABLE_STACK_BIG_BLINDS,
@@ -603,16 +604,16 @@ export function endHand(game) {
     }
   }
 
-  // Auto sit-out players with 0 stack (and mark busted in tournaments)
   for (const seat of game.seats) {
-    if (!seat.empty && seat.stack === 0 && !seat.sittingOut) {
-      seat.sittingOut = true;
-      // In tournaments, record the busted position
-      if (game.tournament?.kind === "sitngo") {
-        seat.bustedPosition = countAlivePlayersWithChips(game) + 1;
-        // Record elimination for tournament summary
-        TournamentSummary.recordElimination(game, seat, seat.bustedPosition);
-      }
+    if (!seat.empty && seat.stack === 0) seat.sittingOut = true;
+  }
+  if (game.tournament?.kind === "sitngo") {
+    const contenders = game.seats
+      .filter((seat) => !seat.empty)
+      .map((seat) => ({ ...seat, startingStack: seat.totalInvested, seat }));
+    for (const { contender, position } of placeBusts(contenders)) {
+      contender.seat.bustedPosition = position;
+      TournamentSummary.recordElimination(game, contender.seat, position);
     }
   }
 

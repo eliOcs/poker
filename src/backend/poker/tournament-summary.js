@@ -27,7 +27,6 @@ import { calculatePrizePool } from "../mtt-rebuy-policy.js";
  * @typedef {object} Elimination
  * @property {string} playerId - Player ID
  * @property {number} position - Finishing position (e.g., 6 for 6th place)
- * @property {string} time - ISO8601 timestamp
  */
 
 /**
@@ -187,6 +186,13 @@ export function startTournament(game) {
         name: occupiedSeat.player.name,
         seatIndex: i,
       });
+      // A game rebuilt from its history already placed its busted players.
+      if (occupiedSeat.bustedPosition !== undefined) {
+        recorder.eliminations.push({
+          playerId: occupiedSeat.player.id,
+          position: occupiedSeat.bustedPosition,
+        });
+      }
     }
   }
 }
@@ -203,7 +209,6 @@ export function recordElimination(game, seat, position) {
   recorder.eliminations.push({
     playerId: seat.player.id,
     position,
-    time: new Date().toISOString(),
   });
 }
 

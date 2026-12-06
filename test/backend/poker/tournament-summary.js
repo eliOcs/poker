@@ -89,7 +89,6 @@ describe("tournament-summary", () => {
       assert.equal(recorder.eliminations.length, 1);
       assert.equal(recorder.eliminations[0].playerId, "player3");
       assert.equal(recorder.eliminations[0].position, 3);
-      assert.ok(recorder.eliminations[0].time, "should have timestamp");
     });
 
     it("should record multiple eliminations in order", () => {
@@ -230,6 +229,7 @@ describe("tournament-summary", () => {
           game.seats[2]
         );
       TournamentSummary.recordElimination(game, seat3, 3);
+      seat3.bustedPosition = 3;
       game.seats[2].stack = 0;
       game.seats[2].sittingOut = true;
 
@@ -290,16 +290,56 @@ describe("tournament-summary", () => {
       assert.equal(seatView(game, 1).bustedPosition, 3);
     });
 
+    it("places a player who busts while sitting out", () => {
+      TournamentSummary.startTournament(game);
+      game.seats[1].sittingOut = true;
+      game.seats[1].stack = 0;
+
+      Actions.endHand(game);
+
+      assert.equal(seatView(game, 1).bustedPosition, 3);
+    });
+
     it("places the last player to bust second when the winner sat out", () => {
       TournamentSummary.startTournament(game);
       game.seats[0].sittingOut = true;
       game.seats[1].stack = 0;
       game.seats[1].sittingOut = true;
+      game.seats[1].bustedPosition = 3;
       game.seats[2].stack = 0;
 
       Actions.endHand(game);
 
       assert.equal(seatView(game, 2).bustedPosition, 2);
+    });
+
+    it("places players who bust in the same hand by the stacks they started it with", () => {
+      TournamentSummary.startTournament(game);
+      for (const [i, invested] of [
+        [1, 300],
+        [2, 500],
+      ]) {
+        game.seats[i].stack = 0;
+        game.seats[i].totalInvested = invested;
+      }
+
+      Actions.endHand(game);
+
+      assert.equal(seatView(game, 2).bustedPosition, 2);
+      assert.equal(seatView(game, 1).bustedPosition, 3);
+    });
+
+    it("places players who bust in the same hand from equal stacks in seat order", () => {
+      TournamentSummary.startTournament(game);
+      for (const i of [2, 1]) {
+        game.seats[i].stack = 0;
+        game.seats[i].totalInvested = 400;
+      }
+
+      Actions.endHand(game);
+
+      assert.equal(seatView(game, 1).bustedPosition, 2);
+      assert.equal(seatView(game, 2).bustedPosition, 3);
     });
 
     it("autoStartNextHand should detect winner and set tournament.winner", () => {
