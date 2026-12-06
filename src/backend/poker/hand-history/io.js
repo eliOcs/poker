@@ -1,6 +1,12 @@
 /* eslint-disable no-restricted-syntax -- OHH/OTS files require explicit null for selected absent fields. */
-import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
+import {
+  appendFileSync,
+  existsSync,
+  readFileSync,
+  truncateSync,
+  writeFileSync,
+} from "node:fs";
 import { isValidCard } from "../deck.js";
 import { parseTournamentSummary } from "./parse-tournament-summary.js";
 import { parseRecordedHand } from "./parse.js";
@@ -164,7 +170,41 @@ export async function writeHandToFile(gameId, hand) {
   const filePath = `${dataDir}/${gameId}.ohh`;
   const content = JSON.stringify({ ohh: denormalizeForFile(hand) }) + "\n\n";
 
-  await appendFile(filePath, content, "utf8");
+  completeLastRecord(filePath, gameId);
+  appendFileSync(filePath, content, "utf8");
+}
+
+/**
+ * @param {string} filePath
+ * @param {Id} gameId
+ */
+function completeLastRecord(filePath, gameId) {
+  if (!existsSync(filePath)) return;
+  const content = readFileSync(filePath, "utf8");
+  if (endsWithRecordSeparator(content)) return;
+  const separators = [...content.matchAll(/\n\s*\n/g)].at(-1);
+  const end = separators ? separators.index + separators[0].length : 0;
+  const last = content.slice(end).trim();
+  if (last === "") return;
+  if (isJson(last)) {
+    parseRecordedHand(JSON.parse(last)?.ohh, gameId);
+    appendFileSync(filePath, "\n\n", "utf8");
+    return;
+  }
+  logger.warn("unfinished last hand history entry dropped", {
+    game: { tableId: gameId },
+  });
+  truncateSync(filePath, Buffer.byteLength(content.slice(0, end)));
+}
+
+/** @param {string} text */
+function isJson(text) {
+  try {
+    JSON.parse(text);
+    return true;
+  } catch {
+    return false;
+  }
 }
 
 /**

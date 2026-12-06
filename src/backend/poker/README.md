@@ -119,7 +119,10 @@ so a varying kicker does not split the count. Ties go to the higher ranks.
 Hands are stored in [Open Hand History](https://hh-specs.handhistory.org/)
 format, one JSON object per hand appended to `<table-id>.ohh`, each followed
 by a blank line. Recovery skips a malformed last entry that lacks it, as a
-write cut short, and refuses any other malformed entry. Tournament
+write cut short, and refuses any other malformed entry. The writer drops
+such an entry before it appends the next hand, so the two never run
+together, and ends with a blank line a last hand that lacks only that. It
+touches only the end of the file, so the hands before it stay as written. Tournament
 results use [Open Tournament Summary](https://ts-specs.handhistory.org/)
 (`tournament-summary.js`). Following the specs, amounts in these files are
 decimal dollars. The code that writes these files or reads amounts from

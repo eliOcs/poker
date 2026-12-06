@@ -6,9 +6,11 @@ import * as HandHistory from "../../../../src/backend/poker/hand-history/index.j
 import {
   getDataDir,
   readHandsFromFile,
+  readRecordedHands,
   readTournamentSummary,
   readTournamentSummarySync,
   rewritePlayerIdInHandHistory,
+  writeHandToFile,
   writeTournamentSummary,
 } from "../../../../src/backend/poker/hand-history/io.js";
 import { finishedSummary } from "../../finished-summary.js";
@@ -124,6 +126,75 @@ describe("hand history files", () => {
       () => rewritePlayerIdInHandHistory("broken", "carol", "dave"),
       SyntaxError,
     );
+    assert.equal(await readFile(filePath, "utf8"), content);
+  });
+
+  /**
+   * Records a hand, then leaves `tail` after it as if a later write had
+   * been cut short.
+   * @param {string} tail
+   */
+  async function recordHandThenCutShort(tail) {
+    const gameId = await recordHand();
+    const filePath = join(dataDir, `${gameId}.ohh`);
+    const recorded = await readFile(filePath, "utf8");
+    const [first] = await readHandsFromFile(gameId);
+    assert.ok(first);
+    await writeFile(filePath, `${recorded}${tail}`, "utf8");
+    const second = { ...first, game_number: `${gameId}-2` };
+    return { gameId, filePath, recorded, second };
+  }
+
+  it("drops a write cut short before it writes the next hand", async () => {
+    const { gameId, second } = await recordHandThenCutShort('{"ohh":{"game_n');
+
+    await writeHandToFile(gameId, second);
+
+    const hands = await readRecordedHands(gameId);
+    assert.deepEqual(
+      hands.map((hand) => hand.handNumber),
+      [1, 2],
+    );
+  });
+
+  it("ends a last hand that lost only its separator before it writes the next", async () => {
+    const { gameId, filePath, recorded, second } =
+      await recordHandThenCutShort("");
+    await writeFile(filePath, recorded.trimEnd(), "utf8");
+
+    await writeHandToFile(gameId, second);
+
+    assert.equal((await readRecordedHands(gameId)).length, 2);
+  });
+
+  it("drops a first hand cut short before it writes the next", async () => {
+    const { gameId, filePath, second } = await recordHandThenCutShort("");
+    await writeFile(filePath, '{"ohh":{"game_n', "utf8");
+
+    await writeHandToFile(gameId, second);
+
+    const hands = await readRecordedHands(gameId);
+    assert.deepEqual(
+      hands.map((hand) => hand.handNumber),
+      [2],
+    );
+  });
+
+  it("writes a hand into an empty history file", async () => {
+    const { gameId, filePath, second } = await recordHandThenCutShort("");
+    await writeFile(filePath, "", "utf8");
+
+    await writeHandToFile(gameId, second);
+
+    assert.equal((await readRecordedHands(gameId)).length, 1);
+  });
+
+  it("refuses to write after a last record that is not a hand", async () => {
+    const { gameId, filePath, second } =
+      await recordHandThenCutShort('{"ohh":{}}');
+    const content = await readFile(filePath, "utf8");
+
+    await assert.rejects(writeHandToFile(gameId, second), /game_number/);
     assert.equal(await readFile(filePath, "utf8"), content);
   });
 
