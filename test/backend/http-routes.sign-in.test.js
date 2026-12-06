@@ -252,6 +252,13 @@ describe("http-routes sign in", () => {
                   action: "Post SB",
                   amount: 0.25,
                 },
+                {
+                  action_number: 2,
+                  player_id: "villain",
+                  action: "Post BB",
+                  amount: 0.5,
+                },
+                { action_number: 3, player_id: "villain", action: "Fold" },
               ],
             },
           ],

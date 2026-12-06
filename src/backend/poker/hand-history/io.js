@@ -1,6 +1,6 @@
 /* eslint-disable no-restricted-syntax -- OHH/OTS files require explicit null for selected absent fields. */
 import { appendFile, mkdir, readFile, writeFile } from "node:fs/promises";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { isValidCard } from "../deck.js";
 import { parseTournamentSummary } from "./parse-tournament-summary.js";
 import { parseRecordedHand } from "./parse.js";
@@ -261,13 +261,9 @@ function parseRecordedHands(content, gameId) {
  * @param {Id} gameId
  * @param {Id} fromPlayerId
  * @param {Id} toPlayerId
- * @returns {Promise<boolean>} true when the file was updated
+ * @returns {boolean} true when the file was updated
  */
-export async function rewritePlayerIdInHandHistory(
-  gameId,
-  fromPlayerId,
-  toPlayerId,
-) {
+export function rewritePlayerIdInHandHistory(gameId, fromPlayerId, toPlayerId) {
   if (fromPlayerId === toPlayerId) {
     throw new Error("Cannot rewrite hand history to the same player id");
   }
@@ -278,7 +274,7 @@ export async function rewritePlayerIdInHandHistory(
     return false;
   }
 
-  const originalContent = await readFile(filePath, "utf8");
+  const originalContent = readFileSync(filePath, "utf8");
   const fromLiteral = JSON.stringify(fromPlayerId);
   const toLiteral = JSON.stringify(toPlayerId);
   const rewrittenContent = originalContent.replaceAll(fromLiteral, toLiteral);
@@ -286,7 +282,7 @@ export async function rewritePlayerIdInHandHistory(
   if (rewrittenContent === originalContent) return false;
 
   parseHandsFile(rewrittenContent);
-  await writeFile(filePath, rewrittenContent, "utf8");
+  writeFileSync(filePath, rewrittenContent, "utf8");
   return true;
 }
 

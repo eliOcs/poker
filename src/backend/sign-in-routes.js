@@ -6,6 +6,7 @@ import { rewritePlayerIdInHandHistory } from "./poker/hand-history/io.js";
 import {
   buildEmailSignInUrl,
   consumeEmailSignInToken,
+  findEmailSignInToken,
   createEmailSignInToken,
   getAppOrigin,
   getEmailSignInExpiry,
@@ -15,10 +16,42 @@ import {
   saveEmailSignInToken,
 } from "./sign-in.js";
 import { DEFAULT_SETTINGS } from "./user.js";
+import { whyNoOneCanLeave } from "./poker/actions.js";
 
 /**
  * @typedef {import('./id.js').Id} Id
  */
+
+const LEAVE_THEN_RETRY =
+  "Your account already sits at a table where you sit as a guest. Leave that seat, then open the link again.";
+const RETRY_WHEN_OVER =
+  "Your account already plays at a table where you play as a guest. Sign in again once that game is over.";
+
+/** @param {import('./poker/game.js').Game} game */
+function isFinishedTournament(game) {
+  return game.tournament?.winner !== undefined;
+}
+
+/**
+ * @param {Map<Id, import('./poker/game.js').Game>} games
+ * @param {{ userId: Id, email: string, returnPath: string }} signIn
+ */
+function refuseGuestSeatedBesideAccount(games, signIn) {
+  const account = Store.loadUserByEmail(signIn.email);
+  if (!account || account.id === signIn.userId) return;
+  /** @param {import('./poker/game.js').Game} game @param {Id} id */
+  const seats = (game, id) =>
+    game.seats.some((seat) => !seat.empty && seat.player.id === id);
+  for (const game of games.values()) {
+    if (isFinishedTournament(game)) continue;
+    if (!seats(game, signIn.userId) || !seats(game, account.id)) continue;
+    const error =
+      whyNoOneCanLeave(game) === undefined ? LEAVE_THEN_RETRY : RETRY_WHEN_OVER;
+    throw new HttpError(409, error, {
+      body: { error, status: 409, returnPath: signIn.returnPath },
+    });
+  }
+}
 
 /**
  * @param {Map<Id, import('./poker/game.js').Game>} games
@@ -30,6 +63,12 @@ function migrateGuestSeatsToRegisteredUser(games, guestUserId, targetUser) {
   /** @type {Set<Id>} */
   const changedGameIds = new Set();
   for (const [gameId, game] of games) {
+    if (
+      isFinishedTournament(game) &&
+      game.seats.some((seat) => !seat.empty && seat.player.id === targetUser.id)
+    ) {
+      continue;
+    }
     let changed = false;
     for (const seat of game.seats) {
       if (!seat.empty && seat.player.id === guestUserId) {
@@ -126,9 +165,9 @@ function resolveGuestUser(storedGuestUser, users, userId) {
  * @param {(gameId: Id) => void} broadcast
  * @param {import('./http-routes.js').Response} res
  * @param {{ userId: Id, email: string, returnPath: string }} signIn
- * @returns {Promise<string>}
+ * @returns {string}
  */
-async function completeSignIn(
+function completeSignIn(
   users,
   games,
   clientConnections,
@@ -153,7 +192,7 @@ async function completeSignIn(
       (link) => link.tableId,
     );
     for (const tableId of guestTableIds) {
-      await rewritePlayerIdInHandHistory(tableId, signIn.userId, mergedUser.id);
+      rewritePlayerIdInHandHistory(tableId, signIn.userId, mergedUser.id);
     }
     Store.migratePlayerData(signIn.userId, mergedUser.id);
     migrateGuestSessionToRegisteredUser(
@@ -163,7 +202,6 @@ async function completeSignIn(
       signIn.userId,
       mergedUser,
     );
-
     delete users[signIn.userId];
     Store.deleteUser(signIn.userId);
 
@@ -259,12 +297,14 @@ export function createSignInRoutes(services = {}) {
             ? data.token
             : "";
 
+        const pending = findEmailSignInToken(token);
+        if (pending) refuseGuestSeatedBesideAccount(games, pending);
         const signIn = consumeEmailSignInToken(token);
         if (!signIn) {
           throw new HttpError(400, "Invalid or expired sign-in link");
         }
 
-        const returnPath = await completeSignIn(
+        const returnPath = completeSignIn(
           users,
           games,
           clientConnections,

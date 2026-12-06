@@ -774,12 +774,8 @@ export function sitIn(game, { seat }) {
  * @param {{ seat: number }} options
  */
 export function leave(game, { seat }) {
-  if (game.kind === "bots") {
-    throw new Error("cannot leave a bot table");
-  }
-  if (game.tournament?.kind === "mtt") {
-    throw new Error("table seating is managed by the tournament");
-  }
+  const refusal = whyNoOneCanLeave(game);
+  if (refusal !== undefined) throw new Error(refusal);
   const seatObj = /** @type {SeatType} */ (game.seats[seat]);
 
   if (seatObj.empty) {
@@ -789,12 +785,22 @@ export function leave(game, { seat }) {
     throw new Error("must be sitting out to leave");
   }
 
-  // In an active tournament, only allow leaving before the first hand
-  if (game.tournament?.active && game.handNumber > 0) {
-    throw new Error("cannot leave during a tournament");
-  }
-
   game.seats[seat] = Seat.empty();
+}
+
+/**
+ * @param {Game} game
+ * @returns {string | undefined} why no player can leave the table now
+ */
+export function whyNoOneCanLeave(game) {
+  if (game.kind === "bots") return "cannot leave a bot table";
+  if (game.tournament?.kind === "mtt") {
+    return "table seating is managed by the tournament";
+  }
+  if (game.tournament?.active && game.handNumber > 0) {
+    return "cannot leave during a tournament";
+  }
+  return;
 }
 
 // --- Clock Actions ---

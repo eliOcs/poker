@@ -166,14 +166,26 @@ class App extends LitElement {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ token }),
       });
-      if (!res.ok) throw new Error("Invalid or expired sign-in link");
-      const data = await res.json();
-      returnTo = this._normalizeCallbackReturnPath(data?.returnPath ?? "/");
-      showToast(this, {
-        message: "Signed in successfully",
-        variant: "success",
-      });
-      await this._fetchUser();
+      if (res.status === 409) {
+        const { error, returnPath } = await res.json();
+        showToast(this, { message: error, variant: "error" });
+        const page = new URL(
+          this._normalizeCallbackReturnPath(returnPath),
+          window.location.origin,
+        );
+        page.searchParams.delete("action");
+        returnTo = `${page.pathname}${page.search}${page.hash}`;
+        await this._fetchUser();
+      } else {
+        if (!res.ok) throw new Error("Invalid or expired sign-in link");
+        const data = await res.json();
+        returnTo = this._normalizeCallbackReturnPath(data?.returnPath ?? "/");
+        showToast(this, {
+          message: "Signed in successfully",
+          variant: "success",
+        });
+        await this._fetchUser();
+      }
     } catch {
       returnTo = this._handleFailedSignInLink(url);
     }

@@ -120,8 +120,8 @@ describe("hand history files", () => {
     const content = '{"ohh":{"players":[{"id":"carol"}\n\n';
     await writeFile(filePath, content, "utf8");
 
-    await assert.rejects(
-      rewritePlayerIdInHandHistory("broken", "carol", "dave"),
+    assert.throws(
+      () => rewritePlayerIdInHandHistory("broken", "carol", "dave"),
       SyntaxError,
     );
     assert.equal(await readFile(filePath, "utf8"), content);
@@ -130,9 +130,6 @@ describe("hand history files", () => {
   it("leaves a file alone when the player to rename never played in it", async () => {
     const gameId = await recordHand();
 
-    assert.equal(
-      await rewritePlayerIdInHandHistory(gameId, "carol", "dave"),
-      false,
-    );
+    assert.equal(rewritePlayerIdInHandHistory(gameId, "carol", "dave"), false);
   });
 });

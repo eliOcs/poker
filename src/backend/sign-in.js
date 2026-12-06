@@ -135,28 +135,43 @@ export function saveUnrequestedEmailSignInToken({
 }
 
 /**
+ * The sign-in a link asks for, while the link is still valid.
  * @param {string} token
  * @returns {{ userId: string, email: string, returnPath: string }|void}
  */
-export function consumeEmailSignInToken(token) {
+export function findEmailSignInToken(token) {
   const entry = tokensByValue.get(token);
   if (!entry) return;
-
-  tokensByValue.delete(token);
-  const current = tokensByUserId.get(entry.userId);
-  if (current?.token === token) {
-    tokensByUserId.delete(entry.userId);
-  }
-
   if (entry.expiresAt <= Date.now()) {
+    forgetEmailSignInToken(token, entry.userId);
     return;
   }
-
   return {
     userId: entry.userId,
     email: entry.email,
     returnPath: entry.returnPath,
   };
+}
+
+/**
+ * @param {string} token
+ * @returns {{ userId: string, email: string, returnPath: string }|void}
+ */
+export function consumeEmailSignInToken(token) {
+  const signIn = findEmailSignInToken(token);
+  if (signIn) forgetEmailSignInToken(token, signIn.userId);
+  return signIn;
+}
+
+/**
+ * @param {string} token
+ * @param {string} userId
+ */
+function forgetEmailSignInToken(token, userId) {
+  tokensByValue.delete(token);
+  if (tokensByUserId.get(userId)?.token === token) {
+    tokensByUserId.delete(userId);
+  }
 }
 
 export function clearEmailSignInTokens() {

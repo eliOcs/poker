@@ -258,7 +258,7 @@ describe("hand-history-view", function () {
         },
       ]);
 
-      const changed = await rewritePlayerIdInHandHistory(
+      const changed = rewritePlayerIdInHandHistory(
         game.id,
         players[0].id,
         "registered-player",
@@ -289,7 +289,7 @@ describe("hand-history-view", function () {
 
       await recordFoldedHand(game, players);
 
-      await assert.rejects(
+      assert.throws(
         () =>
           rewritePlayerIdInHandHistory(game.id, players[0].id, players[0].id),
         /same player id/,
