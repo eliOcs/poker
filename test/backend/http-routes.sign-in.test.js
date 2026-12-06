@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
-import { Readable } from "node:stream";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { createRoutes } from "../../src/backend/http-routes.js";
@@ -10,48 +9,15 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { seatView } from "./poker/test-helpers.js";
+import {
+  createLog,
+  createRequest,
+  createResponse,
+  findRoute,
+  signGuestIntoRegisteredAccount,
+} from "./sign-in-test-helpers.js";
 
 let testDataDir;
-
-function createLog() {
-  return { context: {} };
-}
-
-function createRequest(url, method, body = null) {
-  const req = Readable.from(body ? [JSON.stringify(body)] : []);
-  req.url = url;
-  req.method = method;
-  req.headers = {
-    host: "plutonpoker.com",
-    "x-forwarded-proto": "https",
-  };
-  req.socket = { remoteAddress: "127.0.0.1" };
-  return req;
-}
-
-function createResponse() {
-  return {
-    statusCode: 200,
-    headers: {},
-    body: "",
-    setHeader(name, value) {
-      this.headers[name] = value;
-    },
-    writeHead(statusCode, headers = {}) {
-      this.statusCode = statusCode;
-      Object.assign(this.headers, headers);
-    },
-    end(chunk = "") {
-      this.body += String(chunk);
-    },
-  };
-}
-
-function findRoute(routes, method, path) {
-  return routes.find(
-    (route) => route.method === method && String(route.path) === String(path),
-  );
-}
 
 describe("http-routes sign in", () => {
   beforeEach(() => {
@@ -181,86 +147,36 @@ describe("http-routes sign in", () => {
   it("merges the guest session into an existing signed-in account for the same email", async () => {
     const users = {};
     const games = new Map();
-    let signInUrl = "";
     let broadcastedGameId = null;
     const ws = {};
     const clientConnections = new Map();
-
-    Store.saveUser({
-      id: "registered-user",
-      name: "Registered",
-      email: "player@example.com",
-      settings: { volume: 0.25, vibration: true },
-    });
-
-    const routes = createRoutes(
-      users,
-      games,
-      (gameId) => {
-        broadcastedGameId = gameId;
-      },
-      {
-        sendSignInEmail: async (payload) => {
-          signInUrl = payload.signInUrl;
-        },
-        clientConnections,
-      },
-    );
-    const requestRoute = findRoute(routes, "POST", "/api/sign-in-links");
-    const verifyRoute = findRoute(routes, "POST", "/api/sign-in-links/verify");
-
-    const requestReq = createRequest("/api/sign-in-links", "POST", {
-      email: "player@example.com",
-      returnPath: "/cash/test-game",
-    });
-    const requestRes = createResponse();
-    await requestRoute.handler({
-      req: requestReq,
-      res: requestRes,
-      match: null,
-      users,
-      games,
-      broadcast: () => {},
-      log: { context: {} },
-    });
-
-    const guestUserId = String(requestRes.headers["Set-Cookie"]).match(
-      /phg=([^;]+)/,
-    )?.[1];
-    assert.ok(guestUserId);
-
-    Store.recordPlayerTableActivity([
-      {
-        playerId: guestUserId,
-        tableId: "test-game",
-        lastHandNumber: 1,
-        lastPlayedAt: new Date().toISOString(),
-      },
-    ]);
     const game = PokerGame.create({ seats: 2 });
     game.id = "test-game";
-    game.seats[0] = Seat.occupied({ id: guestUserId, name: "Guest" }, 5000);
-    games.set(game.id, game);
 
-    const guestUser = Store.loadUser(guestUserId);
-    clientConnections.set(ws, { user: guestUser, gameId: game.id });
-
-    const token = new URL(signInUrl).searchParams.get("token");
-    const verifyReq = createRequest("/api/sign-in-links/verify", "POST", {
-      token,
-    });
-    const verifyRes = createResponse();
-    await verifyRoute.handler({
-      req: verifyReq,
-      res: verifyRes,
-      match: null,
+    const { guestUserId, verify } = await signGuestIntoRegisteredAccount({
       users,
       games,
+      clientConnections,
       broadcast: (gameId) => {
         broadcastedGameId = gameId;
       },
-      log: createLog(),
+      prepare: (guestUserId) => {
+        Store.recordPlayerTableActivity([
+          {
+            playerId: guestUserId,
+            tableId: "test-game",
+            lastHandNumber: 1,
+            lastPlayedAt: new Date().toISOString(),
+          },
+        ]);
+        game.seats[0] = Seat.occupied({ id: guestUserId, name: "Guest" }, 5000);
+        games.set(game.id, game);
+        const guest = Store.loadUser(guestUserId);
+        assert.ok(guest);
+        clientConnections.set(ws, { user: guest, gameId: game.id });
+      },
     });
+    const verifyRes = await verify();
 
     assert.equal(verifyRes.statusCode, 200);
     assert.deepEqual(JSON.parse(verifyRes.body), {
@@ -429,6 +345,38 @@ describe("http-routes sign in", () => {
     const rewritten = await readFile(`${testDataDir}/history-game.ohh`, "utf8");
     assert.equal(rewritten.includes(guestUserId), false);
     assert.equal(rewritten.includes("registered-user"), true);
+  });
+
+  it("keeps the guest when one of its hand histories cannot be rewritten", async () => {
+    const { guestUserId, verify } = await signGuestIntoRegisteredAccount({
+      users: {},
+      games: new Map(),
+      clientConnections: new Map(),
+      broadcast: () => {},
+      prepare: (guestUserId) => {
+        Store.recordPlayerTableActivity([
+          {
+            playerId: guestUserId,
+            tableId: "broken-table",
+            lastHandNumber: 1,
+            lastPlayedAt: new Date().toISOString(),
+          },
+        ]);
+      },
+    });
+    const broken = `{"ohh":{"players":[{"id":"${guestUserId}"}\n\n`;
+    await writeFile(`${testDataDir}/broken-table.ohh`, broken);
+
+    await assert.rejects(verify(), SyntaxError);
+    assert.equal(
+      await readFile(`${testDataDir}/broken-table.ohh`, "utf8"),
+      broken,
+    );
+    assert.ok(Store.loadUser(guestUserId));
+    assert.deepEqual(
+      Store.listPlayerTables(guestUserId).map((link) => link.tableId),
+      ["broken-table"],
+    );
   });
 
   it("falls back to root when the requested return path is not relative", async () => {
