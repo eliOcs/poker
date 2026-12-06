@@ -4,6 +4,7 @@ import { mkdir, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { recoverGameFromHistory } from "../../../src/backend/poker/recovery.js";
 import * as Game from "../../../src/backend/poker/game.js";
+import { computeRankings } from "../../../src/backend/poker/ranking.js";
 import { createTempDataDir, restoreDataDir } from "../temp-data-dir.js";
 import { seatView, spectatorView } from "./test-helpers.js";
 import { finishedSummary } from "../finished-summary.js";
@@ -243,6 +244,51 @@ describe("game recovery", () => {
       );
     assert.equal(seat1.disconnected, true);
     assert.equal(seat2.disconnected, true);
+  });
+
+  it("seats a player who sat out of the hands, sitting out with their chips", async () => {
+    const gameId = "cashrecover-sitout";
+    await writeOHH(gameId, [
+      {
+        game_number: `${gameId}-1`,
+        table_size: 6,
+        dealer_seat: 1,
+        small_blind_amount: 1,
+        big_blind_amount: 2,
+        ante_amount: 0,
+        players: [
+          { id: "p1", seat: 1, name: "Alice", starting_stack: 100 },
+          { id: "p2", seat: 2, name: "Bob", starting_stack: 100 },
+          {
+            id: "p3",
+            seat: 3,
+            name: "Carol",
+            starting_stack: 50,
+            is_sitting_out: true,
+          },
+        ],
+        ...makeFoldedPreflop(1, 2),
+      },
+    ]);
+
+    const game = await recoverGameFromHistory(gameId);
+
+    assert.ok(game);
+    const carol = seatView(game, 2);
+    assert.ok(!carol.empty);
+    assert.equal(carol.sittingOut, true);
+    assert.equal(carol.stack, 5000);
+    assert.deepEqual(
+      computeRankings(game).map(({ playerId, handsPlayed }) => [
+        playerId,
+        handsPlayed,
+      ]),
+      [
+        ["p2", 1],
+        ["p3", 0],
+        ["p1", 1],
+      ],
+    );
   });
 
   it("rebuilds tournament metadata and winner from OTS", async () => {

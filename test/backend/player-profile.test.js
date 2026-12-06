@@ -15,6 +15,22 @@ import {
 
 let testDataDir;
 
+/**
+ * Blinds in a hand the small blind folds.
+ * @param {string} small
+ * @param {string} big
+ */
+const blinds = (small, big) => [
+  { action_number: 1, player_id: small, action: "Post SB", amount: 0.25 },
+  { action_number: 2, player_id: big, action: "Post BB", amount: 0.5 },
+  { action_number: 3, player_id: small, action: "Fold" },
+];
+
+/** @param {string} id */
+const wonBy = (id) => [
+  { player_id: id, win_amount: 0.75, contributed_rake: 0 },
+];
+
 describe("player-profile", function () {
   beforeEach(async function () {
     testDataDir = await createTempDataDir();
@@ -169,6 +185,70 @@ describe("player-profile", function () {
     // $0.85 won - $0.10 ante - $0.50 big blind = $0.25 net.
     assert.strictEqual(profile.totalNetWinnings, 25);
     assert.strictEqual(profile.recentGames[0].netWinnings, 25);
+  });
+
+  it("counts only the hands a player was dealt into", async function () {
+    const played = createHand(
+      "sitout1",
+      1,
+      0.75,
+      blinds("player2", "player1"),
+      wonBy("player1"),
+    );
+    const satOut = createHand(
+      "sitout1",
+      2,
+      0.75,
+      blinds("player2", "player3"),
+      wonBy("player3"),
+    );
+    satOut.players = [
+      {
+        id: "player1",
+        seat: 0,
+        name: "Alice",
+        starting_stack: 10.25,
+        is_sitting_out: true,
+      },
+      { id: "player2", seat: 1, name: "Bob", starting_stack: 9.75 },
+      { id: "player3", seat: 2, name: "Carol", starting_stack: 10 },
+    ];
+    await writeHandToFile("sitout1", played);
+    await writeHandToFile("sitout1", satOut);
+    recordHandPlayers(played, "sitout1");
+    recordHandPlayers(satOut, "sitout1");
+
+    const profile = await getPlayerProfile(
+      new Map(),
+      "player1",
+      () => undefined,
+    );
+
+    assert.ok(profile);
+    assert.strictEqual(profile.recentGames[0].handsPlayed, 1);
+    assert.strictEqual(profile.recentGames[0].lastHandNumber, 1);
+    assert.strictEqual(profile.recentGames[0].netWinnings, 25);
+  });
+
+  it("takes the higher-numbered of two hands that started in the same millisecond as the last played", async function () {
+    const actions = blinds("player2", "player1");
+    const hands = [2, 1, 3].map((number) => ({
+      ...createHand("sametime", number, 0.75, actions, wonBy("player1")),
+      start_date_utc:
+        number === 1 ? "2026-03-01T12:00:00.000Z" : "2026-03-02T12:00:00.000Z",
+    }));
+    for (const hand of hands) {
+      await writeHandToFile("sametime", hand);
+      recordHandPlayers(hand, "sametime");
+    }
+
+    const profile = await getPlayerProfile(
+      new Map(),
+      "player1",
+      () => undefined,
+    );
+
+    assert.strictEqual(profile?.recentGames[0].lastHandNumber, 3);
   });
 
   it("returns undefined when player does not exist", async function () {

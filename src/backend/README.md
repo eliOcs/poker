@@ -63,7 +63,8 @@ check and the move of the seats.
 
 Sign-in tokens are short-lived and kept in memory. On a single instance this is
 enough: a restart only invalidates links that have not been used yet. Old
-guests that never played a hand are deleted periodically.
+guests that no recorded hand lists, even as sitting out, are deleted
+periodically.
 
 When an MTT starts, every other registered player gets an email
 (`tournament-start-emails.js`) whose sign-in link leads back to it. An MTT

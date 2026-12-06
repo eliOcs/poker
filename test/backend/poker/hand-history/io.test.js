@@ -90,6 +90,51 @@ describe("hand history files", () => {
     assert.deepEqual(hand?.pots[0]?.winning_cards, winningCards);
   });
 
+  /**
+   * @param {string} gameId
+   * @param {unknown} isSittingOut
+   */
+  async function seatCarol(gameId, isSittingOut) {
+    const file = join(dataDir, `${gameId}.ohh`);
+    const carol = { id: "carol", seat: 3, name: null, starting_stack: 10 };
+    const content = (await readFile(file, "utf8")).replace(
+      '"players":[',
+      `"players":[${JSON.stringify({ ...carol, is_sitting_out: isSittingOut })},`,
+    );
+    await writeFile(file, content, "utf8");
+  }
+
+  it("keeps a player sitting out of the hand", async () => {
+    const gameId = await recordHand();
+    await seatCarol(gameId, true);
+
+    const [hand] = await readHandsFromFile(gameId);
+    assert.equal(hand?.players[0]?.is_sitting_out, true);
+    assert.equal(hand?.players[1]?.is_sitting_out, undefined);
+  });
+
+  for (const flag of [false, null]) {
+    it(`reads a player whose sitting-out flag is ${flag} as dealt in`, async () => {
+      const gameId = await recordHand();
+      await seatCarol(gameId, flag);
+
+      const [hand] = await readHandsFromFile(gameId);
+      const [recorded] = await readRecordedHands(gameId);
+      assert.equal(hand?.players[0]?.is_sitting_out, undefined);
+      assert.equal(recorded?.players[0]?.is_sitting_out, undefined);
+    });
+  }
+
+  it("refuses a sitting-out flag that is not true or false", async () => {
+    const gameId = await recordHand();
+    await seatCarol(gameId, "false");
+
+    await assert.rejects(
+      readHandsFromFile(gameId),
+      /invalid player.is_sitting_out/,
+    );
+  });
+
   it("refuses a tournament summary file that is not JSON", async () => {
     await mkdir(dataDir, { recursive: true });
     await writeFile(join(dataDir, "broken.ots"), "{", "utf8");

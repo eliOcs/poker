@@ -2,6 +2,7 @@ import * as Betting from "./betting.js";
 import * as Actions from "./actions.js";
 import * as ActionClock from "./action-clock.js";
 import * as HandHistory from "./hand-history/index.js";
+import * as Seat from "./seat.js";
 import * as TournamentSummary from "./tournament-summary.js";
 import { tick, shouldTickBeRunning } from "./game-tick.js";
 import { createLog, emitLog } from "../logger.js";
@@ -244,11 +245,7 @@ function startHandEvent(game, playerCount) {
  */
 function recordDealtCards(game) {
   for (const seat of game.seats) {
-    if (
-      !seat.empty &&
-      (!seat.sittingOut || seat.bet > 0) &&
-      seat.cards.length > 0
-    ) {
+    if (!seat.empty && Seat.isDealtIn(seat) && seat.cards.length > 0) {
       HandHistory.recordDealtCards(game.id, seat.player.id, seat.cards);
     }
   }

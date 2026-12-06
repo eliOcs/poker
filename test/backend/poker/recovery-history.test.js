@@ -4,7 +4,7 @@ import { rm, writeFile } from "node:fs/promises";
 import { recoverGameFromHistory } from "../../../src/backend/poker/recovery.js";
 import * as Game from "../../../src/backend/poker/game.js";
 import { createTempDataDir, restoreDataDir } from "../temp-data-dir.js";
-import { seatView, spectatorView } from "./test-helpers.js";
+import { rankingOf, seatView, spectatorView } from "./test-helpers.js";
 
 /** @type {string} */
 let dataDir;
@@ -145,6 +145,30 @@ describe("game recovery from hand history", () => {
 
     assert.ok(game);
     assert.deepEqual(seatedPlayers(game).slice(0, 3), ["p3", "p2", undefined]);
+  });
+
+  it("takes a cash player's buy-in from the first hand they were dealt into", async () => {
+    const waiting = foldedHand(1, [
+      { id: "p2", seat: 2 },
+      { id: "p3", seat: 3 },
+    ]);
+    waiting.players.push({
+      id: "p1",
+      seat: 1,
+      name: "p1",
+      starting_stack: 0,
+      is_sitting_out: true,
+    });
+    const game = await recover("waited", [
+      waiting,
+      foldedHand(2, [
+        { id: "p1", seat: 1, stack: 50 },
+        { id: "p2", seat: 2, stack: 99 },
+      ]),
+    ]);
+
+    assert.ok(game);
+    assert.equal(rankingOf(game, 0).totalBuyIn, 5000);
   });
 
   for (const [type, speed, durationMinutes] of /** @type {const} */ ([

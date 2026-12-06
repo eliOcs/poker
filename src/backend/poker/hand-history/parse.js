@@ -103,20 +103,22 @@ function parseGameNumber(value, expectedGameId) {
 }
 
 /**
- * @typedef {{ id: Id, seat: SeatIndex, name: string | null, starting_stack: Cents }} ParsedOHHPlayer
+ * @typedef {{ id: Id, seat: SeatIndex, name: string | null, starting_stack: Cents, is_sitting_out?: true }} ParsedOHHPlayer
  */
 
 /**
  * @param {unknown} raw
  * @param {string} gameNumber
  * @param {import("../seat-index.js").TableSize} tableSize
- * @returns {{ players: ParsedOHHPlayer[], playerIds: Set<Id> }}
+ * @returns {{ players: ParsedOHHPlayer[], dealtInIds: Set<Id> }}
  */
 function parseRecordedPlayers(raw, gameNumber, tableSize) {
   /** @type {Set<number>} */
   const seenSeats = new Set();
   /** @type {Set<Id>} */
   const playerIds = new Set();
+  /** @type {Set<Id>} */
+  const dealtInIds = new Set();
   const players = parseArray(raw, `players in ${gameNumber}`).map((entry) => {
     const p = parseRecord(entry, `player in ${gameNumber}`);
     const id = parseNonEmptyString(p.id, `player.id in ${gameNumber}`);
@@ -135,6 +137,12 @@ function parseRecordedPlayers(raw, gameNumber, tableSize) {
       );
     }
     seenSeats.add(seat);
+    const sittingOut =
+      parseOptionalBoolean(
+        p.is_sitting_out ?? undefined,
+        `player.is_sitting_out in ${gameNumber}`,
+      ) === true;
+    if (!sittingOut) dealtInIds.add(id);
     return {
       id,
       seat,
@@ -143,29 +151,34 @@ function parseRecordedPlayers(raw, gameNumber, tableSize) {
         p.starting_stack,
         `starting_stack in ${gameNumber}`,
       ),
+      ...(sittingOut ? { is_sitting_out: /** @type {const} */ (true) } : {}),
     };
   });
-  if (players.length < MIN_TABLE_SIZE) {
-    throw new Error(`fewer than ${MIN_TABLE_SIZE} players in ${gameNumber}`);
+  if (dealtInIds.size < MIN_TABLE_SIZE) {
+    throw new Error(
+      `fewer than ${MIN_TABLE_SIZE} players dealt in ${gameNumber}`,
+    );
   }
-  return { players, playerIds };
+  return { players, dealtInIds };
 }
 
 /**
  * @param {unknown} entry
  * @param {string} gameNumber
- * @param {Set<Id>} playerIds
+ * @param {Set<Id>} dealtInIds
  * @returns {ParsedOHHAction}
  */
-function parseRecordedAction(entry, gameNumber, playerIds) {
+function parseRecordedAction(entry, gameNumber, dealtInIds) {
   const a = parseRecord(entry, `action in ${gameNumber}`);
   const action = parseNonEmptyString(a.action, `action tag in ${gameNumber}`);
   const player_id = parseNonEmptyString(
     a.player_id,
     `action.player_id in ${gameNumber}`,
   );
-  if (!playerIds.has(player_id)) {
-    throw new Error(`unknown action player_id ${player_id} in ${gameNumber}`);
+  if (!dealtInIds.has(player_id)) {
+    throw new Error(
+      `action by ${player_id}, who was not dealt in, in ${gameNumber}`,
+    );
   }
   const action_number = parseIntAtLeast(
     a.action_number,
@@ -245,10 +258,10 @@ function checkBoardCards(value, street, gameNumber) {
 /**
  * @param {unknown} raw
  * @param {string} gameNumber
- * @param {Set<Id>} playerIds
+ * @param {Set<Id>} dealtInIds
  * @returns {ParsedOHHRound[]}
  */
-function parseRecordedRounds(raw, gameNumber, playerIds) {
+function parseRecordedRounds(raw, gameNumber, dealtInIds) {
   const seenStreets = new Set();
   const rounds = parseArray(raw, `rounds in ${gameNumber}`).map((entry) => {
     const r = parseRecord(entry, `round in ${gameNumber}`);
@@ -260,7 +273,7 @@ function parseRecordedRounds(raw, gameNumber, playerIds) {
       id: parseIntAtLeast(r.id, 0, `round.id in ${gameNumber}`),
       street,
       actions: parseArray(r.actions, `actions in ${gameNumber}`).map((act) =>
-        parseRecordedAction(act, gameNumber, playerIds),
+        parseRecordedAction(act, gameNumber, dealtInIds),
       ),
     };
   });
@@ -275,10 +288,10 @@ function parseRecordedRounds(raw, gameNumber, playerIds) {
 /**
  * @param {unknown} raw
  * @param {string} gameNumber
- * @param {Set<Id>} playerIds
+ * @param {Set<Id>} dealtInIds
  * @returns {ParsedOHHPot[]}
  */
-function parseRecordedPots(raw, gameNumber, playerIds) {
+function parseRecordedPots(raw, gameNumber, dealtInIds) {
   const ctx = `in ${gameNumber}`;
   return parseArray(raw, `pots ${ctx}`).map((entry) => {
     const pot = parseRecord(entry, `pot ${ctx}`);
@@ -290,8 +303,10 @@ function parseRecordedPots(raw, gameNumber, playerIds) {
           w.player_id,
           `win.player_id ${ctx}`,
         );
-        if (!playerIds.has(player_id)) {
-          throw new Error(`unknown win.player_id ${player_id} ${ctx}`);
+        if (!dealtInIds.has(player_id)) {
+          throw new Error(
+            `pot won by ${player_id}, who was not dealt in, ${ctx}`,
+          );
         }
         return {
           player_id,
@@ -651,13 +666,13 @@ export function parseRecordedHand(raw, expectedGameId) {
     `dealer_seat in ${game_number}`,
   );
   const blinds = parseBlinds(h, game_number);
-  const { players, playerIds } = parseRecordedPlayers(
+  const { players, dealtInIds } = parseRecordedPlayers(
     h.players,
     game_number,
     table_size,
   );
-  const rounds = parseRecordedRounds(h.rounds, game_number, playerIds);
-  const pots = parseRecordedPots(h.pots, game_number, playerIds);
+  const rounds = parseRecordedRounds(h.rounds, game_number, dealtInIds);
+  const pots = parseRecordedPots(h.pots, game_number, dealtInIds);
   const contributions = validateHandAccounting(
     players,
     rounds,

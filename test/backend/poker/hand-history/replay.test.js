@@ -131,6 +131,28 @@ describe("hand-history replay", () => {
     assert.equal(occupiedSeat(start.view, "player1").stack, 100000);
   });
 
+  it("shows a player sitting out of the hand as sitting out, without cards", () => {
+    const players = [
+      ...createHand().players,
+      {
+        id: "player3",
+        seat: 2,
+        name: "Carol",
+        starting_stack: 1000,
+        is_sitting_out: true,
+      },
+    ];
+    const { view, replay } = createReplay(createHand({ players }));
+
+    for (const shown of [view, replay.steps[0].view]) {
+      const carol = occupiedSeat(shown, "player3");
+      assert.equal(carol.sittingOut, true);
+      assert.deepEqual(carol.cards, []);
+      assert.equal(carol.netResult, undefined);
+      assert.equal(occupiedSeat(shown, "player2").sittingOut, false);
+    }
+  });
+
   it("marks the dealer's seat as the button in every step", () => {
     const { replay } = createReplay(createHand({ dealer_seat: 1 }));
 

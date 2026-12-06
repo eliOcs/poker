@@ -37,6 +37,14 @@ function foldedHand() {
   };
 }
 
+const sittingOut = {
+  id: "p3",
+  seat: 3,
+  name: "Carol",
+  starting_stack: 100,
+  is_sitting_out: true,
+};
+
 /** @param {unknown[]} cards */
 function flop(cards) {
   return { id: 1, street: "Flop", cards, actions: [] };
@@ -131,11 +139,29 @@ const REFUSED = [
     (h) => (h.players[1].seat = 1),
     /invalid player.seat 1/,
   ],
-  ["a single player", (h) => h.players.pop(), /fewer than 2 players/],
+  ["a single player", (h) => h.players.pop(), /fewer than 2 players dealt in/],
+  [
+    "a sitting-out flag that is not true or false",
+    (h) => (h.players[1].is_sitting_out = "yes"),
+    /invalid player.is_sitting_out/,
+  ],
+  [
+    "an action by a player sitting out of the hand",
+    (h) => {
+      h.players.push(sittingOut);
+      h.rounds[0].actions[2].player_id = "p3";
+    },
+    /action by p3, who was not dealt in/,
+  ],
+  [
+    "a single player dealt in",
+    (h) => (h.players[1].is_sitting_out = true),
+    /fewer than 2 players dealt in/,
+  ],
   [
     "an action by someone not at the table",
     (h) => (h.rounds[0].actions[2].player_id = "p9"),
-    /unknown action player_id p9/,
+    /action by p9, who was not dealt in/,
   ],
   [
     "an unknown action",
@@ -156,7 +182,7 @@ const REFUSED = [
   [
     "a pot won by someone not at the table",
     (h) => (h.pots[0].player_wins[0].player_id = "p9"),
-    /unknown win.player_id p9/,
+    /pot won by p9, who was not dealt in/,
   ],
   [
     "a pot paid out differently from its amount",
@@ -355,6 +381,18 @@ describe("parsing a recorded hand", () => {
       seat: 1,
       name: "Bob",
       starting_stack: 10000,
+    });
+  });
+
+  it("reads a player sitting out of the hand", () => {
+    const hand = parseChanged((h) => h.players.push(sittingOut));
+
+    assert.deepEqual(hand.players[2], {
+      id: "p3",
+      seat: 2,
+      name: "Carol",
+      starting_stack: 10000,
+      is_sitting_out: true,
     });
   });
 

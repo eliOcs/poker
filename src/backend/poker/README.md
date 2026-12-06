@@ -132,6 +132,10 @@ from 1, as players do, while memory uses the 0-based `SeatIndex` of
 `parse.js` for recovery) convert, so the rest of the code never adds or
 subtracts 1.
 
+A hand lists everyone at the table, as the spec asks, and marks those sitting
+out of it with `is_sitting_out`. Recovery seats them from that, and profiles
+count, date and link only the hands a player was dealt into.
+
 A hand is written only once it has finished completely, after every player's
 show-or-muck choice, so its record holds every show and muck. A choice still
 open when the next hand's countdown clears the table, or when a bot table

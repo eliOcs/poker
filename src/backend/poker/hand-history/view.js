@@ -40,6 +40,7 @@ import { HIDDEN } from "../deck.js";
  * @property {import('../seat-index.js').SeatIndex} seat
  * @property {string|null} name
  * @property {Cents} starting_stack
+ * @property {true} [is_sitting_out]
  */
 
 /**
@@ -471,19 +472,19 @@ function buildOccupiedSeat(
   const playerName = playerDisplayName(player);
   const displayName = playerName;
 
+  /** @type {HistoryViewSeat} */
   const seat = {
     empty: false,
     player: { id: player.id, name: displayName },
     stack: startingStack,
     cards: playerCards.get(player.id) ?? [],
-    netResult,
-    endingStack,
+    ...(player.is_sitting_out ? {} : { netResult, endingStack }),
     isWinner,
     winningCards: isWinner ? winnerWinningCards.get(player.id) : undefined,
     isCurrentPlayer,
     folded: false,
     allIn: false,
-    sittingOut: false,
+    sittingOut: player.is_sitting_out === true,
     disconnected: false,
     isActing: false,
   };

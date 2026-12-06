@@ -4,6 +4,7 @@ import { writeHandToFile } from "./io.js";
 import { toDollars } from "./to-cents.js";
 import * as Tournament from "../../../shared/tournament.js";
 import { FIRST_SEAT, seatIndex } from "../seat-index.js";
+import * as Seat from "../seat.js";
 
 // Re-export from io.js (only non-currency-conversion functions)
 export { getHand, getAllHands } from "./io.js";
@@ -24,6 +25,7 @@ export { getHandReplay } from "./replay.js";
 
 /**
  * @typedef {import('../types.js').Cents} Cents
+ * @typedef {import('../../id.js').Id} Id
  * @typedef {import('../game.js').Game} Game
  * @typedef {import('../deck.js').Card} Card
  * @typedef {import('../seat.js').OccupiedSeat} OccupiedSeat
@@ -77,7 +79,7 @@ export { getHandReplay } from "./replay.js";
  * @property {number} small_blind_amount
  * @property {number} big_blind_amount
  * @property {number} ante_amount
- * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: number }>} players
+ * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: number, is_sitting_out?: true }>} players
  * @property {OHHRound[]} rounds
  * @property {Array<{ number: number, amount: number, winning_hand: string|null, winning_cards?: string[], player_wins: Array<{ player_id: string, win_amount: number, contributed_rake: number }> }>} pots
  * @property {boolean} [tournament] - True if this is a tournament hand
@@ -113,7 +115,7 @@ export { getHandReplay } from "./replay.js";
  * @property {string} [startTime]
  * @property {string} tableName
  * @property {string} tableHandle
- * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: Cents }>} players
+ * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: Cents, is_sitting_out?: true }>} players
  * @property {import('../seat-index.js').SeatIndex} dealerSeat
  * @property {{ ante: Cents, small: Cents, big: Cents }} blinds
  * @property {Map<string, Card[]>} boardByStreet
@@ -196,24 +198,40 @@ export function startHand(game) {
     delete recorder.tournament;
   }
 
-  // Capture players at hand start
-  recorder.players = [];
-  for (let i = 0; i < game.seats.length; i++) {
-    const seat = /** @type {import('../seat.js').Seat} */ (game.seats[i]);
-    if (!seat.empty) {
-      const occupiedSeat = /** @type {import('../seat.js').OccupiedSeat} */ (
-        seat
-      );
-      if (!occupiedSeat.sittingOut || occupiedSeat.bet > 0) {
-        recorder.players.push({
-          id: occupiedSeat.player.id,
-          seat: seatIndex(i),
-          name: occupiedSeat.player.name ?? null,
-          starting_stack: occupiedSeat.stack + occupiedSeat.bet, // Include any posted blinds
-        });
-      }
-    }
+  recorder.players = recordPlayersAtTable(game);
+}
+
+/**
+ * Everyone at the table when the hand is dealt, as the OHH spec asks,
+ * marking those sitting out of it, even without chips.
+ * @param {Game} game
+ * @returns {Recorder["players"]}
+ */
+function recordPlayersAtTable(game) {
+  /** @type {Recorder["players"]} */
+  const players = [];
+  for (const [i, seat] of game.seats.entries()) {
+    if (seat.empty) continue;
+    const dealtIn = Seat.isDealtIn(seat);
+    players.push({
+      id: seat.player.id,
+      seat: seatIndex(i),
+      name: seat.player.name ?? null,
+      starting_stack: seat.stack + seat.bet, // Include any posted blinds
+      ...(dealtIn ? {} : { is_sitting_out: /** @type {const} */ (true) }),
+    });
   }
+  return players;
+}
+
+/**
+ * @param {OHHHand} hand
+ * @param {Id} playerId
+ */
+export function wasDealtIn(hand, playerId) {
+  return hand.players.some(
+    (player) => player.id === playerId && !player.is_sitting_out,
+  );
 }
 
 /**

@@ -8,6 +8,7 @@ import {
 } from "./poker/hand-history/io.js";
 import { getUserAvatarRevision } from "./avatar.js";
 import { isBotTableHand } from "./bot-roster.js";
+import { wasDealtIn } from "./poker/hand-history/index.js";
 import { getTournamentNetWinnings } from "./mtt-view.js";
 
 /**
@@ -183,6 +184,27 @@ function parseHandNumber(hand) {
 }
 
 /**
+ * @param {OHHHand[]} hands - at least one
+ * @returns {OHHHand}
+ */
+function latestHand(hands) {
+  return hands.reduce((latest, hand) =>
+    isLater(hand, latest) ? hand : latest,
+  );
+}
+
+/**
+ * @param {OHHHand} hand
+ * @param {OHHHand} other
+ */
+function isLater(hand, other) {
+  if (hand.start_date_utc !== other.start_date_utc) {
+    return hand.start_date_utc > other.start_date_utc;
+  }
+  return parseHandNumber(hand) > parseHandNumber(other);
+}
+
+/**
  * @param {OHHHand[]} hands
  * @param {string} playerId
  * @returns {string|void}
@@ -325,13 +347,10 @@ async function summarizeTableHistory(tableLink, playerId, getLiveTournament) {
   const hands = await readHandsFromFile(tableLink.tableId);
   // Practice against bots is not a result: profiles show games with people.
   if (hands.some(isBotTableHand)) return;
-  const playerHands = hands.filter((hand) =>
-    hand.players.some((player) => player.id === playerId),
-  );
+  const playerHands = hands.filter((hand) => wasDealtIn(hand, playerId));
   if (playerHands.length === 0) return;
 
-  // Hands are appended to their file as they finish.
-  const lastPlayedHand = /** @type {OHHHand} */ (playerHands.at(-1));
+  const lastPlayedHand = latestHand(playerHands);
 
   const gameType = resolveGameType(playerHands);
   const netWinnings = await calculateTableNetResult(
@@ -353,12 +372,8 @@ async function summarizeTableHistory(tableLink, playerId, getLiveTournament) {
       gameType,
       netWinnings,
       handsPlayed: playerHands.length,
-      lastPlayedAt:
-        tableLink.lastPlayedAt !== new Date(0).toISOString()
-          ? tableLink.lastPlayedAt
-          : lastPlayedHand.start_date_utc,
-      lastHandNumber:
-        tableLink.lastHandNumber || parseHandNumber(lastPlayedHand),
+      lastPlayedAt: lastPlayedHand.start_date_utc,
+      lastHandNumber: parseHandNumber(lastPlayedHand),
     },
   };
 }
@@ -390,24 +405,25 @@ async function summarizeMttHistory(
           },
         ];
 
-  /** @type {OHHHand[]} */
-  const playerHands = [];
-  for (const tableLink of sourceTableLinks) {
-    const hands = await readHandsFromFile(tableLink.tableId);
-    playerHands.push(
-      ...hands.filter((hand) =>
-        hand.players.some((player) => player.id === playerId),
-      ),
-    );
+  /** @type {Map<OHHHand, Id>} */
+  const tableOfHand = new Map();
+  for (const { tableId } of sourceTableLinks) {
+    const hands = await readHandsFromFile(tableId);
+    for (const hand of hands.filter((h) => wasDealtIn(h, playerId))) {
+      tableOfHand.set(hand, tableId);
+    }
   }
+  const playerHands = [...tableOfHand.keys()];
 
   if (playerHands.length === 0) return;
+  const lastPlayedHand = latestHand(playerHands);
+  const lastTableId = /** @type {Id} */ (tableOfHand.get(lastPlayedHand));
 
   return {
     hands: playerHands,
     recentGame: {
-      gameId: tournamentLink.lastTableId,
-      tableId: tournamentLink.lastTableId,
+      gameId: lastTableId,
+      tableId: lastTableId,
       tournamentId: tournamentLink.tournamentId,
       gameType: "mtt",
       netWinnings: await calculateMttNetResult(
@@ -416,8 +432,8 @@ async function summarizeMttHistory(
         getLiveTournament,
       ),
       handsPlayed: playerHands.length,
-      lastPlayedAt: tournamentLink.lastPlayedAt,
-      lastHandNumber: tournamentLink.lastHandNumber,
+      lastPlayedAt: lastPlayedHand.start_date_utc,
+      lastHandNumber: parseHandNumber(lastPlayedHand),
     },
   };
 }

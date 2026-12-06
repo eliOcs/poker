@@ -45,7 +45,7 @@ import { findBot, isBotTableHand } from "../bot-roster.js";
  * @typedef {object} RecoveryTracker
  * @property {Map<number, RecoveredSeatState>} seatsByIndex
  * @property {Map<Id, number>} seatByPlayerId
- * @property {Map<Id, Cents>} initialStackByPlayer
+ * @property {Map<Id, Cents>} buyInByPlayer
  * @property {Map<Id, number>} handsPlayedByPlayer
  */
 
@@ -135,31 +135,36 @@ function createRecoveryTracker() {
   return {
     seatsByIndex: new Map(),
     seatByPlayerId: new Map(),
-    initialStackByPlayer: new Map(),
+    buyInByPlayer: new Map(),
     handsPlayedByPlayer: new Map(),
   };
 }
 
 /**
  * @param {RecoveryTracker} tracker
- * @param {Id} playerId
- * @param {Cents} startingStack
+ * @param {ParsedRecordedHand["players"][number]} player
+ * @returns {Cents}
  */
-function ensureInitialStack(tracker, playerId, startingStack) {
-  if (!tracker.initialStackByPlayer.has(playerId)) {
-    tracker.initialStackByPlayer.set(playerId, startingStack);
+function countBuyIn(tracker, player) {
+  const firstDealtIn =
+    !player.is_sitting_out && !tracker.handsPlayedByPlayer.get(player.id);
+  if (firstDealtIn || !tracker.buyInByPlayer.has(player.id)) {
+    tracker.buyInByPlayer.set(player.id, player.starting_stack);
   }
+  return /** @type {Cents} */ (tracker.buyInByPlayer.get(player.id));
 }
 
 /**
  * @param {RecoveryTracker} tracker
- * @param {Id} playerId
+ * @param {ParsedRecordedHand["players"][number]} player
+ * @returns {number} the hands the player has been dealt into so far
  */
-function incrementHandsPlayed(tracker, playerId) {
-  tracker.handsPlayedByPlayer.set(
-    playerId,
-    (tracker.handsPlayedByPlayer.get(playerId) ?? 0) + 1,
-  );
+function countHandPlayed(tracker, player) {
+  const handsPlayed =
+    (tracker.handsPlayedByPlayer.get(player.id) ?? 0) +
+    (player.is_sitting_out ? 0 : 1);
+  tracker.handsPlayedByPlayer.set(player.id, handsPlayed);
+  return handsPlayed;
 }
 
 /**
@@ -192,23 +197,17 @@ function clearSeatIfReplaced(tracker, playerId, seatIndex) {
  * @param {Map<Id, Cents>} endingStacks
  */
 function upsertRecoveredSeat(tracker, player, endingStacks) {
-  const startingStack = player.starting_stack;
   const playerId = player.id;
 
   clearPreviousSeatIfMoved(tracker, playerId, player.seat);
   clearSeatIfReplaced(tracker, playerId, player.seat);
-  ensureInitialStack(tracker, playerId, startingStack);
-  incrementHandsPlayed(tracker, playerId);
+  const totalBuyIn = countBuyIn(tracker, player);
 
   const recovered = {
     playerId,
     stack: /** @type {Cents} */ (endingStacks.get(playerId)),
-    totalBuyIn: /** @type {Cents} */ (
-      tracker.initialStackByPlayer.get(playerId)
-    ),
-    handsPlayed: /** @type {number} */ (
-      tracker.handsPlayedByPlayer.get(playerId)
-    ),
+    totalBuyIn,
+    handsPlayed: countHandPlayed(tracker, player),
   };
   const playerName = player.name ?? undefined;
   if (playerName !== undefined) {
@@ -493,7 +492,9 @@ export function rebuildGameFromHistory(gameId, hands, summary) {
   if (isBotTableHand(lastHand)) return rebuildBotTable(gameId, hands, lastHand);
   const recoveredSeats = buildRecoveredSeatStates(hands);
   const playersInLastHand = new Set(
-    lastHand.players.map((player) => player.id),
+    lastHand.players
+      .filter((player) => !player.is_sitting_out)
+      .map((player) => player.id),
   );
   const shell = createGameShell(gameId, lastHand, summary);
   applyRecoveredSeats(

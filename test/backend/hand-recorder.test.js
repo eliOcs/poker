@@ -80,6 +80,18 @@ describe("hand recording", () => {
     ]);
   });
 
+  it("indexes a hand for a player who sat it out, as it names them", async () => {
+    const game = PokerGame.create({ kind: "cash" });
+    game.seats[2] = Seat.occupied({ id: "carol" }, 1000, true);
+
+    await record(game, 1, playedHand(game, "bob"));
+
+    assert.deepEqual(
+      Store.listPlayerTables("carol").map((table) => table.tableId),
+      [game.id],
+    );
+  });
+
   it("indexes a tournament hand under its tournament", async () => {
     const game = PokerGame.create({
       kind: "mtt",

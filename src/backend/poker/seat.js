@@ -130,6 +130,14 @@ export function recordDecisionFeedback(seat, feedback) {
 }
 
 /**
+ * A player sitting out is dealt in only when they owe a blind.
+ * @param {OccupiedSeat} seat
+ */
+export function isDealtIn(seat) {
+  return !seat.sittingOut || seat.bet > 0;
+}
+
+/**
  * Resets seat state for a new hand (keeps player and stack)
  * @param {OccupiedSeat} seat
  */

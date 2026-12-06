@@ -1,6 +1,7 @@
 import * as Deck from "./deck.js";
 import * as Betting from "./betting.js";
 import { nextRandom } from "./rng.js";
+import * as Seat from "./seat.js";
 
 /**
  * @typedef {import('./game.js').Game} Game
@@ -74,14 +75,14 @@ function postBlind(seat, blind) {
 export function* dealPreflop(game) {
   for (const seat of createSeatIterator(
     game,
-    (seat) => !seat.empty && (!seat.sittingOut || seat.bet > 0),
+    (seat) => !seat.empty && Seat.isDealtIn(seat),
   )) {
     seat.cards = [Deck.deal(game.deck, nextRandom(game))];
     yield;
   }
   for (const seat of createSeatIterator(
     game,
-    (seat) => !seat.empty && (!seat.sittingOut || seat.bet > 0),
+    (seat) => !seat.empty && Seat.isDealtIn(seat),
   )) {
     seat.cards.push(Deck.deal(game.deck, nextRandom(game)));
     yield;

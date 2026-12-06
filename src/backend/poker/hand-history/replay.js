@@ -304,7 +304,7 @@ function createReplaySeats(hand, playerId, filteredHoleCards) {
       isCurrentPlayer: player.id === playerId,
       folded: false,
       allIn: false,
-      sittingOut: false,
+      sittingOut: player.is_sitting_out === true,
       disconnected: false,
       isActing: false,
     };

@@ -41,7 +41,7 @@ import {
  * @property {number} small_blind_amount
  * @property {number} big_blind_amount
  * @property {number} ante_amount
- * @property {Array<{ id: string, seat: import('../seat-index.js').SeatNumber, name: string|null, starting_stack: number }>} players
+ * @property {Array<{ id: string, seat: import('../seat-index.js').SeatNumber, name: string|null, starting_stack: number, is_sitting_out?: unknown }>} players
  * @property {Array<Omit<OHHHand['rounds'][number], 'cards' | 'actions'> & { cards?: unknown, actions: Array<Omit<OHHHand['rounds'][number]['actions'][number], 'cards'> & { cards?: unknown }> }>} rounds
  * @property {Array<{ number: number, amount: number, winning_hand: string|null, winning_cards: string[]|null, player_wins: Array<{ player_id: string, win_amount: number, contributed_rake: number }> }>} pots
  * @property {boolean} [tournament]
@@ -121,15 +121,31 @@ function readSeats(hand) {
       table_size,
       `dealer_seat in ${game_number}`,
     ),
-    players: hand.players.map((p) => ({
+    players: hand.players.map(({ is_sitting_out, ...p }) => ({
       ...p,
       seat: parseSeatNumber(
         p.seat,
         table_size,
         `player.seat in ${game_number}`,
       ),
+      ...(readSittingOut(is_sitting_out ?? undefined, game_number)
+        ? { is_sitting_out: /** @type {const} */ (true) }
+        : {}),
     })),
   };
+}
+
+/**
+ * @param {unknown} value
+ * @param {string} gameNumber
+ * @returns {boolean}
+ */
+function readSittingOut(value, gameNumber) {
+  if (value === undefined) return false;
+  if (typeof value !== "boolean") {
+    throw new Error(`invalid player.is_sitting_out in ${gameNumber}`);
+  }
+  return value;
 }
 
 /**
