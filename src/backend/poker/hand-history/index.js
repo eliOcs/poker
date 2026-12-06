@@ -79,7 +79,7 @@ export { getHandReplay } from "./replay.js";
  * @property {number} small_blind_amount
  * @property {number} big_blind_amount
  * @property {number} ante_amount
- * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: number, is_sitting_out?: true }>} players
+ * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: number, is_sitting_out?: boolean }>} players
  * @property {OHHRound[]} rounds
  * @property {Array<{ number: number, amount: number, winning_hand: string|null, winning_cards?: string[], player_wins: Array<{ player_id: string, win_amount: number, contributed_rake: number }> }>} pots
  * @property {boolean} [tournament] - True if this is a tournament hand
@@ -115,7 +115,7 @@ export { getHandReplay } from "./replay.js";
  * @property {string} [startTime]
  * @property {string} tableName
  * @property {string} tableHandle
- * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: Cents, is_sitting_out?: true }>} players
+ * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: Cents, is_sitting_out: boolean }>} players
  * @property {import('../seat-index.js').SeatIndex} dealerSeat
  * @property {{ ante: Cents, small: Cents, big: Cents }} blinds
  * @property {Map<string, Card[]>} boardByStreet
@@ -212,13 +212,12 @@ function recordPlayersAtTable(game) {
   const players = [];
   for (const [i, seat] of game.seats.entries()) {
     if (seat.empty) continue;
-    const dealtIn = Seat.isDealtIn(seat);
     players.push({
       id: seat.player.id,
       seat: seatIndex(i),
       name: seat.player.name ?? null,
       starting_stack: seat.stack + seat.bet, // Include any posted blinds
-      ...(dealtIn ? {} : { is_sitting_out: /** @type {const} */ (true) }),
+      is_sitting_out: !Seat.isDealtIn(seat),
     });
   }
   return players;

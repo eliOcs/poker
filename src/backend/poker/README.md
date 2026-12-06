@@ -133,7 +133,11 @@ from 1, as players do, while memory uses the 0-based `SeatIndex` of
 subtracts 1.
 
 A hand lists everyone at the table, as the spec asks, and marks those sitting
-out of it with `is_sitting_out`. Recovery seats them from that, and profiles
+out of it with `is_sitting_out`, set to `false` for those dealt in. Recovery
+seats exactly the players the last hand lists, those sitting out of it
+sitting out. A hand where no player carries the flag was written before
+then and lists only the players dealt in, so from one of those recovery also seats the players
+earlier hands named whose seats no one took since. Profiles
 count, date and link only the hands a player was dealt into.
 
 A hand is written only once it has finished completely, after every player's

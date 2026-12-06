@@ -31,6 +31,7 @@ function foldedHand(number, players, options = {}) {
       seat,
       name: id,
       starting_stack: stack,
+      is_sitting_out: false,
     })),
     rounds: [
       {
@@ -145,6 +146,82 @@ describe("game recovery from hand history", () => {
 
     assert.ok(game);
     assert.deepEqual(seatedPlayers(game).slice(0, 3), ["p3", "p2", undefined]);
+  });
+
+  it("leaves out a player who left the table before its last hand", async () => {
+    const game = await recover("left", [
+      foldedHand(1, [
+        { id: "p1", seat: 1 },
+        { id: "p2", seat: 2 },
+        { id: "p3", seat: 3 },
+      ]),
+      foldedHand(2, [
+        { id: "p2", seat: 2 },
+        { id: "p1", seat: 1 },
+      ]),
+    ]);
+
+    assert.ok(game);
+    assert.deepEqual(seatedPlayers(game).slice(0, 3), ["p1", "p2", undefined]);
+  });
+
+  it("keeps a player missing from a last hand written before hands listed sitting-out players", async () => {
+    const [first, last] = [
+      foldedHand(1, [
+        { id: "p1", seat: 1 },
+        { id: "p2", seat: 2 },
+        { id: "p3", seat: 3 },
+      ]),
+      foldedHand(2, [
+        { id: "p2", seat: 2 },
+        { id: "p1", seat: 1 },
+      ]),
+    ].map((hand) => ({
+      ...hand,
+      players: hand.players.map(({ id, seat, name, starting_stack }) => ({
+        id,
+        seat,
+        name,
+        starting_stack,
+      })),
+    }));
+    const game = await recover("older", [first, last]);
+
+    assert.ok(game);
+    assert.deepEqual(seatedPlayers(game).slice(0, 3), ["p1", "p2", "p3"]);
+    assert.equal(seatView(game, 2).sittingOut, true);
+  });
+
+  it("leaves out a player who left before a last hand that flags only who sat out", async () => {
+    const left = foldedHand(1, [
+      { id: "p1", seat: 1 },
+      { id: "p2", seat: 2 },
+      { id: "p3", seat: 3 },
+    ]);
+    const last = foldedHand(2, [
+      { id: "p2", seat: 2 },
+      { id: "p1", seat: 1 },
+    ]);
+    last.players = [
+      { id: "p1", seat: 1, name: "p1", starting_stack: 99 },
+      { id: "p2", seat: 2, name: "p2", starting_stack: 101 },
+      {
+        id: "p4",
+        seat: 4,
+        name: "p4",
+        starting_stack: 0,
+        is_sitting_out: true,
+      },
+    ];
+    const game = await recover("flagged", [left, last]);
+
+    assert.ok(game);
+    assert.deepEqual(seatedPlayers(game).slice(0, 4), [
+      "p1",
+      "p2",
+      undefined,
+      "p4",
+    ]);
   });
 
   it("takes a cash player's buy-in from the first hand they were dealt into", async () => {

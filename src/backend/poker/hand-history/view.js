@@ -40,7 +40,7 @@ import { HIDDEN } from "../deck.js";
  * @property {import('../seat-index.js').SeatIndex} seat
  * @property {string|null} name
  * @property {Cents} starting_stack
- * @property {true} [is_sitting_out]
+ * @property {boolean} [is_sitting_out]
  */
 
 /**

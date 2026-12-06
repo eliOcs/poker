@@ -321,18 +321,28 @@ function getWinnerSeatIndex(game, summary) {
 /**
  * @param {PokerGame} game
  * @param {Map<number, RecoveredSeatState>} recoveredSeats
- * @param {Set<string>} playersInLastHand
+ * @param {ParsedRecordedHand["players"]} lastHandPlayers
  * @param {boolean} isTournament
  */
 function applyRecoveredSeats(
   game,
   recoveredSeats,
-  playersInLastHand,
+  lastHandPlayers,
   isTournament,
 ) {
+  const isFullRoster = lastHandPlayers.some(
+    (player) => player.is_sitting_out !== undefined,
+  );
+  const playersAtTable = new Set(lastHandPlayers.map(({ id }) => id));
+  const playersInLastHand = new Set(
+    lastHandPlayers
+      .filter((player) => !player.is_sitting_out)
+      .map((player) => player.id),
+  );
   for (let i = 0; i < game.seats.length; i += 1) {
     const recoveredSeat = recoveredSeats.get(i);
     if (!recoveredSeat) continue;
+    if (isFullRoster && !playersAtTable.has(recoveredSeat.playerId)) continue;
 
     const occupied = Seat.occupied(
       { id: recoveredSeat.playerId, name: recoveredSeat.name },
@@ -491,16 +501,11 @@ export function rebuildGameFromHistory(gameId, hands, summary) {
   const lastHand = /** @type {ParsedRecordedHand} */ (hands[hands.length - 1]);
   if (isBotTableHand(lastHand)) return rebuildBotTable(gameId, hands, lastHand);
   const recoveredSeats = buildRecoveredSeatStates(hands);
-  const playersInLastHand = new Set(
-    lastHand.players
-      .filter((player) => !player.is_sitting_out)
-      .map((player) => player.id),
-  );
   const shell = createGameShell(gameId, lastHand, summary);
   applyRecoveredSeats(
     shell.game,
     recoveredSeats,
-    playersInLastHand,
+    lastHand.players,
     shell.isTournament,
   );
   shell.game.button = getRecordedButton(

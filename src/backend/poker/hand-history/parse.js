@@ -103,7 +103,7 @@ function parseGameNumber(value, expectedGameId) {
 }
 
 /**
- * @typedef {{ id: Id, seat: SeatIndex, name: string | null, starting_stack: Cents, is_sitting_out?: true }} ParsedOHHPlayer
+ * @typedef {{ id: Id, seat: SeatIndex, name: string | null, starting_stack: Cents, is_sitting_out?: boolean }} ParsedOHHPlayer
  */
 
 /**
@@ -137,12 +137,11 @@ function parseRecordedPlayers(raw, gameNumber, tableSize) {
       );
     }
     seenSeats.add(seat);
-    const sittingOut =
-      parseOptionalBoolean(
-        p.is_sitting_out ?? undefined,
-        `player.is_sitting_out in ${gameNumber}`,
-      ) === true;
-    if (!sittingOut) dealtInIds.add(id);
+    const sittingOut = parseOptionalBoolean(
+      p.is_sitting_out ?? undefined,
+      `player.is_sitting_out in ${gameNumber}`,
+    );
+    if (sittingOut !== true) dealtInIds.add(id);
     return {
       id,
       seat,
@@ -151,7 +150,7 @@ function parseRecordedPlayers(raw, gameNumber, tableSize) {
         p.starting_stack,
         `starting_stack in ${gameNumber}`,
       ),
-      ...(sittingOut ? { is_sitting_out: /** @type {const} */ (true) } : {}),
+      ...(sittingOut === undefined ? {} : { is_sitting_out: sittingOut }),
     };
   });
   if (dealtInIds.size < MIN_TABLE_SIZE) {

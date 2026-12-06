@@ -121,7 +121,7 @@ describe("hand history files", () => {
       const [hand] = await readHandsFromFile(gameId);
       const [recorded] = await readRecordedHands(gameId);
       assert.equal(hand?.players[0]?.is_sitting_out, undefined);
-      assert.equal(recorded?.players[0]?.is_sitting_out, undefined);
+      assert.equal(recorded?.players[0]?.is_sitting_out, flag ?? undefined);
     });
   }
 

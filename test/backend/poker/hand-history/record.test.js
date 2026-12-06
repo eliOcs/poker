@@ -49,7 +49,7 @@ describe("recording who is at the table", () => {
     HandHistory.clearRecorder(game.id);
   });
 
-  it("lists a player sitting out of the hand as sitting out", () => {
+  it("marks whether each player at the table sat out of the hand", () => {
     game = createHeadsUpGame();
     game.seats[1] = Seat.occupied({ id: "player3" }, 5000, true);
     Game.startHand(game);
@@ -59,9 +59,9 @@ describe("recording who is at the table", () => {
     );
 
     assert.deepEqual(players, [
-      { id: "player1", is_sitting_out: undefined },
+      { id: "player1", is_sitting_out: false },
       { id: "player3", is_sitting_out: true },
-      { id: "player2", is_sitting_out: undefined },
+      { id: "player2", is_sitting_out: false },
     ]);
   });
 
