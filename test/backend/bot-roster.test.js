@@ -3,12 +3,12 @@ import assert from "node:assert";
 import { BOTS, getBotAvatar } from "../../src/backend/bot-roster.js";
 import { getAvatarRevision } from "../../src/backend/avatar.js";
 import { createGameRoutes } from "../../src/backend/game-routes.js";
-import { canonicalizeAvatar } from "../../src/shared/avatar.js";
+import { Avatar } from "../../src/backend/avatar.js";
 
 describe("bot roster", () => {
   it("gives every bot a valid avatar", () => {
     for (const { player, avatar } of BOTS) {
-      assert.deepStrictEqual(canonicalizeAvatar(avatar), avatar);
+      assert.deepStrictEqual(Avatar.parse(avatar), avatar);
       assert.strictEqual(player.avatarRevision, getAvatarRevision(avatar));
       assert.strictEqual(getBotAvatar(player.id), avatar);
     }

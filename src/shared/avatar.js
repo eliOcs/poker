@@ -5,38 +5,38 @@ export const AVATAR_SCHEMA_VERSION = 1;
  * @typedef {keyof typeof AVATAR_TYPES} AvatarPartId
  */
 
-export const SKIN_COLORS = [
+export const SKIN_COLORS = /** @type {const} */ ([
   "#f2c9a5",
   "#dda578",
   "#c98255",
   "#a7613f",
   "#78452f",
   "#4b2d25",
-];
-export const EYE_COLORS = [
+]);
+export const EYE_COLORS = /** @type {const} */ ([
   "#573b2e",
   "#a27342",
   "#3e7058",
   "#39758c",
   "#777781",
-];
-export const HAIR_COLORS = [
+]);
+export const HAIR_COLORS = /** @type {const} */ ([
   "#e3bc65",
   "#8d5a36",
   "#4a3028",
   "#211e25",
   "#77747b",
   "#b54835",
-];
-export const CLOTHES_COLORS = [
+]);
+export const CLOTHES_COLORS = /** @type {const} */ ([
   "#314c88",
   "#39758c",
   "#3e7058",
   "#b54835",
   "#8d5a36",
   "#77747b",
-];
-export const BACKGROUND_COLORS = [
+]);
+export const BACKGROUND_COLORS = /** @type {const} */ ([
   "#cc6666",
   "#de935f",
   "#f0c674",
@@ -44,9 +44,9 @@ export const BACKGROUND_COLORS = [
   "#8abeb7",
   "#81a2be",
   "#b294bb",
-];
+]);
 
-export const AVATAR_TYPES = {
+export const AVATAR_TYPES = /** @type {const} */ ({
   torso: ["torso"],
   clothes: ["shirt"],
   face: [
@@ -112,72 +112,7 @@ export const AVATAR_TYPES = {
     "goatee",
     "kungFu",
   ],
-};
-
-const PART_SCHEMAS = {
-  background: { color: BACKGROUND_COLORS },
-  torso: { type: AVATAR_TYPES.torso, position: [0], size: [0] },
-  clothes: {
-    type: AVATAR_TYPES.clothes,
-    position: [0],
-    size: [0],
-    color: CLOTHES_COLORS,
-  },
-  face: {
-    type: AVATAR_TYPES.face,
-    position: adjustmentValues(),
-    horizontalPosition: adjustmentValues(),
-    size: adjustmentValues(),
-    rotation: adjustmentValues(),
-    color: SKIN_COLORS,
-  },
-  eyes: {
-    type: AVATAR_TYPES.eyes,
-    position: adjustmentValues(),
-    spacing: adjustmentValues(),
-    rotation: adjustmentValues(),
-    size: adjustmentValues(),
-    color: EYE_COLORS,
-  },
-  eyebrows: {
-    type: AVATAR_TYPES.eyebrows,
-    position: adjustmentValues(),
-    spacing: adjustmentValues(),
-    size: adjustmentValues(),
-    color: HAIR_COLORS,
-  },
-  nose: {
-    type: AVATAR_TYPES.nose,
-    position: adjustmentValues(),
-    horizontalPosition: adjustmentValues(),
-    size: adjustmentValues(),
-  },
-  mouth: {
-    type: AVATAR_TYPES.mouth,
-    position: adjustmentValues(),
-    horizontalPosition: adjustmentValues(),
-    size: adjustmentValues(),
-  },
-  ears: {
-    type: AVATAR_TYPES.ears,
-    position: adjustmentValues(),
-    spacing: adjustmentValues(),
-    size: adjustmentValues(),
-  },
-  hair: {
-    type: AVATAR_TYPES.hair,
-    position: adjustmentValues(),
-    size: adjustmentValues(),
-    color: HAIR_COLORS,
-  },
-  facialHair: {
-    type: AVATAR_TYPES.facialHair,
-    position: adjustmentValues(),
-    horizontalPosition: adjustmentValues(),
-    size: adjustmentValues(),
-    color: HAIR_COLORS,
-  },
-};
+});
 
 export const DEFAULT_AVATAR = {
   schemaVersion: AVATAR_SCHEMA_VERSION,
@@ -219,103 +154,3 @@ export const DEFAULT_AVATAR = {
     color: "#4a3028",
   },
 };
-
-/**
- * A random avatar. Like the avatar maker's randomize button, it moves each
- * adjustment at most one step from the default, which keeps faces tidy.
- *
- * @param {() => number} random - Returns a number in [0, 1)
- * @returns {AvatarConfiguration}
- */
-export function randomAvatar(random) {
-  /** @param {readonly any[]} values */
-  const pick = (values) => values[Math.floor(random() * values.length)];
-  /** @type {Record<string, any>} */
-  const avatar = { schemaVersion: AVATAR_SCHEMA_VERSION };
-  for (const [partId, schema] of Object.entries(PART_SCHEMAS)) {
-    avatar[partId] = Object.fromEntries(
-      Object.entries(schema).map(([property, allowed]) => [
-        property,
-        pick(
-          allowed.filter(
-            (value) => typeof value !== "number" || Math.abs(value) <= 1,
-          ),
-        ),
-      ]),
-    );
-  }
-  return /** @type {AvatarConfiguration} */ (avatar);
-}
-
-/**
- * Validates avatar input and returns a canonical object with stable key order.
- * Legacy configurations without schemaVersion are upgraded to the current schema.
- *
- * @param {unknown} input
- * @returns {AvatarConfiguration}
- */
-export function canonicalizeAvatar(input) {
-  assertRecord(input, "avatar");
-  assertKeys(input, ["schemaVersion", ...Object.keys(PART_SCHEMAS)], "avatar", {
-    optional: ["schemaVersion"],
-  });
-  if (
-    input.schemaVersion !== undefined &&
-    input.schemaVersion !== AVATAR_SCHEMA_VERSION
-  ) {
-    throw new TypeError("avatar.schemaVersion is unsupported");
-  }
-
-  /** @type {Record<string, any>} */
-  const avatar = { schemaVersion: AVATAR_SCHEMA_VERSION };
-  const schemas = /** @type {[string, Record<string, any[]>][]} */ (
-    Object.entries(PART_SCHEMAS)
-  );
-  for (const [partId, schema] of schemas) {
-    const part = input[partId];
-    assertRecord(part, `avatar.${partId}`);
-    assertKeys(part, Object.keys(schema), `avatar.${partId}`);
-    avatar[partId] = {};
-    for (const [property, allowed] of Object.entries(schema)) {
-      const rawValue = part[property];
-      const value = property === "color" ? normalizeColor(rawValue) : rawValue;
-      if (!allowed.includes(value)) {
-        throw new TypeError(`avatar.${partId}.${property} is invalid`);
-      }
-      avatar[partId][property] = value;
-    }
-  }
-  return /** @type {AvatarConfiguration} */ (avatar);
-}
-
-function adjustmentValues() {
-  return [-2, -1, 0, 1, 2];
-}
-
-function normalizeColor(value) {
-  return typeof value === "string" ? value.toLowerCase() : value;
-}
-
-/**
- * @param {unknown} value
- * @param {string} path
- * @returns {asserts value is Record<string, any>}
- */
-function assertRecord(value, path) {
-  if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new TypeError(`${path} must be an object`);
-  }
-}
-
-function assertKeys(value, allowed, path, options = {}) {
-  const optional = new Set(options.optional ?? []);
-  for (const key of Object.keys(value)) {
-    if (!allowed.includes(key))
-      throw new TypeError(`${path}.${key} is unknown`);
-  }
-  for (const key of allowed) {
-    if (!optional.has(key) && !(key in value)) {
-      throw new TypeError(`${path}.${key} is required`);
-    }
-  }
-}

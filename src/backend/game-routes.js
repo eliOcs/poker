@@ -15,7 +15,6 @@ import {
 import { getTablePath } from "../shared/routes.js";
 import { sendTournamentStartEmail } from "./email.js";
 import { emailMttStart } from "./tournament-start-emails.js";
-import { canonicalizeAvatar } from "../shared/avatar.js";
 import { getAvatarRevision } from "./avatar.js";
 import { getBotAvatar } from "./bot-roster.js";
 import {
@@ -121,25 +120,9 @@ function withTournamentErrors(action, onError) {
 function updateUserSettings(settings, updates) {
   const { avatar, ...preferences } = updates;
   const nextSettings = { ...settings, ...preferences };
-  if (!("avatar" in updates)) return nextSettings;
-
   // eslint-disable-next-line no-restricted-syntax -- null removes the avatar
-  if (avatar === null) {
-    delete nextSettings.avatar;
-    return nextSettings;
-  }
-
-  try {
-    nextSettings.avatar = canonicalizeAvatar(avatar);
-  } catch (error) {
-    throw new HttpError(400, "Invalid avatar configuration", {
-      body: {
-        error: "Invalid avatar configuration",
-        status: 400,
-        detail: /** @type {Error} */ (error).message,
-      },
-    });
-  }
+  if (avatar === null) delete nextSettings.avatar;
+  else if (avatar) nextSettings.avatar = avatar;
   return nextSettings;
 }
 

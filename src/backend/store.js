@@ -4,7 +4,7 @@ import { mkdirSync } from "node:fs";
 import * as logger from "./logger.js";
 import { migrateStore } from "./store-migrations.js";
 import { runInTransaction } from "./sqlite-transaction.js";
-import { canonicalizeAvatar } from "../shared/avatar.js";
+import { Avatar } from "./avatar.js";
 import { getDataDir } from "./poker/hand-history/io.js";
 
 /**
@@ -398,7 +398,7 @@ function hydrateUserRow(row) {
 
   const settings = JSON.parse(/** @type {string} */ (row.settings));
   if (settings.avatar !== undefined) {
-    settings.avatar = canonicalizeAvatar(settings.avatar);
+    settings.avatar = Avatar.parse(settings.avatar);
   }
   return {
     id: /** @type {Id} */ (row.id),

@@ -1,5 +1,3 @@
-import { canonicalizeAvatar } from "../shared/avatar.js";
-
 /** @type {Map<string, Promise<import('../shared/avatar.js').AvatarConfiguration>>} */
 const avatarRequests = new Map();
 
@@ -22,7 +20,7 @@ export function loadPlayerAvatar(playerId, revision) {
       if (data.revision !== revision || !data.avatar) {
         throw new Error("Player avatar revision changed while loading");
       }
-      return canonicalizeAvatar(data.avatar);
+      return data.avatar;
     })
     .catch((error) => {
       avatarRequests.delete(key);

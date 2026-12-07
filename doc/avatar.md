@@ -8,12 +8,14 @@ later or re-rendered when sprites improve.
 
 ## Schema
 
-`src/shared/avatar.js` defines the versioned schema, and both sides import it.
-`canonicalizeAvatar()` is the boundary check. It runs on HTTP input and on
-database reads, rejects unknown keys and values, normalizes colors, orders
-fields, and upgrades older schema versions. Everything past that point trusts
-the configuration. Adding a style means changing the schema and the sprite
-mapping (`src/frontend/avatar-sprite-data.js`) together.
+`src/shared/avatar.js` defines the versioned styles and colors the avatar
+maker offers. The server's `Avatar` schema, built from them, is the boundary
+check. It runs on HTTP input and on database
+reads, rejects unknown keys and values, normalizes colors, orders fields, and
+upgrades older schema versions. Everything past that point trusts the
+configuration, including the browser, which draws what the server sends
+without checking it again. Adding a style means changing the styles and the
+sprite mapping (`src/frontend/avatar-sprite-data.js`) together.
 
 ## Storage and delivery
 

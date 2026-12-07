@@ -1,5 +1,4 @@
-import { randomAvatar } from "../shared/avatar.js";
-import { getAvatarRevision } from "./avatar.js";
+import { getAvatarRevision, randomAvatar } from "./avatar.js";
 import { mulberry32 } from "./poker/rng.js";
 
 /**

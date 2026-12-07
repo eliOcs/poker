@@ -40,7 +40,6 @@ import * as mttRouting from "./app-mtt-routing.js";
 import { appSignInActions } from "./app-sign-in-actions.js";
 import { appProfileActions, syncProfileDraft } from "./app-profile-actions.js";
 import { getAppModal, navigateApp } from "./app-navigation.js";
-import { canonicalizeAvatar } from "../shared/avatar.js";
 import { showToast } from "./app-toasts.js";
 import { holdsActiveSeat } from "./seat-utils.js";
 
@@ -278,7 +277,7 @@ class App extends LitElement {
     try {
       const res = await fetch("/api/users/me");
       if (res.ok) {
-        this.user = await readUserResponse(res);
+        this.user = await res.json();
       }
     } catch (error) {
       this.reportFrontendError(error);
@@ -310,7 +309,7 @@ class App extends LitElement {
         body: JSON.stringify(updates),
       });
       if (res.ok) {
-        this.user = await readUserResponse(res);
+        this.user = await res.json();
         this._settingsVolume = this.user.settings.volume;
         this._settingsVibration = this.user.settings.vibration;
         this._settingsAmountDisplay =
@@ -532,12 +531,3 @@ Object.assign(App.prototype, appProfileActions);
 Object.assign(App.prototype, appSignInActions);
 
 customElements.define("phg-app", App);
-
-/** @param {Response} response */
-async function readUserResponse(response) {
-  const user = await response.json();
-  if (user.settings.avatar !== undefined) {
-    user.settings.avatar = canonicalizeAvatar(user.settings.avatar);
-  }
-  return user;
-}

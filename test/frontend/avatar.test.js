@@ -22,22 +22,6 @@ describe("phg-avatar", () => {
     expect(paths.some((path) => path.includes("facial-hair"))).to.be.false;
   });
 
-  it("rejects invalid configurations received from the public API", async () => {
-    const avatar = structuredClone(DEFAULT_AVATAR);
-    delete avatar.face.type;
-    globalThis.fetch = async () => ({
-      ok: true,
-      json: async () => ({ revision: "invalid", avatar }),
-    });
-    let error;
-    try {
-      await loadPlayerAvatar("invalidplayer", "invalid");
-    } catch (caught) {
-      error = caught;
-    }
-    expect(error).to.be.instanceOf(TypeError);
-  });
-
   it("fetches a player revision only once", async () => {
     let requestCount = 0;
     globalThis.fetch = async (url) => {

@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
-import { canonicalizeAvatar, DEFAULT_AVATAR } from "../../src/shared/avatar.js";
+import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
+import { Avatar } from "../../src/backend/avatar.js";
 
 const fixtures = JSON.parse(
   readFileSync(new URL("./avatars.json", import.meta.url), "utf8"),
 );
 
 // Saved output from the avatar editor, randomized once with fixtures.seed.
-const avatars = fixtures.avatars.map(canonicalizeAvatar);
+const avatars = fixtures.avatars.map((avatar) => Avatar.parse(avatar));
 
 /** Keep each fixture player's appearance stable across pages and test order. */
 export function getCatalogAvatar(playerId) {
