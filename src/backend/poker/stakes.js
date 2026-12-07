@@ -15,3 +15,6 @@ export { PRESETS, DEFAULT };
 export function isValidPreset(blinds) {
   return PRESETS.some((p) => p.small === blinds.small && p.big === blinds.big);
 }
+
+/** How many big blinds a cash-game player may buy in for. */
+export const BUY_IN_BIG_BLINDS = { min: 20, max: 100 };

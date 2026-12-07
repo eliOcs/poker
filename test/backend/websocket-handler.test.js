@@ -314,16 +314,6 @@ describe("websocket-handler", () => {
 
     it("rejects card toggles outside a folded player's held choice", () => {
       const game = foldMidHand();
-      for (const card of [2, "1", undefined]) {
-        assert.throws(
-          () =>
-            processPokerAction(game, alice, "toggleShowCard", {
-              seat: 0,
-              card,
-            }),
-          /card must be 0 or 1/,
-        );
-      }
       assert.throws(
         () =>
           processPokerAction(game, carol, "toggleShowCard", {

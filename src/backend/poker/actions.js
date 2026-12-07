@@ -387,16 +387,13 @@ function showHoleCards(game, seat, selection) {
  * Flips one hole card between shown and mucked in a folded player's held
  * choice. The choice stays open until the hand ends.
  * @param {Game} game
- * @param {{ seat: number, card: unknown }} options
+ * @param {{ seat: number, card: 0 | 1 }} options
  */
 export function toggleShowCard(game, { seat, card }) {
   const seatObj = getOccupiedSeat(game, seat);
   const pendingShow = seatObj.pendingShow;
   if (!pendingShow) {
     throw new Error("can only choose cards to show after folding mid-hand");
-  }
-  if (card !== 0 && card !== 1) {
-    throw new Error("card must be 0 or 1");
   }
 
   pendingShow[card] = !pendingShow[card];

@@ -168,9 +168,8 @@ describe("ws-message-handler", () => {
     ctx.handler(JSON.stringify({ action: "sit", seat: 2, actionId: "" }));
 
     assert.equal(seatView(ctx.game, 2).empty, true);
-    assert.deepEqual(ctx.ws.sent, [
-      { error: { message: "actionId must not be empty" } },
-    ]);
+    assert.equal(ctx.ws.sent.length, 1);
+    assert.match(ctx.ws.sent[0].error.message, /must not be empty/);
   });
 
   it("rejects a pre-action from a player with no hand to play", () => {
@@ -226,27 +225,6 @@ describe("ws-message-handler", () => {
     ]);
   });
 
-  it("passes authenticated action context to a managed handler", () => {
-    let received;
-    const ctx = createHandlerContext({
-      handleManagedTableAction(...args) {
-        received = args;
-        return true;
-      },
-    });
-
-    ctx.handler(
-      JSON.stringify({ action: "managedAction", confirmation: true }),
-    );
-
-    assert.deepEqual(received, [
-      ctx.player,
-      ctx.game,
-      "managedAction",
-      { confirmation: true },
-    ]);
-  });
-
   it("does not dispatch or broadcast a handled action again", () => {
     const managedBroadcasts = [];
     const ctx = createHandlerContext({
@@ -256,23 +234,65 @@ describe("ws-message-handler", () => {
       },
     });
 
-    ctx.handler(JSON.stringify({ action: "managedAction" }));
+    ctx.handler(JSON.stringify({ action: "rebuy" }));
 
     assert.deepEqual(managedBroadcasts, [ctx.game.id]);
     assert.deepEqual(ctx.broadcasts, []);
     assert.deepEqual(ctx.ws.sent, []);
   });
 
-  it("preserves generic errors when a managed handler does not handle an action", () => {
+  it("refuses an action no client may send", () => {
+    let managed = false;
     const ctx = createHandlerContext({
-      handleManagedTableAction: () => false,
+      handleManagedTableAction: () => (managed = true),
     });
 
-    ctx.handler(JSON.stringify({ action: "unknownAction" }));
+    ctx.handler(JSON.stringify({ action: "endHand", actionId: "a1" }));
 
+    assert.equal(managed, false);
     assert.equal(ctx.broadcasts.length, 0);
     assert.equal(ctx.ws.sent.length, 1);
-    assert.match(ctx.ws.sent[0].error.message, /unknown action: unknownAction/);
+    assert.equal(ctx.ws.sent[0].actionId, "a1");
+    assert.match(ctx.ws.sent[0].error.message, /at action/);
+  });
+
+  it("refuses a buy-in outside the range the table offers", () => {
+    const ctx = createHandlerContext();
+    ctx.game.seats[0] = Seat.occupied(ctx.player, 0);
+    ctx.game.seats[0].sittingOut = true;
+
+    for (const amount of [19, 101, 1_000_000, "50"]) {
+      ctx.handler(JSON.stringify({ action: "buyIn", amount }));
+    }
+
+    assert.equal(seatView(ctx.game, 0).stack, 0);
+    assert.equal(ctx.ws.sent.length, 4);
+  });
+
+  it("refuses to toggle a card the player does not hold", () => {
+    const ctx = createHandlerContext();
+
+    for (const card of [2, "1", undefined]) {
+      ctx.handler(JSON.stringify({ action: "toggleShowCard", card }));
+    }
+
+    assert.deepEqual(
+      ctx.ws.sent.map(({ error }) => /at card/.test(error.message)),
+      [true, true, true],
+    );
+  });
+
+  it("refuses a bet that is not a whole number of cents, or is negative", () => {
+    const ctx = createHandlerContext();
+
+    for (const amount of ["500", 50.5, -100, undefined]) {
+      ctx.handler(JSON.stringify({ action: "bet", amount }));
+    }
+
+    assert.deepEqual(
+      ctx.ws.sent.map(({ error }) => /at amount/.test(error.message)),
+      [true, true, true, true],
+    );
   });
 
   it("rate limits and canonically logs handled actions", (t) => {
@@ -291,7 +311,7 @@ describe("ws-message-handler", () => {
       },
     });
 
-    ctx.handler(JSON.stringify({ action: "managedAction", amount: 500 }));
+    ctx.handler(JSON.stringify({ action: "rebuy", amount: 500 }));
 
     assert.deepEqual(
       calls.map((call) => call.type),
@@ -306,7 +326,7 @@ describe("ws-message-handler", () => {
     assert.match(consoleLog.mock.calls[0].arguments[0], /ws_action/);
   });
 
-  it("broadcasts a seated player's emote and ignores blank table talk", () => {
+  it("broadcasts a seated player's emote and refuses blank table talk", () => {
     const ctx = createHandlerContext();
     ctx.game.seats[0] = Seat.occupied(ctx.player, 1_000);
 
@@ -314,6 +334,7 @@ describe("ws-message-handler", () => {
     ctx.handler(JSON.stringify({ action: "emote", emoji: "  " }));
     ctx.handler(JSON.stringify({ action: "emote", emoji: 5 }));
     ctx.handler(JSON.stringify({ action: "chat", message: 5 }));
+    ctx.handler(JSON.stringify({ action: "chat", message: "   " }));
 
     assert.deepEqual(ctx.broadcasts, [
       {
@@ -324,6 +345,7 @@ describe("ws-message-handler", () => {
         emoji: "🎉",
       },
     ]);
+    assert.equal(ctx.ws.sent.filter(({ error }) => error).length, 4);
   });
 
   it("ignores table talk and pre-actions from a player without a seat", () => {
@@ -368,23 +390,23 @@ describe("ws-message-handler", () => {
       ctx.handler(JSON.stringify({ action: "preAction", ...preAction }));
 
       assert.equal(seatView(ctx.game, 0).preAction, undefined);
-      assert.deepEqual(ctx.ws.sent, [
-        { error: { message: "invalid pre-action" } },
-      ]);
+      assert.equal(ctx.ws.sent.length, 1);
+      assert.ok(ctx.ws.sent[0].error.message);
     });
   }
 
   for (const [field, message] of /** @type {const} */ ([
-    [{ actionId: 5 }, "actionId must be a string"],
-    [{ pingId: 5 }, "pingId must be a string"],
-    [{ pingId: " " }, "pingId must not be empty"],
+    [{ actionId: 5 }, /expected string[^]*at actionId/],
+    [{ pingId: 5 }, /expected string[^]*at pingId/],
+    [{ pingId: " " }, /must not be empty[^]*at pingId/],
   ])) {
     it(`refuses ${JSON.stringify(field)} at the boundary`, () => {
       const ctx = createHandlerContext();
 
       ctx.handler(JSON.stringify({ action: "ping", ...field }));
 
-      assert.deepEqual(ctx.ws.sent, [{ error: { message } }]);
+      assert.equal(ctx.ws.sent.length, 1);
+      assert.match(ctx.ws.sent[0].error.message, message);
     });
   }
 

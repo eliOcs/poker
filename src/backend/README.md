@@ -23,9 +23,9 @@ when they upgrade. If an authenticated client upgrades for a game or tournament
 that no longer exists (or another learner's private bot table), the server
 completes the upgrade and immediately closes the socket with application close
 code `4404` without attaching it, so the browser can tell a missing resource
-apart from a network drop. Clients send JSON intents with an `action` field;
-`ws-message-handler.js` validates and executes them. A player can only send
-the actions listed in `websocket-handler.js`. Messages name no seat: an action
+apart from a network drop. Clients send JSON intents with an `action` field.
+`client-message.js` lists every intent a client may send as a schema, and
+`ws-message-handler.js` parses each message against it, then executes it. Messages name no seat: an action
 always applies to the sender's own, so nobody can act for another player. The
 server pushes:
 

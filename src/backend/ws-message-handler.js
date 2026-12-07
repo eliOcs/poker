@@ -1,3 +1,4 @@
+import * as z from "zod";
 import * as Player from "./poker/player.js";
 import * as PokerGame from "./poker/game.js";
 import { canSetPreAction } from "./poker/pre-action.js";
@@ -5,6 +6,7 @@ import { createLog, emitLog, getSessionPlayerLogContext } from "./logger.js";
 import { applyGameAction } from "./websocket-handler.js";
 import { RateLimitError } from "./rate-limit.js";
 import { sendWebSocketJson } from "./ws-json.js";
+import { ClientMessage, MessageEnvelope } from "./client-message.js";
 
 /**
  * @typedef {import('./user.js').User} UserType
@@ -12,6 +14,7 @@ import { sendWebSocketJson } from "./ws-json.js";
  * @typedef {import('./poker/game.js').BroadcastMessage} BroadcastMessage
  * @typedef {import('./logger.js').Log} Log
  * @typedef {import('./ws-server.js').WebSocketServerParams} WebSocketServerParams
+ * @typedef {import('./client-message.js').ClientMessageType} ClientMessageType
  */
 
 /**
@@ -32,19 +35,11 @@ export function assignWsSessionContext(log, game, user) {
 /**
  * @param {Game} game
  * @param {UserType} user
- * @param {'emote'|'chat'} action
- * @param {Record<string, unknown>} args
+ * @param {Extract<ClientMessageType, { action: 'emote'|'chat' }>} message
  * @param {(message: BroadcastMessage) => void} broadcastGameMessage
  * @param {string} gameId
  */
-function handleSocialAction(
-  game,
-  user,
-  action,
-  args,
-  broadcastGameMessage,
-  gameId,
-) {
+function handleSocialAction(game, user, message, broadcastGameMessage, gameId) {
   if (!PokerGame.hasTableTalk(game)) {
     throw new Error("this table has no chat or emotes");
   }
@@ -52,40 +47,17 @@ function handleSocialAction(
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   if (seatIndex === undefined) return;
 
-  if (action === "emote") {
-    const emoji = typeof args.emoji === "string" ? args.emoji.trim() : "";
-    if (!emoji) return;
-    broadcastGameMessage({
-      type: "social",
-      gameId,
-      action: "emote",
-      seat: seatIndex,
-      emoji,
-    });
-    return;
-  }
-
-  const message =
-    typeof args.message === "string" ? args.message.trim().slice(0, 100) : "";
-  if (!message) return;
-  broadcastGameMessage({
-    type: "social",
-    gameId,
-    action: "chat",
-    seat: seatIndex,
-    message,
-  });
+  broadcastGameMessage({ type: "social", gameId, seat: seatIndex, ...message });
 }
 
 /**
  * @param {Game} game
  * @param {UserType} user
- * @param {string} action
- * @param {Record<string, unknown>} args
+ * @param {Extract<ClientMessageType, { action: 'preAction'|'clearPreAction' }>} message
  * @param {(gameId: string) => void} broadcastGameState
  * @param {string} gameId
  */
-function handlePreAction(game, user, action, args, broadcastGameState, gameId) {
+function handlePreAction(game, user, message, broadcastGameState, gameId) {
   const player = Player.fromUser(user);
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   if (seatIndex === undefined) return;
@@ -94,7 +66,7 @@ function handlePreAction(game, user, action, args, broadcastGameState, gameId) {
     game.seats[seatIndex]
   );
 
-  if (action === "clearPreAction") {
+  if (message.action === "clearPreAction") {
     delete seat.preAction;
     broadcastGameState(gameId);
     return;
@@ -104,21 +76,11 @@ function handlePreAction(game, user, action, args, broadcastGameState, gameId) {
     throw new Error("no pre-action to set now");
   }
 
-  seat.preAction = parsePreAction(args);
+  seat.preAction =
+    message.type === "checkFold"
+      ? { type: message.type }
+      : { type: message.type, amount: message.amount };
   broadcastGameState(gameId);
-}
-
-/**
- * @param {Record<string, unknown>} args
- * @returns {import('./poker/pre-action.js').PreAction}
- */
-function parsePreAction({ type, amount }) {
-  if (type === "checkFold") return { type };
-  if (type === "callAmount" && Number.isSafeInteger(amount)) {
-    const cents = /** @type {import("./poker/types.js").Cents} */ (amount);
-    if (cents >= 0) return { type, amount: cents };
-  }
-  throw new Error("invalid pre-action");
 }
 
 /**
@@ -150,35 +112,15 @@ function getRawMessageText(rawMessage) {
 }
 
 /**
- * @param {import("ws").RawData} rawMessage
- * @returns {{ action: string, actionId: string|undefined, args: Record<string, unknown> }}
+ * @template {z.ZodType} Schema
+ * @param {Schema} schema
+ * @param {unknown} data
+ * @returns {z.output<Schema>}
  */
-function parseActionMessage(rawMessage) {
-  /** @type {{ action: string, actionId?: unknown } & Record<string, unknown>} */
-  const messageData = JSON.parse(getRawMessageText(rawMessage));
-  const { action, actionId, ...args } = messageData;
-  if (actionId !== undefined && typeof actionId !== "string") {
-    throw new Error("actionId must be a string");
-  }
-  if (typeof actionId === "string" && !actionId.trim()) {
-    throw new Error("actionId must not be empty");
-  }
-  return { action, actionId, args };
-}
-
-/**
- * @param {Record<string, unknown>} args
- * @returns {string|undefined}
- */
-function parsePingId(args) {
-  const pingId = args.pingId;
-  if (pingId !== undefined && typeof pingId !== "string") {
-    throw new Error("pingId must be a string");
-  }
-  if (typeof pingId === "string" && !pingId.trim()) {
-    throw new Error("pingId must not be empty");
-  }
-  return pingId;
+function parseMessage(schema, data) {
+  const result = schema.safeParse(data);
+  if (!result.success) throw new Error(z.prettifyError(result.error));
+  return result.data;
 }
 
 /**
@@ -211,8 +153,7 @@ function sendActionError(ws, conn, actionId, message) {
  *   game: Game,
  *   player: import("./poker/seat.js").Player,
  *   user: UserType,
- *   action: string,
- *   args: Record<string, unknown>,
+ *   message: Exclude<ClientMessageType, { action: 'ping' }>,
  *   gameId: string,
  *   log: Log,
  *   broadcastGameMessage: WebSocketServerParams["broadcastGameMessage"],
@@ -224,16 +165,15 @@ function dispatchGameAction({
   game,
   player,
   user,
-  action,
-  args,
+  message,
   gameId,
   log,
   broadcastGameMessage,
   broadcastGameStateMessage,
   handleManagedTableAction,
 }) {
-  if (action === "emote" || action === "chat") {
-    handleSocialAction(game, user, action, args, broadcastGameMessage, gameId);
+  if (message.action === "emote" || message.action === "chat") {
+    handleSocialAction(game, user, message, broadcastGameMessage, gameId);
     log.context.game = {
       .../** @type {object} */ (log.context.game),
       handNumber: game.handNumber,
@@ -241,15 +181,8 @@ function dispatchGameAction({
     return;
   }
 
-  if (action === "preAction" || action === "clearPreAction") {
-    handlePreAction(
-      game,
-      user,
-      action,
-      args,
-      broadcastGameStateMessage,
-      gameId,
-    );
+  if (message.action === "preAction" || message.action === "clearPreAction") {
+    handlePreAction(game, user, message, broadcastGameStateMessage, gameId);
     log.context.game = {
       .../** @type {object} */ (log.context.game),
       handNumber: game.handNumber,
@@ -257,6 +190,7 @@ function dispatchGameAction({
     return;
   }
 
+  const { action, ...args } = message;
   if (handleManagedTableAction(player, game, action, args)) {
     log.context.game = {
       .../** @type {object} */ (log.context.game),
@@ -322,17 +256,18 @@ export function createMessageHandler({
         source: "ws-action",
       });
 
-      const parsed = parseActionMessage(rawMessage);
-      ({ actionId } = parsed);
-      const { action, args } = parsed;
+      const data = JSON.parse(getRawMessageText(rawMessage));
+      ({ actionId } = parseMessage(MessageEnvelope, data));
+      const message = parseMessage(ClientMessage, data);
+      const { action, ...args } = message;
       log.context.action = {
         name: action,
         ...(actionId && { actionId }),
         ...args,
       };
 
-      if (action === "ping") {
-        const pingId = parsePingId(args);
+      if (message.action === "ping") {
+        const { pingId } = message;
         sendWebSocketJson(ws, conn, {
           type: "pong",
           ...(pingId && { pingId }),
@@ -354,8 +289,7 @@ export function createMessageHandler({
         game,
         player,
         user,
-        action,
-        args,
+        message,
         gameId,
         log,
         broadcastGameMessage,

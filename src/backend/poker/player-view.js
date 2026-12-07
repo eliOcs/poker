@@ -10,6 +10,7 @@ import { riverOdds } from "./river-odds.js";
 import * as Ranking from "./ranking.js";
 import { HIDDEN } from "./deck.js";
 import { TIMER_INTERVAL } from "./game-constants.js";
+import { BUY_IN_BIG_BLINDS } from "./stakes.js";
 
 /**
  * @typedef {import('./types.js').Cents} Cents
@@ -412,7 +413,7 @@ function needsCashBuyIn(seat, game) {
  * @returns {PlayerAction}
  */
 function getBuyInAction(game) {
-  return { action: "buyIn", min: 20, max: 100, bigBlind: game.blinds.big };
+  return { action: "buyIn", ...BUY_IN_BIG_BLINDS, bigBlind: game.blinds.big };
 }
 
 /**
