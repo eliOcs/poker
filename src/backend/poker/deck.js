@@ -1,3 +1,5 @@
+import * as z from "zod";
+
 /** @typedef {'A' | '2' | '3' | '4' | '5' | '6' | '7' | '8' | '9' | 'T' | 'J' | 'Q' | 'K'} Rank */
 /** @typedef {'s' | 'h' | 'd' | 'c'} Suit */
 /** @typedef {`${Rank}${Suit}`} Card */
@@ -76,3 +78,5 @@ export function isValidCard(card) {
     suits.includes(/** @type {Suit} */ (suit))
   );
 }
+
+export const Card = z.enum(create());

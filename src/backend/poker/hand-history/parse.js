@@ -6,12 +6,8 @@ import {
   isContributionActionTag,
   recordContributionAction,
 } from "./contributions.js";
-import {
-  Card,
-  DollarsAsCents,
-  parseFileValue,
-  UtcTimestamp,
-} from "./ohh-values.js";
+import { Card } from "../deck.js";
+import { DollarsAsCents, parseFileValue, UtcTimestamp } from "./ohh-values.js";
 import {
   MIN_TABLE_SIZE,
   parseSeatNumber,

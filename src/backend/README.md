@@ -113,9 +113,10 @@ save that fails removes the previous one. A hand that fails to reach its history
 is logged, and later saves still hold the table as it is, so the history then
 misses that hand rather than the players their chips. A table not in memory is
 loaded from its save, the only record of its seats and stacks: a table with a
-history but no save, or a save it refuses, is logged and stays closed. A save is
-the server's own state, read by the code that wrote it, so loading checks only
-its format's version, raised when old saves no longer fit. A running Sit & Go's
+history but no save, or a save it refuses, is logged and stays closed. Loading
+checks the save's format version, raised when old saves no longer fit, then
+parses the table with a schema that leaves out
+what a table between hands never holds. A running Sit & Go's
 profile results rank its players from its save. Signing a guest in moves its seats in the saves too, even in the middle of a hand.
 Finished MTTs are rebuilt from their OTS summary for viewing. A running MTT is
 not restored after a restart.

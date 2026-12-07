@@ -15,6 +15,7 @@ import {
 } from "../../../src/backend/poker/saved-game.js";
 import { createHeadsUpGame, runClock, spectatorView } from "./test-helpers.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
+import { shouldTickBeRunning } from "../../../src/backend/poker/game-tick.js";
 import { createTempDataDir, restoreDataDir } from "../temp-data-dir.js";
 
 /** A Sit & Go two players sit at, one of them busted out. */
@@ -109,6 +110,90 @@ describe("saved games", () => {
       assert.throws(() => loadSavedGame(gameId), /does not fit this version/);
     }
   });
+
+  /**
+   * @typedef {{ level: number, small: number, big: number, ante: number }} SavedBlinds
+   * @typedef {object} SavedSitAndGo
+   * @property {number} button
+   * @property {{ stack: number }[]} seats
+   * @property {{ phase: string }} hand
+   * @property {{ startTime: string, level: number, blindLevels: SavedBlinds[] }} tournament
+   */
+  /** @type {[string, (game: SavedSitAndGo) => object, string][]} */
+  const MALFORMED = [
+    [
+      "a negative stack",
+      (g) => ({
+        ...g,
+        seats: g.seats.map((seat, i) =>
+          i === 0 ? { ...seat, stack: -1 } : seat,
+        ),
+      }),
+      "seats[0].stack",
+    ],
+    ["a button past the seats", (g) => ({ ...g, button: 6 }), "button"],
+    [
+      "a hand being played",
+      (g) => ({ ...g, hand: { ...g.hand, phase: "flop" } }),
+      "hand.phase",
+    ],
+    [
+      "a Sit & Go without its tournament",
+      (g) => ({ ...g, tournament: undefined }),
+      "tournament",
+    ],
+    [
+      "a start time that is not a time",
+      (g) => ({ ...g, tournament: { ...g.tournament, startTime: "noon" } }),
+      "tournament.startTime",
+    ],
+    [
+      "a level its schedule lacks",
+      (g) => ({ ...g, tournament: { ...g.tournament, level: 99 } }),
+      "tournament.level",
+    ],
+    [
+      "a gap in its blind schedule",
+      (g) => ({
+        ...g,
+        tournament: {
+          ...g.tournament,
+          blindLevels: g.tournament.blindLevels.filter((b) => b.level !== 2),
+        },
+      }),
+      "tournament.level",
+    ],
+  ];
+
+  it("restores a table between hands without a turn or runout left in its save", async () => {
+    const game = sitAndGo();
+    saveGame(game);
+    const saved = JSON.parse(await readFile(savedFile(game.id), "utf8"));
+    saved.game.hand.turn = { seat: 0, open: true };
+    saved.game.runout = { active: true, delayTicks: 1 };
+    saved.game.collectingBets = { active: true, delayTicks: 1 };
+    await writeFile(savedFile(game.id), JSON.stringify(saved));
+
+    const restored = loadSavedGame(game.id);
+
+    assert.ok(restored);
+    assert.equal(shouldTickBeRunning(restored), false);
+  });
+
+  for (const [what, change, path] of MALFORMED) {
+    it(`refuses a saved game with ${what}`, async () => {
+      const game = sitAndGo();
+      saveGame(game);
+      const saved = JSON.parse(await readFile(savedFile(game.id), "utf8"));
+      saved.game = change(saved.game);
+      await writeFile(savedFile(game.id), JSON.stringify(saved));
+
+      assert.throws(
+        () => loadSavedGame(game.id),
+        new RegExp(`→ at ${RegExp.escape(path)}$`, "m"),
+      );
+    });
+  }
 
   it("keeps the finished hand, which its history holds, out of the save", () => {
     const game = sitAndGo();

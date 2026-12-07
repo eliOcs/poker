@@ -7,6 +7,11 @@ import {
   writeFileSync,
 } from "node:fs";
 import { getDataDir } from "./hand-history/io.js";
+import * as z from "zod";
+import { Card } from "./deck.js";
+import { seatIndex } from "./seat-index.js";
+import { parseFileValue, UtcTimestamp } from "./hand-history/ohh-values.js";
+import * as Tournament from "../../shared/tournament.js";
 import * as Actions from "./actions.js";
 import { clearTable } from "./game-hand-lifecycle.js";
 import * as Seat from "./seat.js";
@@ -22,6 +27,123 @@ export const SAVED_GAME_VERSION = 1;
 
 /** Timers and the open hand log belong to the process that made them. */
 const PROCESS_KEYS = new Set(["tickTimer", "turnTimer", "handLog"]);
+
+const cents = z.int().min(0);
+const count = z.int().min(0);
+const SeatIndex = z.int().min(0).transform(seatIndex);
+
+/**
+ * A field the game always has but may leave undefined, which JSON leaves out.
+ * @template {z.ZodType} T
+ * @param {T} schema
+ */
+const unset = (schema) => schema.optional().transform((value) => value);
+
+const SavedPlayer = z.object({
+  id: z.string().min(1),
+  name: unset(z.string()),
+  avatarRevision: z.string().optional(),
+  bot: z.literal(true).optional(),
+});
+
+const SavedSeat = z.discriminatedUnion("empty", [
+  z.object({ empty: z.literal(true) }),
+  z.object({
+    empty: z.literal(false),
+    player: SavedPlayer,
+    stack: cents,
+    bet: cents,
+    totalInvested: cents,
+    totalBuyIn: cents,
+    handsPlayed: count,
+    cards: z.array(Card),
+    folded: z.boolean(),
+    allIn: z.boolean(),
+    sittingOut: z.boolean(),
+    pendingSitOut: z.boolean(),
+    missedBigBlind: z.boolean(),
+    disconnected: z.boolean(),
+    cardsRevealed: z.boolean(),
+    shownCards: z.tuple([z.boolean(), z.boolean()]),
+    bustedPosition: z.int().min(1).optional(),
+  }),
+]);
+
+const Blinds = z.object({ ante: cents, small: cents, big: cents });
+
+const SitAndGoState = z
+  .object({
+    kind: z.literal("sitngo"),
+    active: z.literal(true),
+    competitionId: z.string().min(1),
+    name: z.string(),
+    level: z.int().min(1),
+    levelTicks: count,
+    onBreak: z.boolean(),
+    pendingBreak: z.boolean(),
+    breakTicks: count,
+    startTime: unset(UtcTimestamp),
+    initialStack: cents,
+    winner: unset(z.int().min(0)),
+    buyIn: cents,
+    blindLevels: z.array(Blinds.extend({ level: z.int().min(1) })).min(1),
+    levelDurationTicks: z.int().positive(),
+    breakAfterLevels: z.array(z.int().min(1)),
+    breakDurationTicks: count,
+    durationMinutes: z.number().positive(),
+    speed: z.literal(
+      Tournament.TOURNAMENT_SPEED_PRESETS.map(({ value }) => value),
+    ),
+  })
+  .refine(
+    ({ blindLevels, level }) =>
+      blindLevels.every((blinds, i) => blinds.level === i + 1) &&
+      level <= blindLevels.length,
+    {
+      message: "the blind schedule does not count up to the current level",
+      path: ["level"],
+    },
+  );
+
+const gameFields = {
+  id: z.string().min(1),
+  running: z.boolean(),
+  button: SeatIndex,
+  blinds: Blinds,
+  tableName: unset(z.string()),
+  seats: z.array(SavedSeat).min(2),
+  deck: z.array(Card),
+  randomState: z.number().optional(),
+  board: z.object({ cards: z.array(Card) }),
+  hand: z.object({
+    phase: z.literal("waiting"),
+    collectedPot: cents,
+    currentBet: cents,
+    lastRaiseSize: cents,
+  }),
+  handNumber: count,
+  startingNextHand: z.boolean().optional(),
+  actionClock: z.object({ waitTicks: count, countdownTicks: count }),
+};
+
+/**
+ * A table as its save holds it: between hands, so without the state of a
+ * hand being played. A running MTT is not restored, so it has no save.
+ * @type {z.ZodType<Game>}
+ */
+const SavedGame = z
+  .discriminatedUnion("kind", [
+    z.object({ ...gameFields, kind: z.literal(["cash", "bots"]) }),
+    z.object({
+      ...gameFields,
+      kind: z.literal("sitngo"),
+      tournament: SitAndGoState,
+    }),
+  ])
+  .refine(({ button, seats }) => button < seats.length, {
+    message: "the button is not at the table",
+    path: ["button"],
+  });
 
 /** @param {Id} gameId */
 function savedGamePath(gameId) {
@@ -95,7 +217,7 @@ export function readSavedGame(gameId) {
   if (saved?.version !== SAVED_GAME_VERSION || saved.game?.id !== gameId) {
     throw new Error(`saved game ${gameId} does not fit this version`);
   }
-  return saved.game;
+  return parseFileValue(SavedGame, saved.game, `saved game ${gameId}`);
 }
 
 /**
