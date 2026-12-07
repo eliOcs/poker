@@ -51,9 +51,13 @@ Ordered by importance: when two conflict, the higher one wins. The
    checker rejects invalid combinations; see
    [Domain types](doc/domain-types.md).
 7. **Validate at boundaries, trust internally.** HTTP bodies, WebSocket
-   messages, files and database rows are validated where they enter. Inside,
-   types carry the guarantees, so values are not re-checked, and invalid
-   state fails loudly instead of being ignored.
+   messages, files and database rows are validated where they enter, as a
+   rule by [Zod](https://zod.dev) schemas that also define their types, so a
+   check and its type cannot drift apart. Zod is worth a dependency because
+   it replaces most hand-written validation; the bot engine runs without
+   dependencies, so it checks its input by hand. Inside, types carry the
+   guarantees, so values are not re-checked, and invalid state fails loudly
+   instead of being ignored.
 8. **Every code path is tested behavior.** Unit test coverage aims at 100%:
    a test proves each path works, and its name describes the behavior. A path with
    no behavior to test gets deleted, so writing tests is also how unneeded
