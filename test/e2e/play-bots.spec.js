@@ -19,13 +19,13 @@ test("plays hands against bots at a private table", async ({
   ).toContainText("BB");
 
   // The stand-in engine checks or calls, so every hand reaches showdown.
-  const checkOrCall = player1.actionPanel.getByRole("button", {
-    name: /^(Check|Call)\b/,
-  });
+  const checkOrCallOnTurn = player1.actionPanel
+    .getByRole("button", { name: /^(Check|Call)\b/ })
+    .and(player1.actionPanel.locator(":not(.button--pre-action)"));
   const feedback = player1.actionPanel.locator(".decision-feedback");
   let gradedWhileWaiting = false;
   await expect(async () => {
-    if (await checkOrCall.isVisible()) await checkOrCall.click();
+    if (await checkOrCallOnTurn.isVisible()) await checkOrCallOnTurn.click();
     gradedWhileWaiting ||= (await feedback.allTextContents()).some((text) =>
       text.includes("Optimal"),
     );
