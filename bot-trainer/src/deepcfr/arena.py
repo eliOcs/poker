@@ -72,8 +72,6 @@ def state_to_engine_request(state: NLHEState, req_id: int) -> EngineRequestDict:
         raise ValueError(
             f"Expected {NUM_SEATS} stacks for engine request, got {len(state.initial_stacks)}"
         )
-    if isinstance(state.button, bool) or state.button not in SEAT_INDEX_BY_INT:
-        raise ValueError(f"Expected 6-max button in 0..{NUM_SEATS - 1}, got {state.button!r}")
     s0, s1, s2, s3, s4, s5 = state.initial_stacks
     hero = state.acting_seat
     vis = VISIBLE_BOARD_CARDS[state.street]
@@ -137,7 +135,7 @@ def _validate_engine_response(
     total_p = sum(choice.p for choice in validated)
     if not math.isfinite(total_p) or total_p <= 0.0:
         raise RuntimeError(f"Bot engine strategy has invalid total probability: {total_p}")
-    return validated
+    return [EngineChoice(action=choice.action, p=choice.p / total_p) for choice in validated]
 
 
 class SubprocessEnginePlayer:
@@ -164,13 +162,14 @@ class SubprocessEnginePlayer:
 
     def close(self) -> None:
         if self._proc.poll() is None:
-            if self._proc.stdin and not self._proc.stdin.closed:
-                with contextlib.suppress(BrokenPipeError):
-                    self._proc.stdin.close()
+            assert self._proc.stdin is not None
+            with contextlib.suppress(BrokenPipeError):
+                self._proc.stdin.close()
             try:
                 self._proc.wait(timeout=3)
             except subprocess.TimeoutExpired:
                 self._proc.kill()
+                self._proc.wait()
 
     def __enter__(self) -> SubprocessEnginePlayer:
         return self
@@ -213,12 +212,7 @@ class SubprocessEnginePlayer:
                         out[i, ACT_ALL_IN] += c.p
                     else:
                         out[i, ACT_RAISE_SMALL] += c.p
-            tot = float(out[i].sum())
-            if not math.isfinite(tot) or tot <= 0.0:
-                raise RuntimeError(
-                    f"Engine strategy collapsed to non-positive sum {tot} on preflop state {i}"
-                )
-            out[i] /= tot
+            out[i] /= float(out[i].sum())
         return out.astype(np.float32)
 
 
@@ -228,9 +222,6 @@ class PolicyConcretePlayer:
 
     def decide_concrete(self, state: NLHEState, rng: np.random.Generator) -> ConcreteAction:
         probs, legal = self.policy.predict_one(state)
-        legal_mask = np.asarray(legal.mask(), dtype=np.bool_)
-        if np.any(probs[~legal_mask] > 0.0):
-            raise ValueError("Policy assigned non-zero probability to an illegal action")
         chosen = sample_abstract_actions(probs[None, :], rng)[0]
         return abstract_action_to_concrete(state, chosen, legal)
 

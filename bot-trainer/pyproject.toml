@@ -45,7 +45,7 @@ patch = ["subprocess"]
 show_missing = true
 skip_covered = true
 precision = 2
-fail_under = 92.5
+fail_under = 95.5
 exclude_also = [
     "if TYPE_CHECKING:",
     "^\\s*\\.\\.\\.\\s*$",

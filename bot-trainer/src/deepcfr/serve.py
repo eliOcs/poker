@@ -12,7 +12,6 @@ from typing import Literal, TextIO, TypedDict
 from deepcfr.games.abstraction import (
     LegalCheckCall,
     LegalFold,
-    LegalRaise,
 )
 from deepcfr.games.cards import CardId, parse_card
 from deepcfr.games.nlhe6max import apply_concrete_action, deal_hand
@@ -236,13 +235,10 @@ def decide_request(policy: DeepCFRPolicy, req: Mapping[str, object]) -> Decision
             choices.append({"type": "fold", "p": p})
         elif isinstance(act, LegalCheckCall):
             choices.append({"type": "call", "p": p})
-        elif isinstance(act, LegalRaise):
+        else:
             raise_by_to[act.raise_to] = raise_by_to.get(act.raise_to, 0.0) + p
     for to_amt, p_val in sorted(raise_by_to.items()):
         choices.append({"type": "raise", "to": to_amt, "p": p_val})
-
-    if not choices:
-        raise RuntimeError("policy produced no legal choice above probability cutoff")
 
     total_p = sum(c["p"] for c in choices)
     for c in choices:

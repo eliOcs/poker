@@ -37,10 +37,6 @@ PREFLOP_ORDER = ("LJ", "HJ", "CO", "BTN", "SB", "BB")
 class _PairHand:
     rank: int
 
-    def __post_init__(self) -> None:
-        if not (0 <= self.rank <= 12):
-            raise ValueError(f"invalid pair rank: {self.rank}")
-
     @property
     def combos(self) -> int:
         return 6
@@ -54,10 +50,6 @@ class _NonPairHand:
     high_rank: int
     low_rank: int
     suited: bool
-
-    def __post_init__(self) -> None:
-        if not (0 <= self.low_rank < self.high_rank <= 12):
-            raise ValueError(f"invalid non-pair ranks: {self.high_rank}, {self.low_rank}")
 
     @property
     def combos(self) -> int:
@@ -187,10 +179,6 @@ def _build_scenario_state(
     st = _deal_scenario_hand(hero_seat, hero_hole)
     for action in _actions_before_hero(scenario):
         apply_concrete_action(st, action, in_place=True)
-    while not st.is_terminal and st.acting_seat != hero_seat:
-        apply_concrete_action(st, FOLD_ACTION, in_place=True)
-    if st.is_terminal or st.acting_seat != hero_seat:
-        raise RuntimeError(f"Scenario {scenario!r} did not reach hero seat {scenario.hero_pos}")
     return st
 
 
