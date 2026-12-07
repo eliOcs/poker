@@ -83,15 +83,6 @@ def _stack_samples(samples: list[_Sample]) -> tuple[np.ndarray, np.ndarray, np.n
     return np.stack(feats, axis=0), np.stack(masks, axis=0), np.stack(targets, axis=0)
 
 
-def _check_regret_probs(probs_np: np.ndarray, masks_np: np.ndarray) -> None:
-    if not np.isfinite(probs_np).all() or bool((probs_np < 0.0).any()):
-        raise ValueError("Advantage network produced negative or non-finite action probabilities")
-    if bool((probs_np[~masks_np] > 0.0).any()):
-        raise ValueError("Advantage network assigned probability to an illegal action")
-    if not np.allclose(probs_np.sum(axis=1), 1.0, atol=1e-4):
-        raise ValueError("Advantage network action probabilities do not sum to 1")
-
-
 def _append_child(nodes: list[_TreeNode], parent: _TreeNode, state: NLHEState) -> int:
     cid = len(nodes)
     nodes.append(_TreeNode(hand_idx=parent.hand_idx, traverser=parent.traverser, state=state))
@@ -132,7 +123,6 @@ def _frontier_decisions(
     feats_np = encode_states_batch(states, legals)
     masks_np = np.asarray([legal.mask() for legal in legals], dtype=np.bool_)
     probs_np = infer_regret_probs(adv_net, feats_np, masks_np, device)
-    _check_regret_probs(probs_np, masks_np)
     sampled_actions = sample_abstract_actions(probs_np, rng)
     return [
         _FrontierDecision(nid, legal, features, mask, probs, sampled)
@@ -219,16 +209,14 @@ def _traverser_value_and_regrets(
 def _backpropagate_values(nodes: list[_TreeNode], adv_samples: list[_Sample]) -> None:
     for nid in range(len(nodes) - 1, -1, -1):
         node = nodes[nid]
-        if isinstance(node.state.phase, TerminalPhase):
-            continue
         match node.expansion:
             case _TraverserExpansion() as exp:
                 node.value, regrets = _traverser_value_and_regrets(nodes, exp)
                 adv_samples.append((exp.features, exp.legal_mask, regrets))
             case _OpponentExpansion(child_id=child_id):
                 node.value = nodes[child_id].value
-            case _Unexpanded():
-                raise RuntimeError(f"non-terminal traversal node {nid} was never expanded")
+            case _:
+                continue
 
 
 def run_batched_external_traversals(

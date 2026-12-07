@@ -305,3 +305,85 @@ def test_v7_reservoir_stratification_separates_preflop_spots_and_streets() -> No
     b_f16 = nlhe_infoset_bucket_v7(encoded.to(torch.float16)).tolist()
     assert len(set(b_f32)) == 7
     assert b_f32 == b_f16
+
+
+def test_native_wrappers_handle_empty_inputs_and_reject_invalid_arguments() -> None:
+    empty_scores = eval_7cards_native(np.empty((0, 7), dtype=np.int32))
+    assert empty_scores.shape == (0,) and empty_scores.dtype == np.int32
+
+    for bad_cards, pattern in [
+        (np.zeros((1, 5), dtype=np.int32), r"shape \(N, 7\)"),
+        (np.zeros((1, 7), dtype=np.float32), "integer dtype"),
+        (np.array([[0, 1, 2, 3, 4, 5, 52]], dtype=np.int32), r"0\.\.51"),
+    ]:
+        with pytest.raises(ValueError, match=pattern):
+            eval_7cards_native(bad_cards)
+
+    for hole, board, pattern in [
+        ((CardId(0), CardId(1)), [CardId(2), CardId(3)], "3, 4, or 5"),
+        ((CardId(0), CardId(52)), [CardId(2), CardId(3), CardId(4)], r"0\.\.51"),
+        ((CardId(0), CardId(0)), [CardId(2), CardId(3), CardId(4)], "distinct"),
+    ]:
+        with pytest.raises(ValueError, match=pattern):
+            hand_strength_pct_native(hole, board)
+
+    def uniform_infer(_feats: np.ndarray, masks: np.ndarray) -> np.ndarray:
+        mf = masks.astype(np.float32)
+        return mf / np.maximum(mf.sum(axis=1, keepdims=True), 1.0)
+
+    adv, strat, counts = run_native_traversals(uniform_infer, num_traversals=0, batch_size=4)
+    assert adv[0].shape == (0, NLHE_FEATURE_DIM) and strat[0].shape == (0, NLHE_FEATURE_DIM)
+    assert counts == {"nodes_visited": 0, "adv_samples": 0, "strat_samples": 0}
+
+    for kwargs, pattern in [
+        ({"num_traversals": -1, "batch_size": 4}, "num_traversals"),
+        ({"num_traversals": 1, "batch_size": 0}, "batch_size"),
+        ({"num_traversals": 1, "batch_size": 1, "max_nodes_per_hand": 0}, "max_nodes_per_hand"),
+        ({"num_traversals": 1, "batch_size": 1, "open_limp_pct": 101}, "open_limp_pct"),
+        ({"num_traversals": 1, "batch_size": 1, "sizing_jitter_pct": -1}, "sizing_jitter_pct"),
+        (
+            {"num_traversals": 1, "batch_size": 1, "min_stack_bb": 50.0, "max_stack_bb": 10.0},
+            "min_stack_bb",
+        ),
+    ]:
+        with pytest.raises(ValueError, match=pattern):
+            run_native_traversals(uniform_infer, **kwargs)
+
+    with pytest.raises(ValueError, match="infer_fn returned shape"):
+        run_native_traversals(
+            lambda _f, m: np.zeros((m.shape[0], 2), dtype=np.float32),
+            num_traversals=4,
+            batch_size=4,
+        )
+
+    with pytest.raises(RuntimeError, match="native traversal failed"):
+        run_native_traversals(uniform_infer, num_traversals=1, batch_size=1, min_stack_bb=1e-50)
+    with pytest.raises(RuntimeError, match="native traversal failed"):
+        stream_native_traversals(
+            uniform_infer,
+            lambda _a, _s: None,
+            num_traversals=1,
+            batch_size=1,
+            min_stack_bb=1e-50,
+        )
+
+
+def test_native_loader_rejects_mismatched_params_abi(tmp_path, monkeypatch) -> None:
+    import subprocess
+
+    import deepcfr.native as native
+
+    stub_cpp = tmp_path / "bad_abi.cpp"
+    stub_so = tmp_path / "libbad_abi.so"
+    stub_cpp.write_text(
+        'extern "C" {\n'
+        "void eval_7cards_c() {}\n"
+        "float hand_strength_pct_c() { return 0.0f; }\n"
+        "long long traversal_params_size_c() { return 1; }\n"
+        "}\n"
+    )
+    subprocess.run(["g++", "-shared", "-fPIC", str(stub_cpp), "-o", str(stub_so)], check=True)
+    monkeypatch.setattr(native, "_lib", None)
+    monkeypatch.setattr(native, "_LIB_PATH", stub_so)
+    with pytest.raises(RuntimeError, match="TraversalParams is 1 bytes"):
+        native.get_native_lib()

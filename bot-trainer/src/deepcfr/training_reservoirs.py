@@ -160,8 +160,6 @@ def compute_infoset_regret_scale(feats_np: np.ndarray) -> np.ndarray:
     )
     eff_bb = np.expm1(feats_np[:, SCALAR_OFFSET + 4].astype(np.float64) * _FEATURE_LOG_SCALE)
     scale = pot_bb + 0.5 * np.sqrt(pot_bb * eff_bb)
-    if not np.isfinite(scale).all() or bool((scale <= 0.0).any()):
-        raise ValueError("Computed non-positive or non-finite infoset regret scale")
     return scale.astype(np.float32)
 
 

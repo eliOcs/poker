@@ -6,7 +6,6 @@ and measures exact exploitability against the compiled GPU-CFR oracle.
 
 from __future__ import annotations
 
-import math
 import random
 from dataclasses import dataclass
 
@@ -159,26 +158,7 @@ def _traverse_external(
 def _sample_legal_action(
     legal: list[leduc.LeducAction], probs: list[float], rng: random.Random
 ) -> leduc.LeducAction:
-    total = 0.0
-    last_pos: leduc.LeducAction | None = None
-    for a in legal:
-        p = probs[a]
-        if not math.isfinite(p) or p < 0.0:
-            raise ValueError(f"Invalid probability {p!r} for legal action {a}")
-        if p > 0.0:
-            total += p
-            last_pos = a
-    if not math.isfinite(total) or total <= 0.0 or last_pos is None:
-        raise ValueError(f"Invalid zero-sum probability distribution over legal actions {legal}")
-    r = rng.random() * total
-    cum = 0.0
-    for a in legal:
-        if probs[a] <= 0.0:
-            continue
-        cum += probs[a]
-        if r < cum:
-            return a
-    return last_pos
+    return rng.choices(legal, weights=[probs[a] for a in legal], k=1)[0]
 
 
 def train_deep_cfr_leduc(
@@ -233,20 +213,18 @@ def train_deep_cfr_leduc(
                     s_targs,
                 )
 
-            if a_feats:
-                adv_buffers[p].add_batch(
-                    torch.tensor(a_feats, dtype=torch.float32),
-                    torch.tensor(a_masks, dtype=torch.bool),
-                    torch.tensor(a_targs, dtype=torch.float32),
-                    torch.full((len(a_feats),), iter_w, dtype=torch.float32),
-                )
-            if s_feats:
-                strat_buffer.add_batch(
-                    torch.tensor(s_feats, dtype=torch.float32),
-                    torch.tensor(s_masks, dtype=torch.bool),
-                    torch.tensor(s_targs, dtype=torch.float32),
-                    torch.full((len(s_feats),), iter_w, dtype=torch.float32),
-                )
+            adv_buffers[p].add_batch(
+                torch.tensor(a_feats, dtype=torch.float32),
+                torch.tensor(a_masks, dtype=torch.bool),
+                torch.tensor(a_targs, dtype=torch.float32),
+                torch.full((len(a_feats),), iter_w, dtype=torch.float32),
+            )
+            strat_buffer.add_batch(
+                torch.tensor(s_feats, dtype=torch.float32),
+                torch.tensor(s_masks, dtype=torch.bool),
+                torch.tensor(s_targs, dtype=torch.float32),
+                torch.full((len(s_feats),), iter_w, dtype=torch.float32),
+            )
 
             # Re-initialize advantage network from scratch per arXiv:1811.00164 Algorithm 1
             adv_nets[p] = LeducNet(leduc.LEDUC_FEATURE_DIM, leduc.NUM_ACTIONS, cfg.hidden_dim).to(

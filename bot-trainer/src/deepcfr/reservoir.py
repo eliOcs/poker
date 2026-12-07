@@ -83,11 +83,6 @@ class ReservoirBuffer:
         self.total_seen: int = 0
         self._weight_scale: float = 1.0
 
-    def clear(self) -> None:
-        self.size = 0
-        self.total_seen = 0
-        self._weight_scale = 1.0
-
     def all_samples_have_legal_action(self) -> bool:
         return bool(self.legal_mask[: self.size].any(dim=-1).all())
 
@@ -246,9 +241,6 @@ class ReservoirBuffer:
         weights: torch.Tensor,
     ) -> None:
         n = int(features.shape[0])
-        if n == 0:
-            return
-
         feats = features.to(device=self.device, dtype=self.feature_dtype, non_blocking=True)
         mask = legal_mask.to(device=self.device, dtype=torch.bool, non_blocking=True)
         targs = targets.to(device=self.device, dtype=torch.float32, non_blocking=True)
@@ -436,10 +428,6 @@ class StratifiedReservoirBuffer:
     @property
     def size(self) -> int:
         return sum(b.size for b in self.buckets)
-
-    def clear(self) -> None:
-        for b in self.buckets:
-            b.clear()
 
     def all_samples_have_legal_action(self) -> bool:
         return all(b.all_samples_have_legal_action() for b in self.buckets if b.size > 0)
