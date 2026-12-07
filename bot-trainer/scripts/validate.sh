@@ -29,7 +29,7 @@ g++ -fsyntax-only -std=c++17 -fopenmp \
   -Werror \
   src/deepcfr/native/*.cpp src/deepcfr/native/*.hpp
 
-"$venv_bin/pytest" -q
+"$venv_bin/pytest" -q --cov
 
 # The native tests again on a sanitized build. Python is not instrumented, so
 # AddressSanitizer must be preloaded, CPython's exit-time leaks ignored, and

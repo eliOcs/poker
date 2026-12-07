@@ -16,6 +16,7 @@ dev = [
     "deptry>=0.23",
     "import-linter>=2.3",
     "pytest>=8.0",
+    "pytest-cov>=6.0",
     "ruff>=0.11",
     "vulture>=2.14",
 ]
@@ -33,6 +34,21 @@ packages = ["src/deepcfr"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+
+[tool.coverage.run]
+branch = true
+source = ["deepcfr"]
+data_file = ".pytest_cache/.coverage"
+patch = ["subprocess"]
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = true
+fail_under = 78
+exclude_also = [
+    "if TYPE_CHECKING:",
+    "^\\s*\\.\\.\\.\\s*$",
+]
 
 [tool.ruff]
 target-version = "py312"
