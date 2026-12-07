@@ -12,9 +12,9 @@ class About extends LitElement {
           <h1>About</h1>
 
           <p>
-            Pluton Poker is a free, open-source place to play Texas Hold'em with
-            friends. It is a hobby project that I build in my spare time because
-            I enjoy building software and playing poker.
+            Pluton Poker is a free place to play Texas Hold'em with friends. It
+            is a hobby project that I build in my spare time because I enjoy
+            building software and playing poker.
           </p>
 
           <p>
