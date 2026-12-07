@@ -61,6 +61,11 @@ Pick the cheapest layer that can observe the behavior.
   comment saying why. c8 also records the Node processes a test starts, so
   the entry points (`index.js`, `deepcfr/serve.js`) are covered by starting
   them for real; only the files that hold only types are left out.
+- **`bot-trainer` coverage** is held at 100% of Python lines and branches in
+  `bot-trainer/pyproject.toml` (`pytest --cov`, including subprocesses via
+  `patch = ["subprocess"]`). On CPU-only hosts without CUDA (such as CI),
+  `bot-trainer/scripts/validate.sh` excludes only `# cuda-only` blocks while
+  keeping the 100% threshold on every CPU-reachable path.
 - **Frontend** tests load the real `app.css` (see `web-test-runner.config.js`),
   so layout-dependent behavior matches production. Query components through
   rendered output and accessible roles, labels, or text rather than private `_`

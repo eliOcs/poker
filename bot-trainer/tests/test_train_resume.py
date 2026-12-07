@@ -205,7 +205,9 @@ def test_cli_sigterm_graceful_stop_auto_resume_and_validation(tmp_path: Path) ->
         "    def write(self, t):\n"
         "        n = super().write(t)\n"
         "        if not self.sent and 'iter ' in self.getvalue():\n"
-        "            self.sent = True; os.kill(os.getpid(), signal.SIGTERM)\n"
+        "            self.sent = True\n"
+        "            os.kill(os.getpid(), signal.SIGTERM)\n"
+        "            os.kill(os.getpid(), signal.SIGINT)\n"
         "        return n\n"
         "with contextlib.redirect_stdout(S()): main(sys.argv[1:])\n"
     )

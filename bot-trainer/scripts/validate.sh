@@ -29,7 +29,22 @@ g++ -fsyntax-only -std=c++17 -fopenmp \
   -Werror \
   src/deepcfr/native/*.cpp src/deepcfr/native/*.hpp
 
-"$venv_bin/pytest" -q --cov
+cov_args=(--cov)
+if ! "$venv_bin/python" -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() else 1)"; then
+  cpu_cov_cfg=$(mktemp --suffix=.toml)
+  trap 'rm -f "$cpu_cov_cfg"' EXIT
+  "$venv_bin/python" -c '
+from pathlib import Path
+import sys
+text = Path("pyproject.toml").read_text()
+needle = "exclude_also = [\n"
+assert needle in text
+Path(sys.argv[1]).write_text(text.replace(needle, needle + "    \"# cuda-only\",\n", 1))
+' "$cpu_cov_cfg"
+  cov_args=(--cov "--cov-config=$cpu_cov_cfg")
+fi
+
+"$venv_bin/pytest" -q "${cov_args[@]}"
 
 # The native tests again on a sanitized build. Python is not instrumented, so
 # AddressSanitizer must be preloaded, CPython's exit-time leaks ignored, and

@@ -60,7 +60,7 @@ def _cmd_leduc_verify(args: argparse.Namespace) -> None:
         f"({st_eager.iters_per_sec:,.0f} it/s) | exp={exp_eager.exploitability:.6f} | gv_p0={exp_eager.game_value_p0:.5f}"
     )
 
-    if device == "cuda" and torch.cuda.is_available():
+    if device == "cuda" and torch.cuda.is_available():  # cuda-only
         s_graph = GpuCfrSolver(game)
         st_graph = s_graph.solve(args.cfr_iters, use_cuda_graph=True, steps_per_graph=50)
         exp_graph = compute_exploitability(game, s_graph.average_strategy_ia())

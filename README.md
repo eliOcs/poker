@@ -174,9 +174,9 @@ confidence as fits in that budget. Together they check:
   traversal accelerator, whose tests also run under AddressSanitizer and
   UndefinedBehaviorSanitizer, so that `bot-trainer` meets the same bar as the
   web app;
-- unit tests (`node:test`, web-test-runner, `pytest`), with backend coverage
-  held at 100%, every e2e test except the stress tests, and the UI catalog in
-  Docker. Unit tests miss the wiring of
+- unit tests (`node:test`, web-test-runner, `pytest`), with backend and
+  `bot-trainer` coverage held at 100%, every e2e test except the stress tests,
+  and the UI catalog in Docker. Unit tests miss the wiring of
   WebSocket, timers and rendering, and a visual regression raises no error, so
   only these prove a slice works through every layer and keep every commit
   deployable;

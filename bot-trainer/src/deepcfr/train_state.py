@@ -442,7 +442,7 @@ def load_training_state(
     adv_net.load_state_dict(adv_sd)
     rng.bit_generator.state = rng_numpy
     torch.set_rng_state(rng_cpu.to(dtype=torch.uint8, device="cpu"))
-    if device.type == "cuda" and isinstance(rng_cuda, torch.Tensor):
+    if device.type == "cuda" and isinstance(rng_cuda, torch.Tensor):  # cuda-only
         torch.cuda.set_rng_state(rng_cuda.to(dtype=torch.uint8, device="cpu"), device)
     return RestoredTrainingState(
         iteration,

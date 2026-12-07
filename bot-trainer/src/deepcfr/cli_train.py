@@ -132,8 +132,7 @@ def _train_until_stop_signal(cfg: NLHETrainConfig) -> tuple[TrainSummaryDict, in
 
     def handle_stop(signum: int, _frame: object) -> None:
         nonlocal received_signal
-        if received_signal is None:
-            received_signal = signum
+        received_signal = received_signal or signum
 
     prev_term, prev_int = (
         signal.signal(signal.SIGTERM, handle_stop),
@@ -204,9 +203,8 @@ def _cmd_train(args: argparse.Namespace) -> None:
             f"Training paused at iter {summary['completed_iteration']}/{cfg.iterations} in {summary['total_sec']:.1f}s",
             flush=True,
         )
-        if received_signal is not None:
-            sys.exit(128 + received_signal)
-        return
+        assert received_signal is not None
+        sys.exit(128 + received_signal)
     print(
         f"Training complete in {summary['total_sec']:.1f}s | "
         f"traversals={summary['total_traversals']:,} | nodes={summary['total_nodes']:,} | "

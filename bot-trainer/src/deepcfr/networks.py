@@ -203,7 +203,7 @@ def _training_loss(
     loss_mode: LossMode,
     amp_bf16: bool,
 ) -> torch.Tensor:
-    if amp_bf16:
+    if amp_bf16:  # cuda-only
         with torch.amp.autocast("cuda", dtype=torch.bfloat16):
             out = model(feats)
         out = out.to(torch.float32)
@@ -226,7 +226,7 @@ def _tail_start(steps: int) -> int:
     return max(0, steps - max(1, steps // 10))
 
 
-def _train_with_cuda_graph(
+def _train_with_cuda_graph(  # cuda-only
     model: nn.Module,
     buffer: TrainingBuffer,
     optimizer: torch.optim.Optimizer,
@@ -360,7 +360,7 @@ def train_network(
         fused=is_cuda,
     )
     loss_fn = functools.partial(_training_loss, model, loss_mode=loss_mode, amp_bf16=amp_bf16)
-    if use_capturable and steps >= 10:
+    if use_capturable and steps >= 10:  # cuda-only
         return _train_with_cuda_graph(
             model,
             buffer,

@@ -59,7 +59,7 @@ def infer_regret_probs(
     adv_net.eval()
     x = torch.from_numpy(feats_np).to(device=device, dtype=torch.float32, non_blocking=True)
     m = torch.from_numpy(masks_np).to(device=device, dtype=torch.bool, non_blocking=True)
-    if device.type == "cuda":
+    if device.type == "cuda":  # cuda-only
         with torch.amp.autocast("cuda", dtype=torch.bfloat16):
             adv = adv_net(x)
         probs = regret_matching(adv.to(torch.float32), m)

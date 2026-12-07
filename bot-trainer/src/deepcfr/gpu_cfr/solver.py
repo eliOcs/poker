@@ -168,7 +168,7 @@ class GpuCfrSolver:
         self._update_player(0)
         self._update_player(1)
 
-    def _build_cuda_graph(self, steps_per_graph: int) -> _CapturedGraph:
+    def _build_cuda_graph(self, steps_per_graph: int) -> _CapturedGraph:  # cuda-only
         assert self.game.device.type == "cuda"
         # Warmup on a side stream (required by PyTorch CUDA Graph capture)
         s = torch.cuda.Stream()
@@ -209,7 +209,7 @@ class GpuCfrSolver:
             use_cuda_graph and self.game.device.type == "cuda" and iterations >= steps_per_graph
         )
         captured: _CapturedGraph | None = None
-        if can_graph:
+        if can_graph:  # cuda-only
             if self._captured is None or self._captured.steps != steps_per_graph:
                 self._captured = self._build_cuda_graph(steps_per_graph)
             captured = self._captured
@@ -219,7 +219,7 @@ class GpuCfrSolver:
         t0 = time.perf_counter()
 
         remaining = iterations
-        if captured is not None:
+        if captured is not None:  # cuda-only
             n_replays = remaining // captured.steps
             for _ in range(n_replays):
                 captured.graph.replay()

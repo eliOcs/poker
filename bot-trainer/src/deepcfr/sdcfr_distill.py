@@ -91,7 +91,7 @@ def compute_sdcfr_distill_targets(
                 end = min(start + chunk_size, n)
                 x = bucket.features[start:end].to(torch.float32)
                 m = bucket.legal_mask[start:end]
-                if amp_bf16:
+                if amp_bf16:  # cuda-only
                     with torch.amp.autocast("cuda", dtype=torch.bfloat16):
                         out = eval_net(x)
                     probs = regret_matching(out.to(torch.float32), m)
