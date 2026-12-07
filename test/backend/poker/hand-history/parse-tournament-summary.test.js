@@ -19,12 +19,12 @@ const MALFORMED_FIELDS = {
   site_name: null,
   tournament_name: 5,
   start_date_utc: "noon",
-  end_date_utc: "",
+  end_date_utc: "2026-02-30T00:00:00Z",
   currency: "EUR",
   buyin_amount: -5,
+  prize_pool: 1e14,
   fee_amount: "0",
   initial_stack: 0,
-  prize_pool: "10",
 };
 
 /** @param {unknown[]} list */
@@ -43,9 +43,9 @@ const TWICE = /lists a player twice/;
 /** @type {[string, Record<string, unknown>, RegExp][]} */
 const REFUSED = [
   ["another tournament's number", { tournament_number: "t2" }, /number/],
-  ["an unknown kind of tournament", { type: "Freeroll" }, /\.type/],
+  ["an unknown kind of tournament", { type: "Freeroll" }, /at type/],
   ["flags that are not a list", { flags: "MTT" }, /flags/],
-  ["a flag that is not text", { flags: [1] }, /flag in/],
+  ["a flag that is not text", { flags: [1] }, /at flags\[0\]/],
   ["no speed", { speed: undefined }, /speed/],
   ["a nameless speed", { speed: { type: "", round_time: 15 } }, /speed.type/],
   ["endless levels", { speed: { type: "x", round_time: 0 } }, /round_time/],
@@ -55,7 +55,11 @@ const REFUSED = [
     { tournament_finishes_and_winnings: {} },
     /winnings/,
   ],
-  ["a finish that is not an object", finishes(null), /finish in/],
+  [
+    "a finish that is not an object",
+    finishes(null),
+    /at tournament_finishes_and_winnings\[0\]/,
+  ],
   ["a finish without a player", winnerWith({ player_name: "" }), /player_name/],
   ["a finish in place zero", winnerWith({ finish_position: 0 }), /position/],
   ["a player still playing", winnerWith({ still_playing: true }), /playing/],
@@ -86,7 +90,7 @@ const REFUSED = [
     { ...rebuys(), rebuy_cost: undefined },
     /cost/,
   ],
-  ["a rebuy that is not an object", rebuys(1), /rebuy in/],
+  ["a rebuy that is not an object", rebuys(1), /at tournament_rebuys\[0\]/],
   ["a rebuy without a player", rebuys({ ...p1Rebuy, player_name: 7 }), /name/],
   [
     "a rebuy count written as text",
