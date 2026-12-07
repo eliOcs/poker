@@ -6,7 +6,6 @@ import { FIRST_SEAT, findSeatIndex } from "./seat-index.js";
 import { initialRandomState } from "./rng.js";
 import * as Tournament from "../../shared/tournament.js";
 import { calculateTournamentSchedule } from "../tournament-schedule.js";
-import { calculateBlindStructure } from "../../shared/blind-calculator.js";
 export {
   gameStateSnapshot,
   stopGameTick,
@@ -226,7 +225,6 @@ export function create(options = {}) {
  * @property {number} [seats] - Number of seats (default: 6)
  * @property {Cents} [buyIn] - Buy-in amount in cents
  * @property {import('../../shared/tournament.js').TournamentSpeed} [speed]
- * @property {number} [durationMinutes] - Legacy recovery duration
  */
 
 /**
@@ -238,16 +236,12 @@ export function createTournament({
   seats: numberOfSeats = Tournament.DEFAULT_SEATS,
   buyIn = Tournament.DEFAULT_BUYIN.amount,
   speed = Tournament.DEFAULT_TOURNAMENT_SPEED,
-  durationMinutes,
 } = {}) {
-  const schedule =
-    durationMinutes !== undefined
-      ? createLegacySitAndGoSchedule(numberOfSeats, durationMinutes)
-      : calculateTournamentSchedule({
-          playerCount: numberOfSeats,
-          initialStack: Tournament.INITIAL_STACK,
-          speed,
-        });
+  const schedule = calculateTournamentSchedule({
+    playerCount: numberOfSeats,
+    initialStack: Tournament.INITIAL_STACK,
+    speed,
+  });
   const level1Blinds =
     /** @type {import('../../shared/tournament.js').BlindLevel} */ (
       schedule.blindLevels[0]
@@ -285,30 +279,6 @@ export function createTournament({
   };
 
   return { ...game, tournament };
-}
-
-function createLegacySitAndGoSchedule(numberOfSeats, durationMinutes) {
-  const levelDurationMinutes = Tournament.SITNGO_LEVEL_DURATION_TICKS / 60;
-  const structure = calculateBlindStructure({
-    playerCount: numberOfSeats,
-    startingStack: Tournament.INITIAL_STACK,
-    tournamentDurationMinutes: durationMinutes,
-    levelDurationMinutes,
-    smallestChip: Tournament.getBlindsForLevel(1).small,
-  });
-  const blindLevels = structure.levels.map(({ level, ante, small, big }) => ({
-    level,
-    ante,
-    small,
-    big,
-  }));
-  return {
-    blindLevels,
-    levelDurationTicks: Tournament.SITNGO_LEVEL_DURATION_TICKS,
-    breakAfterLevels: Tournament.getBreaksForLevelCount(blindLevels.length),
-    breakDurationTicks: Tournament.BREAK_DURATION_TICKS,
-    durationMinutes,
-  };
 }
 
 /**

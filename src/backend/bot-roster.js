@@ -26,7 +26,7 @@ const NAMES = [
  * The bots a table draws its opponents from. Each keeps the same generated
  * avatar for good, so a bot looks the same at every table and after restarts.
  * Ids are shorter than generated user ids, so they never collide. Ids are
- * permanent: hand histories name the bots by id, and recovery tells a bot
+ * permanent: hand histories name the bots by id, and profiles tell a bot
  * table by them, so a bot may join the roster but never leave it.
  * @type {ReadonlyArray<{ player: Player, avatar: AvatarConfiguration }>}
  */

@@ -23,7 +23,6 @@ A few modules form the **runtime** that drives those rules:
   behavior testable without fake timers.
 - `hand-history/` records the hand as it happens, appends it to disk when
   the hand ends and reads those files back, checking every hand.
-  `recovery.js` rebuilds a game from the hands it reads.
 
 **Time is counted in ticks, not wall-clock time.** A tick is one second. Clocks
 and delays are tick counters, so `TIMER_SPEED` (used by e2e tests) speeds up
@@ -128,17 +127,15 @@ results use [Open Tournament Summary](https://ts-specs.handhistory.org/)
 decimal dollars. The code that writes these files or reads amounts from
 them converts with `to-cents.js`, and game state is integer `Cents`. Seats follow the same rule: the files number them
 from 1, as players do, while memory uses the 0-based `SeatIndex` of
-`game.seats`. Only the readers and writer of `.ohh` files (`io.js`, and
-`parse.js` for recovery) convert, so the rest of the code never adds or
+`game.seats`. Only the readers and writer of `.ohh` files (`io.js` and
+`parse.js`) convert, so the rest of the code never adds or
 subtracts 1.
 
 A hand lists everyone at the table, as the spec asks, and marks those sitting
-out of it with `is_sitting_out`, set to `false` for those dealt in. Recovery
-seats exactly the players the last hand lists, those sitting out of it
-sitting out. A hand where no player carries the flag was written before
-then and lists only the players dealt in, so from one of those recovery also seats the players
-earlier hands named whose seats no one took since. Profiles
-count, date and link only the hands a player was dealt into.
+out of it with `is_sitting_out`, set to `false` for those dealt in. A hand
+where no player carries the flag was written before then and lists only the
+players dealt in. Profiles count, date and link only the hands a player was
+dealt into.
 
 A hand is written only once it has finished completely, after every player's
 show-or-muck choice, so its record holds every show and muck. A choice still

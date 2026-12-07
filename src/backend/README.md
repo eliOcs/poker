@@ -59,7 +59,7 @@ at a table where the account sits, unless its tournament is over; there the
 guest's seat keeps the guest's ID. So does a recorded hand where both sat:
 with the guest gone, no profile counts that seat and the merged session
 sees only the cards it showed, but the record keeps it. A history file is rewritten
-only if recovery can read it, and one it cannot read stops the merge. The merge runs without yielding, its
+only if every hand in it reads as valid, and one that does not stops the merge. The merge runs without yielding, its
 history files rewritten synchronously, so no seat can be taken between that
 check and the move of the seats.
 
@@ -112,10 +112,11 @@ progress then is lost and logged: the table comes back as saved before it. A
 save that fails removes the previous one. A hand that fails to reach its history
 is logged, and later saves still hold the table as it is, so the history then
 misses that hand rather than the players their chips. A table not in memory is
-loaded from its save, or else, as when its save is refused, rebuilt from its
-history by `poker/recovery.js`. A save is the server's own state, read by the
-code that wrote it, so loading checks only its format's version, raised when old
-saves no longer fit. Signing a guest in saves the tables whose seats it moves.
+loaded from its save, the only record of its seats and stacks: a table with a
+history but no save, or a save it refuses, is logged and stays closed. A save is
+the server's own state, read by the code that wrote it, so loading checks only
+its format's version, raised when old saves no longer fit. A running Sit & Go's
+profile results rank its players from its save. Signing a guest in moves its seats in the saves too, even in the middle of a hand.
 Finished MTTs are rebuilt from their OTS summary for viewing. A running MTT is
 not restored after a restart.
 
@@ -170,8 +171,8 @@ and showdown are the same code as everywhere else. What differs:
   any other; bots are not users. Player profiles skip bot tables: practice
   against bots is not a result against people. An evicted or restarted bot
   table is restored when the learner opens its URL again, from its saved
-  game or else from its history, where recovery recognizes it by the
-  roster's bot ids, which are therefore permanent. The hand history cannot say how a bot chose, so each
+  game. Profiles recognize its hands by the roster's bot ids, which are
+  therefore permanent. The hand history cannot say how a bot chose, so each
   `bot_action` log line carries the engine request, the strategy it returned
   and the sampled draw. Replaying a logged request through the same engine
   binary and blueprint reproduces that strategy.

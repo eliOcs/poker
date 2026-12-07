@@ -265,7 +265,7 @@ describe("player profile from incomplete records", () => {
     assert.equal(profile?.recentGames[0]?.netWinnings, 0);
   });
 
-  it("counts a running Sit & Go as its buy-in until it pays out", async () => {
+  it("counts nothing for a running Sit & Go whose table has no save", async () => {
     await writeFoldedHand(
       "sng1",
       1,
@@ -277,6 +277,6 @@ describe("player profile from incomplete records", () => {
     const profile = await profileOf();
 
     assert.equal(profile?.recentGames[0]?.gameType, "sitngo");
-    assert.equal(profile?.recentGames[0]?.netWinnings, -500);
+    assert.equal(profile?.recentGames[0]?.netWinnings, 0);
   });
 });

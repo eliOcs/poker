@@ -5,23 +5,18 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import * as Store from "../../src/backend/store.js";
 import { computeRankings } from "../../src/backend/poker/ranking.js";
-import { recoverGameFromHistory } from "../../src/backend/poker/recovery.js";
 import { finalizePendingHandHistory } from "../../src/backend/poker/game-hand-lifecycle.js";
 import { processPokerAction } from "../../src/backend/websocket-handler.js";
 import { openTurn } from "../../src/backend/poker/game-flow.js";
 import { getPlayerProfile } from "../../src/backend/player-profile.js";
 import { createBotRoutes } from "../../src/backend/bot-routes.js";
-import {
-  createBotTable,
-  isBotTableLearner,
-} from "../../src/backend/bot-table.js";
+import { createBotTable } from "../../src/backend/bot-table.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import {
   faceUpCards,
   offersShowOrMuck,
   seatView,
   spectatorView,
-  ticksUntilNextHandIsDue,
 } from "./poker/test-helpers.js";
 
 const LEARNER = { id: "learner1", name: "Alex" };
@@ -111,74 +106,6 @@ describe("bot table history", () => {
       netResults(game).reduce((sum, r) => sum + r.netWinnings, 0),
       0,
     );
-  });
-
-  it("rebuilds a bot table with its learner, bots, variable stacks and results", async () => {
-    const game = createBotTable(LEARNER);
-    games.push(game);
-    playStealHand(game);
-    const { historyHand } = finalizePendingHandHistory(game);
-    HandHistory.persistHand(game.id, historyHand);
-
-    const recovered = await recoverGameFromHistory(game.id);
-
-    assert.ok(recovered);
-    games.push(recovered);
-    assert.strictEqual(recovered.kind, "bots");
-    assert.strictEqual(recovered.handNumber, 1);
-    assert.strictEqual(ticksUntilNextHandIsDue(recovered), 5);
-    assert.deepStrictEqual(
-      recovered.seats.map((seat) => !seat.empty && seat.player),
-      game.seats.map((seat) => !seat.empty && seat.player),
-    );
-    assert.ok(isBotTableLearner(recovered, LEARNER.id));
-    assert.deepStrictEqual(
-      recovered.seats.map((seat) => !seat.empty && seat.disconnected),
-      [true, false, false, false, false, false],
-    );
-    assert.deepStrictEqual(
-      spectatorView(recovered).seats.map((seat) => !seat.empty && seat.stack),
-      [10150, 9950, 9900, 10000, 10000, 10000],
-    );
-    assert.deepStrictEqual(netResults(recovered), netResults(game));
-    assert.ok(computeRankings(recovered).every((r) => r.handsPlayed === 1));
-  });
-
-  it("rebuilds a bot table whose learner has no name", async () => {
-    const game = createBotTable({ id: "learner2" });
-    games.push(game);
-    playStealHand(game);
-    const { historyHand } = finalizePendingHandHistory(game);
-    HandHistory.persistHand(game.id, historyHand);
-
-    const recovered = await recoverGameFromHistory(game.id);
-
-    assert.ok(recovered);
-    games.push(recovered);
-    assert.equal(seatView(recovered, 0).player?.id, "learner2");
-    assert.equal(seatView(recovered, 0).player?.name, undefined);
-  });
-
-  it("tops up a stack the last hand left short when it rebuilds a bot table", async () => {
-    const game = createBotTable(LEARNER);
-    games.push(game);
-    const smallBlind = game.seats[1];
-    assert.ok(smallBlind && !smallBlind.empty);
-    smallBlind.stack = 1550;
-    smallBlind.totalBuyIn = 1550;
-    playStealHand(game);
-    const { historyHand } = finalizePendingHandHistory(game);
-    HandHistory.persistHand(game.id, historyHand);
-
-    const recovered = await recoverGameFromHistory(game.id);
-
-    assert.ok(recovered);
-    games.push(recovered);
-    assert.deepStrictEqual(
-      spectatorView(recovered).seats.map((seat) => !seat.empty && seat.stack),
-      [10150, 10000, 9900, 10000, 10000, 10000],
-    );
-    assert.deepStrictEqual(netResults(recovered), netResults(game));
   });
 
   it("shows the uncontested winner's cards instead of offering the muck", () => {

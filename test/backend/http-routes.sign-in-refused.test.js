@@ -16,7 +16,8 @@ import { signGuestIntoRegisteredAccount } from "./sign-in-test-helpers.js";
 let testDataDir;
 
 /**
- * Records a hand two players played at a table that has since left memory.
+ * Records a hand two players played at a table that has since left memory,
+ * saved as it was after that hand.
  * @param {string} tableId
  * @param {[string, string]} playerIds
  * @param {import('../../src/backend/poker/game.js').Game} [game]
@@ -46,6 +47,7 @@ async function evictedTable(
       lastPlayedAt: "2026-01-01T00:00:00.000Z",
     })),
   );
+  saveGame(game);
 }
 
 describe("refusing to sign a guest in beside its account", () => {
@@ -144,7 +146,25 @@ describe("refusing to sign a guest in beside its account", () => {
   it("moves a guest's seat in its table's save, so a restart does not give it back", async (t) => {
     t.mock.method(console, "log", () => {});
     const games = new Map();
+
+    await signGuestIntoRegisteredAccount({
+      users: {},
+      games,
+      clientConnections: new Map(),
+      broadcast: () => {},
+      prepare: (guestUserId) =>
+        evictedTable("saved", [guestUserId, "someone-else"]),
+    }).then(({ verify }) => verify());
+
+    const restored = loadSavedGame("saved");
+    assert.ok(restored);
+    assert.equal(seatView(restored, 0).player?.id, "registered-user");
+  });
+
+  it("moves a guest's seat in the save of a table in the middle of a hand", async (t) => {
+    t.mock.method(console, "log", () => {});
     const game = PokerGame.create({ seats: 2 });
+    const games = new Map([["mid-hand", game]]);
 
     await signGuestIntoRegisteredAccount({
       users: {},
@@ -152,14 +172,37 @@ describe("refusing to sign a guest in beside its account", () => {
       clientConnections: new Map(),
       broadcast: () => {},
       prepare: async (guestUserId) => {
-        await evictedTable("saved", [guestUserId, "someone-else"], game);
-        saveGame(game);
+        await evictedTable("mid-hand", [guestUserId, "someone-else"], game);
+        game.hand.phase = "flop";
       },
     }).then(({ verify }) => verify());
 
-    const restored = loadSavedGame("saved");
+    const restored = loadSavedGame("mid-hand");
     assert.ok(restored);
     assert.equal(seatView(restored, 0).player?.id, "registered-user");
+  });
+
+  it("gives the guest's saved seat to an account that left the table in the hand in play", async (t) => {
+    t.mock.method(console, "log", () => {});
+    const game = PokerGame.create({ seats: 2 });
+    const games = new Map([["left", game]]);
+
+    await signGuestIntoRegisteredAccount({
+      users: {},
+      games,
+      clientConnections: new Map(),
+      broadcast: () => {},
+      prepare: async (guestUserId) => {
+        await evictedTable("left", [guestUserId, "registered-user"], game);
+        game.hand.phase = "flop";
+        game.seats[1] = Seat.empty();
+      },
+    }).then(({ verify }) => verify());
+
+    const restored = loadSavedGame("left");
+    assert.ok(restored);
+    assert.equal(seatView(restored, 0).player?.id, "registered-user");
+    assert.equal(seatView(restored, 1).empty, true);
   });
 
   it("leaves the tables of a running MTT out, as they are not restored", async (t) => {

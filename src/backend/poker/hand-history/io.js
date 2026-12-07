@@ -225,6 +225,14 @@ function isJson(text) {
 }
 
 /**
+ * @param {Id} gameId
+ * @returns {boolean}
+ */
+export function hasHandHistory(gameId) {
+  return existsSync(`${getDataDir()}/${gameId}.ohh`);
+}
+
+/**
  * Reads all hands from a game's .ohh file
  * @param {Id} gameId
  * @returns {Promise<OHHHand[]>}
@@ -249,17 +257,6 @@ function parseHandsFile(content) {
     .split("\n\n")
     .filter(Boolean)
     .map((line) => normalizeFromFile(JSON.parse(line).ohh));
-}
-
-/**
- * The recorded hands of a game, validated and in hand order.
- * @param {Id} gameId
- * @returns {Promise<ParsedRecordedHand[]>}
- */
-export async function readRecordedHands(gameId) {
-  const filePath = `${getDataDir()}/${gameId}.ohh`;
-  if (!existsSync(filePath)) return [];
-  return parseRecordedHands(await readFile(filePath, "utf8"), gameId);
 }
 
 /**

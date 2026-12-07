@@ -75,20 +75,8 @@ describe("upgrade game resolver", () => {
     assert.equal(await resolve(bob, game.id), undefined);
   });
 
-  it("rebuilds an evicted table from its hand history and keeps it", async (t) => {
+  it("restores an evicted table from its save and keeps it", async (t) => {
     const info = t.mock.method(console, "log", () => {});
-    const played = PokerGame.create({ kind: "cash" });
-    await writePlayedHand(played, "alice", "bob");
-
-    const recovered = await resolve(bob, played.id);
-
-    assert.equal(recovered?.id, played.id);
-    assert.equal(games.get(played.id), recovered);
-    assert.match(String(info.mock.calls[0]?.arguments[0]), /game restored/);
-  });
-
-  it("restores a saved table rather than rebuild it from its history", async (t) => {
-    t.mock.method(console, "log", () => {});
     const played = PokerGame.create({ kind: "cash" });
     await writePlayedHand(played, "alice", "bob");
     played.seats[2] = Seat.occupied({ id: "carol" }, 500);
@@ -97,30 +85,41 @@ describe("upgrade game resolver", () => {
     const restored = await resolve(bob, played.id);
 
     assert.ok(restored);
+    assert.equal(games.get(played.id), restored);
     assert.equal(seatView(restored, 2).player?.id, "carol");
+    assert.match(String(info.mock.calls[0]?.arguments[0]), /game restored/);
   });
 
-  it("rebuilds a table from its history when its save does not fit", async (t) => {
-    t.mock.method(console, "log", () => {});
+  it("resolves nothing for a table whose save does not fit, and logs it", async (t) => {
     const errors = t.mock.method(console, "error", () => {});
     const played = PokerGame.create({ kind: "cash" });
     await writePlayedHand(played, "alice", "bob");
     await writeFile(join(dataDir, `${played.id}.game.json`), "{");
 
-    const restored = await resolve(bob, played.id);
-
-    assert.ok(restored);
-    assert.equal(seatView(restored, 1).player?.id, "bob");
+    assert.equal(await resolve(bob, played.id), undefined);
     assert.match(
       String(errors.mock.calls[0]?.arguments[0]),
       /saved game refused/,
+    );
+    assert.equal(games.size, 0);
+  });
+
+  it("logs a table that has a history but no save", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const played = PokerGame.create({ kind: "cash" });
+    await writePlayedHand(played, "alice", "bob");
+
+    assert.equal(await resolve(alice, played.id), undefined);
+    assert.match(
+      String(errors.mock.calls[0]?.arguments[0]),
+      /saved game missing/,
     );
   });
 
   it("gives two requests that bring back the same table the same game", async (t) => {
     t.mock.method(console, "log", () => {});
     const played = PokerGame.create({ kind: "cash" });
-    await writePlayedHand(played, "alice", "bob");
+    saveGame(played);
 
     const [first, second] = await Promise.all([
       resolve(alice, played.id),
@@ -131,31 +130,20 @@ describe("upgrade game resolver", () => {
     assert.equal(second, first);
   });
 
-  it("resolves nothing for a table without a history", async () => {
+  it("resolves nothing, and logs nothing, for a table that never was", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+
     assert.equal(await resolve(alice, "missing"), undefined);
     assert.equal(games.size, 0);
+    assert.equal(errors.mock.callCount(), 0);
   });
 
-  it("logs a history it cannot rebuild a table from", async (t) => {
-    const errors = t.mock.method(console, "error", () => {});
-    const played = PokerGame.createMttTable({
-      tournamentId: "mtt1",
-      tableName: "Table 1",
-      startTime: "2026-01-01T00:00:00.000Z",
-    });
-    await writePlayedHand(played, "alice", "bob");
-
-    assert.equal(await resolve(alice, played.id), undefined);
-    assert.match(
-      String(errors.mock.calls[0]?.arguments[0]),
-      /game recovery failed/,
-    );
-    assert.equal(games.size, 0);
-  });
-
-  it("keeps an evicted bot table private to its learner", async () => {
+  it("keeps an evicted bot table private to its learner", async (t) => {
+    t.mock.method(console, "log", () => {});
     const played = PokerGame.create({ kind: "bots" });
-    await writePlayedHand(played, "alice", BOT_ID);
+    played.seats[0] = Seat.occupied({ id: "alice" }, 1000);
+    played.seats[1] = Seat.occupied({ id: BOT_ID }, 1000);
+    saveGame(played);
 
     assert.equal(await resolve(bob, played.id), undefined);
     assert.equal((await resolve(alice, played.id))?.id, played.id);

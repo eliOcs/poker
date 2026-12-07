@@ -1,5 +1,5 @@
-import { recoverGameFromHistory } from "./poker/recovery.js";
 import { loadSavedGame } from "./poker/saved-game.js";
+import { hasHandHistory } from "./poker/hand-history/io.js";
 import { isBotTableLearner } from "./bot-table.js";
 import * as logger from "./logger.js";
 
@@ -20,14 +20,18 @@ function isOpenTo(game, user) {
 }
 
 /**
- * The table's save, or nothing when it has none it can use, so that its
- * history rebuilds it.
+ * The table as it was saved after its last hand. A table with a history but
+ * no save has lost its seats and stacks.
  * @param {Id} gameId
  * @returns {Game | undefined}
  */
-function loadUsableSave(gameId) {
+function restoreGame(gameId) {
   try {
-    return loadSavedGame(gameId);
+    const game = loadSavedGame(gameId);
+    if (!game && hasHandHistory(gameId)) {
+      logger.error("saved game missing", { game: { tableId: gameId } });
+    }
+    return game;
   } catch (err) {
     logger.error("saved game refused", {
       game: { tableId: gameId },
@@ -38,41 +42,16 @@ function loadUsableSave(gameId) {
 }
 
 /**
- * @param {Id} gameId
- * @returns {Promise<Game | undefined>}
- */
-async function recoverGame(gameId) {
-  return loadUsableSave(gameId) ?? (await recoverGameFromHistory(gameId));
-}
-
-/**
- * @param {Id} gameId
- * @returns {Promise<Game | undefined>}
- */
-function restoreGame(gameId) {
-  return recoverGame(gameId).catch((err) => {
-    logger.error("game recovery failed", {
-      game: { tableId: gameId },
-      error: { message: err.message },
-    });
-    return undefined;
-  });
-}
-
-/**
- * The game, from memory or else restored from its save or its history, and
- * kept in memory.
+ * The game, from memory or else restored from its save, and kept in memory.
  * @param {Map<Id, Game>} games
  * @param {Id} gameId
- * @returns {Promise<Game | undefined>}
+ * @returns {Game | undefined}
  */
-export async function bringBackGame(games, gameId) {
+export function bringBackGame(games, gameId) {
   const existingGame = games.get(gameId);
   if (existingGame) return existingGame;
 
-  const recoveredGame = await restoreGame(gameId);
-  const installedGame = games.get(gameId);
-  if (installedGame) return installedGame;
+  const recoveredGame = restoreGame(gameId);
   if (!recoveredGame) return undefined;
 
   games.set(gameId, recoveredGame);
@@ -92,7 +71,7 @@ export async function bringBackGame(games, gameId) {
  */
 export function createUpgradeGameResolver(games) {
   return async (user, gameId) => {
-    const game = await bringBackGame(games, gameId);
+    const game = bringBackGame(games, gameId);
     return game && isOpenTo(game, user) ? game : undefined;
   };
 }

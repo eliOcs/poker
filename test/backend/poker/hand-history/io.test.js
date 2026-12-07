@@ -6,7 +6,7 @@ import * as HandHistory from "../../../../src/backend/poker/hand-history/index.j
 import {
   getDataDir,
   readHandsFromFile,
-  readRecordedHands,
+  readRecordedHandsSync,
   readTournamentSummary,
   readTournamentSummarySync,
   rewritePlayerIdInHandHistory,
@@ -119,7 +119,7 @@ describe("hand history files", () => {
       await seatCarol(gameId, flag);
 
       const [hand] = await readHandsFromFile(gameId);
-      const [recorded] = await readRecordedHands(gameId);
+      const [recorded] = readRecordedHandsSync(gameId);
       assert.equal(hand?.players[0]?.is_sitting_out, undefined);
       assert.equal(recorded?.players[0]?.is_sitting_out, flag ?? undefined);
     });
@@ -195,7 +195,7 @@ describe("hand history files", () => {
 
     writeHandToFile(gameId, second);
 
-    const hands = await readRecordedHands(gameId);
+    const hands = readRecordedHandsSync(gameId);
     assert.deepEqual(
       hands.map((hand) => hand.handNumber),
       [1, 2],
@@ -209,7 +209,7 @@ describe("hand history files", () => {
 
     writeHandToFile(gameId, second);
 
-    assert.equal((await readRecordedHands(gameId)).length, 2);
+    assert.equal(readRecordedHandsSync(gameId).length, 2);
   });
 
   it("drops a first hand cut short before it writes the next", async () => {
@@ -218,7 +218,7 @@ describe("hand history files", () => {
 
     writeHandToFile(gameId, second);
 
-    const hands = await readRecordedHands(gameId);
+    const hands = readRecordedHandsSync(gameId);
     assert.deepEqual(
       hands.map((hand) => hand.handNumber),
       [2],
@@ -231,7 +231,7 @@ describe("hand history files", () => {
 
     writeHandToFile(gameId, second);
 
-    assert.equal((await readRecordedHands(gameId)).length, 1);
+    assert.equal(readRecordedHandsSync(gameId).length, 1);
   });
 
   it("refuses to write after a last record that is not a hand", async () => {

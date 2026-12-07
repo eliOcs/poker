@@ -5,6 +5,7 @@ import { existsSync } from "node:fs";
 import * as Store from "../../src/backend/store.js";
 import { getPlayerProfile } from "../../src/backend/player-profile.js";
 import { writeHandToFile } from "../../src/backend/poker/hand-history/io.js";
+import { saveGame } from "../../src/backend/poker/saved-game.js";
 import * as Game from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
@@ -260,7 +261,7 @@ describe("player-profile", function () {
     assert.strictEqual(profile, undefined);
   });
 
-  it("ranks a running Sit & Go by rebuilding it from its hands, not by its chip swings", async function () {
+  it("ranks a running Sit & Go by its saved table, not by its chip swings", async function () {
     const tournamentHand = {
       spec_version: "1.4.6",
       site_name: "Pluton Poker",
@@ -345,6 +346,13 @@ describe("player-profile", function () {
     };
     writeHandToFile("tour123", tournamentHand);
     recordHandPlayers(tournamentHand, "tour123");
+    const sitAndGo = Game.createTournament({ seats: 3, buyIn: 500 });
+    sitAndGo.id = "tour123";
+    sitAndGo.seats[0] = Seat.occupied({ id: "player1" }, 4900);
+    sitAndGo.seats[1] = Seat.occupied({ id: "player2" }, 5100);
+    sitAndGo.seats[2] = Seat.occupied({ id: "player3" }, 5000);
+    sitAndGo.handNumber = 1;
+    saveGame(sitAndGo);
 
     const profile = await getPlayerProfile(
       new Map(),

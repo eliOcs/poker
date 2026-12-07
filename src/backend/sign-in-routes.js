@@ -5,6 +5,7 @@ import { sendSignInEmail as sendEmail } from "./email.js";
 import { rewritePlayerIdInHandHistory } from "./poker/hand-history/io.js";
 import { bringBackGame } from "./upgrade-game-resolver.js";
 import { resaveGame } from "./poker/saved-game.js";
+import * as Seat from "./poker/seat.js";
 import {
   buildEmailSignInUrl,
   consumeEmailSignInToken,
@@ -62,9 +63,9 @@ function refuseGuestSeatedBesideAccount(games, signIn) {
  * @param {Map<Id, import('./poker/game.js').Game>} games
  * @param {Id} guestUserId
  */
-async function bringBackGuestTables(games, guestUserId) {
+function bringBackGuestTables(games, guestUserId) {
   for (const { tableId, tournamentId } of Store.listPlayerTables(guestUserId)) {
-    if (tournamentId === undefined) await bringBackGame(games, tableId);
+    if (tournamentId === undefined) bringBackGame(games, tableId);
   }
 }
 
@@ -84,20 +85,48 @@ function migrateGuestSeatsToRegisteredUser(games, guestUserId, targetUser) {
     ) {
       continue;
     }
-    let changed = false;
-    for (const seat of game.seats) {
-      if (!seat.empty && seat.player.id === guestUserId) {
-        seat.player.id = targetUser.id;
-        seat.player.name = targetUser.name;
-        changed = true;
-      }
-    }
-    if (changed) {
+    if (moveGuestSeats(game, guestUserId, targetUser)) {
+      resaveGame(game, (saved) => {
+        moveSavedGuestSeats(saved, guestUserId, targetUser);
+      });
       changedGameIds.add(gameId);
     }
   }
 
   return changedGameIds;
+}
+
+/**
+ * A save from before the hand in play can still seat the account at a table
+ * it has left since, as sign-in is refused where the table in memory seats
+ * both. That seat is gone, so it leaves the save too.
+ * @param {import('./poker/game.js').Game} saved
+ * @param {Id} guestUserId
+ * @param {import('./user.js').User} targetUser
+ */
+function moveSavedGuestSeats(saved, guestUserId, targetUser) {
+  saved.seats = saved.seats.map((seat) =>
+    !seat.empty && seat.player.id === targetUser.id ? Seat.empty() : seat,
+  );
+  moveGuestSeats(saved, guestUserId, targetUser);
+}
+
+/**
+ * @param {import('./poker/game.js').Game} game
+ * @param {Id} guestUserId
+ * @param {import('./user.js').User} targetUser
+ * @returns {boolean} whether the guest had a seat
+ */
+function moveGuestSeats(game, guestUserId, targetUser) {
+  let moved = false;
+  for (const seat of game.seats) {
+    if (!seat.empty && seat.player.id === guestUserId) {
+      seat.player.id = targetUser.id;
+      seat.player.name = targetUser.name;
+      moved = true;
+    }
+  }
+  return moved;
 }
 
 /**
@@ -149,9 +178,6 @@ function migrateGuestSessionToRegisteredUser(
   );
 
   for (const gameId of changedGameIds) {
-    resaveGame(
-      /** @type {import('./poker/game.js').Game} */ (games.get(gameId)),
-    );
     broadcast(gameId);
   }
 }
@@ -316,7 +342,7 @@ export function createSignInRoutes(services = {}) {
 
         const pending = findEmailSignInToken(token);
         if (pending) {
-          await bringBackGuestTables(games, pending.userId);
+          bringBackGuestTables(games, pending.userId);
           refuseGuestSeatedBesideAccount(games, pending);
         }
         const signIn = consumeEmailSignInToken(token);

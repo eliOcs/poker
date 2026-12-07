@@ -64,8 +64,8 @@ function snapshotGame(game) {
 
 /**
  * Replaces the table's save with a snapshot. The previous save goes first:
- * should the write fail, the table is rebuilt from its history rather than
- * restored as it was some hands before.
+ * should the write fail, the table is lost, and logged as missing when it is
+ * next asked for, rather than restored as it was some hands before.
  * @param {Id} gameId
  * @param {string} snapshot
  */
@@ -84,6 +84,21 @@ export function saveGame(game) {
 }
 
 /**
+ * The game as it was saved after its last hand.
+ * @param {Id} gameId
+ * @returns {Game | undefined}
+ */
+export function readSavedGame(gameId) {
+  const filePath = savedGamePath(gameId);
+  if (!existsSync(filePath)) return;
+  const saved = JSON.parse(readFileSync(filePath, "utf8"));
+  if (saved?.version !== SAVED_GAME_VERSION || saved.game?.id !== gameId) {
+    throw new Error(`saved game ${gameId} does not fit this version`);
+  }
+  return saved.game;
+}
+
+/**
  * The game as it was last saved, with nobody connected to it yet. A bot
  * table deals on, as its bots wait for nobody; any other table waits for its
  * players to start the next hand.
@@ -91,13 +106,8 @@ export function saveGame(game) {
  * @returns {Game | undefined}
  */
 export function loadSavedGame(gameId) {
-  const filePath = savedGamePath(gameId);
-  if (!existsSync(filePath)) return;
-  const saved = JSON.parse(readFileSync(filePath, "utf8"));
-  if (saved?.version !== SAVED_GAME_VERSION || saved.game?.id !== gameId) {
-    throw new Error(`saved game ${gameId} does not fit this version`);
-  }
-  const game = /** @type {Game} */ (saved.game);
+  const game = readSavedGame(gameId);
+  if (!game) return;
   for (const seat of game.seats) {
     if (!seat.empty) seat.disconnected = !seat.player.bot;
   }
@@ -106,15 +116,25 @@ export function loadSavedGame(gameId) {
 }
 
 /**
- * Brings the table's save in line with the table in memory after a change
- * between recorded hands. A hand being played cannot be saved, so in the
- * middle of one the save is removed, leaving the table to its history.
+ * Brings the table's save in line with a change made to the table in memory.
+ * Between hands the table is saved as it is. In the middle of a hand, which
+ * reaches the save only once it is recorded, the change is made to the save.
  * @param {Game} game
+ * @param {(saved: Game) => void} change
  */
-export function resaveGame(game) {
+export function resaveGame(game, change) {
   try {
-    if (isBetweenHands(game)) saveGame(game);
-    else rmSync(savedGamePath(game.id), { force: true });
+    if (isBetweenHands(game)) {
+      saveGame(game);
+      return;
+    }
+    const saved = readSavedGame(game.id);
+    if (!saved) return;
+    change(saved);
+    writeSavedGame(
+      game.id,
+      JSON.stringify({ version: SAVED_GAME_VERSION, game: saved }),
+    );
   } catch (err) {
     logger.error("game save failed", { err, game: { tableId: game.id } });
   }

@@ -457,9 +457,31 @@ describe("parsing a recorded hand", () => {
     assert.equal(hand.pots.length, 1);
   });
 
-  it("reads a tournament speed recorded by its value as well as its label", () => {
-    const hand = parseChanged((h) => (h.tournament_info = sitAndGoInfo));
+  for (const type of ["turbo", "Turbo"]) {
+    it(`reads the tournament speed recorded as ${type}`, () => {
+      const hand = parseChanged(
+        (h) =>
+          (h.tournament_info = {
+            ...sitAndGoInfo,
+            speed: { ...sitAndGoInfo.speed, type },
+          }),
+      );
 
-    assert.equal(hand.tournament_info?.speed.type, "turbo");
+      assert.equal(hand.tournament_info?.speed.type, "turbo");
+    });
+  }
+
+  it("refuses a tournament speed it does not know", () => {
+    assert.throws(
+      () =>
+        parseChanged(
+          (h) =>
+            (h.tournament_info = {
+              ...sitAndGoInfo,
+              speed: { ...sitAndGoInfo.speed, type: "Hyper" },
+            }),
+        ),
+      /unsupported Sit & Go speed: Hyper/,
+    );
   });
 });

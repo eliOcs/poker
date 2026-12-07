@@ -186,7 +186,7 @@ export function startTournament(game) {
         name: occupiedSeat.player.name,
         seatIndex: i,
       });
-      // A game rebuilt from its history already placed its busted players.
+      // A game brought back from its save already placed its busted players.
       if (occupiedSeat.bustedPosition !== undefined) {
         recorder.eliminations.push({
           playerId: occupiedSeat.player.id,

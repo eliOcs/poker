@@ -8,6 +8,10 @@ import * as TournamentSummary from "../../../src/backend/poker/tournament-summar
 import * as Seat from "../../../src/backend/poker/seat.js";
 import * as Tournament from "../../../src/shared/tournament.js";
 import { getDataDir } from "../../../src/backend/poker/hand-history/io.js";
+import {
+  loadSavedGame,
+  saveGame,
+} from "../../../src/backend/poker/saved-game.js";
 import { toDollars } from "../../../src/backend/poker/hand-history/to-cents.js";
 import { seatView, spectatorView } from "./test-helpers.js";
 
@@ -187,6 +191,27 @@ describe("tournament-summary", () => {
       assert.equal(finishes[2].player_name, "player3");
       assert.equal(finishes[2].prize, 0);
     });
+  });
+
+  it("places the players who busted before a Sit & Go was brought back from its save", async () => {
+    game.seats[2] = { ...game.seats[2], stack: 0, bustedPosition: 3 };
+    saveGame(game);
+    const restored = /** @type {typeof game} */ (loadSavedGame(game.id));
+    TournamentSummary.startTournament(restored);
+    TournamentSummary.recordElimination(restored, restored.seats[1], 2);
+    restored.seats[1].stack = 0;
+
+    await TournamentSummary.finalizeTournament(restored, FIRST_SEAT);
+
+    const { ots } = JSON.parse(
+      readFileSync(`${getDataDir()}/${game.id}.ots`, "utf-8"),
+    );
+    assert.deepEqual(
+      ots.tournament_finishes_and_winnings.map(
+        (/** @type {{ player_name: string }} */ finish) => finish.player_name,
+      ),
+      ["player1", "player2", "player3"],
+    );
   });
 
   describe("OTS structure validation", () => {

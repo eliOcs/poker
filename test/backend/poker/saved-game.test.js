@@ -135,22 +135,37 @@ describe("saved games", () => {
   });
 
   describe("bringing a save in line with its table", () => {
-    it("saves a table between hands", () => {
+    it("saves a table between hands as it is", () => {
       const game = sitAndGo();
+      game.tableName = "Renamed";
 
-      resaveGame(game);
+      resaveGame(game, () => assert.fail("the whole table is saved"));
 
-      assert.equal(loadSavedGame(game.id)?.handNumber, 7);
+      assert.equal(loadSavedGame(game.id)?.tableName, "Renamed");
     });
 
-    it("removes the save of a table in the middle of a hand", () => {
+    it("makes the change to the save of a table in the middle of a hand", () => {
       const game = sitAndGo();
       saveGame(game);
       game.hand.phase = "flop";
+      game.handNumber = 8;
 
-      resaveGame(game);
+      resaveGame(game, (saved) => {
+        saved.tableName = "Renamed";
+      });
 
-      assert.equal(loadSavedGame(game.id), undefined);
+      const restored = loadSavedGame(game.id);
+      assert.equal(restored?.tableName, "Renamed");
+      assert.equal(restored?.handNumber, 7);
+    });
+
+    it("leaves a table in the middle of a hand without a save without one", () => {
+      const game = sitAndGo();
+      game.hand.phase = "flop";
+
+      resaveGame(game, () => assert.fail("nothing to change"));
+
+      assert.equal(existsSync(savedFile(game.id)), false);
     });
 
     it("logs a save it cannot write", async (t) => {
@@ -158,7 +173,7 @@ describe("saved games", () => {
       const game = sitAndGo();
       await mkdir(`${savedFile(game.id)}.tmp`, { recursive: true });
 
-      resaveGame(game);
+      resaveGame(game, () => {});
 
       assert.match(
         String(errors.mock.calls[0]?.arguments[0]),

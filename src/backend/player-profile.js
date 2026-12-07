@@ -1,7 +1,7 @@
 import { calculateNetResult } from "./poker/hand-history/contributions.js";
 import * as Store from "./store.js";
 import * as Ranking from "./poker/ranking.js";
-import { recoverGameFromHistory } from "./poker/recovery.js";
+import { readSavedGame } from "./poker/saved-game.js";
 import {
   readHandsFromFile,
   readTournamentSummary,
@@ -252,7 +252,8 @@ async function calculateMttNetResult(
 }
 
 /**
- * A Sit & Go is its one table, so a running one is rebuilt from its history.
+ * A Sit & Go is its one table, saved after every hand, so a running one ranks
+ * its players from its save.
  * @param {string} tableId
  * @param {string} playerId
  * @returns {Promise<Cents>}
@@ -263,13 +264,11 @@ async function calculateSitAndGoNetResult(tableId, playerId) {
     return calculateTournamentSummaryNetResult(summary, playerId);
   }
 
-  // The player's hands are in this file, so it rebuilds a running Sit & Go
-  // that keeps them seated even once they bust.
-  const game = /** @type {Game} */ (await recoverGameFromHistory(tableId));
-  const ranking = Ranking.computeRankings(game).find(
-    (entry) => entry.playerId === playerId,
-  );
-  return /** @type {Ranking.PlayerRanking} */ (ranking).netWinnings;
+  const game = readSavedGame(tableId);
+  const ranking = game
+    ? Ranking.computeRankings(game).find((entry) => entry.playerId === playerId)
+    : undefined;
+  return ranking?.netWinnings ?? 0;
 }
 
 /**

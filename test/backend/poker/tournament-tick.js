@@ -9,17 +9,6 @@ import { spectatorView } from "./test-helpers.js";
 describe("tournament-tick", () => {
   let game;
 
-  it("rejects invalid legacy tournament durations", () => {
-    assert.throws(
-      () => Game.createTournament({ durationMinutes: 0 }),
-      /tournamentDurationMinutes must be a positive number/,
-    );
-    assert.throws(
-      () => Game.createTournament({ durationMinutes: Number.NaN }),
-      /tournamentDurationMinutes must be a positive number/,
-    );
-  });
-
   beforeEach(() => {
     game = Game.createTournament();
     // Add players

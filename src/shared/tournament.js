@@ -34,9 +34,6 @@ export const BLIND_LEVELS = [
 /** Level duration in ticks (seconds) - 20 minutes */
 export const LEVEL_DURATION_TICKS = 20 * 60;
 
-/** Sit & Go level duration in ticks (seconds) - 15 minutes */
-export const SITNGO_LEVEL_DURATION_TICKS = 15 * 60;
-
 /** Break duration in ticks (seconds) - 5 minutes */
 export const BREAK_DURATION_TICKS = 5 * 60;
 

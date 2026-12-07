@@ -8,7 +8,7 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import * as Store from "../../src/backend/store.js";
-import { readRecordedHands } from "../../src/backend/poker/hand-history/io.js";
+import { readRecordedHandsSync } from "../../src/backend/poker/hand-history/io.js";
 import { seatView, spectatorView } from "./poker/test-helpers.js";
 import {
   loadSavedGame,
@@ -198,7 +198,7 @@ describe("hand recording", () => {
     record(game, 2, playedHand(game, "bob"));
 
     assert.equal(loadSavedGame(game.id), undefined);
-    assert.equal((await readRecordedHands(game.id)).length, 2);
+    assert.equal(readRecordedHandsSync(game.id).length, 2);
     assert.match(
       String(errors.mock.calls[0]?.arguments[0]),
       /game save failed/,
