@@ -212,9 +212,7 @@ def _storage_sig(
 ) -> tuple[Literal["uniform"], None] | tuple[Literal["stratified"], ReservoirStratProfile]:
     if isinstance(cfg.storage, StratifiedReservoir):
         return ("stratified", cfg.storage.profile)
-    if isinstance(cfg.storage, UniformReservoir):
-        return ("uniform", None)
-    raise TypeError(f"Unsupported storage plan: {cfg.storage!r}")
+    return ("uniform", None)
 
 
 def _req_non_neg_int(d: dict[str, Any], key: str) -> int:

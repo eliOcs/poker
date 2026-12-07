@@ -129,17 +129,13 @@ _StrategyStore = _PlainStrategyStore | _DistilledStrategyStore
 
 def _new_strategy_store(cfg: NLHETrainConfig, dev: torch.device) -> _StrategyStore:
     capacity = cfg.strat_buffer_capacity
-    match cfg.storage:
-        case StratifiedReservoir(checkpoints=DistilledCheckpoints() as distilled, profile=profile):
-            snapshot_iters = sdcfr_snapshot_iters(cfg.iterations, distilled)
-            buffer = make_stratified_reservoir(cfg, profile, capacity, dev)
-            return _DistilledStrategyStore(buffer, distilled, snapshot_iters)
-        case (
-            UniformReservoir(checkpoints=checkpoints)
-            | StratifiedReservoir(checkpoints=(StandardCheckpoints() | None) as checkpoints)
-        ):
-            return _PlainStrategyStore(make_reservoir(cfg, capacity, dev), checkpoints)
-    raise AssertionError(f"unhandled storage plan {cfg.storage!r}")
+    if isinstance(cfg.storage, StratifiedReservoir):
+        if isinstance(cfg.storage.checkpoints, DistilledCheckpoints):
+            snapshot_iters = sdcfr_snapshot_iters(cfg.iterations, cfg.storage.checkpoints)
+            buffer = make_stratified_reservoir(cfg, cfg.storage.profile, capacity, dev)
+            return _DistilledStrategyStore(buffer, cfg.storage.checkpoints, snapshot_iters)
+        return _PlainStrategyStore(make_reservoir(cfg, capacity, dev), cfg.storage.checkpoints)
+    return _PlainStrategyStore(make_reservoir(cfg, capacity, dev), cfg.storage.checkpoints)
 
 
 @dataclass(slots=True)
