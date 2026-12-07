@@ -106,19 +106,17 @@ describe("bot engine", () => {
       onRequest(({ id }) => send({ id, strategy: [{ type: "limp", p: 1 }], source: "blueprint" }));`);
     await waitFor(() => engine.isReady());
 
-    await assert.rejects(engine.decide(REQUEST), /unknown strategy choice/);
+    await assert.rejects(engine.decide(REQUEST), /→ at strategy\[0\]\.type/);
   });
 
   for (const [answer, error] of /** @type {const} */ ([
     [
       '{ strategy: [{ type: "call" }], source: "blueprint" }',
-      /need a probability/,
+      /→ at strategy\[0\]\.p/,
     ],
-    ['{ strategy: [], source: "blueprint" }', /at least one choice/],
-    [
-      '{ strategy: [{ type: "call", p: 1 }], source: "guess" }',
-      /unknown strategy source/,
-    ],
+    ['{ strategy: [], source: "blueprint" }', /→ at strategy\[0\]/],
+    ['{ strategy: [{ type: "call", p: 1 }], source: "guess" }', /→ at source/],
+    ["{ error: 5 }", /→ at strategy$/m],
   ])) {
     it(`rejects the answer ${answer}`, async () => {
       engine = scriptedEngine(`
@@ -136,6 +134,7 @@ describe("bot engine", () => {
       console.log("not json");
       console.log("[1]");
       send({ strategy: [] });
+      send({ id: 99, ready: false });
       send({ ready: true });
       onRequest(({ id }) => {
         const answer = { id, strategy: [{ type: "call", p: 1 }], source: "blueprint" };
@@ -145,13 +144,13 @@ describe("bot engine", () => {
     await waitFor(() => engine.isReady());
 
     await engine.decide(REQUEST);
-    await waitFor(() => errors.mock.callCount() === 4);
+    await waitFor(() => errors.mock.callCount() === 5);
 
     assert.deepEqual(
       errors.mock.calls.map((call) =>
         /invalid line/.test(String(call.arguments[0])) ? "invalid" : "unknown",
       ),
-      ["invalid", "invalid", "unknown", "unknown"],
+      ["invalid", "invalid", "invalid", "unknown", "unknown"],
     );
   });
 

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
+import * as z from "zod";
 import * as logger from "./logger.js";
 
 /**
@@ -28,69 +29,50 @@ import * as logger from "./logger.js";
 const REQUEST_TIMEOUT_MS = 5000;
 const FIRST_RESTART_DELAY_MS = 1000;
 const MAX_RESTART_DELAY_MS = 60_000;
-const SOURCES = ["blueprint", "unseen", "capped", "search"];
+const probability = z.number().min(0);
+
+const EngineChoice = z.discriminatedUnion("type", [
+  z.object({ type: z.literal(["fold", "call"]), p: probability }),
+  z.object({
+    type: z.literal("raise"),
+    to: z.int().positive(),
+    p: probability,
+  }),
+]);
+
+/** @type {z.ZodType<EngineDecision>} */
+const EngineDecision = z.object({
+  strategy: z
+    .tuple([EngineChoice], EngineChoice)
+    .refine(
+      (choices) => choices.some((choice) => choice.p > 0),
+      "the strategy must give some choice a probability",
+    )
+    .refine(
+      (choices) =>
+        Number.isFinite(choices.reduce((sum, choice) => sum + choice.p, 0)),
+      "the strategy's probabilities must have a finite sum",
+    ),
+  source: z.enum(["blueprint", "unseen", "capped", "search"]),
+});
+
+const EngineReady = z.object({
+  ready: z.literal(true),
+  infosets: z.int().min(0).optional(),
+});
+const EngineReply = z.object({ id: z.number() });
+const EngineError = z.object({ error: z.string() });
 
 /**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
+ * @param {string} line
+ * @returns {unknown}
  */
-function isRecord(value) {
-  return typeof value === "object" && Boolean(value) && !Array.isArray(value);
-}
-
-/**
- * @param {unknown} choice
- * @returns {EngineChoice}
- */
-function parseChoice(choice) {
-  if (
-    !isRecord(choice) ||
-    typeof choice.p !== "number" ||
-    !Number.isFinite(choice.p) ||
-    choice.p < 0
-  ) {
-    throw new Error("strategy choices need a probability");
+function parseJson(line) {
+  try {
+    return JSON.parse(line);
+  } catch {
+    return undefined;
   }
-  if (choice.type === "fold" || choice.type === "call") {
-    return { type: choice.type, p: choice.p };
-  }
-  if (
-    choice.type === "raise" &&
-    Number.isInteger(choice.to) &&
-    /** @type {number} */ (choice.to) > 0
-  ) {
-    return {
-      type: "raise",
-      to: /** @type {number} */ (choice.to),
-      p: choice.p,
-    };
-  }
-  throw new Error(`unknown strategy choice ${JSON.stringify(choice)}`);
-}
-
-/**
- * Validates a decision line from the engine, a system boundary.
- * @param {Record<string, unknown>} message
- * @returns {EngineDecision}
- */
-function parseDecision(message) {
-  const { strategy, source } = message;
-  if (!Array.isArray(strategy) || strategy.length === 0) {
-    throw new Error("the strategy must list at least one choice");
-  }
-  if (!SOURCES.includes(/** @type {string} */ (source))) {
-    throw new Error(`unknown strategy source ${JSON.stringify(source)}`);
-  }
-  const choices = /** @type {EngineDecision["strategy"]} */ (
-    strategy.map(parseChoice)
-  );
-  if (!choices.some((choice) => choice.p > 0)) {
-    throw new Error("the strategy must give some choice a probability");
-  }
-  if (!Number.isFinite(choices.reduce((sum, choice) => sum + choice.p, 0))) {
-    throw new Error("the strategy's probabilities must have a finite sum");
-  }
-  return { strategy: choices, source: /** @type {EngineSource} */ (source) };
 }
 
 /**
@@ -136,44 +118,36 @@ export function createBotEngine({ command, args }) {
 
   /** @param {string} line */
   function handleLine(line) {
-    /** @type {unknown} */
-    let message;
-    try {
-      message = JSON.parse(line);
-    } catch {
-      message = undefined;
-    }
-    if (!isRecord(message)) {
-      logger.error("bot engine wrote an invalid line", { engine: { line } });
-      return;
-    }
-
-    if (message.ready === true) {
+    const message = parseJson(line);
+    const readiness = EngineReady.safeParse(message);
+    if (readiness.success) {
       ready = true;
       restartDelayMs = FIRST_RESTART_DELAY_MS;
       logger.info("bot engine ready", {
-        engine: { infosets: message.infosets },
+        engine: { infosets: readiness.data.infosets },
       });
       return;
     }
-
-    const request =
-      typeof message.id === "number" ? takePending(message.id) : undefined;
+    const reply = EngineReply.safeParse(message);
+    if (!reply.success) {
+      logger.error("bot engine wrote an invalid line", { engine: { line } });
+      return;
+    }
+    const request = takePending(reply.data.id);
     if (!request) {
       logger.error("bot engine answered an unknown request", {
         engine: { line },
       });
       return;
     }
-    if (typeof message.error === "string") {
-      request.reject(new Error(message.error));
+    const failure = EngineError.safeParse(message);
+    if (failure.success) {
+      request.reject(new Error(failure.data.error));
       return;
     }
-    try {
-      request.resolve(parseDecision(message));
-    } catch (err) {
-      request.reject(err);
-    }
+    const decision = EngineDecision.safeParse(message);
+    if (decision.success) request.resolve(decision.data);
+    else request.reject(new Error(z.prettifyError(decision.error)));
   }
 
   function start() {
