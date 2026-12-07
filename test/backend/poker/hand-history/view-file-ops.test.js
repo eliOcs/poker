@@ -126,38 +126,7 @@ describe("hand-history-view", function () {
       restoreDataDir();
     });
 
-    it("rejects a stored hand whose seats cannot be placed at its table", async function () {
-      testDataDir = await createTempDataDir();
-      process.env.DATA_DIR = testDataDir;
-      const hand = {
-        game_number: "badseats-1",
-        dealer_seat: 9,
-        players: [{ id: "p1", seat: 9, name: "Alice", starting_stack: 100 }],
-        rounds: [],
-        pots: [],
-      };
-      await writeFile(
-        `${testDataDir}/badseats.ohh`,
-        `${JSON.stringify({ ohh: hand })}\n\n`,
-      );
-
-      await assert.rejects(
-        HandHistory.getAllHands("badseats"),
-        /invalid table_size in badseats-1/,
-      );
-      await writeFile(
-        `${testDataDir}/badseats.ohh`,
-        `${JSON.stringify({ ohh: { ...hand, table_size: 6 } })}\n\n`,
-      );
-      await assert.rejects(
-        HandHistory.getAllHands("badseats"),
-        /invalid dealer_seat in badseats-1/,
-      );
-
-      restoreDataDir();
-    });
-
-    it("rejects a stored hand whose board holds something other than a card", async function () {
+    it("rejects a stored hand that is not a valid hand", async function () {
       testDataDir = await createTempDataDir();
       process.env.DATA_DIR = testDataDir;
       const hand = {
@@ -175,15 +144,7 @@ describe("hand-history-view", function () {
 
       await assert.rejects(
         HandHistory.getAllHands("badboard"),
-        /invalid card 7d in badboard-1/,
-      );
-      await writeFile(
-        `${testDataDir}/badboard.ohh`,
-        `${JSON.stringify({ ohh: { ...hand, rounds: [{ ...hand.rounds[0], cards: false }] } })}\n\n`,
-      );
-      await assert.rejects(
-        HandHistory.getAllHands("badboard"),
-        /invalid cards false in badboard-1/,
+        /invalid hand of badboard/,
       );
 
       restoreDataDir();

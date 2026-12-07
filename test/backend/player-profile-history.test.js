@@ -49,13 +49,35 @@ describe("player-profile history", function () {
         { id: "player1", seat: 0, name: "Elio", starting_stack: 50 },
         { id: "player2", seat: 1, name: "Sara", starting_stack: 50 },
       ],
-      rounds: [{ id: 1, street: "Preflop", actions: [] }],
+      rounds: [
+        {
+          id: 1,
+          street: "Preflop",
+          actions: [
+            {
+              action_number: 1,
+              player_id: "player1",
+              action: "Post SB",
+              amount: 0.25,
+            },
+            {
+              action_number: 2,
+              player_id: "player2",
+              action: "Post BB",
+              amount: 0.5,
+            },
+            { action_number: 3, player_id: "player1", action: "Fold" },
+          ],
+        },
+      ],
       pots: [
         {
           number: 1,
-          amount: 0,
+          amount: 0.75,
           winning_hand: null,
-          player_wins: [],
+          player_wins: [
+            { player_id: "player2", win_amount: 0.75, contributed_rake: 0 },
+          ],
         },
       ],
       tournament: true,
@@ -241,7 +263,7 @@ describe("player-profile history", function () {
     const tableOneHand = createHand(
       "mtttable1",
       1,
-      1,
+      0.25,
       [
         {
           action_number: 1,
@@ -250,7 +272,7 @@ describe("player-profile history", function () {
           amount: 0.25,
         },
       ],
-      [{ player_id: "player2", win_amount: 1, contributed_rake: 0 }],
+      [{ player_id: "player2", win_amount: 0.25, contributed_rake: 0 }],
     );
     tableOneHand.tournament = true;
     tableOneHand.tournament_info = {
@@ -269,7 +291,7 @@ describe("player-profile history", function () {
     const tableTwoHand = createHand(
       "mtttable2",
       2,
-      1,
+      0.5,
       [
         {
           action_number: 1,
@@ -278,7 +300,7 @@ describe("player-profile history", function () {
           amount: 0.5,
         },
       ],
-      [{ player_id: "player1", win_amount: 1, contributed_rake: 0 }],
+      [{ player_id: "player1", win_amount: 0.5, contributed_rake: 0 }],
     );
     tableTwoHand.players = [
       { id: "player1", seat: 0, name: "Alice", starting_stack: 10 },

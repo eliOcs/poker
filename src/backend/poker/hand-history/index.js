@@ -61,7 +61,7 @@ export { getHandReplay } from "./replay.js";
  * @property {number} fee_amount
  * @property {number} initial_stack
  * @property {string} type
- * @property {{ type: string, round_time: number }} speed
+ * @property {{ type: string, round_time: number } | "Regular"} speed - Sit & Go hands written before speeds could be chosen record only "Regular"
  */
 
 /**

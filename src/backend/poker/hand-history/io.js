@@ -8,15 +8,11 @@ import {
   truncateSync,
   writeFileSync,
 } from "node:fs";
-import { isValidCard } from "../deck.js";
+import { toDollars } from "./to-cents.js";
 import { parseTournamentSummary } from "./parse-tournament-summary.js";
 import { parseRecordedHand } from "./parse.js";
 import * as logger from "../../logger.js";
-import {
-  parseSeatNumber,
-  parseTableSize,
-  toSeatNumber,
-} from "../seat-index.js";
+import { toSeatNumber } from "../seat-index.js";
 
 /**
  * @typedef {import('../types.js').Cents} Cents
@@ -42,111 +38,48 @@ import {
  * @property {number} small_blind_amount
  * @property {number} big_blind_amount
  * @property {number} ante_amount
- * @property {Array<{ id: string, seat: import('../seat-index.js').SeatNumber, name: string|null, starting_stack: number, is_sitting_out?: unknown }>} players
- * @property {Array<Omit<OHHHand['rounds'][number], 'cards' | 'actions'> & { cards?: unknown, actions: Array<Omit<OHHHand['rounds'][number]['actions'][number], 'cards'> & { cards?: unknown }> }>} rounds
+ * @property {Array<{ id: string, seat: import('../seat-index.js').SeatNumber, name: string|null, starting_stack: number, is_sitting_out?: boolean|null }>} players
+ * @property {OHHHand['rounds']} rounds
  * @property {Array<{ number: number, amount: number, winning_hand: string|null, winning_cards: string[]|null, player_wins: Array<{ player_id: string, win_amount: number, contributed_rake: number }> }>} pots
  * @property {boolean} [tournament]
  * @property {OHHHand['tournament_info']} [tournament_info]
  */
 
 /**
- * Converts file-level nullable fields to app-level undefined fields.
+ * Converts file-level nullable fields to app-level undefined fields, taking
+ * seats from the hand as parsed.
  * @param {OHHHandFile} hand
+ * @param {ParsedRecordedHand} parsed
  * @returns {OHHHand}
  */
-function normalizeFromFile(hand) {
-  const pots = hand.pots.map((pot) => {
-    const { winning_cards, ...rest } = pot;
-    /** @type {OHHHand['pots'][number]} */
-    const normalized = {
-      ...rest,
+function normalizeFromFile(hand, parsed) {
+  const pots = parsed.pots.map((pot, i) => {
+    const winningCards = hand.pots[i]?.winning_cards;
+    return {
+      ...pot,
+      amount: toDollars(pot.amount),
+      player_wins: pot.player_wins.map((win) => ({
+        ...win,
+        win_amount: toDollars(win.win_amount),
+        contributed_rake: toDollars(win.contributed_rake),
+      })),
+      ...(winningCards ? { winning_cards: winningCards } : {}),
     };
-    if (winning_cards !== null) {
-      normalized.winning_cards = winning_cards;
-    }
-    return normalized;
   });
-  const rounds = hand.rounds.map((round) => readRound(round, hand.game_number));
-  return { ...hand, ...readSeats(hand), rounds, pots };
-}
-
-/**
- * @param {OHHHandFile['rounds'][number]} round
- * @param {string} gameNumber
- * @returns {OHHHand['rounds'][number]}
- */
-function readRound(round, gameNumber) {
-  const { cards, actions, ...rest } = round;
-  return {
-    ...rest,
-    ...(cards === undefined ? {} : { cards: readCards(cards, gameNumber) }),
-    actions: actions.map((action) => {
-      const { cards: actionCards, ...actionRest } = action;
-      return actionCards === undefined
-        ? actionRest
-        : { ...actionRest, cards: readCards(actionCards, gameNumber) };
+  const players = parsed.players.map(
+    ({ starting_stack, is_sitting_out, ...player }) => ({
+      ...player,
+      starting_stack: toDollars(starting_stack),
+      ...(is_sitting_out ? { is_sitting_out } : {}),
     }),
-  };
-}
-
-/**
- * @param {unknown} cards
- * @param {string} gameNumber
- * @returns {Card[]}
- */
-function readCards(cards, gameNumber) {
-  if (!Array.isArray(cards)) {
-    throw new Error(`invalid cards ${String(cards)} in ${gameNumber}`);
-  }
-  return cards.map((card) => {
-    if (typeof card !== "string" || !isValidCard(card)) {
-      throw new Error(`invalid card ${String(card)} in ${gameNumber}`);
-    }
-    return card;
-  });
-}
-
-/**
- * @param {OHHHandFile} hand
- * @returns {Pick<OHHHand, "dealer_seat" | "players">}
- */
-function readSeats(hand) {
-  const { game_number } = hand;
-  const table_size = parseTableSize(
-    hand.table_size,
-    `table_size in ${game_number}`,
   );
   return {
-    dealer_seat: parseSeatNumber(
-      hand.dealer_seat,
-      table_size,
-      `dealer_seat in ${game_number}`,
-    ),
-    players: hand.players.map(({ is_sitting_out, ...p }) => ({
-      ...p,
-      seat: parseSeatNumber(
-        p.seat,
-        table_size,
-        `player.seat in ${game_number}`,
-      ),
-      ...(readSittingOut(is_sitting_out ?? undefined, game_number)
-        ? { is_sitting_out: /** @type {const} */ (true) }
-        : {}),
-    })),
+    ...hand,
+    dealer_seat: parsed.dealer_seat,
+    ante_amount: toDollars(parsed.ante_amount),
+    players,
+    pots,
   };
-}
-
-/**
- * @param {unknown} value
- * @param {string} gameNumber
- * @returns {boolean}
- */
-function readSittingOut(value, gameNumber) {
-  if (value === undefined) return false;
-  if (typeof value !== "boolean") {
-    throw new Error(`invalid player.is_sitting_out in ${gameNumber}`);
-  }
-  return value;
 }
 
 /**
@@ -245,18 +178,9 @@ export async function readHandsFromFile(gameId) {
     return [];
   }
 
-  return parseHandsFile(await readFile(filePath, "utf8"));
-}
-
-/**
- * @param {string} content
- * @returns {OHHHand[]}
- */
-function parseHandsFile(content) {
-  return content
-    .split("\n\n")
-    .filter(Boolean)
-    .map((line) => normalizeFromFile(JSON.parse(line).ohh));
+  return readRecords(await readFile(filePath, "utf8"), gameId).map(
+    ({ text, hand }) => normalizeFromFile(JSON.parse(text).ohh, hand),
+  );
 }
 
 /**

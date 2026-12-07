@@ -519,11 +519,7 @@ describe("websocket-handler", () => {
       const handData = processPokerAction(game, player, "sitOut", { seat: 0 });
       let historyEvent = null;
       if (handData) {
-        await HandHistory.finalizeHand(
-          game,
-          handData.potResults,
-          handData.handNumber,
-        );
+        HandHistory.persistHand(game.id, handData.historyHand);
         historyEvent = { gameId: game.id, handNumber: handData.handNumber };
       }
 

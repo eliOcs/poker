@@ -43,14 +43,13 @@ export const BREAK_INTERVAL_LEVELS = 4;
 /** @typedef {"normal"|"semi-turbo"|"turbo"} TournamentSpeed */
 /** @typedef {TournamentSpeed} MttSpeed */
 
-/** @typedef {{ label: string, value: TournamentSpeed, levelDurationMinutes: number }} TournamentSpeedPreset */
+/** @typedef {(typeof TOURNAMENT_SPEED_PRESETS)[number]} TournamentSpeedPreset */
 
-/** @type {TournamentSpeedPreset[]} */
-export const TOURNAMENT_SPEED_PRESETS = [
+export const TOURNAMENT_SPEED_PRESETS = /** @type {const} */ ([
   { label: "Normal", value: "normal", levelDurationMinutes: 20 },
   { label: "Semi-Turbo", value: "semi-turbo", levelDurationMinutes: 15 },
   { label: "Turbo", value: "turbo", levelDurationMinutes: 10 },
-];
+]);
 
 /** @type {TournamentSpeed} */
 export const DEFAULT_TOURNAMENT_SPEED = "normal";

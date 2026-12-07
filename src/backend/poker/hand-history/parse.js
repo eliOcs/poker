@@ -28,7 +28,6 @@ import * as Tournament from "../../../shared/tournament.js";
  * @typedef {import("./index.js").OHHHand} OHHHand
  * @typedef {import("./index.js").OHHTournamentInfo} OHHTournamentInfo
  * @typedef {import("./replay.js").ReplayStreet} ReplayStreet
- * @typedef {import("../../../shared/tournament.js").TournamentSpeed} TournamentSpeed
  * @typedef {"NL"} BetType
  * @typedef {"Holdem" | "Hold'em"} GameType
  */
@@ -127,22 +126,7 @@ const OHHPot = z.object({
   ),
 });
 
-/** Older hands name a speed by its label. */
-const SpeedType = z.string().transform((type, ctx) => {
-  if (Tournament.isValidTournamentSpeed(type)) return type;
-  const preset = Tournament.TOURNAMENT_SPEED_PRESETS.find(
-    ({ label }) => label === type,
-  );
-  if (preset) return preset.value;
-  ctx.issues.push({
-    code: "custom",
-    message: `unsupported Sit & Go speed: ${type}`,
-    input: type,
-  });
-  return z.NEVER;
-});
-
-const OHHTournamentInfo = z.object({
+const TournamentInfo = z.object({
   tournament_number: Text,
   name: Text,
   start_date_utc: UtcTimestamp,
@@ -151,7 +135,18 @@ const OHHTournamentInfo = z.object({
   fee_amount: DollarsAsCents,
   initial_stack: DollarsAsCents,
   type: z.enum(["SnG", "MTT"]),
-  speed: z.object({ type: SpeedType, round_time: z.number().positive() }),
+  speed: z.union([
+    z.object({
+      type: z.literal(
+        Tournament.TOURNAMENT_SPEED_PRESETS.flatMap(({ label, value }) => [
+          label,
+          value,
+        ]),
+      ),
+      round_time: z.number().positive(),
+    }),
+    z.literal("Regular"),
+  ]),
 });
 
 const OHHHandShape = z.object({
@@ -179,7 +174,7 @@ const OHHHandShape = z.object({
   rounds: z.array(OHHRound).min(1),
   pots: z.array(OHHPot),
   tournament: z.boolean().optional(),
-  tournament_info: OHHTournamentInfo.optional(),
+  tournament_info: TournamentInfo.optional(),
 });
 
 /**
@@ -345,17 +340,7 @@ function checkPots(entries, gameNumber, dealtInIds) {
   });
 }
 
-/**
- * @typedef {Omit<OHHTournamentInfo, "buyin_amount" | "fee_amount" | "initial_stack" | "type" | "speed"> & {
- *   buyin_amount: Cents,
- *   fee_amount: Cents,
- *   initial_stack: Cents,
- *   speed: { type: TournamentSpeed, round_time: number },
- * }} ParsedTournamentInfoBase
- * @typedef {ParsedTournamentInfoBase & { type: "SnG" }} ParsedSitAndGoInfo
- * @typedef {ParsedTournamentInfoBase & { type: "MTT" }} ParsedMttInfo
- * @typedef {ParsedSitAndGoInfo | ParsedMttInfo} ParsedTournamentInfo
- */
+/** @typedef {z.output<typeof TournamentInfo>} ParsedTournamentInfo */
 
 /**
  * @typedef {(

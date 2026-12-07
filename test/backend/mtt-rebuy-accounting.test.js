@@ -152,8 +152,37 @@ describe("mtt rebuy accounting", () => {
         name: id,
         starting_stack: 5000,
       })),
-      rounds: [{ id: 1, street: "Preflop", actions: [] }],
-      pots: [{ number: 1, amount: 0, winning_hand: null, player_wins: [] }],
+      rounds: [
+        {
+          id: 1,
+          street: "Preflop",
+          actions: [
+            {
+              action_number: 1,
+              player_id: "owner",
+              action: "Post SB",
+              amount: 25,
+            },
+            {
+              action_number: 2,
+              player_id: "p2",
+              action: "Post BB",
+              amount: 50,
+            },
+            { action_number: 3, player_id: "owner", action: "Fold" },
+          ],
+        },
+      ],
+      pots: [
+        {
+          number: 1,
+          amount: 75,
+          winning_hand: null,
+          player_wins: [
+            { player_id: "p2", win_amount: 75, contributed_rake: 0 },
+          ],
+        },
+      ],
       tournament: true,
       tournament_info: {
         tournament_number: tournamentId,

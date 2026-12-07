@@ -131,7 +131,7 @@ describe("hand history files", () => {
 
     await assert.rejects(
       readHandsFromFile(gameId),
-      /invalid player.is_sitting_out/,
+      /→ at players\[0\]\.is_sitting_out/,
     );
   });
 
@@ -200,6 +200,31 @@ describe("hand history files", () => {
       hands.map((hand) => hand.handNumber),
       [1, 2],
     );
+  });
+
+  it("reads the hands before a write cut short", async () => {
+    const { gameId } = await recordHandThenCutShort('{"ohh":{"game_n');
+
+    const hands = await readHandsFromFile(gameId);
+
+    assert.deepEqual(
+      hands.map((hand) => hand.game_number),
+      [`${gameId}-1`],
+    );
+  });
+
+  it("reads a hand that leaves out its ante and rake as one without", async () => {
+    const gameId = await recordHand();
+    const file = join(dataDir, `${gameId}.ohh`);
+    const content = (await readFile(file, "utf8"))
+      .replace(/"ante_amount":[\d.]+,/, "")
+      .replace(/,"contributed_rake":0/, "");
+    await writeFile(file, content, "utf8");
+
+    const [hand] = await readHandsFromFile(gameId);
+
+    assert.equal(hand?.ante_amount, 0);
+    assert.equal(hand?.pots[0]?.player_wins[0]?.contributed_rake, 0);
   });
 
   it("ends a last hand that lost only its separator before it writes the next", async () => {

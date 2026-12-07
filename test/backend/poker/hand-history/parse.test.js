@@ -462,20 +462,6 @@ describe("parsing a recorded hand", () => {
     assert.equal(hand.pots.length, 1);
   });
 
-  for (const type of ["turbo", "Turbo"]) {
-    it(`reads the tournament speed recorded as ${type}`, () => {
-      const hand = parseChanged(
-        (h) =>
-          (h.tournament_info = {
-            ...sitAndGoInfo,
-            speed: { ...sitAndGoInfo.speed, type },
-          }),
-      );
-
-      assert.equal(hand.tournament_info?.speed.type, "turbo");
-    });
-  }
-
   it("refuses a tournament speed it does not know", () => {
     assert.throws(
       () =>
@@ -486,7 +472,15 @@ describe("parsing a recorded hand", () => {
               speed: { ...sitAndGoInfo.speed, type: "Hyper" },
             }),
         ),
-      /unsupported Sit & Go speed: Hyper/,
+      at("tournament_info.speed"),
     );
+  });
+
+  it("reads the speed early Sit & Go hands record only by name", () => {
+    const hand = parseChanged(
+      (h) => (h.tournament_info = { ...sitAndGoInfo, speed: "Regular" }),
+    );
+
+    assert.equal(hand.tournament_info?.speed, "Regular");
   });
 });
