@@ -34,7 +34,6 @@ from deepcfr.games.nlhe6max_state import (
     BIG_BLIND,
     NUM_SEATS,
     VISIBLE_BOARD_CARDS,
-    ActivePhase,
     FoldedSeat,
     NLHEState,
     StackMode,
@@ -145,16 +144,15 @@ def _sort_duplicate_round(games: list[_DuplicateGame], num_opponents: int) -> _D
     rnd = _DuplicateRound(finished=[], active=[], hero_turns=[], opp_turns={})
     for item in games:
         d_idx, hero_seat, st = item
-        match st.phase:
-            case TerminalPhase(payoffs=payoffs):
-                rnd.finished.append((d_idx, hero_seat, payoffs[hero_seat]))
-            case ActivePhase(acting_seat=acting_seat) if acting_seat == hero_seat:
-                rnd.hero_turns.append(len(rnd.active))
-                rnd.active.append(item)
-            case ActivePhase(acting_seat=acting_seat):
-                opp_slot = opponent_slot_for_seat(acting_seat, hero_seat) % num_opponents
-                rnd.opp_turns.setdefault(opp_slot, []).append(len(rnd.active))
-                rnd.active.append(item)
+        if isinstance(st.phase, TerminalPhase):
+            rnd.finished.append((d_idx, hero_seat, st.phase.payoffs[hero_seat]))
+        elif st.phase.acting_seat == hero_seat:
+            rnd.hero_turns.append(len(rnd.active))
+            rnd.active.append(item)
+        else:
+            opp_slot = opponent_slot_for_seat(st.phase.acting_seat, hero_seat) % num_opponents
+            rnd.opp_turns.setdefault(opp_slot, []).append(len(rnd.active))
+            rnd.active.append(item)
     return rnd
 
 
@@ -166,18 +164,12 @@ def _choose_round_actions[ActT](
 ) -> list[ActT]:
     batches = [(hero_agent, rnd.hero_turns)] if rnd.hero_turns else []
     batches += [(opp_pool[slot], turns) for slot, turns in rnd.opp_turns.items()]
-    chosen: list[ActT | None] = [None] * len(rnd.active)
+    chosen: dict[int, ActT] = {}
     for agent, turns in batches:
         acts = agent.act_batch([rnd.active[pos][2] for pos in turns], rng)
         for pos, act in zip(turns, acts, strict=True):
             chosen[pos] = act
-
-    actions: list[ActT] = []
-    for pos, act in enumerate(chosen):
-        if act is None:
-            raise RuntimeError(f"missing action for active game slot {pos}")
-        actions.append(act)
-    return actions
+    return [chosen[pos] for pos in range(len(rnd.active))]
 
 
 def run_duplicate_6max_games[ActT](
@@ -194,12 +186,11 @@ def run_duplicate_6max_games[ActT](
         rnd = _sort_duplicate_round(active_games, len(opp_pool))
         for d_idx, hero_seat, payoff in rnd.finished:
             deal_net_bb[d_idx, hero_seat] = payoff / float(BIG_BLIND)
-        if not rnd.active:
-            break
-        actions = _choose_round_actions(rnd, hero_agent, opp_pool, rng)
-        for (_d, _h, st), act in zip(rnd.active, actions, strict=True):
-            apply_action(st, act)
         active_games = rnd.active
+        if active_games:
+            actions = _choose_round_actions(rnd, hero_agent, opp_pool, rng)
+            for (_d, _h, st), act in zip(active_games, actions, strict=True):
+                apply_action(st, act)
     return deal_net_bb
 
 
@@ -313,18 +304,15 @@ class _GreedyLBRAgent:
             apply_abstract_action(st, act.action_id, legal, in_place=False)
             for act in legal.raises()
         ]
-        fold_probs = [0.0] * len(next_states)
-        non_term = [ns for ns in next_states if not ns.is_terminal]
-        if not non_term:
-            return fold_probs
-        resp_probs = self.bot_policy.predict_batch(non_term)
+        non_term_indices = [idx for idx, ns in enumerate(next_states) if not ns.is_terminal]
+        if not non_term_indices:
+            return [0.0] * len(next_states)
+        resp_probs = self.bot_policy.predict_batch([next_states[i] for i in non_term_indices])
         if not np.all(np.isfinite(resp_probs)) or np.any((resp_probs < 0.0) | (resp_probs > 1.0)):
             raise ValueError("Policy returned invalid probabilities during LBR evaluation")
-        ptr = 0
-        for idx, ns in enumerate(next_states):
-            if not ns.is_terminal:
-                fold_probs[idx] = float(resp_probs[ptr, ACT_FOLD])
-                ptr += 1
+        fold_probs = [0.0] * len(next_states)
+        for ptr, idx in enumerate(non_term_indices):
+            fold_probs[idx] = float(resp_probs[ptr, ACT_FOLD])
         return fold_probs
 
     def _greedy_action(self, st: NLHEState, rng: np.random.Generator) -> AbstractActionId:
@@ -334,8 +322,6 @@ class _GreedyLBRAgent:
         n_opps = sum(
             1 for i in range(st.num_seats) if i != s and not isinstance(st.seats[i], FoldedSeat)
         )
-        if n_opps < 1:
-            raise ValueError("Active hand must have at least one live opponent")
         eq = self._mc_equity(st, s, n_opps, rng)
         bb = float(st.big_blind)
         pot_bb = st.pot / bb

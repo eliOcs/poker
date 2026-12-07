@@ -11,7 +11,6 @@ import numpy as np
 
 from deepcfr.evaluator import run_duplicate_6max_games, sample_abstract_actions
 from deepcfr.games.abstraction import (
-    can_seat_fold,
     can_seat_raise,
     min_raise_to_amount,
 )
@@ -24,7 +23,6 @@ from deepcfr.games.nlhe6max_state import (
     CALL_ACTION,
     FOLD_ACTION,
     NUM_SEATS,
-    ActiveSeat,
     ConcreteAction,
     NLHEState,
     RaiseAction,
@@ -122,26 +120,18 @@ class NeuralConcreteAgent:
 
 
 def _legal_raise_to(state: NLHEState, seat: int, desired_to: int) -> ConcreteAction:
-    seat_st = state.seats[seat]
-    if not isinstance(seat_st, ActiveSeat):
-        raise RuntimeError(f"Expected active seat at index {seat}, got {seat_st!r}")
+    stack = state.seat_stack(seat)
     seat_bet = state.street_bets[seat]
-    if not can_seat_raise(state.can_reopen(seat), seat_st.stack, state.current_bet, seat_bet):
+    if not can_seat_raise(state.can_reopen(seat), stack, state.current_bet, seat_bet):
         return CALL_ACTION
-    all_in_to = seat_bet + seat_st.stack
+    all_in_to = seat_bet + stack
     min_to = min_raise_to_amount(state.current_bet, state.last_raise_size, state.big_blind)
     if all_in_to <= min_to:
         return RaiseAction(to=all_in_to)
     snapped = max(min_to, int(round(desired_to / 50.0) * 50))
-    if snapped >= round(seat_bet + 0.88 * seat_st.stack) or snapped >= all_in_to:
+    if snapped >= round(seat_bet + 0.88 * stack) or snapped >= all_in_to:
         return RaiseAction(to=all_in_to)
     return RaiseAction(to=snapped)
-
-
-def _fold_or_check(state: NLHEState, seat: int) -> ConcreteAction:
-    if can_seat_fold(state.current_bet, state.street_bets[seat]):
-        return FOLD_ACTION
-    return CALL_ACTION
 
 
 def _tag_postflop_concrete(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:
@@ -161,7 +151,7 @@ def _tag_postflop_concrete(state: NLHEState, seat: int, rng: np.random.Generator
         return _legal_raise_to(state, seat, state.current_bet + round(0.75 * pot_after_call))
     if strength >= pot_odds + 0.14:
         return CALL_ACTION
-    return _fold_or_check(state, seat)
+    return FOLD_ACTION
 
 
 def _limp_trapper_unopened(
@@ -192,12 +182,12 @@ def _limp_trapper_preflop(state: NLHEState, seat: int, rng: np.random.Generator)
             return _legal_raise_to(state, seat, round(3.2 * state.current_bet))
         if s >= 0.50 and pot_odds <= 0.38:
             return CALL_ACTION
-        return _fold_or_check(state, seat)
+        return FOLD_ACTION
     if s >= 0.86:
         return _legal_raise_to(state, seat, state.street_bets[seat] + state.seat_stack(seat))
     if s >= 0.76 and pot_odds <= 0.35:
         return CALL_ACTION
-    return _fold_or_check(state, seat)
+    return FOLD_ACTION
 
 
 def _offtree_preflop_unopened(
@@ -239,7 +229,7 @@ def _offtree_preflop_preflop(
             return _legal_raise_to(state, seat, target)
         if eff_s >= 0.55 and pot_odds <= 0.40:
             return CALL_ACTION
-        return _fold_or_check(state, seat)
+        return FOLD_ACTION
     if s >= 0.86:
         target = (
             min_raise_to_amount(state.current_bet, state.last_raise_size, bb)
@@ -249,7 +239,7 @@ def _offtree_preflop_preflop(
         return _legal_raise_to(state, seat, target)
     if s >= 0.74 and pot_odds <= 0.36:
         return CALL_ACTION
-    return _fold_or_check(state, seat)
+    return FOLD_ACTION
 
 
 def _standard_tag_preflop(state: NLHEState, seat: int, _rng: np.random.Generator) -> ConcreteAction:
@@ -271,12 +261,12 @@ def _standard_tag_preflop(state: NLHEState, seat: int, _rng: np.random.Generator
             return _legal_raise_to(state, seat, round(3.0 * state.current_bet))
         if eff_s >= 0.58 and pot_odds <= 0.36:
             return CALL_ACTION
-        return _fold_or_check(state, seat)
+        return FOLD_ACTION
     if s >= 0.88:
         return _legal_raise_to(state, seat, state.street_bets[seat] + state.seat_stack(seat))
     if s >= 0.78 and pot_odds <= 0.34:
         return CALL_ACTION
-    return _fold_or_check(state, seat)
+    return FOLD_ACTION
 
 
 def _offtree_postflop_postflop(
@@ -306,7 +296,7 @@ def _offtree_postflop_postflop(
         return _legal_raise_to(state, seat, target)
     if strength >= pot_odds + 0.12:
         return CALL_ACTION
-    return _fold_or_check(state, seat)
+    return FOLD_ACTION
 
 
 def _donk_multiway_preflop(
@@ -332,12 +322,12 @@ def _donk_multiway_preflop(
             return _legal_raise_to(state, seat, round(3.0 * state.current_bet))
         if eff_s >= 0.46 and pot_odds <= 0.42:
             return CALL_ACTION
-        return _fold_or_check(state, seat)
+        return FOLD_ACTION
     if s >= 0.88:
         return _legal_raise_to(state, seat, state.street_bets[seat] + state.seat_stack(seat))
     if s >= 0.72 and pot_odds <= 0.38:
         return CALL_ACTION
-    return _fold_or_check(state, seat)
+    return FOLD_ACTION
 
 
 def _donk_multiway_postflop(
@@ -361,7 +351,7 @@ def _donk_multiway_postflop(
         return _legal_raise_to(state, seat, state.current_bet + round(0.75 * pot_after_call))
     if strength >= pot_odds + 0.12:
         return CALL_ACTION
-    return _fold_or_check(state, seat)
+    return FOLD_ACTION
 
 
 def _act_concrete_station(state: NLHEState, seat: int, rng: np.random.Generator) -> ConcreteAction:
@@ -371,7 +361,7 @@ def _act_concrete_station(state: NLHEState, seat: int, rng: np.random.Generator)
         if r < 0.20:
             return _legal_raise_to(state, seat, state.big_blind)
         return CALL_ACTION
-    if r < 0.05 and can_seat_fold(state.current_bet, state.street_bets[seat]):
+    if r < 0.05:
         return FOLD_ACTION
     return CALL_ACTION
 

@@ -146,10 +146,7 @@ def _pick_first_legal(
     for a in preferred:
         if mask[a]:
             return a
-    for a in ABSTRACT_ACTION_IDS:
-        if mask[a]:
-            return a
-    raise ValueError("No legal actions available in mask")
+    return next(a for a in ABSTRACT_ACTION_IDS if mask[a])
 
 
 def _call_or_open(mask: list[bool]) -> AbstractActionId:
@@ -199,7 +196,7 @@ def _act_station(ctx: _DecisionCtx) -> AbstractActionId:
         if ctx.r < 0.15:
             return _pick_first_legal(ctx.mask, (ACT_RAISE_SMALL, ACT_RAISE_MED, ACT_CHECK_CALL))
         return ACT_CHECK_CALL
-    if ctx.r < 0.05 and ctx.mask[ACT_FOLD]:
+    if ctx.r < 0.05:
         return ACT_FOLD
     return _call_or_open(ctx.mask)
 
@@ -259,7 +256,7 @@ def _act_tag_rec_preflop(ctx: _DecisionCtx) -> AbstractActionId:
             return ACT_CHECK_CALL
         if eff_s >= 0.54 and ctx.to_call <= st.big_blind and ctx.mask[ACT_CHECK_CALL]:
             return ACT_CHECK_CALL
-        return ACT_FOLD if ctx.mask[ACT_FOLD] else _call_or_open(ctx.mask)
+        return ACT_FOLD
     if st.raises_this_street == 1:
         if strength >= 0.80:
             return _pick_first_legal(
@@ -267,12 +264,12 @@ def _act_tag_rec_preflop(ctx: _DecisionCtx) -> AbstractActionId:
             )
         if eff_s >= 0.60 and ctx.pot_odds <= 0.35:
             return ACT_CHECK_CALL
-        return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+        return ACT_FOLD
     if strength >= 0.88:
         return _pick_first_legal(ctx.mask, (ACT_ALL_IN, ACT_RAISE_SMALL, ACT_CHECK_CALL))
     if strength >= 0.78 and ctx.pot_odds <= 0.35:
         return ACT_CHECK_CALL
-    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+    return ACT_FOLD
 
 
 def _act_tag_rec_postflop(ctx: _DecisionCtx) -> AbstractActionId:
@@ -292,7 +289,7 @@ def _act_tag_rec_postflop(ctx: _DecisionCtx) -> AbstractActionId:
         )
     if strength >= ctx.pot_odds + 0.15:
         return ACT_CHECK_CALL
-    return ACT_FOLD if ctx.mask[ACT_FOLD] else ACT_CHECK_CALL
+    return ACT_FOLD
 
 
 _ARCHETYPE_POLICIES: dict[ArchetypeStyle, _ArchetypePolicy] = {
