@@ -12,6 +12,8 @@ prevents invalid combinations. Inspired by Scott Wlaschin’s
   state. A workflow should accept the state it requires and return the state it produces.
 - **Validate at boundaries.** Parse untrusted `unknown` values with a Zod schema
   and take the type from `z.output<typeof Schema>` rather than restating it.
+  The server imports `zod/compile` before anything else, so every schema
+  compiles to a faster parser on first use; the backend tests do the same.
   Checks that need domain data a schema cannot hold stay as code after the
   parse. Reject invalid input and default only what is omitted, unless losing
   the whole request costs more than its bad field, as with a sign-in's return

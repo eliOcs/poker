@@ -1,3 +1,5 @@
+// First, so that every schema the server defines compiles on first use.
+import "zod/compile";
 import { createServerApp } from "./server-app.js";
 
 const app = createServerApp(process.env);
