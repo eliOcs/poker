@@ -1,16 +1,20 @@
+import * as z from "zod";
 import * as Id from "./id.js";
+import { Avatar } from "./avatar.js";
 
 /**
  * @typedef {import('./id.js').Id} Id
  */
 
-/**
- * @typedef {object} UserSettings
- * @property {number} volume - Sound volume (0, 0.25, 0.75, or 1)
- * @property {boolean} vibration - Whether the device should vibrate
- * @property {'default'|'currency'|'bb'} [amountDisplay] - Table amount display preference
- * @property {import('../shared/avatar.js').AvatarConfiguration} [avatar] - Saved avatar configuration
- */
+export const UserSettings = z.object({
+  // Settings saved before the server checked them may hold any volume.
+  volume: z.number().transform((volume) => Math.min(Math.max(volume, 0), 1)),
+  vibration: z.boolean(),
+  amountDisplay: z.enum(["default", "currency", "bb"]).optional(),
+  avatar: Avatar.optional(),
+});
+
+/** @typedef {z.output<typeof UserSettings>} UserSettings */
 
 /**
  * @typedef {object} User

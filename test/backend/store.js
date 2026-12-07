@@ -33,7 +33,7 @@ describe("store", function () {
 
     it("keeps the open database when initialized again", function () {
       Store.initialize(":memory:");
-      Store.saveUser({ id: "kept", name: "Kept", settings: {} });
+      Store.saveUser({ id: "kept", name: "Kept", settings: DEFAULT_SETTINGS });
 
       Store.initialize(":memory:");
 
@@ -171,6 +171,25 @@ describe("store", function () {
       );
     });
 
+    it("brings a volume saved out of range back between 0 and 1", function () {
+      Store.initialize();
+      Store.close();
+
+      const db = new DatabaseSync(`${testDataDir}/poker.db`);
+      const insert = db.prepare(
+        "INSERT INTO users (id, settings) VALUES (?, ?)",
+      );
+      insert.run("loud", JSON.stringify({ volume: 3, vibration: true }));
+      insert.run("quiet", JSON.stringify({ volume: -1, vibration: true }));
+      db.close();
+      Store.initialize();
+
+      assert.deepEqual(
+        ["loud", "quiet"].map((id) => Store.loadUser(id)?.settings.volume),
+        [1, 0],
+      );
+    });
+
     it("rejects an invalid schema version", function () {
       Store.initialize();
       Store.close();
@@ -297,7 +316,7 @@ describe("store", function () {
       assert.strictEqual(loaded.settings.volume, 0.5);
     });
 
-    it("preserves custom settings when merging with defaults", function () {
+    it("drops settings it does not know", function () {
       Store.initialize();
 
       const user = {
@@ -314,7 +333,7 @@ describe("store", function () {
       const loaded = Store.loadUser("abc123");
       assert.strictEqual(loaded.settings.volume, 0.25);
       assert.strictEqual(loaded.settings.vibration, true);
-      assert.strictEqual(loaded.settings.customSetting, "test");
+      assert.equal("customSetting" in loaded.settings, false);
     });
 
     it("preserves a saved vibration setting", function () {

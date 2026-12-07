@@ -2,6 +2,7 @@ import * as z from "zod";
 import * as Stakes from "./poker/stakes.js";
 import * as Tournament from "../shared/tournament.js";
 import { Avatar } from "./avatar.js";
+import { UserSettings } from "./user.js";
 
 /** @param {2 | 6 | 9} seats */
 const tableSize = (seats) => z.literal([2, 6, 9]).default(seats);
@@ -38,12 +39,10 @@ export const UserUpdateRequest = z.object({
     .string()
     .transform((name) => name.trim().substring(0, 20) || undefined)
     .optional(),
-  settings: z
-    .object({
+  settings: UserSettings.partial()
+    // JSON requires null to distinguish removal from an omitted setting.
+    .extend({
       volume: z.number().min(0).max(1).optional(),
-      vibration: z.boolean().optional(),
-      amountDisplay: z.enum(["default", "currency", "bb"]).optional(),
-      // JSON requires null to distinguish removal from an omitted setting.
       avatar: Avatar.nullable().optional(),
     })
     .optional(),

@@ -12,6 +12,7 @@ import * as Seat from "../../src/backend/poker/seat.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { createHand } from "./player-profile-test-helpers.js";
 import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
+import { DEFAULT_SETTINGS } from "../../src/backend/user.js";
 import { finishedSummary } from "./finished-summary.js";
 
 const EPOCH = new Date(0).toISOString();
@@ -158,7 +159,7 @@ describe("player profile from incomplete records", () => {
     Store.saveUser({
       id: "player1",
       name: "Alice",
-      settings: { avatar: DEFAULT_AVATAR },
+      settings: { ...DEFAULT_SETTINGS, avatar: DEFAULT_AVATAR },
     });
 
     const profile = await profileOf();
@@ -194,7 +195,11 @@ describe("player profile from incomplete records", () => {
   });
 
   it("skips tables and tournaments whose hand history is gone", async () => {
-    Store.saveUser({ id: "player1", name: "Alice", settings: {} });
+    Store.saveUser({
+      id: "player1",
+      name: "Alice",
+      settings: DEFAULT_SETTINGS,
+    });
     linkTable("gone");
     linkTournament("mtt1", "gonetoo");
 

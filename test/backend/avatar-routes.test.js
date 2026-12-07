@@ -13,6 +13,7 @@ import { handleRequest } from "../../src/backend/http-routes.js";
 import { HttpError, handleRequestError } from "../../src/backend/http-error.js";
 import { createLog } from "../../src/backend/logger.js";
 import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
+import { DEFAULT_SETTINGS } from "../../src/backend/user.js";
 import { seatView } from "./poker/test-helpers.js";
 
 describe("avatar routes", () => {
@@ -135,7 +136,7 @@ describe("avatar routes", () => {
 
   it("rejects invalid avatar settings without persisting them", async () => {
     Store.initialize(":memory:");
-    const user = { id: "player1", settings: {} };
+    const user = { id: "player1", settings: { ...DEFAULT_SETTINGS } };
     Store.saveUser(user);
     const routes = createGameRoutes(
       { [user.id]: user },

@@ -122,12 +122,12 @@ describe("stored avatar configurations", () => {
     restoreDataDir();
   });
 
-  function insertStoredAvatar(id, avatar) {
+  function insertStoredAvatar(id, avatar, settings = DEFAULT_SETTINGS) {
     const db = new DatabaseSync(`${directory}/poker.db`);
     try {
       db.prepare("INSERT INTO users (id, settings) VALUES (?, ?)").run(
         id,
-        JSON.stringify({ ...DEFAULT_SETTINGS, avatar }),
+        JSON.stringify({ ...settings, avatar }),
       );
     } finally {
       db.close();
@@ -147,6 +147,14 @@ describe("stored avatar configurations", () => {
       Store.loadUserProfile("legacy-avatar").settings.avatar,
       DEFAULT_AVATAR,
     );
+  });
+
+  it("rejects a stored setting the server does not offer", () => {
+    insertStoredAvatar("cents", DEFAULT_AVATAR, {
+      ...DEFAULT_SETTINGS,
+      amountDisplay: "cents",
+    });
+    assert.throws(() => Store.loadUser("cents"), z.ZodError);
   });
 
   it("rejects invalid avatars read from storage", () => {

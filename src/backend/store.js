@@ -4,21 +4,96 @@ import { mkdirSync } from "node:fs";
 import * as logger from "./logger.js";
 import { migrateStore } from "./store-migrations.js";
 import { runInTransaction } from "./sqlite-transaction.js";
-import { Avatar } from "./avatar.js";
+import * as z from "zod";
+import { UserSettings } from "./user.js";
 import { getDataDir } from "./poker/hand-history/io.js";
 
 /**
  * @typedef {import('./user.js').User} User
  * @typedef {import('./id.js').Id} Id
- * @typedef {import('./user.js').UserSettings} UserSettings
  * @typedef {{ id: Id, name?: string, email?: string, settings: UserSettings }} SaveUserInput
- * @typedef {{ id: Id, name?: string, email?: string, settings: UserSettings, createdAt: string, updatedAt: string }} UserProfile
+ * @typedef {z.output<typeof UserProfileRow>} UserProfile
  * @typedef {{ playerId: Id, tableId: Id, tournamentId?: Id, lastHandNumber: number, lastPlayedAt: string }} PlayerTableInput
  * @typedef {{ playerId: Id, tournamentId: Id, lastTableId: Id, lastHandNumber: number, lastPlayedAt: string }} PlayerTournamentInput
- * @typedef {{ tableId: Id, tournamentId?: Id, lastHandNumber: number, lastPlayedAt: string }} PlayerTableLink
- * @typedef {{ tournamentId: Id, lastTableId: Id, lastHandNumber: number, lastPlayedAt: string }} PlayerTournamentLink
- * @typedef {{ tableId: Id, lastHandNumber: number, lastPlayedAt: string }} TournamentTableLink
+ * @typedef {z.output<typeof PlayerTableRow>} PlayerTableLink
+ * @typedef {z.output<typeof PlayerTournamentRow>} PlayerTournamentLink
+ * @typedef {z.output<typeof TournamentTableRow>} TournamentTableLink
  */
+
+const absentAsUndefined = z
+  .string()
+  .nullable()
+  .transform((value) => value ?? undefined);
+
+const userColumns = {
+  id: z.string(),
+  name: absentAsUndefined,
+  email: absentAsUndefined,
+  settings: z
+    .string()
+    .transform((json) => JSON.parse(json))
+    .pipe(UserSettings),
+};
+
+const UserRow = z.object(userColumns);
+
+const UserProfileRow = z
+  .object({ ...userColumns, created_at: z.string(), updated_at: z.string() })
+  .transform(({ created_at, updated_at, ...user }) => ({
+    ...user,
+    createdAt: created_at,
+    updatedAt: updated_at,
+  }));
+
+const PlayerTableRow = z
+  .object({
+    table_id: z.string(),
+    tournament_id: z.string().nullable(),
+    last_hand_number: z.int(),
+    last_played_at: z.string(),
+  })
+  .transform((row) => ({
+    tableId: row.table_id,
+    ...(row.tournament_id ? { tournamentId: row.tournament_id } : {}),
+    lastHandNumber: row.last_hand_number,
+    lastPlayedAt: row.last_played_at,
+  }));
+
+const PlayerTournamentRow = z
+  .object({
+    tournament_id: z.string(),
+    last_table_id: z.string(),
+    last_hand_number: z.int(),
+    last_played_at: z.string(),
+  })
+  .transform((row) => ({
+    tournamentId: row.tournament_id,
+    lastTableId: row.last_table_id,
+    lastHandNumber: row.last_hand_number,
+    lastPlayedAt: row.last_played_at,
+  }));
+
+const TournamentTableRow = z
+  .object({
+    table_id: z.string(),
+    last_hand_number: z.int(),
+    last_played_at: z.string(),
+  })
+  .transform((row) => ({
+    tableId: row.table_id,
+    lastHandNumber: row.last_hand_number,
+    lastPlayedAt: row.last_played_at,
+  }));
+
+/**
+ * @template {z.ZodType} Schema
+ * @param {Schema} schema
+ * @param {unknown} row - a row as SQLite returned it, if any
+ * @returns {z.output<Schema> | undefined}
+ */
+function parseRow(schema, row) {
+  return row === undefined ? undefined : schema.parse(row);
+}
 
 /** @type {DatabaseSync|undefined} */
 let db;
@@ -91,9 +166,7 @@ export function loadUserByEmail(email) {
   const stmt = db.prepare(
     "SELECT id, name, email, settings, created_at, updated_at FROM users WHERE email = ? ORDER BY updated_at DESC, created_at DESC, id DESC LIMIT 1",
   );
-  const row = stmt.get(email);
-
-  return hydrateUserRow(row);
+  return parseRow(UserRow, stmt.get(email));
 }
 
 /**
@@ -107,20 +180,38 @@ export function loadUserProfile(id) {
   const stmt = db.prepare(
     "SELECT id, name, email, settings, created_at, updated_at FROM users WHERE id = ?",
   );
-  const row = stmt.get(id);
-
-  const user = hydrateUserRow(row);
-  if (!user) return;
-  const userRow = /** @type {{ created_at: string, updated_at: string }} */ (
-    row
-  );
-
-  return {
-    ...user,
-    createdAt: userRow.created_at,
-    updatedAt: userRow.updated_at,
-  };
+  return parseRow(UserProfileRow, stmt.get(id));
 }
+
+const KEEP_LATEST_TABLE_ACTIVITY = `
+      ON CONFLICT(player_id, table_id) DO UPDATE SET
+        tournament_id = excluded.tournament_id,
+        last_hand_number = MAX(player_tables.last_hand_number, excluded.last_hand_number),
+        last_played_at = CASE
+          WHEN player_tables.last_played_at >= excluded.last_played_at
+          THEN player_tables.last_played_at
+          ELSE excluded.last_played_at
+        END
+`;
+
+const KEEP_LATEST_TOURNAMENT_ACTIVITY = `
+      ON CONFLICT(player_id, tournament_id) DO UPDATE SET
+        last_table_id = CASE
+          WHEN player_tournaments.last_played_at >= excluded.last_played_at
+          THEN player_tournaments.last_table_id
+          ELSE excluded.last_table_id
+        END,
+        last_hand_number = CASE
+          WHEN player_tournaments.last_played_at >= excluded.last_played_at
+          THEN player_tournaments.last_hand_number
+          ELSE excluded.last_hand_number
+        END,
+        last_played_at = CASE
+          WHEN player_tournaments.last_played_at >= excluded.last_played_at
+          THEN player_tournaments.last_played_at
+          ELSE excluded.last_played_at
+        END
+`;
 
 /**
  * @param {PlayerTableInput[]} entries
@@ -133,14 +224,7 @@ export function recordPlayerTableActivity(entries) {
         player_id, table_id, tournament_id, last_hand_number, last_played_at
       )
       VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(player_id, table_id) DO UPDATE SET
-        tournament_id = excluded.tournament_id,
-        last_hand_number = MAX(player_tables.last_hand_number, excluded.last_hand_number),
-        last_played_at = CASE
-          WHEN player_tables.last_played_at >= excluded.last_played_at
-          THEN player_tables.last_played_at
-          ELSE excluded.last_played_at
-        END
+      ${KEEP_LATEST_TABLE_ACTIVITY}
     `);
     for (const entry of entries) {
       stmt.run(
@@ -165,22 +249,7 @@ export function recordPlayerTournamentActivity(entries) {
         player_id, tournament_id, last_table_id, last_hand_number, last_played_at
       )
       VALUES (?, ?, ?, ?, ?)
-      ON CONFLICT(player_id, tournament_id) DO UPDATE SET
-        last_table_id = CASE
-          WHEN player_tournaments.last_played_at >= excluded.last_played_at
-          THEN player_tournaments.last_table_id
-          ELSE excluded.last_table_id
-        END,
-        last_hand_number = CASE
-          WHEN player_tournaments.last_played_at >= excluded.last_played_at
-          THEN player_tournaments.last_hand_number
-          ELSE excluded.last_hand_number
-        END,
-        last_played_at = CASE
-          WHEN player_tournaments.last_played_at >= excluded.last_played_at
-          THEN player_tournaments.last_played_at
-          ELSE excluded.last_played_at
-        END
+      ${KEEP_LATEST_TOURNAMENT_ACTIVITY}
     `);
     for (const entry of entries) {
       stmt.run(
@@ -220,7 +289,7 @@ export function listPlayerTables(playerId) {
     ORDER BY last_played_at DESC, table_id DESC
   `);
 
-  return stmt.all(playerId).map(toPlayerTableLink);
+  return z.array(PlayerTableRow).parse(stmt.all(playerId));
 }
 
 /**
@@ -237,7 +306,7 @@ export function listPlayerTournaments(playerId) {
     ORDER BY last_played_at DESC, tournament_id DESC
   `);
 
-  return stmt.all(playerId).map(toPlayerTournamentLink);
+  return z.array(PlayerTournamentRow).parse(stmt.all(playerId));
 }
 
 /**
@@ -255,7 +324,7 @@ export function listPlayerTablesForTournament(playerId, tournamentId) {
     ORDER BY last_played_at DESC, table_id DESC
   `);
 
-  return stmt.all(playerId, tournamentId).map(toPlayerTableLink);
+  return z.array(PlayerTableRow).parse(stmt.all(playerId, tournamentId));
 }
 
 /**
@@ -276,11 +345,7 @@ export function listTournamentTables(tournamentId) {
     ORDER BY last_played_at DESC, table_id DESC
   `);
 
-  return stmt.all(tournamentId).map((row) => ({
-    tableId: /** @type {Id} */ (row.table_id),
-    lastHandNumber: /** @type {number} */ (row.last_hand_number),
-    lastPlayedAt: /** @type {string} */ (row.last_played_at),
-  }));
+  return z.array(TournamentTableRow).parse(stmt.all(tournamentId));
 }
 
 /**
@@ -294,31 +359,30 @@ export function migratePlayerData(fromPlayerId, toPlayerId) {
     throw new Error("Cannot migrate player data to the same player id");
   }
 
-  const playerTableRows = listPlayerTables(fromPlayerId);
-  recordPlayerTableActivity(
-    playerTableRows.map((row) => ({
-      playerId: toPlayerId,
-      tableId: row.tableId,
-      tournamentId: row.tournamentId,
-      lastHandNumber: row.lastHandNumber,
-      lastPlayedAt: row.lastPlayedAt,
-    })),
-  );
-  db.prepare("DELETE FROM player_tables WHERE player_id = ?").run(fromPlayerId);
-
-  const playerTournamentRows = listPlayerTournaments(fromPlayerId);
-  recordPlayerTournamentActivity(
-    playerTournamentRows.map((row) => ({
-      playerId: toPlayerId,
-      tournamentId: row.tournamentId,
-      lastTableId: row.lastTableId,
-      lastHandNumber: row.lastHandNumber,
-      lastPlayedAt: row.lastPlayedAt,
-    })),
-  );
-  db.prepare("DELETE FROM player_tournaments WHERE player_id = ?").run(
-    fromPlayerId,
-  );
+  runInTransaction(db, () => {
+    db.prepare(
+      `INSERT INTO player_tables (
+        player_id, table_id, tournament_id, last_hand_number, last_played_at
+      )
+      SELECT ?, table_id, tournament_id, last_hand_number, last_played_at
+      FROM player_tables WHERE player_id = ?
+      ${KEEP_LATEST_TABLE_ACTIVITY}`,
+    ).run(toPlayerId, fromPlayerId);
+    db.prepare(
+      `INSERT INTO player_tournaments (
+        player_id, tournament_id, last_table_id, last_hand_number, last_played_at
+      )
+      SELECT ?, tournament_id, last_table_id, last_hand_number, last_played_at
+      FROM player_tournaments WHERE player_id = ?
+      ${KEEP_LATEST_TOURNAMENT_ACTIVITY}`,
+    ).run(toPlayerId, fromPlayerId);
+    db.prepare("DELETE FROM player_tables WHERE player_id = ?").run(
+      fromPlayerId,
+    );
+    db.prepare("DELETE FROM player_tournaments WHERE player_id = ?").run(
+      fromPlayerId,
+    );
+  });
 }
 
 /**
@@ -358,54 +422,10 @@ export function deleteOrphanGuestUsersCreatedBefore(cutoff) {
     )
     .all(cutoff);
 
-  return rows.map((row) => /** @type {Id} */ (row.id));
-}
-
-/**
- * @param {Record<string, unknown>} row
- * @returns {PlayerTableLink}
- */
-function toPlayerTableLink(row) {
-  return {
-    tableId: /** @type {Id} */ (row.table_id),
-    ...(row.tournament_id
-      ? { tournamentId: /** @type {Id} */ (row.tournament_id) }
-      : {}),
-    lastHandNumber: /** @type {number} */ (row.last_hand_number),
-    lastPlayedAt: /** @type {string} */ (row.last_played_at),
-  };
-}
-
-/**
- * @param {Record<string, unknown>} row
- * @returns {PlayerTournamentLink}
- */
-function toPlayerTournamentLink(row) {
-  return {
-    tournamentId: /** @type {Id} */ (row.tournament_id),
-    lastTableId: /** @type {Id} */ (row.last_table_id),
-    lastHandNumber: /** @type {number} */ (row.last_hand_number),
-    lastPlayedAt: /** @type {string} */ (row.last_played_at),
-  };
-}
-
-/**
- * @param {any} row
- * @returns {User|void}
- */
-function hydrateUserRow(row) {
-  if (!row) return;
-
-  const settings = JSON.parse(/** @type {string} */ (row.settings));
-  if (settings.avatar !== undefined) {
-    settings.avatar = Avatar.parse(settings.avatar);
-  }
-  return {
-    id: /** @type {Id} */ (row.id),
-    name: /** @type {string|undefined} */ (row.name ?? undefined),
-    email: /** @type {string|undefined} */ (row.email ?? undefined),
-    settings,
-  };
+  return z
+    .array(z.object({ id: z.string() }))
+    .parse(rows)
+    .map(({ id }) => id);
 }
 
 export function close() {
@@ -421,7 +441,7 @@ export function count() {
   const db = getDatabase();
 
   const stmt = db.prepare("SELECT COUNT(*) as count FROM users");
-  return /** @type {{ count: number }} */ (stmt.get()).count;
+  return z.object({ count: z.int() }).parse(stmt.get()).count;
 }
 
 // For testing - allows resetting state

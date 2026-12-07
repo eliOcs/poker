@@ -64,6 +64,50 @@ describe("store activity", function () {
       );
     });
 
+    it("keeps the later activity when both players sat at a table", function () {
+      Store.initialize();
+      Store.recordPlayerTableActivity([
+        {
+          playerId: "guest",
+          tableId: "t1",
+          lastHandNumber: 7,
+          lastPlayedAt: "2026-01-02T00:00:00.000Z",
+        },
+        {
+          playerId: "registered",
+          tableId: "t1",
+          lastHandNumber: 3,
+          lastPlayedAt: "2026-01-01T00:00:00.000Z",
+        },
+      ]);
+
+      Store.migratePlayerData("guest", "registered");
+
+      assert.deepStrictEqual(Store.listPlayerTables("registered"), [
+        {
+          tableId: "t1",
+          lastHandNumber: 7,
+          lastPlayedAt: "2026-01-02T00:00:00.000Z",
+        },
+      ]);
+    });
+
+    it("refuses activity rows that are not whole hand numbers", function () {
+      Store.initialize();
+      const activity = {
+        playerId: "p1",
+        lastHandNumber: 1.5,
+        lastPlayedAt: "2026-01-01T00:00:00.000Z",
+      };
+      Store.recordPlayerTableActivity([{ ...activity, tableId: "t1" }]);
+      Store.recordPlayerTournamentActivity([
+        { ...activity, tournamentId: "mtt1", lastTableId: "t1" },
+      ]);
+
+      assert.throws(() => Store.listPlayerTables("p1"));
+      assert.throws(() => Store.listPlayerTournaments("p1"));
+    });
+
     it("throws when migrating player data to the same user id", function () {
       Store.initialize();
 
