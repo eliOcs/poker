@@ -58,13 +58,14 @@ Ordered by importance: when two conflict, the higher one wins. The
    dependencies, so it checks its input by hand. Inside, types carry the
    guarantees, so values are not re-checked, and invalid state fails loudly
    instead of being ignored.
-8. **Every code path is tested behavior.** Unit test coverage aims at 100%:
-   a test proves each path works, and its name describes the behavior. A path with
-   no behavior to test gets deleted, so writing tests is also how unneeded
-   code is found. Tests check behavior, not implementation, and mock only at
-   system edges, so the code can be restructured freely while they pass. A
-   refactor that breaks tests without changing behavior shows the tests were
-   wrong; see [test/README.md](test/README.md).
+8. **Tests specify behavior and catch faults.** Tests exist to detect
+   regressions and specify observable behavior, not to mirror the
+   implementation. Test at the cheapest layer that can observe a behavior,
+   assert only the effects the test specifies, mock only at system edges, and
+   keep tests fast and concise without duplicating cases or assertions. A
+   refactor that preserves behavior must keep tests passing. Unit test coverage
+   aims at 100% as a floor and dead-code detector: a path with no behavior to
+   test gets deleted instead of covered; see [test/README.md](test/README.md).
 9. **Data and functions over classes.** State is plain objects, behavior is
    functions over them, and mutations happen in few places. Composition beats
    conditionals.
@@ -201,7 +202,8 @@ needs its compiler API. This follows Microsoft's
 ### Code
 
 - Prettier defaults; ES modules; `camelCase`; a file is named after its
-  primary export; tests mirror the source tree.
+  primary export; test directories mirror the source tree around public module
+  boundaries rather than one file per internal helper.
 - JavaScript carries JSDoc type annotations, checked by TypeScript.
 - **Money is integer cents.** Amounts are `Cents` integers, so pots and splits
   have no floating-point error. Conversion to dollars happens only at the

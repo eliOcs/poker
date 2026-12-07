@@ -1,12 +1,28 @@
 # Tests
 
-Tests exist to give confidence that a deploy works. They check behavior
-through public interfaces, and mocks appear only at system edges: email goes
-to a file sink, data goes to a temporary `DATA_DIR`, and the WebSocket is a
-real one. If a refactor that keeps behavior intact breaks a test, the test is
-wrong. Every code path should be covered by a test of the behavior it exists
-for; when no such behavior can be found, delete the path instead of covering
-it.
+Tests exist to give confidence that a deploy works by maximizing **fault
+detection**, **behavioral specification**, and **code coverage**, while
+minimizing **coupling to implementation details**, **redundant assertions**,
+**execution time**, **test code volume**, and **maintenance cost**.
+
+- **Behavior over implementation.** Test through public module and component
+  interfaces, not internal helpers or private `_` fields. Mocks appear only at
+  system edges: email goes to a file sink, data goes to a temporary `DATA_DIR`,
+  and the WebSocket is a real one. If a refactor that preserves behavior breaks
+  a test, the test is wrong.
+- **Strong, non-redundant assertions.** Never execute a path without asserting
+  its observable effect, and assert exact values, state transitions, or errors
+  rather than weak truthiness checks (`assert.ok` / `.to.exist`) when the
+  outcome is known. Assert only what the test specifies: use strict deep
+  equality on small, focused outputs, and check only the relevant slice on
+  large views so adding an unrelated field does not break unrelated tests.
+- **Coverage as a floor and dead-code detector.** Every code path should be
+  covered by a test of the behavior it exists for; when no such behavior can be
+  found, delete the path instead of covering it.
+- **Fast and concise.** Pick the cheapest layer that can observe a behavior,
+  use injected or fake clocks instead of real-time sleeps in unit and component
+  tests, and collapse repeated input/output cases into table-driven loops or
+  shared builders instead of copy-pasted tests.
 
 ## Layers
 
@@ -28,13 +44,14 @@ Pick the cheapest layer that can observe the behavior.
 
 - **Backend** tests set up game states directly, but check what the code
   produces: return values, the player view (`spectatorView` and `seatView` in
-  `backend/poker/test-helpers.js`), recorded hands and responses. The game
-  object's fields are internal, so tests that read them break when its shape
-  changes and miss what players see. Timing is checked by ticking the clock
-  (`ticksUntilNextHandIsDue`, or `runClock` on mocked timers) rather than by
-  reading counters. To inspect intermediate steps, step through the dealing
-  and showdown generators with `.next()`. Compare whole objects with deep
-  equality rather than picking out fields.
+  `backend/poker/test-helpers.js`), recorded hands and responses. Game,
+  tournament, and session fields are internal, so tests that read them break
+  when their shapes change and miss what players see. Timing is checked by
+  ticking the clock (`ticksUntilNextHandIsDue`, or `runClock` on mocked timers)
+  rather than by reading counters or sleeping. To inspect intermediate steps,
+  step through the dealing and showdown generators with `.next()`. Use strict
+  equality (`node:assert/strict`), comparing small focused outputs with
+  `deepEqual` and checking only the relevant slice on large views.
 - **Backend coverage** must stay at 100% of lines, branches and functions:
   `npm run test:backend` fails below it, so the pre-commit hook and CI do too
   (`backend/c8.json`). An uncovered path either needs a test of the behavior
@@ -45,7 +62,9 @@ Pick the cheapest layer that can observe the behavior.
   the entry points (`index.js`, `deepcfr/serve.js`) are covered by starting
   them for real; only the files that hold only types are left out.
 - **Frontend** tests load the real `app.css` (see `web-test-runner.config.js`),
-  so layout-dependent behavior matches production.
+  so layout-dependent behavior matches production. Query components through
+  rendered output and accessible roles, labels, or text rather than private `_`
+  properties or brittle internal CSS classes.
 - **The bot engine** is a system edge. Tests use `test/fake-bot-engine.js`,
   which speaks the same protocol and always checks or calls; the e2e server
   runs it too. Changes to how requests are built should also be played

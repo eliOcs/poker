@@ -76,18 +76,34 @@ produces.
 
 ## tested-behavior
 
-Report a new or changed code path that no test exercises. Report a test that
-builds a state no code path produces just to cover its guard: delete the guard
-instead. Report a `c8 ignore` on a path a test could reach, or without a
-comment saying why none can.
+Report a new or changed code path that no test exercises, or a test that
+executes a path without asserting its observable effect. Report weak existence
+or truthiness assertions (such as `assert.ok(x)`, `.to.exist`, or
+`length > 0`) when the exact value, state transition, or error is known, and
+tests that recompute expected values using duplicated production logic instead
+of concrete expectations. Report a test that builds a state no code path
+produces just to cover its guard: delete the guard instead. Report a coverage
+exclusion (`c8 ignore`, `pragma: no cover`) on a path a test could reach, or
+without a comment saying why none can.
 
 Report tests that mock internal modules instead of system edges, assert on
-internals or call sequences instead of observable results, or are named after
-the implementation instead of the behavior. Report backend tests that read the
-game object's fields when the player view, a return value, a recorded hand or
-a response shows the result.
+internal state or call sequences instead of observable results, or are named or
+structured around internal helpers instead of caller-visible behavior. Report
+backend tests that read internal game, tournament, or session fields when a
+player view, return value, recorded hand, or response shows the result, and
+frontend tests that read or mutate private `_` properties or rely on internal
+DOM classes when accessible roles, labels, or visible text identify the output.
 
-Do not report tests that set up state directly, whole-object equality, or
+Report redundant assertions (such as asserting existence right before asserting
+fields on the same value, or re-asserting unrelated default fields another test
+owns), duplicate test cases covering the same equivalence class or re-testing
+unit-level logic at a slower browser or e2e layer, copy-pasted test bodies that
+belong in a table-driven loop, and real-time waits or sleeps in unit or
+component tests where injected or fake clocks apply.
+
+Do not report tests that set up state directly, strict deep equality on a
+focused output object, distinct boundary cases that each catch a different bug,
+an e2e test verifying wiring whose rules are also unit-tested in isolation, or
 frontend tests that query the rendered DOM, a component's public output.
 
 ## data-and-functions
@@ -118,7 +134,7 @@ big-blind counts.
 ## file-names
 
 Report a new source file not named after its primary export, or a new test
-outside the directory that mirrors its source.
+outside the directory that mirrors the source area it tests.
 
 ## open-record-formats
 
