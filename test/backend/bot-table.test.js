@@ -297,6 +297,41 @@ describe("bot table", () => {
     assert.strictEqual(learner.decisionFeedback?.grade, "suboptimal");
   });
 
+  it("grades a learner's pre-action, played as their turn opens", async (t) => {
+    game = dealtTable();
+    const { requests, drive, waitFor } = drivenTable(
+      t,
+      async (request) => ({
+        strategy:
+          request.seat === 0
+            ? [
+                { type: "fold", p: 0.99 },
+                { type: "call", p: 0.01 },
+              ]
+            : [{ type: "call", p: 1 }],
+        source: "blueprint",
+      }),
+      game,
+    );
+    const learnerSeat =
+      /** @type {import('../../src/backend/poker/seat.js').OccupiedSeat} */ (
+        game.seats[0]
+      );
+    learnerSeat.preAction = { type: "callAmount", amount: 100 };
+
+    drive(game.id);
+    await waitFor(() => {
+      const learner = game && seatView(game, 0);
+      return Boolean(learner && !learner.empty && learner.decisionFeedback);
+    });
+
+    assert.ok(requests.some((request) => request.seat === 0));
+    const learner = seatView(game, 0);
+    assert.ok(!learner.empty);
+    assert.strictEqual(learner.bet, 100);
+    assert.strictEqual(learner.decisionFeedback?.grade, "suboptimal");
+  });
+
   it("waits for the learner however long they take to act", async (t) => {
     game = dealtTable();
     const { drive, waitFor } = drivenTable(

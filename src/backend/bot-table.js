@@ -356,8 +356,9 @@ export function createBotDriver({ engine, games, broadcast }) {
    */
   function getActingSeat(game) {
     const seatIndex = Betting.actingSeatIndex(game);
-    if (seatIndex === undefined || Betting.isTurnPending(game)) return;
+    if (seatIndex === undefined) return;
     const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
+    if (seat.player.bot && Betting.isTurnPending(game)) return;
     return { seat, seatIndex };
   }
 

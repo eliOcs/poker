@@ -198,9 +198,11 @@ and showdown are the same code as everywhere else. What differs:
   returned mix with the game's RNG (so `RNG_SEED` keeps e2e runs
   reproducible) and applies the action through the same
   path as a WebSocket action. If the engine fails, the bot checks or folds.
-- **The learner's decisions are graded.** When the learner is to act, the
-  driver asks the engine what it would play in their spot, and grades their
-  action against that mix once it is recorded (`decision-feedback.js`). A
+- **The learner's decisions are graded.** When the learner is next to act,
+  the driver asks the engine what it would play in their spot, and grades their
+  action against that mix once it is recorded (`decision-feedback.js`). It
+  asks before their turn opens, so a pre-action, played as it opens, is graded
+  too. A
   mixed strategy has no single right answer, so an action is optimal when the
   engine takes it often, close when it does so rarely or with a bet size it
   never uses, and not optimal otherwise. The grades and the mix shown beside
