@@ -3,12 +3,15 @@ import * as Store from "./store.js";
 import { getPlayerProfile } from "./player-profile.js";
 import { HttpError } from "./http-error.js";
 import {
-  parseBlinds,
-  parseBuyIn,
-  parseSeats,
-  parseTournamentSpeed,
-} from "./game-route-parsers.js";
-import { logFrontendErrorReport } from "./client-error-reporting.js";
+  CashTableRequest,
+  TournamentRenameRequest,
+  TournamentRequest,
+  UserUpdateRequest,
+} from "./game-requests.js";
+import {
+  FrontendErrorReport,
+  logFrontendErrorReport,
+} from "./client-error-reporting.js";
 import { getTablePath } from "../shared/routes.js";
 import { sendTournamentStartEmail } from "./email.js";
 import { emailMttStart } from "./tournament-start-emails.js";
@@ -76,19 +79,6 @@ function findOccupiedSeatForUser(game, userId) {
 }
 
 /**
- * @param {unknown} data
- * @returns {string|undefined}
- */
-function parseTournamentName(data) {
-  if (!data || typeof data !== "object" || !("name" in data)) {
-    return undefined;
-  }
-
-  const { name } = /** @type {{ name?: unknown }} */ (data);
-  return typeof name === "string" ? name : undefined;
-}
-
-/**
  * @param {import('./mtt.js').ManagedTournament|undefined} tournament
  * @param {UserType} user
  * @returns {Record<string, unknown>}
@@ -124,38 +114,23 @@ function withTournamentErrors(action, onError) {
 }
 
 /**
- * @param {unknown} name
- * @returns {string|undefined} undefined clears the name
+ * @param {import('./user.js').UserSettings} settings
+ * @param {NonNullable<import('zod').output<typeof UserUpdateRequest>["settings"]>} updates
+ * @returns {import('./user.js').UserSettings}
  */
-function parseUserName(name) {
-  if (typeof name !== "string") {
-    throw new HttpError(400, "Invalid user name");
-  }
-  return name.trim().substring(0, 20) || undefined;
-}
-
-function parseUserSettings(settings, updates) {
-  if (!updates || typeof updates !== "object" || Array.isArray(updates)) {
-    throw new HttpError(400, "Invalid user settings");
-  }
-  const nextSettings = { ...settings, ...updates };
-  if (
-    "amountDisplay" in updates &&
-    !["default", "currency", "bb"].includes(updates.amountDisplay)
-  ) {
-    throw new HttpError(400, "Invalid amount display preference");
-  }
+function updateUserSettings(settings, updates) {
+  const { avatar, ...preferences } = updates;
+  const nextSettings = { ...settings, ...preferences };
   if (!("avatar" in updates)) return nextSettings;
 
-  // JSON requires null to distinguish removal from an omitted setting.
-  // eslint-disable-next-line no-restricted-syntax
-  if (updates.avatar === null) {
+  // eslint-disable-next-line no-restricted-syntax -- null removes the avatar
+  if (avatar === null) {
     delete nextSettings.avatar;
     return nextSettings;
   }
 
   try {
-    nextSettings.avatar = canonicalizeAvatar(updates.avatar);
+    nextSettings.avatar = canonicalizeAvatar(avatar);
   } catch (error) {
     throw new HttpError(400, "Invalid avatar configuration", {
       body: {
@@ -227,16 +202,11 @@ export function createGameRoutes(users, games, broadcast, services) {
       path: "/api/users/me",
       handler: async ({ req, res, log }) => {
         const user = getOrCreateUser(req, res, users, log);
-        const data = await parseBody(req);
-
-        if (data && typeof data === "object") {
-          const settings =
-            "settings" in data
-              ? parseUserSettings(user.settings, data.settings)
-              : user.settings;
-          if ("name" in data) user.name = parseUserName(data.name);
-          user.settings = settings;
+        const data = await parseBody(req, UserUpdateRequest);
+        if (data.settings) {
+          user.settings = updateUserSettings(user.settings, data.settings);
         }
+        if ("name" in data) user.name = data.name;
 
         Store.saveUser(user);
         syncUserToGames(user, games, broadcast);
@@ -257,8 +227,8 @@ export function createGameRoutes(users, games, broadcast, services) {
       path: "/api/client-errors",
       handler: async ({ req, res, log }) => {
         const user = getOrCreateUser(req, res, users, log);
-        const data = await parseBody(req);
-        logFrontendErrorReport(req, user, data);
+        const report = await parseBody(req, FrontendErrorReport);
+        logFrontendErrorReport(req, user, report);
         res.writeHead(204);
         res.end();
       },
@@ -268,9 +238,8 @@ export function createGameRoutes(users, games, broadcast, services) {
       path: "/cash",
       handler: async ({ req, res, log }) => {
         getOrCreateUser(req, res, users, log);
-        const data = await parseBody(req);
-        const seats = parseSeats(data, 9);
-        const blinds = parseBlinds(data);
+        const { seats, small, big } = await parseBody(req, CashTableRequest);
+        const blinds = { ante: 0, small, big };
         const game = PokerGame.create({ blinds, seats, kind: "cash" });
         games.set(game.id, game);
         Object.assign(log.context, {
@@ -289,10 +258,7 @@ export function createGameRoutes(users, games, broadcast, services) {
       path: "/sitngo",
       handler: async ({ req, res, log }) => {
         getOrCreateUser(req, res, users, log);
-        const data = await parseBody(req);
-        const seats = parseSeats(data, 6);
-        const buyIn = parseBuyIn(data);
-        const speed = parseTournamentSpeed(data);
+        const { seats, buyIn, speed } = await parseBody(req, TournamentRequest);
         const game = PokerGame.createTournament({
           seats,
           buyIn,
@@ -318,10 +284,11 @@ export function createGameRoutes(users, games, broadcast, services) {
       path: "/mtt",
       handler: async ({ req, res, log }) => {
         const user = getOrCreateUser(req, res, users, log);
-        const data = await parseBody(req);
-        const tableSize = parseSeats(data, 6);
-        const buyIn = parseBuyIn(data);
-        const speed = parseTournamentSpeed(data);
+        const {
+          seats: tableSize,
+          buyIn,
+          speed,
+        } = await parseBody(req, TournamentRequest);
         withTournamentErrors(() => {
           const id = services.mttManager.createTournament({
             owner: user,
@@ -349,8 +316,7 @@ export function createGameRoutes(users, games, broadcast, services) {
       handler: async ({ req, res, match, log }) => {
         const user = getOrCreateUser(req, res, users, log);
         const tournamentId = routeParam(match);
-        const data = await parseBody(req);
-        const name = parseTournamentName(data);
+        const { name } = await parseBody(req, TournamentRenameRequest);
         withTournamentErrors(() => {
           const tournament = services.mttManager.renameTournament(
             tournamentId,

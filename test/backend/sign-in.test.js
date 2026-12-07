@@ -3,8 +3,8 @@ import assert from "node:assert/strict";
 import {
   consumeEmailSignInToken,
   getAppOrigin,
-  normalizeReturnPath,
   saveEmailSignInToken,
+  SignInLinkRequest,
 } from "../../src/backend/sign-in.js";
 
 const originalAppOrigin = process.env.APP_ORIGIN;
@@ -42,7 +42,18 @@ describe("email sign-in", () => {
   });
 
   it("returns to the home page instead of another site", () => {
-    assert.equal(normalizeReturnPath("//evil.example/steal"), "/");
+    for (const returnPath of ["//evil.example/steal", "https://evil.example"]) {
+      const request = { email: "alice@example.com", returnPath };
+      assert.equal(SignInLinkRequest.parse(request).returnPath, "/");
+    }
+  });
+
+  it("sends the link to the email as typed, trimmed and in lowercase", () => {
+    const request = { email: "  Alice@Example.COM " };
+    assert.deepEqual(SignInLinkRequest.parse(request), {
+      email: "alice@example.com",
+      returnPath: "/",
+    });
   });
 
   it("signs in only through the latest link a player asked for", () => {

@@ -13,10 +13,9 @@ import {
   createEmailSignInToken,
   getAppOrigin,
   getEmailSignInExpiry,
-  isValidEmail,
-  normalizeEmail,
-  normalizeReturnPath,
   saveEmailSignInToken,
+  SignInLinkRequest,
+  SignInVerifyRequest,
 } from "./sign-in.js";
 import { DEFAULT_SETTINGS } from "./user.js";
 import { whyNoOneCanLeave } from "./poker/actions.js";
@@ -286,22 +285,7 @@ export function createSignInRoutes(services = {}) {
       path: "/api/sign-in-links",
       handler: async ({ req, res, users, getOrCreateUser, parseBody, log }) => {
         const user = getOrCreateUser(req, res, users, log);
-        const data = await parseBody(req);
-        const email =
-          data &&
-          typeof data === "object" &&
-          "email" in data &&
-          typeof data.email === "string"
-            ? normalizeEmail(data.email)
-            : "";
-        const returnPath =
-          data && typeof data === "object" && "returnPath" in data
-            ? normalizeReturnPath(data.returnPath)
-            : "/";
-
-        if (!email || !isValidEmail(email)) {
-          throw new HttpError(400, "Valid email is required");
-        }
+        const { email, returnPath } = await parseBody(req, SignInLinkRequest);
 
         const token = createEmailSignInToken();
         const { expiresAt, expiresInMinutes } = getEmailSignInExpiry();
@@ -331,14 +315,7 @@ export function createSignInRoutes(services = {}) {
       method: "POST",
       path: "/api/sign-in-links/verify",
       handler: async ({ req, res, users, games, broadcast, parseBody }) => {
-        const data = await parseBody(req);
-        const token =
-          data &&
-          typeof data === "object" &&
-          "token" in data &&
-          typeof data.token === "string"
-            ? data.token
-            : "";
+        const { token } = await parseBody(req, SignInVerifyRequest);
 
         const pending = findEmailSignInToken(token);
         if (pending) {

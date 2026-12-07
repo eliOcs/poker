@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import * as z from "zod";
 
 export const EMAIL_SIGN_IN_TTL_MINUTES = Number.parseInt(
   process.env.EMAIL_SIGN_IN_TTL_MINUTES ?? "30",
@@ -11,22 +12,21 @@ const tokensByUserId = new Map();
 /** @type {Map<string, { userId: string, email: string, expiresAt: number, returnPath: string }>} */
 const tokensByValue = new Map();
 
-/**
- * @param {string} email
- * @returns {string}
- */
-export function normalizeEmail(email) {
-  return email.trim().toLowerCase();
-}
+export const SignInLinkRequest = z.object({
+  // Pragmatic validation for sign-in emails without overfitting to edge cases.
+  email: z
+    .string()
+    .trim()
+    .toLowerCase()
+    .regex(/^[^\s@]+@[^\s@]+\.[^\s@]+$/, "Valid email is required"),
+  // Only a path on this site, so a link cannot send anyone elsewhere.
+  returnPath: z
+    .string()
+    .regex(/^\/(?!\/)/)
+    .catch("/"),
+});
 
-/**
- * Pragmatic validation for sign-in emails without overfitting to edge cases.
- * @param {string} email
- * @returns {boolean}
- */
-export function isValidEmail(email) {
-  return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
-}
+export const SignInVerifyRequest = z.object({ token: z.string() });
 
 /** @returns {string} */
 export function getAppOrigin() {
@@ -39,20 +39,6 @@ export function getAppOrigin() {
 
 export function createEmailSignInToken() {
   return crypto.randomBytes(32).toString("base64url");
-}
-
-/**
- * @param {unknown} value
- * @returns {string}
- */
-export function normalizeReturnPath(value) {
-  if (typeof value !== "string" || !value.startsWith("/")) {
-    return "/";
-  }
-  if (value.startsWith("//")) {
-    return "/";
-  }
-  return value;
 }
 
 /**

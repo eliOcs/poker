@@ -16,7 +16,6 @@ import {
 } from "../shared/routes.js";
 
 export { parseCookies, getOrCreateUser } from "./http-route-utils.js";
-export { logFrontendErrorReport } from "./client-error-reporting.js";
 
 /**
  * @typedef {import('./http-route-utils.js').UserType} UserType

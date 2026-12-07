@@ -145,6 +145,38 @@ describe("game routes over HTTP", () => {
     );
   });
 
+  it("refuses a table size or buy-in it does not offer", async () => {
+    for (const [path, body] of [
+      ["/cash", { seats: 4 }],
+      ["/sitngo", { seats: 3 }],
+      ["/sitngo", { buyIn: 123 }],
+      ["/mtt", { buyIn: 123 }],
+    ]) {
+      const response = await server.request(path, {
+        method: "POST",
+        userId: owner.id,
+        body,
+      });
+      assert.equal(response.status, 400, `${path} ${JSON.stringify(body)}`);
+    }
+  });
+
+  it("refuses a volume out of range or a vibration that is not on or off", async () => {
+    for (const settings of [{ volume: 1.5 }, { vibration: "yes" }]) {
+      const response = await server.request("/api/users/me", {
+        method: "PUT",
+        userId: owner.id,
+        body: { settings },
+      });
+      assert.equal(response.status, 400);
+    }
+    const me = await server.request("/api/users/me", { userId: owner.id });
+    assert.deepEqual((await me.json()).settings, {
+      volume: 0.75,
+      vibration: true,
+    });
+  });
+
   it("renames a tournament, falling back to the default without a name", async () => {
     const tournamentId = createTournament();
     const rename = async (/** @type {unknown} */ body) =>
@@ -157,9 +189,19 @@ describe("game routes over HTTP", () => {
       ).json();
 
     assert.equal((await rename({ name: "Friday Night" })).name, "Friday Night");
-    assert.equal((await rename({ name: 7 })).name, "Multi-Table Tournament");
-    assert.equal((await rename([])).name, "Multi-Table Tournament");
+    assert.equal((await rename({})).name, "Multi-Table Tournament");
     assert.equal((await rename(undefined)).name, "Multi-Table Tournament");
+  });
+
+  it("refuses a tournament name that is not text", async () => {
+    const tournamentId = createTournament();
+    const response = await server.request(`/api/mtt/${tournamentId}`, {
+      method: "PUT",
+      userId: owner.id,
+      body: { name: 7 },
+    });
+
+    assert.equal(response.status, 400);
   });
 
   it("shows a tournament lobby", async () => {

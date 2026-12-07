@@ -89,11 +89,11 @@ describe("http routes", () => {
     assert.equal(posted.status, 404);
   });
 
-  it("opens a cash table at the default stakes when none are offered", async () => {
+  it("opens a cash table at the default stakes when none are asked for", async () => {
     const response = await server.request("/cash", {
       method: "POST",
       userId: user.id,
-      body: { small: 3, big: 7 },
+      body: {},
     });
 
     const { id } = await response.json();
@@ -105,6 +105,16 @@ describe("http routes", () => {
       small: Stakes.DEFAULT.small,
       big: Stakes.DEFAULT.big,
     });
+  });
+
+  it("refuses a cash table at stakes it does not offer", async () => {
+    const response = await server.request("/cash", {
+      method: "POST",
+      userId: user.id,
+      body: { small: 3, big: 7 },
+    });
+
+    assert.equal(response.status, 400);
   });
 
   it("lists a table's hands and shows one, answering 404 for a missing hand", async () => {

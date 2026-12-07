@@ -10,7 +10,12 @@ prevents invalid combinations. Inspired by Scott Wlaschin’s
   Make fields and map entries optional only when absence is valid.
 - **Preserve guarantees.** Type function inputs, outputs, API contracts, and UI
   state. A workflow should accept the state it requires and return the state it produces.
-- **Validate at boundaries.** Narrow untrusted `unknown` values into domain types.
+- **Validate at boundaries.** Parse untrusted `unknown` values with a Zod schema
+  and take the type from `z.output<typeof Schema>` rather than restating it.
+  Checks that need domain data a schema cannot hold stay as code after the
+  parse. Reject invalid input and default only what is omitted, unless losing
+  the whole request costs more than its bad field, as with a sign-in's return
+  path or the details of an error report.
   Prefer narrowing internally; assertions require an established guarantee.
   Never silence type errors with casts or defaults that hide invalid state.
 

@@ -1,4 +1,5 @@
 import { randomInt } from "node:crypto";
+import * as z from "zod";
 import LEARN_RANGES from "./learn-ranges.json" with { type: "json" };
 import { explainLearnHand, LEARN_RANGE_NOTES } from "./learn-explanations.js";
 import { describePlayability } from "./learn-playability.js";
@@ -217,11 +218,8 @@ function invalidStrategy() {
   throw new HttpError(400, "Invalid learning strategy");
 }
 
-/** @param {unknown} id */
+/** @param {string} id */
 function parseScenario(id) {
-  if (typeof id !== "string") {
-    invalidStrategy();
-  }
   const [rawKey = "", rawHand = "", extra] = id.split("-");
   if (
     extra !== undefined ||
@@ -239,38 +237,14 @@ function parseScenario(id) {
   return { key, situation: learnSituation(key), hand, range, expected };
 }
 
-/** @param {unknown} n @returns {n is number} */
-function validFrequency(n) {
-  return typeof n === "number" && Number.isInteger(n) && n >= 0 && n <= 100;
-}
-
 /**
- * @param {unknown} frequencies
- * @param {number} count
- * @returns {asserts frequencies is import('./learn-types.js').Frequencies}
- */
-function validateFrequencies(frequencies, count) {
-  if (
-    !Array.isArray(frequencies) ||
-    frequencies.length !== count ||
-    !frequencies.every(validFrequency)
-  ) {
-    invalidStrategy();
-  }
-  if (frequencies.reduce((sum, n) => sum + n, 0) !== 100) {
-    invalidStrategy();
-  }
-}
-
-/**
- * @param {unknown} raiseTo
+ * @param {import('./learn-types.js').BigBlinds | undefined} raiseTo
  * @param {import('./learn-types.js').BigBlinds} minimum
  * @returns {asserts raiseTo is import('./learn-types.js').BigBlinds}
  */
 function validateRaiseTo(raiseTo, minimum) {
   if (
-    typeof raiseTo !== "number" ||
-    !Number.isFinite(raiseTo) ||
+    raiseTo === undefined ||
     raiseTo < minimum ||
     raiseTo > 100 ||
     !isChipAmount(raiseTo, minimum)
@@ -296,20 +270,26 @@ function isChipAmount(raiseTo, minimum) {
   );
 }
 
+/** A learner's answer: how often they take each action, and to what size they raise. */
+export const LearnStrategy = z.object({
+  id: z.string(),
+  frequencies: z
+    .array(z.int().min(0).max(100))
+    .refine(
+      (frequencies) => frequencies.reduce((sum, n) => sum + n, 0) === 100,
+      "frequencies must add up to 100",
+    ),
+  raiseTo: z.number().optional(),
+});
+
 /**
- * Validate the submitted strategy at the HTTP boundary, then grade its distribution.
- * @param {unknown} input
+ * Checks the answer fits its scenario, then grades its distribution.
+ * @param {z.output<typeof LearnStrategy>} strategy
  * @returns {import('./learn-types.js').LearnEvaluation}
  */
-export function evaluateLearnStrategy(input) {
-  if (!input || typeof input !== "object") {
-    invalidStrategy();
-  }
-  const { id, frequencies, raiseTo } = /** @type {Record<string, unknown>} */ (
-    input
-  );
+export function evaluateLearnStrategy({ id, frequencies, raiseTo }) {
   const { key, situation, hand, range, expected } = parseScenario(id);
-  validateFrequencies(frequencies, range.actions.length);
+  if (frequencies.length !== range.actions.length) invalidStrategy();
   const raising =
     /** @type {number} */ (frequencies[range.actions.indexOf("raise")]) > 0;
   if (raising) validateRaiseTo(raiseTo, situation.minRaiseTo);
@@ -322,7 +302,8 @@ export function evaluateLearnStrategy(input) {
     (n, i) => Math.abs(n - /** @type {number} */ (frequencies[i])) <= 15,
   );
   const sizingDifference = raising
-    ? /** @type {number} */ (raiseTo) - range.raiseTo
+    ? /** @type {import('./learn-types.js').BigBlinds} */ (raiseTo) -
+      range.raiseTo
     : 0;
   const sizingMatch = raising ? Math.abs(sizingDifference) < 0.01 : undefined;
   const distributionMatch = expected.every((n, i) => n === frequencies[i]);

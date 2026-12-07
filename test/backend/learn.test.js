@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   evaluateLearnStrategy,
+  LearnStrategy,
   parseLearnRanges,
 } from "../../src/backend/learn.js";
 import { readFileSync } from "node:fs";
@@ -231,15 +232,25 @@ test("recognizes mixed strategies instead of marking any single permitted action
   );
 });
 
-test("rejects malformed or impossible submitted strategies", () => {
+test("rejects malformed submitted strategies", () => {
   for (const input of [
     undefined,
     {},
-    { id: "toString-AA" },
-    { id: "SB-AA-extra" },
+    { id: "BTN-AA" },
     { id: "BTN-AA", frequencies: [10, 0, 100], raiseTo: 2.5 },
     { id: "BTN-AA", frequencies: [0, 0, 100], raiseTo: "2.5" },
     { id: "SB-AA", frequencies: [-5, 5, 100], raiseTo: 3 },
+    { id: "SB-AA", frequencies: [0, 0.5, 99.5], raiseTo: 3 },
+  ])
+    assert.equal(LearnStrategy.safeParse(input).success, false);
+});
+
+test("rejects strategies that do not fit their scenario", () => {
+  for (const input of [
+    { id: "toString-AA", frequencies: [100, 0, 0] },
+    { id: "SB-AA-extra", frequencies: [100, 0, 0] },
+    { id: "SB-AA", frequencies: [50, 50] },
+    { id: "SB-AA", frequencies: [0, 0, 100] },
     { id: "SB-AA", frequencies: [0, 0, 100], raiseTo: 1 },
   ])
     assert.throws(

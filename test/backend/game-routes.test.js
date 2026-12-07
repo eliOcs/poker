@@ -103,10 +103,7 @@ describe("game-routes", () => {
       body: { speed: "hyper" },
     });
     assert.equal(invalidResponse.status, 400);
-    assert.deepEqual(await invalidResponse.json(), {
-      error: "invalid tournament speed",
-      status: 400,
-    });
+    assert.match((await invalidResponse.json()).error, /speed/);
 
     const sitAndGoResponse = await server.request("/sitngo", {
       method: "POST",

@@ -1,54 +1,53 @@
-import { HttpError } from "./http-error.js";
+import * as z from "zod";
 import { getSessionPlayerLogContext } from "./logger.js";
 import * as logger from "./logger.js";
 
 /**
- * Trims a string value to a safe loggable form
- * @param {unknown} value
+ * A field the report can do without: one that is not usable text is dropped
+ * rather than losing the whole report.
  * @param {number} maxLength
- * @returns {string|void}
  */
-function trimLogString(value, maxLength) {
-  if (typeof value !== "string") return;
-  const trimmed = value.trim();
-  if (!trimmed) return;
-  return trimmed.slice(0, maxLength);
-}
+const optionalText = (maxLength) =>
+  z
+    .string()
+    .trim()
+    .transform((text) => text.slice(0, maxLength) || undefined)
+    .optional()
+    .catch(undefined);
+
+const optionalNumber = z.number().optional().catch(undefined);
+
+export const FrontendErrorReport = z.object(
+  {
+    level: z.enum(["error", "warn"]).catch("error"),
+    type: optionalText(100).transform((type) => type ?? "error"),
+    message: z
+      .string({ error: "Frontend error message is required" })
+      .trim()
+      .min(1, "Frontend error message is required")
+      .transform((message) => message.slice(0, 500)),
+    stack: optionalText(4000),
+    filename: optionalText(500),
+    source: optionalText(200),
+    route: optionalText(500),
+    gameId: optionalText(100),
+    userAgent: optionalText(500),
+    rejection: optionalText(2000),
+    line: optionalNumber,
+    column: optionalNumber,
+    connectionStatus: optionalText(50),
+  },
+  { error: "Invalid frontend error payload" },
+);
 
 /**
  * Logs a frontend error report received from the client
  * @param {import('http').IncomingMessage} req
  * @param {import('./user.js').User} user
- * @param {unknown} data
+ * @param {z.output<typeof FrontendErrorReport>} report
  */
-export function logFrontendErrorReport(req, user, data) {
-  if (!data || typeof data !== "object") {
-    throw new HttpError(400, "Invalid frontend error payload");
-  }
-  const payload = /** @type {Record<string, unknown>} */ (data);
-
-  const message = trimLogString(payload.message, 500);
-  if (!message) {
-    throw new HttpError(400, "Frontend error message is required");
-  }
-
-  const level = payload.level === "warn" ? "warn" : "error";
-  const type = trimLogString(payload.type, 100);
-  const clientError = {
-    type: type ?? "error",
-    message,
-    stack: trimLogString(payload.stack, 4000),
-    filename: trimLogString(payload.filename, 500),
-    source: trimLogString(payload.source, 200),
-    route: trimLogString(payload.route, 500),
-    gameId: trimLogString(payload.gameId, 100),
-    userAgent: trimLogString(payload.userAgent, 500),
-    rejection: trimLogString(payload.rejection, 2000),
-    line: typeof payload.line === "number" ? payload.line : undefined,
-    column: typeof payload.column === "number" ? payload.column : undefined,
-    connectionStatus: trimLogString(payload.connectionStatus, 50),
-  };
-
+export function logFrontendErrorReport(req, user, report) {
+  const { level, ...clientError } = report;
   logger[level]("frontend_error", {
     ...getSessionPlayerLogContext(user),
     request: {

@@ -6,8 +6,11 @@ import {
   createRoutes,
   getOrCreateUser,
   handleRequest,
-  logFrontendErrorReport,
 } from "../../src/backend/http-routes.js";
+import {
+  FrontendErrorReport,
+  logFrontendErrorReport,
+} from "../../src/backend/client-error-reporting.js";
 import * as Store from "../../src/backend/store.js";
 import { createLog } from "../../src/backend/logger.js";
 
@@ -179,7 +182,7 @@ describe("http-routes", () => {
         name: "Alice",
         settings: { volume: 0.75, vibration: true },
       },
-      {
+      FrontendErrorReport.parse({
         type: "unhandledrejection",
         message: "Cannot read properties of undefined",
         stack: "TypeError: Cannot read properties of undefined",
@@ -188,7 +191,7 @@ describe("http-routes", () => {
         line: 12,
         column: 9,
         source: "window.unhandledrejection",
-      },
+      }),
     );
 
     assert.equal(lines.length, 1);
@@ -199,32 +202,17 @@ describe("http-routes", () => {
   });
 
   it("rejects frontend error reports without a message", () => {
-    assert.throws(
-      () =>
-        logFrontendErrorReport(
-          {
-            url: "/api/client-errors",
-            method: "POST",
-          },
-          {
-            id: "user-1",
-            name: "Alice",
-            settings: { volume: 0.75, vibration: true },
-          },
-          { type: "error" },
-        ),
-      /Frontend error message is required/,
-    );
+    for (const message of [undefined, "   "]) {
+      assert.throws(
+        () => FrontendErrorReport.parse({ type: "error", message }),
+        /Frontend error message is required/,
+      );
+    }
   });
 
   it("rejects a frontend error report that is not an object", () => {
     assert.throws(
-      () =>
-        logFrontendErrorReport(
-          { url: "/api/client-errors", method: "POST" },
-          { id: "user-1", settings: { volume: 0.75, vibration: true } },
-          "boom",
-        ),
+      () => FrontendErrorReport.parse("boom"),
       /Invalid frontend error payload/,
     );
   });
@@ -238,7 +226,13 @@ describe("http-routes", () => {
       logFrontendErrorReport(
         { url: "/api/client-errors", method: "POST" },
         { id: "user-1", settings: { volume: 0.75, vibration: true } },
-        { level: "warn", message: " slow ", type: "  ", line: "12", stack: 5 },
+        FrontendErrorReport.parse({
+          level: "warn",
+          message: " slow ",
+          type: "  ",
+          line: "12",
+          stack: 5,
+        }),
       );
     } finally {
       console.warn = originalWarn;

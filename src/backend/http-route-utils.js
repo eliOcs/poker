@@ -1,3 +1,4 @@
+import * as z from "zod";
 import * as User from "./user.js";
 import * as Store from "./store.js";
 import { createRateLimiter, getClientIp } from "./rate-limit.js";
@@ -84,29 +85,41 @@ export function setSessionCookie(res, userId) {
 }
 
 /**
- * Parses the request body as JSON
+ * Reads the request body as JSON. An empty body reads as an empty object, so
+ * a schema whose fields are all optional accepts it.
  * @param {Request} req
  * @returns {Promise<unknown>}
  */
-export function parseBody(req) {
+function readJsonBody(req) {
   return new Promise((resolve, reject) => {
     let body = "";
     req.on("data", (chunk) => {
       body += chunk;
     });
     req.on("end", () => {
-      if (!body) {
-        resolve(undefined);
-        return;
-      }
       try {
-        resolve(JSON.parse(body));
+        resolve(body ? JSON.parse(body) : {});
       } catch {
         reject(new HttpError(400, "Invalid JSON payload"));
       }
     });
     req.on("error", reject);
   });
+}
+
+/**
+ * Reads the request body as JSON and validates it against a schema.
+ * @template {z.ZodType} Schema
+ * @param {Request} req
+ * @param {Schema} schema
+ * @returns {Promise<z.output<Schema>>}
+ */
+export async function parseBody(req, schema) {
+  const result = schema.safeParse(await readJsonBody(req));
+  if (!result.success) {
+    throw new HttpError(400, z.prettifyError(result.error));
+  }
+  return result.data;
 }
 
 /**

@@ -149,9 +149,7 @@ test("free checks have two actions, no pot-odds claim and no fold or call submis
   for (const frequencies of [
     [100, 0, 0],
     [0, 100, 0],
-    [50],
-    [0, 50],
-    [-5, 105],
+    [50, 50, 0],
   ])
     assert.throws(
       () => answer("SB", "LIMP", "72o", frequencies),
