@@ -1,9 +1,12 @@
 """Tests for NLHE features, networks, regret matching, and miniature 6-max Deep CFR training."""
 
+from pathlib import Path
+
 import numpy as np
+import pytest
 import torch
 
-from deepcfr.features import NLHE_FEATURE_DIM, encode_state
+from deepcfr.features import NLHE_FEATURE_DIM, encode_state, encode_states_batch
 from deepcfr.games.abstraction import (
     ACT_CHECK_CALL,
     ACT_FOLD,
@@ -13,9 +16,9 @@ from deepcfr.games.abstraction import (
 )
 from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
 from deepcfr.games.nlhe6max_state import NLHEState
-from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
+from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching, train_network
 from deepcfr.nlhe_train_config import NLHETrainConfig
-from deepcfr.policy import load_policy
+from deepcfr.policy import load_policy, save_checkpoint
 from deepcfr.reservoir import ReservoirBuffer, StratifiedReservoirBuffer
 from deepcfr.scripted_opponents import ScriptedAgent, opponent_styles_for
 from deepcfr.trainer_nlhe import StandardCheckpoints, StratifiedReservoir, train_deep_cfr_nlhe
@@ -305,3 +308,63 @@ def test_v8_stratified_profile_trains_end_to_end() -> None:
     hands = sample_random_hands(np.random.default_rng(5), 4, stack_mode="variable")
     probs = policy.predict_batch(hands)
     assert np.allclose(probs.sum(axis=1), 1.0, atol=1e-5)
+
+
+def test_encoder_network_and_checkpoint_reject_invalid_inputs(tmp_path: Path) -> None:
+    rng = np.random.default_rng(9)
+    seven_handed = sample_random_hands(rng, 1, num_seats=7, stack_mode="fixed")[0]
+    with pytest.raises(ValueError, match="Unsupported table size"):
+        encode_state(seven_handed)
+    six_handed = sample_random_hands(rng, 1, stack_mode="fixed")[0]
+    with pytest.raises(ValueError, match="Mismatched batch lengths"):
+        encode_states_batch([six_handed], [])
+
+    with pytest.raises(ValueError, match="at least one legal action"):
+        regret_matching(torch.zeros((1, 2)), torch.zeros((1, 2), dtype=torch.bool))
+    with pytest.raises(ValueError, match="non-finite"):
+        regret_matching(torch.tensor([[float("nan"), 0.0]]), torch.tensor([[True, True]]))
+    with pytest.raises(ValueError, match="at least one legal action"):
+        masked_softmax(torch.zeros((1, 2)), torch.zeros((1, 2), dtype=torch.bool))
+
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=32, card_embed_dim=8, num_blocks=1
+    )
+    buf = ReservoirBuffer(4, NLHE_FEATURE_DIM, NUM_ACTIONS, device="cpu")
+    with pytest.raises(ValueError, match="empty ReservoirBuffer"):
+        train_network(net, buf, steps=1, batch_size=2, use_cuda_graph=False, use_amp=False)
+    buf.add_batch(
+        torch.zeros((1, NLHE_FEATURE_DIM)),
+        torch.zeros((1, NUM_ACTIONS), dtype=torch.bool),
+        torch.zeros((1, NUM_ACTIONS)),
+        torch.ones(1),
+    )
+    with pytest.raises(ValueError, match="steps must be positive"):
+        train_network(net, buf, steps=0, batch_size=1, use_cuda_graph=False, use_amp=False)
+    with pytest.raises(ValueError, match="no legal actions"):
+        train_network(net, buf, steps=1, batch_size=1, use_cuda_graph=False, use_amp=False)
+
+    valid_ckpt = tmp_path / "valid.pt"
+    save_checkpoint(
+        valid_ckpt, strategy_net=net, advantage_net=net, config=NLHETrainConfig(), iteration=1
+    )
+    base = torch.load(valid_ckpt, map_location="cpu", weights_only=True)
+    nan_sd = {
+        k: (torch.full_like(v, float("nan")) if i == 0 else v)
+        for i, (k, v) in enumerate(base["strategy_state_dict"].items())
+    }
+    bad_payloads = [
+        ([], "mapping"),
+        ({**base, "version": 2}, "unsupported checkpoint version"),
+        ({**base, "iteration": -1}, "iteration"),
+        ({**base, "arch": None}, "missing arch"),
+        ({**base, "arch": {**base["arch"], "hidden_dim": 0}}, "arch.hidden_dim"),
+        ({**base, "arch": {**base["arch"], "feature_dim": 1}}, "feature_dim"),
+        ({**base, "arch": {**base["arch"], "num_actions": 1}}, "num_actions"),
+        ({**base, "strategy_state_dict": None}, "missing strategy_state_dict"),
+        ({**base, "strategy_state_dict": nan_sd}, "non-finite"),
+    ]
+    for idx, (payload, pattern) in enumerate(bad_payloads):
+        bad_path = tmp_path / f"bad_{idx}.pt"
+        torch.save(payload, bad_path)
+        with pytest.raises(ValueError, match=pattern):
+            load_policy(bad_path, device="cpu", mode="strategy")

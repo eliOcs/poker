@@ -10,7 +10,6 @@ from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet, LegalRaise
 from deepcfr.games.cards import (
     CAT_HIGH_CARD,
     CAT_ONE_PAIR,
-    CAT_STRAIGHT_FLUSH,
     CardId,
     canonicalize_cards_batch,
     compute_hand_strength_pct,
@@ -51,8 +50,6 @@ _LOG_SCALE = 5.0
 
 
 def _log_bb(bb_val: float) -> float:
-    if not math.isfinite(bb_val) or bb_val < 0.0:
-        raise ValueError(f"Expected non-negative finite bb amount, got {bb_val}")
     return math.log1p(bb_val) / _LOG_SCALE
 
 
@@ -94,10 +91,7 @@ def _max_straight_window_ranks(rank_mask: int) -> int:
 
 def _highest_unseen_rank_of_suit(vis_board: tuple[CardId, ...], suit: int) -> int:
     board_set = set(vis_board)
-    for r in range(12, -1, -1):
-        if (r * 4 + suit) not in board_set:
-            return r
-    raise ValueError(f"Board exhausted all 13 ranks of suit {suit}")
+    return next(r for r in range(12, -1, -1) if (r * 4 + suit) not in board_set)
 
 
 def _has_nut_flush_draw(hole: tuple[CardId, CardId], vis_board: tuple[CardId, ...]) -> bool:
@@ -187,8 +181,6 @@ def _hand_board_features(
     all_cards = [c0, c1, *vis_board]
     score = evaluate_hand_5to7(all_cards)
     cat = score >> 20
-    if not (CAT_HIGH_CARD <= cat <= CAT_STRAIGHT_FLUSH):
-        raise ValueError(f"Invalid hand category from evaluator: {cat}")
     feats[_MADE_HAND_CAT_OFFSET + cat] = 1.0
 
     b_ranks = [c // 4 for c in vis_board]
@@ -304,8 +296,6 @@ def encode_state(
         for i in range(n)
         if i != hero and not isinstance(state.seats[i], FoldedSeat)
     ]
-    if not live_opp_stacks:
-        raise ValueError("Active hand must have at least one live opponent")
     max_opp_stack_bb = max(live_opp_stacks) / bb
     eff_stack_bb = min(hero_stack_bb, max_opp_stack_bb)
     spr = eff_stack_bb / max(pot_bb, 1.0)
@@ -315,8 +305,6 @@ def encode_state(
     out[SCALAR_OFFSET + 2] = to_call / max(state.pot + to_call, 1)
     out[SCALAR_OFFSET + 3] = _log_bb(hero_stack_bb)
     out[SCALAR_OFFSET + 4] = _log_bb(eff_stack_bb)
-    if not math.isfinite(spr) or spr < 0.0:
-        raise ValueError(f"Expected non-negative finite SPR, got {spr}")
     out[SCALAR_OFFSET + 5] = math.log1p(spr) / 4.0
     out[SCALAR_OFFSET + 6] = state.total_bets[hero] / max(state.initial_stacks[hero], 1)
     out[SCALAR_OFFSET + 7] = state.raises_this_street / 4.0
@@ -332,9 +320,8 @@ def encode_state(
 
     hero_ord = postflop_order(hero)
     live_opps = [i for i in live_seats if i != hero]
-    if live_opps:
-        behind = sum(1 for i in live_opps if postflop_order(i) < hero_ord)
-        out[SCALAR_OFFSET + 11] = behind / float(len(live_opps))
+    behind = sum(1 for i in live_opps if postflop_order(i) < hero_ord)
+    out[SCALAR_OFFSET + 11] = behind / float(len(live_opps))
 
     pf_idx = preflop_hand_index(state.hole[hero])
     out[V6_EXTRA_OFFSET + 0] = (

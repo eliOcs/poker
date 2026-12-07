@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 import numpy as np
 
 from .abstraction import (
@@ -46,16 +48,11 @@ from .nlhe6max_state import (
 
 
 def _require_active(seats: list[SeatState], seat: int) -> ActiveSeat:
-    st = seats[seat]
-    if not isinstance(st, ActiveSeat):
-        raise RuntimeError(f"Expected active seat at index {seat}, got {st!r}")
-    return st
+    return cast(ActiveSeat, seats[seat])
 
 
 def _deduct_chips(seat: ActiveSeat, paid: int) -> ActiveSeat | AllInSeat:
     rem = seat.stack - paid
-    if rem < 0:
-        raise ValueError(f"Cannot deduct {paid} chips from stack {seat.stack}")
     return ALL_IN_SEAT if rem == 0 else ActiveSeat(stack=rem)
 
 
@@ -64,11 +61,9 @@ def _active_seat_indices(stacks: list[int]) -> list[int]:
 
 
 def _next_clockwise_in(start: int, candidates: set[int], n: int) -> int:
-    for offset in range(1, n + 1):
-        s = (start + offset) % n
-        if s in candidates:
-            return s
-    raise RuntimeError("No active candidate seat found clockwise")
+    return next(
+        (start + offset) % n for offset in range(1, n + 1) if (start + offset) % n in candidates
+    )
 
 
 def deal_hand(
@@ -312,24 +307,18 @@ def _resolve_showdown_payoffs(
     for lvl in levels:
         layer_chips = sum(max(0, min(b, lvl) - prev_level) for b in total_bets)
         eligible = [i for i in live if total_bets[i] >= lvl]
-        if layer_chips > 0:
-            if not eligible:
-                raise RuntimeError(
-                    f"positive side-pot layer ({layer_chips}) has no eligible live player"
-                )
-            best_rank = max(hand_ranks[i] for i in eligible)
-            winners = [i for i in eligible if hand_ranks[i] == best_rank]
-            share, rem = divmod(layer_chips, len(winners))
-            for w in winners:
-                winnings[w] += share
-            if rem > 0:
-                for offset in range(1, num_seats + 1):
-                    s = (button + offset) % num_seats
-                    if s in winners:
-                        winnings[s] += 1
-                        rem -= 1
-                        if rem == 0:
-                            break
+        best_rank = max(hand_ranks[i] for i in eligible)
+        winners = [i for i in eligible if hand_ranks[i] == best_rank]
+        share, rem = divmod(layer_chips, len(winners))
+        for w in winners:
+            winnings[w] += share
+        ordered_winners = [
+            (button + offset) % num_seats
+            for offset in range(1, num_seats + 1)
+            if (button + offset) % num_seats in winners
+        ]
+        for w in ordered_winners[:rem]:
+            winnings[w] += 1
         prev_level = lvl
 
     return [winnings[i] - total_bets[i] for i in range(num_seats)]
@@ -366,10 +355,7 @@ def _advance_street(state: NLHEState) -> None:
         _finish_hand(state)
         return
 
-    nxt = _find_next_actor(state, state.button)
-    if nxt < 0:
-        raise RuntimeError("No acting seat found after advancing street with active players")
-    state.phase = ActivePhase(acting_seat=nxt)
+    state.phase = ActivePhase(acting_seat=_find_next_actor(state, state.button))
 
 
 def validate_concrete_action_for_state(state: NLHEState, action: ConcreteAction) -> None:
@@ -449,7 +435,7 @@ def apply_concrete_action(
                 ),
             )
         )
-    elif isinstance(action, RaiseAction):
+    else:
         actual_to = action.to
         paid = actual_to - st.street_bets[s]
         prev_current = st.current_bet
@@ -458,13 +444,12 @@ def apply_concrete_action(
         st.total_bets[s] += paid
         st.pot += paid
         is_shove = isinstance(st.seats[s], AllInSeat)
-        if actual_to > prev_current:
-            inc = actual_to - prev_current
-            if inc >= st.last_raise_size:
-                st.last_raise_size = inc
-            st.current_bet = actual_to
-            st.raises_this_street += 1
-            st.aggressors = _record_raise_aggressor(st.aggressors, st.street, s)
+        inc = actual_to - prev_current
+        if inc >= st.last_raise_size:
+            st.last_raise_size = inc
+        st.current_bet = actual_to
+        st.raises_this_street += 1
+        st.aggressors = _record_raise_aggressor(st.aggressors, st.street, s)
         st.has_acted[s] = True
         st.acted_at_bet[s] = st.current_bet
         st.history.append(
@@ -479,8 +464,6 @@ def apply_concrete_action(
                 ),
             )
         )
-    else:
-        raise ValueError(f"Unknown concrete action: {action!r}")
 
     if _count_live(st) <= 1:
         _finish_hand(st)

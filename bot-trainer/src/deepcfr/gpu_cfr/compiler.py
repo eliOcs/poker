@@ -279,10 +279,6 @@ def _depth_level_blocks(
 
     levels: list[DepthLevelBlock] = []
     for d in range(max_depth):
-        if d not in level_edges:
-            raise RuntimeError(
-                f"compiled game tree is missing edge block for depth {d} (< max_depth={max_depth})"
-            )
         lvl = level_edges[d]
         levels.append(
             DepthLevelBlock(

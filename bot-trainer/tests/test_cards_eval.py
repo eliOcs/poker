@@ -3,10 +3,13 @@
 from itertools import combinations
 
 import numpy as np
+import pytest
 
 from deepcfr.games.cards import (
     ABSENT_CARD,
     canonicalize_cards_batch,
+    compute_hand_strength_pct,
+    evaluate_5to7_batch,
     evaluate_7cards_batch,
     evaluate_hand_5to7,
     hand_class_169,
@@ -119,3 +122,33 @@ def test_canonicalization_suit_isomorphism() -> None:
     assert hand_class_169(parse_card("Kh"), parse_card("Ah")) == "AKs"
     assert hand_class_169(parse_card("Kd"), parse_card("Ah")) == "AKo"
     assert hand_class_169(parse_card("Qd"), parse_card("Qs")) == "QQ"
+
+
+def test_card_evaluator_empty_batch_and_input_validation() -> None:
+    empty = evaluate_5to7_batch(np.empty((0, 5), dtype=np.int32))
+    assert empty.shape == (0,) and empty.dtype == np.int32
+
+    with pytest.raises(ValueError, match="Invalid card string"):
+        parse_card("Asd")
+    with pytest.raises(ValueError, match="Expected last dimension 7"):
+        evaluate_7cards_batch(np.zeros((1, 5), dtype=np.int32))
+    with pytest.raises(ValueError, match=r"Need 5\.\.7 cards"):
+        evaluate_5to7_batch(np.zeros((1, 4), dtype=np.int32))
+    with pytest.raises(ValueError, match=r"Need 5\.\.7 cards"):
+        evaluate_hand_5to7([parse_card("As"), parse_card("Ks"), parse_card("Qs"), parse_card("Js")])
+    with pytest.raises(ValueError, match="3, 4, or 5 visible board cards"):
+        compute_hand_strength_pct(
+            (parse_card("As"), parse_card("Ks")), [parse_card("2c"), parse_card("3d")]
+        )
+
+    valid_board = np.array([[0, 1, 2, 3, 4]], dtype=np.int32)
+    with pytest.raises(ValueError, match="Hole card IDs"):
+        canonicalize_cards_batch(
+            np.array([[ABSENT_CARD, 0]], dtype=np.int32), valid_board, np.array([0], dtype=np.int32)
+        )
+    with pytest.raises(ValueError, match="Board card IDs"):
+        canonicalize_cards_batch(
+            np.array([[0, 1]], dtype=np.int32),
+            np.array([[99, 1, 2, 3, 4]], dtype=np.int32),
+            np.array([1], dtype=np.int32),
+        )

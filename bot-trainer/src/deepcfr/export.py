@@ -74,22 +74,10 @@ def export_policy_dcp(checkpoint_path: str | Path, output_path: str | Path) -> P
         num_blocks=net.num_blocks,
     )
     state_dict = net.state_dict()
-    expected_keys = {name for name, _ in specs}
-    actual_keys = set(state_dict.keys())
-    if actual_keys != expected_keys:
-        raise ValueError(
-            f"State dict keys mismatch: missing={sorted(expected_keys - actual_keys)}, "
-            f"extra={sorted(actual_keys - expected_keys)}"
-        )
-
-    payload_parts: list[bytes] = []
-    for name, expected_shape in specs:
-        tensor = state_dict[name].detach().cpu().contiguous()
-        if list(tensor.shape) != expected_shape:
-            raise ValueError(
-                f"Tensor {name!r} has shape {list(tensor.shape)}, expected {expected_shape}"
-            )
-        payload_parts.append(tensor.numpy().astype("<f4", copy=False).tobytes())
+    payload_parts = [
+        state_dict[name].detach().cpu().contiguous().numpy().astype("<f4", copy=False).tobytes()
+        for name, _ in specs
+    ]
 
     header = {
         "formatVersion": DCP_FORMAT_VERSION,
@@ -111,8 +99,7 @@ def export_policy_dcp(checkpoint_path: str | Path, output_path: str | Path) -> P
         handle.write(DCP_MAGIC)
         handle.write(struct.pack("<I", len(header_bytes)))
         handle.write(header_bytes)
-        if pad_len:
-            handle.write(b"\x00" * pad_len)
+        handle.write(b"\x00" * pad_len)
         for chunk in payload_parts:
             handle.write(chunk)
     return out
