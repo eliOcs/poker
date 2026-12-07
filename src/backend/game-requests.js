@@ -41,9 +41,6 @@ export const UserUpdateRequest = z.object({
     .optional(),
   settings: UserSettings.partial()
     // JSON requires null to distinguish removal from an omitted setting.
-    .extend({
-      volume: z.number().min(0).max(1).optional(),
-      avatar: Avatar.nullable().optional(),
-    })
+    .extend({ avatar: Avatar.nullable().optional() })
     .optional(),
 });

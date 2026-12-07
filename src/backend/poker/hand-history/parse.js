@@ -131,18 +131,15 @@ const TournamentInfo = z.object({
   fee_amount: DollarsAsCents,
   initial_stack: DollarsAsCents,
   type: z.enum(["SnG", "MTT"]),
-  speed: z.union([
-    z.object({
-      type: z.literal(
-        Tournament.TOURNAMENT_SPEED_PRESETS.flatMap(({ label, value }) => [
-          label,
-          value,
-        ]),
-      ),
-      round_time: z.number().positive(),
-    }),
-    z.literal("Regular"),
-  ]),
+  speed: z.object({
+    type: z.literal(
+      Tournament.TOURNAMENT_SPEED_PRESETS.flatMap(({ label, value }) => [
+        label,
+        value,
+      ]),
+    ),
+    round_time: z.number().positive(),
+  }),
 });
 
 const OHHHandShape = z.object({
@@ -179,13 +176,12 @@ const OHHHandShape = z.object({
  * @returns {TournamentFields}
  */
 function tournamentFields({ tournament, tournament_info }, ctx) {
-  if (tournament === false && tournament_info === undefined) {
-    return { tournament };
+  if (tournament === true && tournament_info !== undefined) {
+    return { tournament, tournament_info };
   }
-  if (tournament !== false && tournament_info !== undefined) {
-    return tournament ? { tournament, tournament_info } : { tournament_info };
+  if (tournament_info === undefined && tournament !== true) {
+    return tournament === false ? { tournament } : {};
   }
-  if (tournament === undefined) return {};
   ctx.issues.push({
     code: "custom",
     message: tournament
@@ -341,7 +337,7 @@ function checkPots(entries, gameNumber, dealtInIds) {
 /**
  * @typedef {(
  *   | { tournament?: false, tournament_info?: never }
- *   | { tournament?: true, tournament_info: ParsedTournamentInfo }
+ *   | { tournament: true, tournament_info: ParsedTournamentInfo }
  * )} TournamentFields
  * @typedef {Omit<
  *   OHHHand,

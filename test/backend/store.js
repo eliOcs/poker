@@ -171,25 +171,6 @@ describe("store", function () {
       );
     });
 
-    it("brings a volume saved out of range back between 0 and 1", function () {
-      Store.initialize();
-      Store.close();
-
-      const db = new DatabaseSync(`${testDataDir}/poker.db`);
-      const insert = db.prepare(
-        "INSERT INTO users (id, settings) VALUES (?, ?)",
-      );
-      insert.run("loud", JSON.stringify({ volume: 3, vibration: true }));
-      insert.run("quiet", JSON.stringify({ volume: -1, vibration: true }));
-      db.close();
-      Store.initialize();
-
-      assert.deepEqual(
-        ["loud", "quiet"].map((id) => Store.loadUser(id)?.settings.volume),
-        [1, 0],
-      );
-    });
-
     it("rejects an invalid schema version", function () {
       Store.initialize();
       Store.close();

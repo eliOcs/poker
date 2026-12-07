@@ -229,6 +229,11 @@ const REFUSED = [
     /inconsistent tournament_info/,
   ],
   [
+    "tournament details on a hand not marked a tournament",
+    (h) => (h.tournament_info = sitAndGoInfo),
+    /inconsistent tournament_info/,
+  ],
+  [
     "a hand marked a tournament without its details",
     (h) => (h.tournament = true),
     /missing tournament_info/,
@@ -472,15 +477,7 @@ describe("parsing a recorded hand", () => {
               speed: { ...sitAndGoInfo.speed, type: "Hyper" },
             }),
         ),
-      at("tournament_info.speed"),
+      at("tournament_info.speed.type"),
     );
-  });
-
-  it("reads the speed early Sit & Go hands record only by name", () => {
-    const hand = parseChanged(
-      (h) => (h.tournament_info = { ...sitAndGoInfo, speed: "Regular" }),
-    );
-
-    assert.equal(hand.tournament_info?.speed, "Regular");
   });
 });

@@ -7,8 +7,7 @@ import { Avatar } from "./avatar.js";
  */
 
 export const UserSettings = z.object({
-  // Settings saved before the server checked them may hold any volume.
-  volume: z.number().transform((volume) => Math.min(Math.max(volume, 0), 1)),
+  volume: z.number().min(0).max(1),
   vibration: z.boolean(),
   amountDisplay: z.enum(["default", "currency", "bb"]).optional(),
   avatar: Avatar.optional(),
