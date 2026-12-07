@@ -63,6 +63,14 @@ const sitAndGoInfo = {
 };
 
 /**
+ * Matches an error that names the field at this path.
+ * @param {string} path
+ */
+function at(path) {
+  return new RegExp(`→ at ${RegExp.escape(path)}$`, "m");
+}
+
+/**
  * @param {(hand: any) => void} change
  * @param {string} [gameId]
  */
@@ -77,52 +85,48 @@ const REFUSED = [
   [
     "a player that is not an object",
     (h) => (h.players[0] = "p1"),
-    /invalid player in g-1/,
+    at("players[0]"),
   ],
-  [
-    "players that are not a list",
-    (h) => (h.players = {}),
-    /invalid players in g-1/,
-  ],
+  ["players that are not a list", (h) => (h.players = {}), at("players")],
   [
     "a player without an id",
     (h) => (h.players[0].id = ""),
-    /invalid player.id/,
+    at("players[0].id"),
   ],
   [
     "a table name that is not text",
     (h) => (h.table_name = 5),
-    /invalid table_name/,
+    at("table_name"),
   ],
   [
     "an action numbered below 1",
     (h) => (h.rounds[0].actions[0].action_number = 0),
-    /invalid action_number/,
+    at("rounds[0].actions[0].action_number"),
   ],
   [
     "a negative stack",
     (h) => (h.players[0].starting_stack = -1),
-    /invalid starting_stack/,
+    at("players[0].starting_stack"),
   ],
   [
     "a stack beyond whole cents",
     (h) => (h.players[0].starting_stack = MAX_SAFE_DOLLARS * 2),
-    /invalid starting_stack/,
+    at("players[0].starting_stack"),
   ],
   [
     "a player name that is not text",
     (h) => (h.players[0].name = 5),
-    /invalid player.name/,
+    at("players[0].name"),
   ],
   [
     "a start time that is not a timestamp",
     (h) => (h.start_date_utc = "yesterday"),
-    /invalid start_date_utc/,
+    at("start_date_utc"),
   ],
   [
     "a start time on a day the month lacks",
     (h) => (h.start_date_utc = "2026-02-30T00:00:00Z"),
-    /invalid start_date_utc/,
+    at("start_date_utc"),
   ],
   [
     "a hand number beyond safe integers",
@@ -143,7 +147,7 @@ const REFUSED = [
   [
     "a sitting-out flag that is not true or false",
     (h) => (h.players[1].is_sitting_out = "yes"),
-    /invalid player.is_sitting_out/,
+    at("players[1].is_sitting_out"),
   ],
   [
     "an action by a player sitting out of the hand",
@@ -166,19 +170,24 @@ const REFUSED = [
   [
     "an unknown action",
     (h) => (h.rounds[0].actions[2].action = "Dance"),
-    /unknown action tag Dance/,
+    at("rounds[0].actions[2].action"),
   ],
   [
     "an amount on a fold",
     (h) => (h.rounds[0].actions[2].amount = 1),
-    /unexpected amount on Fold/,
+    at("rounds[0].actions[2].amount"),
+  ],
+  [
+    "an unknown street",
+    (h) => (h.rounds[0].street = "Ocean"),
+    at("rounds[0].street"),
   ],
   [
     "the same street twice",
     (h) => h.rounds.push({ ...h.rounds[0], id: 1 }),
     /duplicate street/,
   ],
-  ["no rounds", (h) => (h.rounds = []), /missing rounds/],
+  ["no rounds", (h) => (h.rounds = []), at("rounds")],
   [
     "a pot won by someone not at the table",
     (h) => (h.pots[0].player_wins[0].player_id = "p9"),
@@ -192,12 +201,12 @@ const REFUSED = [
   [
     "a limit other than no-limit",
     (h) => (h.bet_limit = { bet_type: "PL" }),
-    /unsupported bet_limit.bet_type PL/,
+    at("bet_limit.bet_type"),
   ],
   [
     "an unknown tournament type",
     (h) => (h.tournament_info = { ...sitAndGoInfo, type: "Freeroll" }),
-    /unsupported tournament_info.type Freeroll/,
+    at("tournament_info.type"),
   ],
   [
     "a level time that is not positive",
@@ -211,7 +220,7 @@ const REFUSED = [
   [
     "a tournament flag that is not true or false",
     (h) => (h.tournament = "yes"),
-    /invalid tournament/,
+    at("tournament"),
   ],
   [
     "tournament details on a hand marked not a tournament",
@@ -224,11 +233,7 @@ const REFUSED = [
     (h) => (h.tournament = true),
     /missing tournament_info/,
   ],
-  [
-    "an unknown game",
-    (h) => (h.game_type = "Omaha"),
-    /unsupported game_type Omaha/,
-  ],
+  ["an unknown game", (h) => (h.game_type = "Omaha"), at("game_type")],
   [
     "a player putting in more than their stack",
     (h) => (h.players[1].starting_stack = 1),
@@ -273,22 +278,22 @@ const REFUSED = [
   [
     "a board card that is not a card",
     (h) => h.rounds.push(flop(["Zz", "2c", "3d"])),
-    /invalid card Zz in Flop cards/,
+    at("rounds[1].cards[0]"),
   ],
   [
     "a card that is not text",
     (h) => h.rounds.push(flop([7, "2c", "3d"])),
-    /invalid card 7/,
+    at("rounds[1].cards[0]"),
   ],
   [
     "a flop of two cards",
     (h) => h.rounds.push(flop(["2c", "3d"])),
-    /2 Flop cards/,
+    at("rounds[1].cards"),
   ],
   [
     "board cards before the flop",
     (h) => (h.rounds[0].cards = ["2c"]),
-    /unexpected Preflop cards/,
+    at("rounds[0].cards"),
   ],
   [
     "dealt cards without their cards",
@@ -298,7 +303,7 @@ const REFUSED = [
         player_id: "p1",
         action: "Dealt Cards",
       }),
-    /cards on Dealt Cards/,
+    at("rounds[0].actions[3].cards"),
   ],
   [
     "shown cards that show nothing",
@@ -309,7 +314,7 @@ const REFUSED = [
         action: "Shows Cards",
         cards: [],
       }),
-    /0 cards on Shows Cards/,
+    at("rounds[0].actions[3].cards"),
   ],
   [
     "shown cards beyond the two a player holds",
@@ -320,7 +325,7 @@ const REFUSED = [
         action: "Shows Cards",
         cards: ["As", "Ks", "Qs"],
       }),
-    /3 cards on Shows Cards/,
+    at("rounds[0].actions[3].cards"),
   ],
   [
     "a deal of one card",
@@ -331,22 +336,22 @@ const REFUSED = [
         action: "Dealt Cards",
         cards: ["As"],
       }),
-    /1 cards on Dealt Cards/,
+    at("rounds[0].actions[3].cards"),
   ],
   [
     "an all-in flag on a fold",
     (h) => (h.rounds[0].actions[2].is_allin = false),
-    /unexpected is_allin on Fold/,
+    at("rounds[0].actions[2].is_allin"),
   ],
   [
     "cards on a fold",
     (h) => (h.rounds[0].actions[2].cards = ["As"]),
-    /unexpected cards on Fold/,
+    at("rounds[0].actions[2].cards"),
   ],
   [
     "cards on a blind",
     (h) => (h.rounds[0].actions[0].cards = ["As"]),
-    /unexpected cards on Post SB/,
+    at("rounds[0].actions[0].cards"),
   ],
   [
     "an all-in flag that is not true or false",

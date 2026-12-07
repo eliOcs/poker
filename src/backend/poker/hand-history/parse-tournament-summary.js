@@ -1,5 +1,5 @@
 import * as z from "zod";
-import { DollarsAsCents, UtcTimestamp } from "./ohh-values.js";
+import { DollarsAsCents, parseFileValue, UtcTimestamp } from "./ohh-values.js";
 
 /**
  * @typedef {import('../tournament-summary.js').OTSRebuy} OTSRebuy
@@ -120,11 +120,7 @@ function requireMttEntrantsListedOnce(summary, label) {
  */
 export function parseTournamentSummary(raw, tournamentId) {
   const label = `summary of ${tournamentId}`;
-  const result = OTSSummary.safeParse(raw);
-  if (!result.success) {
-    throw new Error(`invalid ${label}: ${z.prettifyError(result.error)}`);
-  }
-  const summary = result.data;
+  const summary = parseFileValue(OTSSummary, raw, label);
   if (summary.tournament_number !== tournamentId) {
     throw new Error(`invalid ${label}.tournament_number`);
   }

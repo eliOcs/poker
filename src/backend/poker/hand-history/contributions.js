@@ -5,15 +5,24 @@ import { toCents } from "./to-cents.js";
  * @typedef {import("../types.js").Cents} Cents
  * @typedef {import("./index.js").OHHHand} OHHHand
  * @typedef {{ actions: Array<{ player_id: Id, action: string, amount?: number }> }} BettingRound
- * @typedef {"Post SB" | "Post BB" | "Post Ante" | "Bet" | "Raise" | "Call"} ContributionActionTag
+ * @typedef {(typeof CONTRIBUTION_ACTION_TAGS)[number]} ContributionActionTag
  */
 
-export const incrementalContributionActions = new Set([
+const INCREMENTAL_TAGS = /** @type {const} */ ([
   "Post SB",
   "Post BB",
   "Post Ante",
 ]);
-export const cumulativeContributionActions = new Set(["Bet", "Raise", "Call"]);
+const CUMULATIVE_TAGS = /** @type {const} */ (["Bet", "Raise", "Call"]);
+export const CONTRIBUTION_ACTION_TAGS = [
+  ...INCREMENTAL_TAGS,
+  ...CUMULATIVE_TAGS,
+];
+
+/** @type {Set<string>} */
+export const incrementalContributionActions = new Set(INCREMENTAL_TAGS);
+/** @type {Set<string>} */
+export const cumulativeContributionActions = new Set(CUMULATIVE_TAGS);
 
 /**
  * @param {string} action
