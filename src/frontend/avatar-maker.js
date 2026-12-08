@@ -5,19 +5,39 @@ import {
 } from "./avatar-maker-actions.js";
 import { drawAvatar, drawAvatarPartPreview } from "./avatar-drawing.js";
 import {
+  ADJUSTMENT_STEPS,
+  ADJUSTMENTS,
   BACKGROUND_COLORS,
-  DEFAULT_AVATAR,
-  getAvatarColors as getColors,
+  DEFAULT_EDITOR_AVATAR,
+  PART_COLORS,
+  RANDOM_ADJUSTMENT_STEPS,
+  getAdjustmentControls,
+  getAdjustmentValue,
+  getColorChoices,
+  getStyleChoices,
+  hasColorPalette,
+  stepAdjustment,
 } from "./avatar-maker-data.js";
 import { configureAvatarMaker } from "./avatar-maker-controller.js";
 import { loadAllAvatarSprites } from "./avatar-sprite-loader.js";
 import { ICONS } from "./icons.js";
-import {
-  COLORABLE_EYE_TYPES,
-  getAvatarSpriteTypes,
-} from "./avatar-sprite-data.js";
+import { COLORABLE_EYE_TYPES } from "./avatar-sprite-data.js";
+import { AVATAR_TYPES } from "../shared/avatar.js";
 
-/** @type {{ id: import('../shared/avatar.js').AvatarPartId, label: string, showStyles?: false }[]} */
+/**
+ * @typedef {import('./avatar-maker-data.js').Avatar} Avatar
+ * @typedef {import('./avatar-maker-data.js').AvatarPartId} AvatarPartId
+ * @typedef {import('./avatar-maker-data.js').EditorPartId} EditorPartId
+ * @typedef {import('./avatar-maker-data.js').AdjustmentKey} AdjustmentKey
+ * @typedef {import('./avatar-maker-data.js').AdjustmentStep} AdjustmentStep
+ * @typedef {import('./avatar-maker-data.js').EditablePart} EditablePart
+ * @typedef {import('./avatar-maker-data.js').AdjustmentControl} AdjustmentControl
+ * @typedef {import('./avatar-maker-data.js').StyleChoice} StyleChoice
+ * @typedef {import('./avatar-maker-data.js').ColorChoice} ColorChoice
+ * @typedef {import('lit').TemplateResult | string} AdjustmentSymbol
+ */
+
+/** @type {{ id: EditorPartId, label: string, showStyles?: false }[]} */
 const TAB_PARTS = [
   { id: "face", label: "Face" },
   { id: "eyes", label: "Eyes" },
@@ -31,61 +51,20 @@ const TAB_PARTS = [
 ];
 const TABS = TAB_PARTS.map((tab) => ({
   ...tab,
-  types: getAvatarSpriteTypes(tab.id),
+  types: AVATAR_TYPES[tab.id],
 }));
 
-const POSITION = {
-  key: "position",
-  label: "Position",
-  low: "Move up",
-  high: "Move down",
-};
-const HORIZONTAL_POSITION = {
-  key: "horizontalPosition",
-  label: "Horizontal position",
-  low: "Move left",
-  high: "Move right",
-};
-const SPACING = {
-  key: "spacing",
-  label: "Spacing",
-  low: "Move closer",
-  high: "Move apart",
-};
-const SIZE = { key: "size", label: "Size", low: "Smaller", high: "Bigger" };
-
-const ADJUSTMENTS = {
-  face: [
-    POSITION,
-    HORIZONTAL_POSITION,
-    SIZE,
-    {
-      key: "rotation",
-      label: "Rotation",
-      low: "Rotate anticlockwise",
-      high: "Rotate clockwise",
-    },
-  ],
-  eyes: [
-    POSITION,
-    SPACING,
-    {
-      key: "rotation",
-      label: "Rotation",
-      low: "Rotate outward",
-      high: "Rotate inward",
-    },
-    SIZE,
-  ],
-  eyebrows: [POSITION, SPACING, { ...SIZE, low: "Thinner", high: "Thicker" }],
-  nose: [POSITION, HORIZONTAL_POSITION, SIZE],
-  mouth: [POSITION, HORIZONTAL_POSITION, SIZE],
-  ears: [POSITION, SPACING, SIZE],
-  hair: [POSITION, SIZE],
-  facialHair: [POSITION, HORIZONTAL_POSITION, SIZE],
-  clothes: [],
+/** @type {Record<keyof typeof PART_COLORS, string>} */
+const PALETTE_LABELS = {
+  face: "Skin color",
+  eyes: "Eye color",
+  eyebrows: "Hair color",
+  hair: "Hair color",
+  facialHair: "Hair color",
+  clothes: "Clothes color",
 };
 
+/** @type {Record<AdjustmentKey, [AdjustmentSymbol, AdjustmentSymbol]>} */
 const ADJUSTMENT_SYMBOLS = {
   position: [ICONS.up, ICONS.down],
   horizontalPosition: [ICONS.left, ICONS.right],
@@ -94,7 +73,7 @@ const ADJUSTMENT_SYMBOLS = {
   size: [ICONS.minus, ICONS.plus],
 };
 
-class AvatarMaker extends LitElement {
+export class AvatarMaker extends LitElement {
   createRenderRoot() {
     return this;
   }
@@ -111,8 +90,10 @@ class AvatarMaker extends LitElement {
 
   constructor() {
     super();
+    /** @type {EditorPartId} */
     this.activeTab = "face";
-    this.avatar = cloneAvatar(DEFAULT_AVATAR);
+    /** @type {Avatar} */
+    this.avatar = cloneAvatar(DEFAULT_EDITOR_AVATAR);
     this.canvasSize = 360;
     configureAvatarMaker(this);
     this.assetsLoading = true;
@@ -164,6 +145,7 @@ class AvatarMaker extends LitElement {
     }
     const tab = TABS.find(({ id }) => id === this.activeTab);
     if (!tab) throw new Error(`Unknown avatar maker tab: ${this.activeTab}`);
+    /** @type {EditablePart} */
     const part = this.avatar[tab.id];
 
     return html`
@@ -196,11 +178,10 @@ class AvatarMaker extends LitElement {
                     ? ""
                     : html`
                         <div class="avatar-maker__options">
-                          ${tab.types.map((type) =>
+                          ${getStyleChoices(tab.id).map((choice) =>
                             this.renderTypeOption(
-                              tab,
-                              type,
-                              part.type === type,
+                              choice,
+                              part.type === choice.type,
                             ),
                           )}
                         </div>
@@ -212,11 +193,10 @@ class AvatarMaker extends LitElement {
                       ? ""
                       : html`
                           <div class="avatar-maker__adjustments">
-                            ${ADJUSTMENTS[tab.id].map((adjustment) =>
+                            ${getAdjustmentControls(tab.id).map((control) =>
                               this.renderAdjustment(
-                                tab.id,
-                                adjustment,
-                                part[adjustment.key],
+                                control,
+                                getAdjustmentValue(this.avatar, control),
                               ),
                             )}
                           </div>
@@ -262,24 +242,29 @@ class AvatarMaker extends LitElement {
     `;
   }
 
-  renderTypeOption(tab, type, selected) {
+  /**
+   * @param {StyleChoice} choice
+   * @param {boolean} selected
+   */
+  renderTypeOption(choice, selected) {
+    const { partId, type } = choice;
     return html`
       <button
         type="button"
         class=${`avatar-maker__option ${selected ? "is-selected" : ""}`}
         aria-pressed=${selected ? "true" : "false"}
         @click=${() => {
-          this.updatePart(tab.id, "type", type);
+          this.updateType(choice);
         }}
       >
         <span
-          class=${`avatar-maker__option-icon avatar-maker__option-icon--${toKebabCase(tab.id)}`}
+          class=${`avatar-maker__option-icon avatar-maker__option-icon--${toKebabCase(partId)}`}
           aria-hidden="true"
         >
           <canvas
             width="96"
             height="64"
-            data-part=${tab.id}
+            data-part=${partId}
             data-type=${type}
           ></canvas>
         </span>
@@ -288,7 +273,12 @@ class AvatarMaker extends LitElement {
     `;
   }
 
-  renderAdjustment(partId, adjustment, value) {
+  /**
+   * @param {AdjustmentControl} control
+   * @param {AdjustmentStep} value
+   */
+  renderAdjustment(control, value) {
+    const { partId, adjustment } = control;
     return html`
       <div class="avatar-maker__adjustment">
         <span>${adjustment.label}</span>
@@ -299,7 +289,7 @@ class AvatarMaker extends LitElement {
             aria-label=${`${adjustment.low} ${getTabLabel(partId)}`}
             ?disabled=${value <= -2}
             @click=${() => {
-              this.updatePart(partId, adjustment.key, Math.max(-2, value - 1));
+              this.updateAdjustment(control, stepAdjustment(value, -1));
             }}
           >
             <span class="button__icon"
@@ -311,7 +301,7 @@ class AvatarMaker extends LitElement {
             role="group"
             aria-label=${`${adjustment.label}: ${value}`}
           >
-            ${[-2, -1, 0, 1, 2].map(
+            ${ADJUSTMENT_STEPS.map(
               (step) =>
                 html`<button
                   type="button"
@@ -319,7 +309,7 @@ class AvatarMaker extends LitElement {
                   aria-label=${`Set ${getTabLabel(partId)} ${adjustment.label.toLowerCase()} to ${step}`}
                   aria-pressed=${step === value}
                   @click=${() => {
-                    this.updatePart(partId, adjustment.key, step);
+                    this.updateAdjustment(control, step);
                   }}
                 ></button>`,
             )}
@@ -330,7 +320,7 @@ class AvatarMaker extends LitElement {
             aria-label=${`${adjustment.high} ${getTabLabel(partId)}`}
             ?disabled=${value >= 2}
             @click=${() => {
-              this.updatePart(partId, adjustment.key, Math.min(2, value + 1));
+              this.updateAdjustment(control, stepAdjustment(value, 1));
             }}
           >
             <span class="button__icon"
@@ -342,52 +332,58 @@ class AvatarMaker extends LitElement {
     `;
   }
 
+  /**
+   * @param {AvatarPartId} partId
+   * @param {string | undefined} selectedColor
+   * @param {string} selectedType
+   */
   renderColors(partId, selectedColor, selectedType) {
-    const colors = getColors(partId);
     if (
-      !colors ||
+      !hasColorPalette(partId) ||
       (partId === "eyes" && !COLORABLE_EYE_TYPES.includes(selectedType))
     ) {
       return "";
     }
-    const label =
-      { face: "Skin color", eyes: "Eye color", clothes: "Clothes color" }[
-        partId
-      ] ?? "Hair color";
-    return this.renderColorPalette(label, colors, selectedColor, (color) => {
-      this.updatePart(partId, "color", color);
-    });
+    return this.renderColorPalette(
+      PALETTE_LABELS[partId],
+      getColorChoices(partId),
+      selectedColor,
+    );
   }
 
   renderBackgroundColors() {
     return this.renderColorPalette(
       "Background color",
-      BACKGROUND_COLORS,
+      getColorChoices("background"),
       this.avatar.background.color,
-      (color) => {
-        this.updatePart("background", "color", color);
-      },
     );
   }
 
-  renderColorPalette(label, colors, selectedColor, selectColor) {
+  /**
+   * @param {string} label
+   * @param {ColorChoice[]} choices
+   * @param {string | undefined} selectedColor
+   */
+  renderColorPalette(label, choices, selectedColor) {
     return html`
       <fieldset class="avatar-maker__colors">
         <legend>${label}</legend>
         <div>
-          ${colors.map(
-            (color, index) => html`
+          ${choices.map(
+            (choice, index) => html`
               <button
                 type="button"
-                class=${`button ${color === selectedColor ? "is-selected" : ""}`}
-                style=${`--swatch-color: ${color}`}
+                class=${`button ${choice.color === selectedColor ? "is-selected" : ""}`}
+                style=${`--swatch-color: ${choice.color}`}
                 aria-label=${
                   label === "Background color" || label === "Clothes color"
                     ? `${label} ${index + 1}`
                     : `Color ${index + 1}`
                 }
-                aria-pressed=${color === selectedColor ? "true" : "false"}
-                @click=${() => selectColor(color)}
+                aria-pressed=${choice.color === selectedColor ? "true" : "false"}
+                @click=${() => {
+                  this.updateColor(choice);
+                }}
               ></button>
             `,
           )}
@@ -396,29 +392,48 @@ class AvatarMaker extends LitElement {
     `;
   }
 
-  updatePart(partId, property, value) {
+  /** @param {StyleChoice} choice */
+  updateType({ partId, type }) {
     this.avatar = {
       ...this.avatar,
-      [partId]: { ...this.avatar[partId], [property]: value },
+      [partId]: { ...this.avatar[partId], type },
+    };
+    this.emitChange();
+  }
+
+  /** @param {ColorChoice} choice */
+  updateColor({ partId, color }) {
+    this.avatar = {
+      ...this.avatar,
+      [partId]: { ...this.avatar[partId], color },
+    };
+    this.emitChange();
+  }
+
+  /**
+   * @param {AdjustmentControl} control
+   * @param {AdjustmentStep} value
+   */
+  updateAdjustment({ partId, adjustment }, value) {
+    this.avatar = {
+      ...this.avatar,
+      [partId]: { ...this.avatar[partId], [adjustment.key]: value },
     };
     this.emitChange();
   }
 
   randomize() {
-    const avatar = cloneAvatar(DEFAULT_AVATAR);
+    const avatar = cloneAvatar(DEFAULT_EDITOR_AVATAR);
     for (const tab of TABS) {
-      avatar[tab.id].type =
-        tab.types[Math.floor(Math.random() * tab.types.length)];
+      /** @type {EditablePart} */
+      const part = avatar[tab.id];
+      part.type = pickRandom(tab.types);
       for (const adjustment of ADJUSTMENTS[tab.id]) {
-        avatar[tab.id][adjustment.key] = Math.floor(Math.random() * 3) - 1;
+        part[adjustment.key] = pickRandom(RANDOM_ADJUSTMENT_STEPS);
       }
-      const colors = getColors(tab.id);
-      if (colors)
-        avatar[tab.id].color =
-          colors[Math.floor(Math.random() * colors.length)];
+      if (hasColorPalette(tab.id)) part.color = pickRandom(PART_COLORS[tab.id]);
     }
-    avatar.background.color =
-      BACKGROUND_COLORS[Math.floor(Math.random() * BACKGROUND_COLORS.length)];
+    avatar.background.color = pickRandom(BACKGROUND_COLORS);
     this.avatar = avatar;
     this.emitChange();
   }
@@ -432,6 +447,7 @@ class AvatarMaker extends LitElement {
     );
   }
 
+  /** @param {KeyboardEvent} event */
   handleTabKeydown(event) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
@@ -457,6 +473,19 @@ class AvatarMaker extends LitElement {
   }
 }
 
+/**
+ * @template T
+ * @param {readonly T[]} values - at least one
+ * @returns {T}
+ */
+function pickRandom(values) {
+  return /** @type {T} */ (values[Math.floor(Math.random() * values.length)]);
+}
+
+/**
+ * @param {string} key
+ * @param {number} currentIndex
+ */
 function getNextTabIndex(key, currentIndex) {
   if (key === "Home") return 0;
   if (key === "End") return TABS.length - 1;
@@ -464,13 +493,20 @@ function getNextTabIndex(key, currentIndex) {
   return (currentIndex + direction + TABS.length) % TABS.length;
 }
 
+/** @param {AvatarPartId} partId */
 function getTabLabel(partId) {
   const tab = TABS.find(({ id }) => id === partId);
   if (!tab) throw new Error(`Unknown avatar maker part: ${partId}`);
   return tab.label;
 }
 
+/**
+ * @param {AvatarPartId} partId
+ * @param {AdjustmentKey} key
+ * @param {-1 | 1} direction
+ */
 function getAdjustmentSymbol(partId, key, direction) {
+  /** @type {[AdjustmentSymbol, AdjustmentSymbol]} */
   const symbols =
     key === "rotation" && partId === "eyes"
       ? ["↻↺", "↺↻"]
@@ -478,16 +514,22 @@ function getAdjustmentSymbol(partId, key, direction) {
   return symbols[direction < 0 ? 0 : 1];
 }
 
+/**
+ * @param {Avatar} avatar
+ * @returns {Avatar}
+ */
 function cloneAvatar(avatar) {
   return structuredClone(avatar);
 }
 
+/** @param {string} value */
 function formatLabel(value) {
   return value
     .replace(/([A-Z])/g, " $1")
     .replace(/^./, (letter) => letter.toUpperCase());
 }
 
+/** @param {string} value */
 function toKebabCase(value) {
   return value.replace(/([A-Z])/g, "-$1").toLowerCase();
 }

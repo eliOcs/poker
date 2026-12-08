@@ -311,11 +311,6 @@ export const PART_ADJUSTMENTS = {
   },
 };
 
-/** @param {AvatarPartId} partId */
-export function getAvatarSpriteTypes(partId) {
-  return Object.keys(AVATAR_SPRITE_PARTS[partId].styles);
-}
-
 /**
  * The sprite a part's style draws; none for a style that draws nothing.
  * @param {AvatarPartId} partId

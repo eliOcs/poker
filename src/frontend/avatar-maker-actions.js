@@ -1,8 +1,8 @@
 import { html } from "lit";
 
-/**
- * @param {{ avatar: object, randomize: () => void }} maker
- */
+/** @typedef {import('./avatar-maker.js').AvatarMaker} AvatarMaker */
+
+/** @param {AvatarMaker} maker */
 export function renderAvatarMakerActions(maker) {
   return html`
     <div class="avatar-maker__page-actions">
@@ -20,7 +20,7 @@ export function renderAvatarMakerActions(maker) {
           class="button button--muted"
           type="button"
           @click=${() => {
-            dispatchAvatarAction(maker, "avatar-cancel");
+            dispatchAvatarCancel(maker);
           }}
         >
           Cancel
@@ -29,9 +29,12 @@ export function renderAvatarMakerActions(maker) {
           class="button button--action"
           type="button"
           @click=${() => {
-            dispatchAvatarAction(maker, "avatar-done", {
-              avatar: structuredClone(maker.avatar),
-            });
+            maker.dispatchEvent(
+              new CustomEvent("avatar-done", {
+                detail: { avatar: structuredClone(maker.avatar) },
+                bubbles: true,
+              }),
+            );
           }}
         >
           Done
@@ -41,6 +44,7 @@ export function renderAvatarMakerActions(maker) {
   `;
 }
 
+/** @param {AvatarMaker} maker */
 export function renderAvatarMakerLoading(maker) {
   return html`<main class="main">
     <div class="content">
@@ -62,7 +66,7 @@ export function renderAvatarMakerLoading(maker) {
         class="button button--muted"
         type="button"
         @click=${() => {
-          dispatchAvatarAction(maker, "avatar-cancel");
+          dispatchAvatarCancel(maker);
         }}
       >
         Cancel
@@ -71,7 +75,7 @@ export function renderAvatarMakerLoading(maker) {
   </main>`;
 }
 
-/** @param {unknown} [detail] */
-function dispatchAvatarAction(maker, type, detail = undefined) {
-  maker.dispatchEvent(new CustomEvent(type, { detail, bubbles: true }));
+/** @param {AvatarMaker} maker */
+function dispatchAvatarCancel(maker) {
+  maker.dispatchEvent(new CustomEvent("avatar-cancel", { bubbles: true }));
 }
