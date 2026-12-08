@@ -8,8 +8,10 @@ import { playerDisplayName } from "./view.js";
  * @typedef {import('./view.js').FilteredHand} FilteredHand
  * @typedef {import('./view.js').HistoryView} HistoryView
  * @typedef {import('./view.js').HistoryViewSeat} HistoryViewSeat
+ * @typedef {import('./view.js').HistoryOccupiedSeat} HistoryOccupiedSeat
  * @typedef {import('./view.js').HistoryLastAction} HistoryLastAction
  * @typedef {import('../deck.js').Card} Card
+ * @typedef {import('../types.js').Cents} Cents
  * @typedef {Card | "??"} ReplayCard
  * @typedef {"Preflop" | "Flop" | "Turn" | "River" | "Showdown"} ReplayStreet
  */
@@ -78,6 +80,10 @@ export function getReplayStreet(street) {
   return /** @type {ReplayStreet} */ (street);
 }
 
+/**
+ * @param {string} action
+ * @returns {HistoryLastAction}
+ */
 function getLastAction(action) {
   if (
     !incrementalContributionActions.has(action) &&
@@ -92,14 +98,13 @@ function getLastAction(action) {
 /**
  * @param {HistoryViewSeat[]} seats
  * @param {string} playerId
- * @returns {Exclude<HistoryViewSeat, { empty: true }>|undefined}
+ * @returns {HistoryOccupiedSeat|undefined}
  */
 function findSeat(seats, playerId) {
-  return /** @type {Exclude<HistoryViewSeat, { empty: true }>|undefined} */ (
-    seats.find(
-      (candidate) => !candidate.empty && candidate.player?.id === playerId,
-    )
-  );
+  for (const seat of seats) {
+    if (!seat.empty && seat.player.id === playerId) return seat;
+  }
+  return undefined;
 }
 
 /**
@@ -110,9 +115,7 @@ function findSeat(seats, playerId) {
  * @param {Map<string, Set<Card>>} revealedCards
  */
 function revealCards(seats, playerId, cards, filteredHoleCards, revealedCards) {
-  const seat = /** @type {Exclude<HistoryViewSeat, { empty: true }>} */ (
-    findSeat(seats, playerId)
-  );
+  const seat = /** @type {HistoryOccupiedSeat} */ (findSeat(seats, playerId));
   const filteredCards = filteredHoleCards.get(playerId);
   if (!filteredCards) {
     throw new Error(`Replay shown cards have no deal for player: ${playerId}`);
@@ -135,6 +138,12 @@ function revealCards(seats, playerId, cards, filteredHoleCards, revealedCards) {
   );
 }
 
+/**
+ * @param {HistoryLastAction} action
+ * @param {Cents} amount
+ * @param {string} playerId
+ * @returns {Cents}
+ */
 function getContributionAmount(action, amount, playerId) {
   if (amount < 0) {
     throw new Error(
@@ -144,16 +153,29 @@ function getContributionAmount(action, amount, playerId) {
   return amount;
 }
 
+/**
+ * @param {HistoryOccupiedSeat} seat
+ * @param {Cents} contribution
+ * @param {HistoryLastAction} action
+ * @param {string} playerId
+ */
 function deductFromStack(seat, contribution, action, playerId) {
-  const stack = /** @type {number} */ (seat.stack);
-  if (contribution > stack) {
+  if (contribution > seat.stack) {
     throw new Error(
       `Replay contribution action ${action} exceeds the stack for player: ${playerId}`,
     );
   }
-  seat.stack = stack - contribution;
+  seat.stack -= contribution;
 }
 
+/**
+ * @param {HistoryOccupiedSeat} seat
+ * @param {string} playerId
+ * @param {HistoryLastAction} action
+ * @param {Cents} amount
+ * @param {Map<string, Cents>} streetBets
+ * @returns {Cents} Amount newly added to the pot.
+ */
 function applyIncrementalContribution(
   seat,
   playerId,
@@ -168,6 +190,14 @@ function applyIncrementalContribution(
   return amount;
 }
 
+/**
+ * @param {HistoryOccupiedSeat} seat
+ * @param {string} playerId
+ * @param {HistoryLastAction} action
+ * @param {Cents} amount
+ * @param {Map<string, Cents>} streetBets
+ * @returns {Cents} Amount newly added to the pot.
+ */
 function applyCumulativeContribution(
   seat,
   playerId,
@@ -189,18 +219,24 @@ function applyCumulativeContribution(
 }
 
 /**
- * @param {HistoryViewSeat} seat
+ * @param {HistoryOccupiedSeat} seat
  * @param {string} playerId
  * @param {HistoryLastAction} action
- * @param {number|undefined} amount
- * @param {Map<string, number>} streetBets
+ * @param {Cents|undefined} amount
+ * @param {Map<string, Cents>} streetBets
  */
 function applyContribution(seat, playerId, action, amount, streetBets) {
   const isIncremental = incrementalContributionActions.has(action);
   const isCumulative = cumulativeContributionActions.has(action);
   if (!isIncremental && !isCumulative) return 0;
 
-  const contributionAmount = getContributionAmount(action, amount, playerId);
+  const contributionAmount = getContributionAmount(
+    action,
+    // Building the final view, which the replay requires, rejected
+    // contributions without an amount
+    /** @type {Cents} */ (amount),
+    playerId,
+  );
   return isIncremental
     ? applyIncrementalContribution(
         seat,
@@ -222,10 +258,10 @@ function applyContribution(seat, playerId, action, amount, streetBets) {
  * @param {HistoryViewSeat[]} seats
  * @param {string} playerId
  * @param {HistoryLastAction} action
- * @param {number|undefined} amount
+ * @param {Cents|undefined} amount
  * @param {boolean|undefined} isAllIn
- * @param {Map<string, number>} streetBets
- * @returns {number} Amount newly added to the pot.
+ * @param {Map<string, Cents>} streetBets
+ * @returns {Cents} Amount newly added to the pot.
  */
 function applyAction(seats, playerId, action, amount, isAllIn, streetBets) {
   const seat = findSeat(seats, playerId);
@@ -252,7 +288,7 @@ function applyAction(seats, playerId, action, amount, isAllIn, streetBets) {
  * @param {HistoryViewSeat[]} seats
  * @param {Card[]} boardCards
  * @param {ReplayStreet} street
- * @param {number} pot
+ * @param {Cents} pot
  * @param {import('../seat-index.js').SeatIndex} button
  * @returns {HistoryView}
  */
@@ -261,13 +297,7 @@ function snapshotView(seats, boardCards, street, pot, button) {
     seats: seats.map((seat) =>
       seat.empty
         ? { empty: true }
-        : {
-            ...seat,
-            player: {
-              .../** @type {{ id: string, name: string }} */ (seat.player),
-            },
-            cards: [.../** @type {string[]} */ (seat.cards)],
-          },
+        : { ...seat, player: { ...seat.player }, cards: [...seat.cards] },
     ),
     board: { cards: [...boardCards], phase: street },
     pot,
@@ -287,6 +317,7 @@ function createReplaySeats(hand, playerId, filteredHoleCards) {
     if (!player) return { empty: true };
 
     const dealtCards = filteredHoleCards.get(player.id);
+    /** @type {ReplayCard[]} */
     let cards = [];
     if (dealtCards) {
       cards =
@@ -324,11 +355,11 @@ function resetBets(seats) {
  * @property {HistoryViewSeat[]} seats
  * @property {Map<string, ReplayCard[]>} filteredHoleCards
  * @property {Map<string, Set<Card>>} revealedCards
- * @property {Map<string, number>} streetBets
+ * @property {Map<string, Cents>} streetBets
  * @property {Card[]} boardCards
  * @property {ReplayStep[]} steps
  * @property {ReplayStreet} currentStreet
- * @property {number} pot
+ * @property {Cents} pot
  */
 
 /**

@@ -85,12 +85,17 @@ import { HIDDEN } from "../deck.js";
  */
 
 /**
- * @typedef {object} HistoryViewSeat
- * @property {boolean} empty
- * @property {{ id: string, name: string }} [player]
- * @property {Cents} [stack]
+ * @typedef {object} HistoryEmptySeat
+ * @property {true} empty
+ */
+
+/**
+ * @typedef {object} HistoryOccupiedSeat
+ * @property {false} empty
+ * @property {{ id: string, name: string }} player
+ * @property {Cents} stack
  * @property {Cents} [bet]
- * @property {string[]} [cards]
+ * @property {string[]} cards
  * @property {HistoryLastAction} [lastAction]
  * @property {Cents} [handResult]
  * @property {Cents} [netResult] - Net gain/loss for this hand (winnings - contributions)
@@ -98,12 +103,16 @@ import { HIDDEN } from "../deck.js";
  * @property {boolean} [isWinner] - True if the player received any pot winnings
  * @property {string} [handRank]
  * @property {string[]} [winningCards]
- * @property {boolean} [isCurrentPlayer]
- * @property {boolean} [folded]
- * @property {boolean} [allIn]
- * @property {boolean} [sittingOut]
- * @property {boolean} [disconnected]
- * @property {boolean} [isActing]
+ * @property {boolean} isCurrentPlayer
+ * @property {boolean} folded
+ * @property {boolean} allIn
+ * @property {boolean} sittingOut
+ * @property {boolean} disconnected
+ * @property {boolean} isActing
+ */
+
+/**
+ * @typedef {HistoryEmptySeat | HistoryOccupiedSeat} HistoryViewSeat
  */
 
 /**
@@ -451,7 +460,7 @@ function buildWinnerWinningCardsMap(mainPot, playerCards, boardCards) {
  * @param {string|void} winningHand
  * @param {Map<string, string[]>} winnerWinningCards
  * @param {string} playerId
- * @returns {HistoryViewSeat}
+ * @returns {HistoryOccupiedSeat}
  */
 function buildOccupiedSeat(
   player,
@@ -472,7 +481,7 @@ function buildOccupiedSeat(
   const playerName = playerDisplayName(player);
   const displayName = playerName;
 
-  /** @type {HistoryViewSeat} */
+  /** @type {HistoryOccupiedSeat} */
   const seat = {
     empty: false,
     player: { id: player.id, name: displayName },
@@ -613,6 +622,7 @@ export function getHandView(hand, playerId) {
     boardCards,
   );
 
+  /** @type {HistoryViewSeat[]} */
   const seats = [];
   for (let i = 0; i < hand.table_size; i++) {
     const player = hand.players.find((p) => p.seat === i);
