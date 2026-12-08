@@ -22,7 +22,6 @@ const nonContributionActions = new Set([
   "Shows Cards",
   "Mucks Cards",
 ]);
-const replayStreets = new Set(["Preflop", "Flop", "Turn", "River", "Showdown"]);
 
 /**
  * @typedef {object} ReplayStep
@@ -67,17 +66,6 @@ function getFilteredHoleCards(hand) {
     }
   }
   return cards;
-}
-
-/**
- * @param {unknown} street
- * @returns {ReplayStreet}
- */
-export function getReplayStreet(street) {
-  if (typeof street !== "string" || !replayStreets.has(street)) {
-    throw new Error(`Replay contains unknown street: ${String(street)}`);
-  }
-  return /** @type {ReplayStreet} */ (street);
 }
 
 /**
@@ -411,7 +399,7 @@ function appendActionStep(state, action) {
  * @param {number} roundIndex
  */
 function appendRoundSteps(state, round, roundIndex) {
-  state.currentStreet = getReplayStreet(round.street);
+  state.currentStreet = round.street;
   if (roundIndex > 0) {
     state.streetBets = new Map();
     resetBets(state.seats);
@@ -448,7 +436,7 @@ export function getHandReplay(hand, playerId, finalView) {
   const seats = createReplaySeats(hand, playerId, filteredHoleCards);
   const firstRound = hand.rounds[0];
   if (!firstRound) throw new Error("Replay hand has no rounds");
-  const firstStreet = getReplayStreet(firstRound.street);
+  const firstStreet = firstRound.street;
   /** @type {ReplayState} */
   const state = {
     hand,
@@ -474,7 +462,7 @@ export function getHandReplay(hand, playerId, finalView) {
 
   state.steps.push({
     kind: "result",
-    street: getReplayStreet(finalView.board.phase),
+    street: finalView.board.phase,
     view: finalView,
   });
   return { steps: state.steps };

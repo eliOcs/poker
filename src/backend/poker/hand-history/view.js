@@ -29,7 +29,7 @@ import { HIDDEN } from "../deck.js";
 /**
  * @typedef {object} HandRound
  * @property {number} id
- * @property {string} street
+ * @property {import('./replay.js').ReplayStreet} street
  * @property {Card[]} [cards]
  * @property {HandAction[]} actions
  */
@@ -118,7 +118,7 @@ import { HIDDEN } from "../deck.js";
 /**
  * @typedef {object} HistoryView
  * @property {HistoryViewSeat[]} seats
- * @property {{ cards: string[], phase: string }} board
+ * @property {{ cards: string[], phase: import('./replay.js').ReplayStreet }} board
  * @property {Cents} pot
  * @property {{ playerName?: string, handRank?: string, amount: Cents, isSplit: boolean }} [winnerMessage]
  * @property {string[]} [winningCards]
@@ -509,15 +509,16 @@ function buildOccupiedSeat(
 /**
  * Extracts board cards and last street from hand rounds
  * @param {FilteredHand} hand
- * @returns {{ boardCards: Card[], lastStreet: string }}
+ * @returns {{ boardCards: Card[], lastStreet: import('./replay.js').ReplayStreet }}
  */
 function extractBoardInfo(hand) {
   /** @type {Card[]} */
   const boardCards = [];
+  /** @type {import('./replay.js').ReplayStreet} */
   let lastStreet = "Preflop";
   for (const round of hand.rounds) {
     if (round.cards) boardCards.push(...round.cards);
-    if (round.street) lastStreet = round.street;
+    lastStreet = round.street;
   }
   return { boardCards, lastStreet };
 }

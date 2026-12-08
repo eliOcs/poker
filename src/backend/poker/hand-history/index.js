@@ -40,13 +40,17 @@ export { getHandReplay } from "./replay.js";
  * @property {number} [amount]
  * @property {boolean} [is_allin]
  * @property {import('../deck.js').Card[]} [cards]
- * @property {string} [street] - Internal use only, stripped before saving
+ * @property {Street} [street] - Internal use only, stripped before saving
+ */
+
+/**
+ * @typedef {import('./replay.js').ReplayStreet} Street
  */
 
 /**
  * @typedef {object} OHHRound
  * @property {number} id
- * @property {string} street
+ * @property {Street} street
  * @property {import('../deck.js').Card[]} [cards]
  * @property {OHHAction[]} actions
  */
@@ -111,14 +115,14 @@ export { getHandReplay } from "./replay.js";
  * @property {string} gameId
  * @property {OHHAction[]} actions
  * @property {number} actionCounter
- * @property {string} currentStreet
+ * @property {Street} currentStreet
  * @property {string} [startTime]
  * @property {string} tableName
  * @property {string} tableHandle
  * @property {Array<{ id: string, seat: import('../seat-index.js').SeatIndex, name: string|null, starting_stack: Cents, is_sitting_out: boolean }>} players
  * @property {import('../seat-index.js').SeatIndex} dealerSeat
  * @property {{ ante: Cents, small: Cents, big: Cents }} blinds
- * @property {Map<string, Card[]>} boardByStreet
+ * @property {Map<Street, Card[]>} boardByStreet
  * @property {TournamentRecordInfo} [tournament]
  */
 
@@ -306,6 +310,7 @@ export function recordAction(
   recorder.actions.push(actionObj);
 }
 
+/** @type {Record<"flop" | "turn" | "river" | "showdown", Street>} */
 const OHH_STREETS = {
   flop: "Flop",
   turn: "Turn",
@@ -360,7 +365,7 @@ function buildRounds(recorder) {
   /** @type {OHHRound|undefined} */
   let currentRound;
   let roundId = 0;
-  /** @type {Set<string>} */
+  /** @type {Set<Street>} */
   const streetsWithRounds = new Set();
 
   for (const action of recorder.actions) {
@@ -395,6 +400,7 @@ function buildRounds(recorder) {
 
   // Add rounds for streets that have board cards but no actions (all-in scenario)
   // This ensures the river is recorded even when no one can act
+  /** @type {Street[]} */
   const streetOrder = ["Flop", "Turn", "River"];
   for (const street of streetOrder) {
     if (!streetsWithRounds.has(street) && recorder.boardByStreet.has(street)) {

@@ -340,13 +340,6 @@ describe("hand-history replay", () => {
       () => createReplay(createHand({ rounds: [] })),
       /Replay hand has no rounds/,
     );
-
-    const unknownStreetHand = createHand();
-    unknownStreetHand.rounds[1].street = "Ocean";
-    assert.throws(
-      () => createReplay(unknownStreetHand),
-      /Replay contains unknown street: Ocean/,
-    );
   });
 
   it("rejects contribution actions without an amount", () => {
