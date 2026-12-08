@@ -14,8 +14,9 @@
     "duplicates": "jscpd src test --min-tokens 100 --threshold 5 --max-size 100kb",
     "duplicates:bot": "jscpd bot-trainer/src bot-trainer/tests --min-tokens 100 --threshold 5 --max-size 100kb",
     "fix": "npm run format:fix && npm run lint:fix",
-    "fix:bot": "bash bot-trainer/scripts/fix.sh",
+    "fix:bot": "bash bot-trainer/scripts/fix.sh && prettier --ignore-path .gitignore --write 'bot-trainer/**/*.md'",
     "format": "prettier --check .",
+    "format:bot": "prettier --ignore-path .gitignore --check 'bot-trainer/**/*.md'",
     "generate:preflop-odds": "node scripts/generate-preflop-river-outcomes.js && prettier --write src/backend/poker/preflop-river-outcomes.json",
     "format:fix": "prettier --write .",
     "knip": "knip",
@@ -48,7 +49,7 @@
     "typecheck": "tsc",
     "validate": "node scripts/validate.js",
     "validate:all": "npm run slice-size && npm run validate:web && npm run validate:bot && npm run review",
-    "validate:bot": "bash bot-trainer/scripts/validate.sh && npm run duplicates:bot",
+    "validate:bot": "bash bot-trainer/scripts/validate.sh && npm run duplicates:bot && npm run format:bot",
     "validate:web": "npm run format && npm run lint && npm run typecheck && npm run knip && npm run duplicates && npm run deps:check && npm run test && npm run test:e2e && npm run test:ui-catalog:docker"
   },
   "devDependencies": {

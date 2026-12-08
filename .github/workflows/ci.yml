@@ -53,7 +53,7 @@ jobs:
         run: npm ci
 
       - name: Check formatting
-        run: npm run format
+        run: npm run format && npm run format:bot
 
       - name: Lint
         run: npm run lint

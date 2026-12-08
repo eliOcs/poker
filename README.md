@@ -131,7 +131,7 @@ npm test                # backend + frontend unit tests
 npm run test:e2e        # Playwright end-to-end tests, except the stress tests
 npm run test:e2e:stress # the slow stress tests only
 npm run fix             # Prettier + ESLint/Stylelint autofix
-npm run fix:bot         # Ruff autofix, Ruff and clang-format formatting for bot-trainer
+npm run fix:bot         # Ruff, clang-format, Terraform, and Prettier autofix for bot-trainer
 npm run validate        # path-scoped checks below; also the pre-commit hook
 npm run validate:bot    # bot-trainer Python/C++ checks + duplication
 npm run validate:all    # both web and bot-trainer checks unconditionally

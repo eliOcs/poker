@@ -134,7 +134,7 @@ production.
 
 `bot-trainer` meets the same static-analysis and coverage bar as the web app
 (`bash scripts/validate.sh`, or `npm run validate:bot` from the repo root to
-include `jscpd` duplication checks):
+include `jscpd` duplication checks and Prettier formatting on Markdown docs):
 
 - **Python**: Ruff (formatting, linting, complexity), Basedpyright (type
   checking), Vulture and deptry (dead code and unused dependencies),
