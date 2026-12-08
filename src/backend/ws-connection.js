@@ -119,7 +119,7 @@ export function handlePlayerDisconnected(
  * Sends the initial tournament state message to the client.
  * @param {import("ws").WebSocket} ws
  * @param {import("./ws-json.js").ClientConn} conn
- * @param {unknown|undefined} initialTournamentMessage
+ * @param {import("./ws-json.js").TournamentStateMessage|undefined} initialTournamentMessage
  */
 export function sendInitialTournamentMessage(
   ws,

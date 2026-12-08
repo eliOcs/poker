@@ -16,6 +16,17 @@ no bundler, transpiler or dev server to configure, and stack traces point at
 real source lines. Modern browsers handle ES modules, import maps and HTTP
 compression well enough that bundling would buy little here.
 
+## Server data
+
+The browser trusts what this server sends and does not validate it at run time:
+the server is the authority. Instead, both sides are checked against the
+backend's own types. The WebSocket send helper accepts only the declared
+message types, and the frontend reads messages as those same types through
+JSDoc `import()`, which the browser never loads. Every message type needs a
+handler, so a new one fails the type check until the frontend handles it. Only
+type imports cross from `src/frontend` to `src/backend`; dependency-cruiser
+rejects any other import.
+
 ## Light DOM
 
 Components render into the light DOM (`createRenderRoot() { return this; }`)

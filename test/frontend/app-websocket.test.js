@@ -263,6 +263,47 @@ describe("app-websocket", () => {
     ]);
   });
 
+  it("shows why the server rejected an action and accepts the next one", () => {
+    const app = createApp();
+    connectToGame(app, app.path);
+    const socket = MockWebSocket.instances.at(-1);
+
+    sendToGame(app, { action: "call", seat: 0 });
+    socket.simulateMessage({
+      type: "actionResult",
+      actionId: socket.sent[0].actionId,
+      accepted: false,
+      error: { message: "Not your turn" },
+    });
+
+    expect(app.toasts).to.deep.equal([
+      { message: "Not your turn", variant: "error" },
+    ]);
+    sendToGame(app, { action: "fold", seat: 0 });
+    expect(socket.sent[1]).to.include({ action: "fold", seat: 0 });
+    socket.simulateMessage({
+      type: "actionResult",
+      actionId: socket.sent[1].actionId,
+      accepted: true,
+    });
+  });
+
+  it("reconnects when an error without an action ID arrives while an action is pending", () => {
+    const app = createApp();
+    connectToGame(app, app.path);
+
+    sendToGame(app, { action: "call", seat: 0 });
+    MockWebSocket.instances.at(-1).simulateMessage({
+      error: { message: "Game not found" },
+    });
+
+    expect(MockWebSocket.instances).to.have.length(2);
+    expect(app.toasts).to.deep.equal([
+      { message: "Game connection was out of sync", variant: "error" },
+      { message: "Game not found", variant: "error" },
+    ]);
+  });
+
   it("reconnects visibly when an action acknowledgement times out", () => {
     const app = createApp();
     const originalSetTimeout = globalThis.setTimeout;

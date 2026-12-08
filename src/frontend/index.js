@@ -32,6 +32,7 @@ import { renderActionPanel } from "./game-action-panel.js";
 
 /** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void }} SeatElement */
 /** @typedef {import("../backend/user.js").User} User */
+/** @typedef {import("../backend/ws-json.js").SocialMessage} SocialMessage */
 /** @typedef {import("../shared/routes.js").LiveTableKind} GameKind */
 
 export class Game extends LitElement {
@@ -74,6 +75,7 @@ export class Game extends LitElement {
     this.connectionStatus = "connected";
     this.actionPending = false;
     this.game = undefined;
+    /** @type {SocialMessage | undefined} */
     this.socialAction = undefined;
     /** @type {User | undefined} */
     this.user = undefined;
@@ -310,21 +312,16 @@ export class Game extends LitElement {
     if (container) animateBetCollection(container, sources);
   }
 
+  /** @param {SocialMessage} socialAction */
   _applySocialAction(socialAction) {
-    if (!socialAction || !this.game) return;
-    const seatIndex = Number.parseInt(String(socialAction.seat), 10);
-    if (!Number.isInteger(seatIndex)) return;
-
-    const seatEl = /** @type {SeatElement|undefined} */ (
-      this.querySelector(`phg-seat[data-seat="${seatIndex}"]`)
+    const seatEl = /** @type {SeatElement|null} */ (
+      this.querySelector(`phg-seat[data-seat="${socialAction.seat}"]`)
     );
     if (!seatEl) return;
 
     if (socialAction.action === "emote") {
       seatEl.showEmote(socialAction.emoji);
-      return;
-    }
-    if (socialAction.action === "chat") {
+    } else {
       seatEl.showChat(socialAction.message);
     }
   }

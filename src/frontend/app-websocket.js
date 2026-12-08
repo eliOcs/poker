@@ -9,6 +9,13 @@ import * as Audio from "./audio.js";
 import { showToast } from "./app-toasts.js";
 import { findOwnSeatIndex } from "./seat-utils.js";
 
+/**
+ * @typedef {import('../backend/ws-json.js').ServerMessage} ServerMessage
+ * @typedef {import('../backend/ws-json.js').SocialMessage} SocialMessage
+ * @typedef {import('../backend/mtt.js').ManagedTournamentView} ManagedTournamentView
+ * @typedef {Exclude<ServerMessage, import('../backend/poker/player-view.js').PlayerView | import('../backend/ws-json.js').ActionErrorMessage>} TypedServerMessage
+ */
+
 const RESUME_SOCKET_HEALTH_TIMEOUT_MS = 1500;
 const ACTION_RESULT_TIMEOUT_MS = 3000;
 const INITIAL_RECONNECT_DELAY_MS = 1000;
@@ -37,8 +44,12 @@ function startPendingGameActionTimeout(app, socket, actionId) {
   }, ACTION_RESULT_TIMEOUT_MS);
 }
 
+/**
+ * @param {any} app
+ * @param {string | undefined} actionId
+ */
 function resolvePendingGameAction(app, actionId) {
-  if (typeof actionId !== "string" || app._pendingGameActionId !== actionId) {
+  if (actionId === undefined || app._pendingGameActionId !== actionId) {
     showToast(app, {
       message: "Game connection was out of sync",
       variant: "error",
@@ -55,13 +66,13 @@ function clearSocketHealthCheck(app, socket = app._socket) {
   app._socketHealthCheck = undefined;
 }
 
+/**
+ * @param {any} app
+ * @param {string | undefined} pingId
+ */
 function resolveSocketHealthCheck(app, pingId) {
   const healthCheck = app._socketHealthCheck;
-  if (
-    !healthCheck ||
-    typeof pingId !== "string" ||
-    healthCheck.pingId !== pingId
-  ) {
+  if (!healthCheck || pingId === undefined || healthCheck.pingId !== pingId) {
     return;
   }
   clearSocketHealthCheck(app, healthCheck.socket);
@@ -140,6 +151,10 @@ function runSocketHealthCheck(app) {
   }
 }
 
+/**
+ * @param {any} app
+ * @param {SocialMessage} data
+ */
 function handleSocialMessage(app, data) {
   if (
     !matchLiveRoute(app.path) ||
@@ -207,6 +222,10 @@ function alertTurnAwayFromTable(app, game) {
   Audio.playTurnVibration();
 }
 
+/**
+ * @param {any} app
+ * @param {ManagedTournamentView} tournament
+ */
 function handleTournamentState(app, tournament) {
   const previousTableId = app._mttView?.currentPlayer?.tableId;
   app._mttView = tournament;
@@ -216,49 +235,60 @@ function handleTournamentState(app, tournament) {
   app._maybeRedirectMttRoute();
 }
 
-function handleTypedSocketMessage(app, data) {
-  if (data.type === "pong") {
-    resolveSocketHealthCheck(app, data.pingId);
-    return true;
-  }
-
-  if (data.type === "actionResult") {
-    resolvePendingGameAction(app, data.actionId);
-    return true;
-  }
-
-  if (data.type === "social") {
-    handleSocialMessage(app, data);
-    return true;
-  }
-
-  if (data.type === "history") {
-    if (
-      data.event === "handRecorded" &&
-      isHistoryRouteForTableId(app.path, app._activeGameId)
-    ) {
+/** @type {{ [Type in TypedServerMessage["type"]]: (app: any, message: Extract<TypedServerMessage, { type: Type }>) => void }} */
+const typedMessageHandlers = {
+  pong: (app, message) => {
+    resolveSocketHealthCheck(app, message.pingId);
+  },
+  actionResult: (app, message) => {
+    resolvePendingGameAction(app, message.actionId);
+  },
+  social: handleSocialMessage,
+  history: (app) => {
+    if (isHistoryRouteForTableId(app.path, app._activeGameId)) {
       app._historyListRefreshNonce += 1;
     }
-    return true;
-  }
-
-  if (data.type === "tournamentState") {
-    handleTournamentState(app, data.tournament);
-    return true;
-  }
-
-  if (data.type === "playerMoved") {
+  },
+  tournamentState: (app, message) => {
+    handleTournamentState(app, message.tournament);
+  },
+  playerMoved: (app, message) => {
     showToast(app, {
-      message: `Moved to ${data.tableName}`,
+      message: `Moved to ${message.tableName}`,
       variant: "info",
     });
-    navigateApp(app, getTablePath("mtt", data.tableId, data.tournamentId), {
-      replace: true,
-    });
-    return true;
-  }
+    navigateApp(
+      app,
+      getTablePath("mtt", message.tableId, message.tournamentId),
+      { replace: true },
+    );
+  },
+};
 
-  return Boolean(data.type);
+/**
+ * @param {any} app
+ * @param {TypedServerMessage} message
+ */
+function handleTypedSocketMessage(app, message) {
+  const handler =
+    /** @type {(app: any, message: TypedServerMessage) => void} */ (
+      typedMessageHandlers[message.type]
+    );
+  handler(app, message);
+}
+
+/**
+ * @param {any} app
+ * @param {import('../backend/ws-json.js').ActionErrorMessage} message
+ */
+function handleActionError(app, message) {
+  if (app._pendingGameActionId) {
+    resolvePendingGameAction(
+      app,
+      "actionId" in message ? message.actionId : undefined,
+    );
+  }
+  showToast(app, { message: message.error.message, variant: "error" });
 }
 
 /**
@@ -308,16 +338,13 @@ export function connectToGame(app, path) {
 
   socket.onmessage = (event) => {
     if (app._socket !== socket) return;
-    const data = JSON.parse(event.data);
-    if (data.error) {
-      if (app._pendingGameActionId) {
-        resolvePendingGameAction(app, data.actionId);
-      }
-      showToast(app, { message: data.error.message, variant: "error" });
+    const data = /** @type {ServerMessage} */ (JSON.parse(event.data));
+    if ("error" in data) {
+      handleActionError(app, data);
       return;
     }
-
-    if (handleTypedSocketMessage(app, data)) {
+    if ("type" in data) {
+      handleTypedSocketMessage(app, data);
       return;
     }
 

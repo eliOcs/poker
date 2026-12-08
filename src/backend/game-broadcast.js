@@ -6,15 +6,19 @@ import { sendWebSocketJson } from "./ws-json.js";
  * @typedef {import('./user.js').User} UserType
  * @typedef {import('./poker/game.js').Game} Game
  * @typedef {import('./poker/game.js').BroadcastMessage} BroadcastMessage
+ * @typedef {Extract<BroadcastMessage, { type: "gameState" }>} GameStateBroadcast
+ * @typedef {Extract<BroadcastMessage, { type: "social" }>} SocialBroadcast
+ * @typedef {Extract<BroadcastMessage, { type: "history" }>} HistoryBroadcast
  * @typedef {import('./ws-json.js').ClientConn} ClientConn
  * @typedef {{ recipients: number, maxPayloadBytes: number }} BroadcastStats
  * @typedef {import('./mtt-seating.js').PlayerMovedEvent} PlayerMovedEvent
- * @typedef {{ type: "tournamentState", tournament: unknown }} TournamentStateMessage
+ * @typedef {import('./ws-json.js').TournamentStateMessage} TournamentStateMessage
+ * @typedef {import('./ws-json.js').ServerMessage} ServerMessage
  * @typedef {{
  *   gameId: string,
  *   msgType: "gameState"|"history"|"social",
  *   context?: Record<string, unknown>,
- *   buildMessage: (conn: ClientConn) => object
+ *   buildMessage: (conn: ClientConn) => ServerMessage
  * }} BroadcastDispatch
  */
 
@@ -57,7 +61,7 @@ export function createGameBroadcaster(
 
   /**
    * @param {string} gameId
-   * @param {(conn: ClientConn) => object} buildMessage
+   * @param {(conn: ClientConn) => ServerMessage} buildMessage
    * @returns {BroadcastStats}
    */
   function broadcastToGameClients(gameId, buildMessage) {
@@ -79,7 +83,7 @@ export function createGameBroadcaster(
   /**
    * @param {string} tournamentId
    * @param {UserType} user
-   * @returns {TournamentStateMessage|void}
+   * @returns {TournamentStateMessage|undefined}
    */
   function buildTournamentStateMessage(tournamentId, user) {
     const tournament = findTournamentView(tournamentId, user.id);
@@ -88,7 +92,7 @@ export function createGameBroadcaster(
   }
 
   /**
-   * @param {{ type: "gameState", gameId: string }} message
+   * @param {GameStateBroadcast} message
    * @returns {BroadcastDispatch}
    */
   function broadcastGameState(message) {
@@ -111,7 +115,7 @@ export function createGameBroadcaster(
   }
 
   /**
-   * @param {{ type: "social", gameId: string, action: "chat", seat: number, message: string } | { type: "social", gameId: string, action: "emote", seat: number, emoji: string }} message
+   * @param {SocialBroadcast} message
    * @returns {BroadcastDispatch}
    */
   function broadcastSocialAction(message) {
@@ -130,7 +134,7 @@ export function createGameBroadcaster(
   }
 
   /**
-   * @param {{ type: "history", gameId: string, event: "handRecorded", handNumber: number }} message
+   * @param {HistoryBroadcast} message
    * @returns {BroadcastDispatch}
    */
   function broadcastHistoryUpdate(message) {
@@ -147,9 +151,9 @@ export function createGameBroadcaster(
   }
 
   /** @type {{
-   *   gameState: (message: { type: "gameState", gameId: string }) => BroadcastDispatch,
-   *   social: (message: { type: "social", gameId: string, action: "chat", seat: number, message: string } | { type: "social", gameId: string, action: "emote", seat: number, emoji: string }) => BroadcastDispatch,
-   *   history: (message: { type: "history", gameId: string, event: "handRecorded", handNumber: number }) => BroadcastDispatch,
+   *   gameState: (message: GameStateBroadcast) => BroadcastDispatch,
+   *   social: (message: SocialBroadcast) => BroadcastDispatch,
+   *   history: (message: HistoryBroadcast) => BroadcastDispatch,
    * }} */
   const handlers = {
     gameState: broadcastGameState,

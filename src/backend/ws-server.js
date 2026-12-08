@@ -20,6 +20,7 @@ import { startWebSocketHeartbeat } from "./ws-heartbeat.js";
  * @typedef {import('./poker/game.js').Game} Game
  * @typedef {import('./poker/game.js').BroadcastMessage} BroadcastMessage
  * @typedef {import('./logger.js').Log} Log
+ * @typedef {import('./ws-json.js').TournamentStateMessage} TournamentStateMessage
  * @typedef {(player: import('./poker/seat.js').Player, game: Game, action: string, args: Record<string, unknown>) => boolean} ManagedTableActionHandler
  */
 
@@ -35,7 +36,7 @@ import { startWebSocketHeartbeat } from "./ws-heartbeat.js";
  * @property {(user: UserType, gameId: string) => Promise<Game|void>} resolveGameForUpgrade
  * @property {(message: BroadcastMessage) => { recipients: number, maxPayloadBytes: number }} broadcastGameMessage
  * @property {(gameId: string) => void} broadcastGameStateMessage
- * @property {(tournamentId: string, user: UserType) => unknown|void} buildTournamentStateMessage
+ * @property {(tournamentId: string, user: UserType) => TournamentStateMessage|undefined} buildTournamentStateMessage
  * @property {ManagedTableActionHandler} [handleManagedTableAction]
  */
 
@@ -95,7 +96,7 @@ function getUpgradeSession(users, request, loadUser) {
  * @param {"cash"|"sitngo"|"bots"|"mtt"|"mtt_table"} params.liveKind
  * @param {string|undefined} params.gameId
  * @param {Game|undefined} params.game
- * @param {unknown|undefined} params.initialTournamentMessage
+ * @param {TournamentStateMessage|undefined} params.initialTournamentMessage
  * @returns {boolean}
  */
 function isUpgradeResourceAvailable({
@@ -216,7 +217,7 @@ async function handleUpgrade(request, socket, head, params) {
  *   game: Game|undefined,
  *   gameId: string|undefined,
  *   tournamentId: string|undefined,
- *   initialTournamentMessage: unknown|undefined,
+ *   initialTournamentMessage: TournamentStateMessage|undefined,
  * ) => void}
  */
 function createConnectionHandler({

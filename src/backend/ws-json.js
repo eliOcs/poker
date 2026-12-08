@@ -5,6 +5,15 @@ export const MAX_WEBSOCKET_BUFFERED_BYTES = 256 * 1024;
 
 /**
  * @typedef {{ user: import('./user.js').User, gameId?: string, tournamentId?: string }} ClientConn
+ * @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex
+ * @typedef {{ type: "tournamentState", tournament: import('./mtt.js').ManagedTournamentView }} TournamentStateMessage
+ * @typedef {{ type: "playerMoved", tournamentId: string, tableId: string, tableName: string }} PlayerMovedMessage
+ * @typedef {{ type: "social", action: "chat", seat: SeatIndex, message: string } | { type: "social", action: "emote", seat: SeatIndex, emoji: string }} SocialMessage
+ * @typedef {{ type: "history", event: "handRecorded", handNumber: number }} HistoryMessage
+ * @typedef {{ type: "pong", pingId?: string }} PongMessage
+ * @typedef {{ type: "actionResult", actionId: string, accepted: true }} ActionResultMessage
+ * @typedef {{ error: { message: string } } | { type: "actionResult", actionId: string, accepted: false, error: { message: string } }} ActionErrorMessage
+ * @typedef {import('./poker/player-view.js').PlayerView | TournamentStateMessage | PlayerMovedMessage | SocialMessage | HistoryMessage | PongMessage | ActionResultMessage | ActionErrorMessage} ServerMessage
  */
 
 /**
@@ -25,7 +34,7 @@ export function getConnectionLogContext(conn) {
  * Sends JSON over a WebSocket unless the client has stopped draining data.
  * @param {import("ws").WebSocket} ws
  * @param {ClientConn} conn
- * @param {unknown} data
+ * @param {ServerMessage} data
  * @returns {{ sent: boolean, payloadBytes: number }}
  */
 export function sendWebSocketJson(ws, conn, data) {

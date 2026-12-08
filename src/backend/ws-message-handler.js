@@ -127,11 +127,14 @@ function parseMessage(schema, data) {
  * @param {import("ws").WebSocket} ws
  * @param {import("./ws-json.js").ClientConn} conn
  * @param {string|undefined} actionId
- * @param {boolean} accepted
  */
-function sendActionResult(ws, conn, actionId, accepted) {
+function sendActionAccepted(ws, conn, actionId) {
   if (!actionId) return;
-  sendWebSocketJson(ws, conn, { type: "actionResult", actionId, accepted });
+  sendWebSocketJson(ws, conn, {
+    type: "actionResult",
+    actionId,
+    accepted: true,
+  });
 }
 
 /**
@@ -296,7 +299,7 @@ export function createMessageHandler({
         broadcastGameStateMessage,
         handleManagedTableAction,
       });
-      sendActionResult(ws, conn, actionId, true);
+      sendActionAccepted(ws, conn, actionId);
     } catch (err) {
       if (err instanceof RateLimitError) {
         log.context.rateLimit = err.rateLimit;

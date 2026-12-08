@@ -89,6 +89,7 @@ class App extends LitElement {
     this.user = undefined;
     // Game state
     this.game = undefined;
+    /** @type {import('../backend/ws-json.js').SocialMessage | undefined} */
     this.socialAction = undefined;
     this.gameConnectionStatus = "disconnected";
     this.gameActionPending = false;
