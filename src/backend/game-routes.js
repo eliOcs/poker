@@ -30,12 +30,13 @@ import {
  * @typedef {import('./http-route-utils.js').UserType} UserType
  * @typedef {import('./http-route-utils.js').Game} Game
  * @typedef {import('./id.js').Id} Id
+ * @typedef {{ id: Id, name?: string, email?: string, settings: import('./user.js').UserSettings, activeGamePath?: string }} UserResponse
  */
 
 /**
  * @param {Map<Id, Game>} games
  * @param {Id} userId
- * @returns {string|void}
+ * @returns {string|undefined}
  */
 export function findActiveGamePath(games, userId) {
   const liveGames = [...games.values()];
@@ -50,7 +51,22 @@ export function findActiveGamePath(games, userId) {
     return getTablePath(game.kind, game.id);
   }
 
-  return;
+  return undefined;
+}
+
+/**
+ * @param {UserType} user
+ * @param {Map<Id, Game>} games
+ * @returns {UserResponse}
+ */
+function toUserResponse(user, games) {
+  return {
+    id: user.id,
+    name: user.name,
+    email: user.email,
+    settings: user.settings,
+    activeGamePath: findActiveGamePath(games, user.id),
+  };
 }
 
 /**
@@ -170,14 +186,7 @@ export function createGameRoutes(users, games, broadcast, services) {
       path: "/api/users/me",
       handler: ({ req, res, log }) => {
         const user = getOrCreateUser(req, res, users, log);
-        const activeGamePath = findActiveGamePath(games, user.id);
-        respondWithJson(res, {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          settings: user.settings,
-          activeGamePath,
-        });
+        respondWithJson(res, toUserResponse(user, games));
       },
     },
     {
@@ -194,15 +203,7 @@ export function createGameRoutes(users, games, broadcast, services) {
         Store.saveUser(user);
         syncUserToGames(user, games, broadcast);
         services.mttManager.syncUser(user);
-        const activeGamePath = findActiveGamePath(games, user.id);
-
-        respondWithJson(res, {
-          id: user.id,
-          name: user.name,
-          email: user.email,
-          settings: user.settings,
-          activeGamePath,
-        });
+        respondWithJson(res, toUserResponse(user, games));
       },
     },
     {

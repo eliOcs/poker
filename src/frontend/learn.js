@@ -41,7 +41,7 @@ export class Learn extends LitElement {
 
   constructor() {
     super();
-    /** @type {import("../backend/user.js").User | undefined} */
+    /** @type {import("../backend/game-routes.js").UserResponse | undefined} */
     this.user = undefined;
     /** @type {LearnScenario | undefined} */
     this.scenario = undefined;

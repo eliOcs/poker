@@ -43,6 +43,8 @@ import { getAppModal, navigateApp } from "./app-navigation.js";
 import { showToast } from "./app-toasts.js";
 import { holdsActiveSeat } from "./seat-utils.js";
 
+/** @typedef {import('../backend/game-routes.js').UserResponse} UserResponse */
+
 class App extends LitElement {
   createRenderRoot() {
     return this;
@@ -85,7 +87,7 @@ class App extends LitElement {
     this.path = window.location.pathname;
     /** @type {import('./toasts.js').Toast[]} */
     this.toasts = [];
-    // User state
+    /** @type {UserResponse | undefined} */
     this.user = undefined;
     // Game state
     this.game = undefined;
@@ -278,7 +280,7 @@ class App extends LitElement {
     try {
       const res = await fetch("/api/users/me");
       if (res.ok) {
-        this.user = await res.json();
+        this.user = /** @type {UserResponse} */ (await res.json());
       }
     } catch (error) {
       this.reportFrontendError(error);
@@ -310,11 +312,11 @@ class App extends LitElement {
         body: JSON.stringify(updates),
       });
       if (res.ok) {
-        this.user = await res.json();
-        this._settingsVolume = this.user.settings.volume;
-        this._settingsVibration = this.user.settings.vibration;
-        this._settingsAmountDisplay =
-          this.user.settings.amountDisplay ?? "default";
+        const user = /** @type {UserResponse} */ (await res.json());
+        this.user = user;
+        this._settingsVolume = user.settings.volume;
+        this._settingsVibration = user.settings.vibration;
+        this._settingsAmountDisplay = user.settings.amountDisplay ?? "default";
         return true;
       }
     } catch (error) {

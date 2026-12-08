@@ -31,7 +31,7 @@ import { renderInfoBar } from "./game-info-bar.js";
 import { renderActionPanel } from "./game-action-panel.js";
 
 /** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void }} SeatElement */
-/** @typedef {import("../backend/user.js").User} User */
+/** @typedef {import("../backend/game-routes.js").UserResponse} User */
 /** @typedef {import("../backend/ws-json.js").SocialMessage} SocialMessage */
 /** @typedef {import("../shared/routes.js").LiveTableKind} GameKind */
 
