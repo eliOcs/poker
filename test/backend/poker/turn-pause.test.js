@@ -44,7 +44,7 @@ describe("turn pause", () => {
     t.mock.timers.tick(500);
     assert.strictEqual(canBet(game, 0), true);
 
-    applyGameAction(game, FIRST, "call", {}, broadcast);
+    applyGameAction(game, FIRST, { action: "call" }, broadcast);
     t.mock.timers.tick(499);
     assert.strictEqual(canBet(game, 2), false);
     t.mock.timers.tick(1);
@@ -61,7 +61,7 @@ describe("turn pause", () => {
     assert.ok(smallBlind && !smallBlind.empty);
     smallBlind.preAction = { type: "checkFold" };
 
-    applyGameAction(game, FIRST, "raise", { amount: 150 }, broadcast);
+    applyGameAction(game, FIRST, { action: "raise", amount: 150 }, broadcast);
     const queued = seatView(game, 2);
     assert.ok(!queued.empty && !queued.folded);
 
@@ -76,7 +76,7 @@ describe("turn pause", () => {
     const game = dealtHand();
 
     assert.throws(
-      () => processPokerAction(game, FIRST, "call", {}),
+      () => processPokerAction(game, FIRST, { action: "call" }),
       /your turn has not started yet/,
     );
   });

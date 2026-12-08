@@ -25,7 +25,7 @@ describe("recording a player's action", () => {
     assert.ok(acting && !acting.empty);
     const stack = acting.stack + acting.bet;
 
-    processPokerAction(game, acting.player, "allIn", {});
+    processPokerAction(game, acting.player, { action: "allIn" });
 
     const actions = HandHistory.captureHand(game).rounds.flatMap(
       (round) => round.actions,

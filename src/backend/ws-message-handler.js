@@ -86,17 +86,15 @@ function handlePreAction(game, user, message, broadcastGameState, gameId) {
 /**
  * @param {Game} game
  * @param {import('./poker/seat.js').Player} player
- * @param {string} action
- * @param {Record<string, unknown>} args
+ * @param {import('./websocket-handler.js').PlayerActionMessage} message
  * @param {(message: BroadcastMessage) => { recipients: number, maxPayloadBytes: number }} broadcastGameMessage
  * @returns {{ broadcast: { recipients: number, maxPayloadBytes: number }, gameSnapshot: ReturnType<typeof import('./poker/game-engine.js').gameStateSnapshot> }}
  */
-function handleGameAction(game, player, action, args, broadcastGameMessage) {
+function handleGameAction(game, player, message, broadcastGameMessage) {
   const broadcast = applyGameAction(
     game,
     player,
-    action,
-    args,
+    message,
     broadcastGameMessage,
   );
   return { broadcast, gameSnapshot: PokerGame.gameStateSnapshot(game) };
@@ -202,11 +200,13 @@ function dispatchGameAction({
     return;
   }
 
+  if (message.action === "rebuy") {
+    throw new Error("no rebuy decision at this table");
+  }
   const { broadcast, gameSnapshot } = handleGameAction(
     game,
     player,
-    action,
-    args,
+    message,
     broadcastGameMessage,
   );
   Object.assign(log.context, {

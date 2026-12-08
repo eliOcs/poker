@@ -52,7 +52,7 @@ function runTable(t, game = createGameWithPlayers()) {
    * @param {Record<string, unknown>} [args]
    */
   const act = (seat, action, args = {}) => {
-    applyGameAction(game, playerAt(game, seat), action, args, broadcast);
+    applyGameAction(game, playerAt(game, seat), { action, ...args }, broadcast);
   };
   /** @param {number} ms */
   const wait = (ms) => t.mock.timers.tick(ms);

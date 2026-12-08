@@ -256,6 +256,33 @@ describe("ws-message-handler", () => {
     assert.match(ctx.ws.sent[0].error.message, /at action/);
   });
 
+  it("refuses a rebuy at a table with no rebuy decision", () => {
+    const ctx = createHandlerContext();
+
+    ctx.handler(JSON.stringify({ action: "rebuy", actionId: "a1" }));
+
+    assert.equal(ctx.broadcasts.length, 0);
+    assert.match(ctx.ws.sent[0].error.message, /no rebuy decision/);
+  });
+
+  it("acts only on the sender's own seat, whatever seat the message names", (t) => {
+    const ctx = createHandlerContext();
+    t.after(() => PokerGame.stopGameTick(ctx.game));
+    const other = { id: "player-2", name: "Player 2" };
+    ctx.game.seats[0] = Seat.occupied(other, 1_000);
+    ctx.game.seats[1] = Seat.occupied(ctx.player, 1_000);
+    ctx.game.hand.phase = "flop";
+    ctx.game.hand.turn = { seat: 0, open: true };
+
+    ctx.handler(JSON.stringify({ action: "fold", seat: 0 }));
+    ctx.handler(JSON.stringify({ action: "sitOut", seat: 0 }));
+
+    assert.match(ctx.ws.sent[0].error.message, /not your turn/);
+    assert.equal(seatView(ctx.game, 0).folded, false);
+    assert.equal(seatView(ctx.game, 0).pendingSitOut, false);
+    assert.equal(seatView(ctx.game, 1).pendingSitOut, true);
+  });
+
   it("refuses a buy-in outside the range the table offers", () => {
     const ctx = createHandlerContext();
     ctx.game.seats[0] = Seat.occupied(ctx.player, 0);

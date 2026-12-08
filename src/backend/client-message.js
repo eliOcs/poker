@@ -53,16 +53,16 @@ export const ClientMessage = z.discriminatedUnion("action", [
       "showCard2",
       "showBothCards",
       "muck",
-      "sit",
       "start",
       "sitOut",
       "cancelSitOut",
       "sitIn",
       "leave",
       "callClock",
-      "rebuy",
     ]),
   }),
+  z.object({ action: z.literal("sit") }),
+  z.object({ action: z.literal("rebuy") }),
 ]);
 
 /**

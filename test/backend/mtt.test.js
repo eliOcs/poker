@@ -464,12 +464,8 @@ describe("mtt-manager", () => {
 
     ctx.manager.tickTournament(tournamentId);
 
-    processPokerAction(table, elioSeat.player, "showBothCards", {
-      seat: elioSeatIndex,
-    });
-    processPokerAction(table, cleiSeat.player, "showBothCards", {
-      seat: cleiSeatIndex,
-    });
+    processPokerAction(table, elioSeat.player, { action: "showBothCards" });
+    processPokerAction(table, cleiSeat.player, { action: "showBothCards" });
 
     /** @type {import("../../src/backend/poker/hand-history/index.js").OHHHand|undefined} */
     let storedHand;

@@ -16,6 +16,29 @@ import { finalizeFinishedHand } from "./poker/game-hand-lifecycle.js";
  * @typedef {import('./poker/game-hand-lifecycle.js').FinalizedHand} FinalizedHand
  * @typedef {import('./poker/game.js').BroadcastHandler} BroadcastHandler
  * @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex
+ * @typedef {import('./client-message.js').ClientMessageType} ClientMessageType
+ * @typedef {Exclude<ClientMessageType, { action: "ping" | "emote" | "chat" | "preAction" | "clearPreAction" | "rebuy" }>} PlayerActionMessage
+ * @typedef {Exclude<PlayerActionMessage["action"], "sit">} SeatedActionName
+ */
+
+/**
+ * A seated player's message with the player and their own seat, one member
+ * per message, so an action never comes apart from its fields.
+ * @typedef {Exclude<PlayerActionMessage, { action: "sit" }> extends infer Message
+ *   ? Message extends unknown
+ *     ? Message & { player: PlayerType, seat: SeatIndex }
+ *     : never
+ *   : never} SeatedAction
+ */
+
+/**
+ * The seated actions a handler takes. Bet and raise share one message.
+ * @template {SeatedActionName} Action
+ * @typedef {SeatedAction extends infer Message
+ *   ? Message extends { action: infer Names }
+ *     ? Action extends Names ? Message : never
+ *     : never
+ *   : never} SeatedActionFor
  */
 
 export const BETTING_ACTIONS = [
@@ -30,43 +53,62 @@ export const BETTING_ACTIONS = [
 export const SHOW_CARD_ACTIONS = ["showCard1", "showCard2", "showBothCards"];
 
 /**
- * Actions a player may send. The rest of the actions module drives the game
- * from the server and must not be reachable from a message.
+ * The actions a seated player may send. The rest of the actions module drives
+ * the game from the server and must not be reachable from a message.
+ * @type {{ [Action in SeatedActionName]: (game: Game, args: SeatedActionFor<Action>) => unknown }}
  */
-const PLAYER_ACTIONS = new Set([
-  ...BETTING_ACTIONS,
-  ...SHOW_CARD_ACTIONS,
-  "muck",
-  "toggleShowCard",
-  "sit",
-  "buyIn",
-  "start",
-  "sitOut",
-  "cancelSitOut",
-  "sitIn",
-  "leave",
-  "callClock",
-]);
+const SEATED_ACTIONS = {
+  check: PokerActions.check,
+  call: PokerActions.call,
+  bet: PokerActions.bet,
+  raise: PokerActions.raise,
+  fold: PokerActions.fold,
+  allIn: PokerActions.allIn,
+  showCard1: PokerActions.showCard1,
+  showCard2: PokerActions.showCard2,
+  showBothCards: PokerActions.showBothCards,
+  muck: PokerActions.muck,
+  toggleShowCard: PokerActions.toggleShowCard,
+  buyIn: PokerActions.buyIn,
+  start: PokerActions.start,
+  sitOut: PokerActions.sitOut,
+  cancelSitOut: PokerActions.cancelSitOut,
+  sitIn: PokerActions.sitIn,
+  leave: PokerActions.leave,
+  callClock: PokerActions.callClock,
+};
 
 /**
- * Builds the arguments for a player's action. The seat is always the
- * sender's own, never one named in the message, so nobody can act for
- * another player.
+ * @param {Game} game
+ * @param {SeatedAction} args
+ */
+function runSeatedAction(game, args) {
+  // Each handler takes the members whose action selects it, so the action
+  // keyed by args is the one its handler accepts.
+  const handler = /** @type {(game: Game, args: SeatedAction) => unknown} */ (
+    SEATED_ACTIONS[args.action]
+  );
+  return handler(game, args);
+}
+
+/**
+ * Runs a player's action. The seat is always the sender's own, never one
+ * named in the message, so nobody can act for another player.
+ * @param {Game} game
  * @param {PlayerType} player
- * @param {string} action
- * @param {Record<string, unknown>} args
+ * @param {PlayerActionMessage} message
  * @param {SeatIndex | undefined} seatIndex - the sender's seat, if seated
  */
-function getPlayerActionArgs(player, action, args, seatIndex) {
-  if (!PLAYER_ACTIONS.has(action)) {
-    throw new Error(`unknown action: ${action}`);
-  }
+function runPlayerAction(game, player, message, seatIndex) {
   // Client joins always take the first available seat.
-  if (action === "sit") return { player };
+  if (message.action === "sit") {
+    PokerActions.sit(game, { player });
+    return;
+  }
   if (seatIndex === undefined) {
     throw new Error("not seated at this table");
   }
-  return { ...args, player, seat: seatIndex };
+  return runSeatedAction(game, { ...message, player, seat: seatIndex });
 }
 
 export { classifyAllInAction, recordBettingAction };
@@ -159,15 +201,14 @@ export function getSeatStateBefore(game, player) {
  * Processes a poker action and records to history
  * @param {Game} game
  * @param {PlayerType} player
- * @param {string} action
- * @param {Record<string, unknown>} args
+ * @param {PlayerActionMessage} message
  * @returns {FinalizedHand|void}
  */
-export function processPokerAction(game, player, action, args) {
+export function processPokerAction(game, player, message) {
+  const { action } = message;
   const { seatIndex, seatBefore, betBefore, currentBetBefore } =
     getSeatStateBefore(game, player);
 
-  const actionArgs = getPlayerActionArgs(player, action, args, seatIndex);
   if (
     BETTING_ACTIONS.includes(action) &&
     seatIndex === PokerBetting.actingSeatIndex(game) &&
@@ -175,7 +216,7 @@ export function processPokerAction(game, player, action, args) {
   ) {
     throw new Error("your turn has not started yet");
   }
-  const actionResult = PokerActions[action](game, actionArgs);
+  const actionResult = runPlayerAction(game, player, message, seatIndex);
 
   if (
     BETTING_ACTIONS.includes(action) &&
@@ -226,19 +267,12 @@ function recordCardDecision(game, player, action, seat, actionResult) {
  * if this action ended one, and the new state.
  * @param {Game} game
  * @param {PlayerType} player
- * @param {string} action
- * @param {Record<string, unknown>} args
+ * @param {PlayerActionMessage} message
  * @param {BroadcastHandler} broadcastGameMessage
  * @returns {{ recipients: number, maxPayloadBytes: number }} stats of the state broadcast
  */
-export function applyGameAction(
-  game,
-  player,
-  action,
-  args,
-  broadcastGameMessage,
-) {
-  const handData = processPokerAction(game, player, action, args);
+export function applyGameAction(game, player, message, broadcastGameMessage) {
+  const handData = processPokerAction(game, player, message);
   if (handData) {
     broadcastGameMessage({
       type: "handEnded",

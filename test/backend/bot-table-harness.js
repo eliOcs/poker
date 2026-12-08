@@ -28,7 +28,7 @@ export function act(game, action, args = {}) {
   openTurn(game);
   const seat = spectatorView(game).hand.actingSeat;
   const player = /** @type {any} */ (game.seats[seat]).player;
-  processPokerAction(game, player, action, { seat, ...args });
+  processPokerAction(game, player, { action, ...args });
 }
 
 /** @type {Map<string, import('../../src/backend/poker/game.js').Game>[]} */

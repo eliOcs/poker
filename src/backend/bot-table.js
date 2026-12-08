@@ -271,17 +271,13 @@ export function createBotDriver({ engine, games, broadcast }) {
     const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
     const owes = seat.bet < game.hand.currentBet;
     const fallback = owes ? "fold" : "check";
-    const { action, ...args } = choice
+    /** @type {BotAction} */
+    const botAction = choice
       ? toBotAction(game, seatIndex, choice)
       : { action: fallback };
+    const { action, ...args } = botAction;
     log.context.action = { name: action, ...args };
-    applyGameAction(
-      game,
-      seat.player,
-      action,
-      { seat: seatIndex, ...args },
-      broadcast,
-    );
+    applyGameAction(game, seat.player, botAction, broadcast);
     emitLog(log);
   }
 

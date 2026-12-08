@@ -208,13 +208,13 @@ describe("websocket-handler", () => {
       game.handNumber = 1;
       HandHistory.clearRecorder(game.id);
       HandHistory.startHand(game);
-      processPokerAction(game, alice, "fold", { seat: 0 });
+      processPokerAction(game, alice, { action: "fold" });
       return game;
     }
 
     function endHand(game) {
       openTurn(game);
-      processPokerAction(game, bob, "fold", { seat: 1 });
+      processPokerAction(game, bob, { action: "fold" });
       assert.strictEqual(spectatorView(game).hand.phase, "waiting");
     }
 
@@ -231,8 +231,8 @@ describe("websocket-handler", () => {
     it("lets a folded player change which cards to show until the hand ends", () => {
       const game = foldMidHand();
 
-      processPokerAction(game, alice, "showBothCards", { seat: 0 });
-      processPokerAction(game, alice, "toggleShowCard", { seat: 0, card: 0 });
+      processPokerAction(game, alice, { action: "showBothCards" });
+      processPokerAction(game, alice, { action: "toggleShowCard", card: 0 });
 
       assert.deepStrictEqual(playerView(game, alice).seats[0].cardChoice, {
         show: [false, true],
@@ -257,7 +257,7 @@ describe("websocket-handler", () => {
       const game = foldMidHand();
       assert.ok(aliceActions(game).includes("muck"));
 
-      processPokerAction(game, alice, "toggleShowCard", { seat: 0, card: 1 });
+      processPokerAction(game, alice, { action: "toggleShowCard", card: 1 });
 
       assert.ok(!aliceActions(game).includes("muck"));
       assert.ok(!aliceActions(game).includes("showBothCards"));
@@ -273,7 +273,7 @@ describe("websocket-handler", () => {
         const game = foldMidHand();
 
         if (decision === "muck") {
-          processPokerAction(game, alice, "muck", { seat: 0 });
+          processPokerAction(game, alice, { action: "muck" });
         } else {
           for (let i = 0; i < 5; i += 1) tick(game);
         }
@@ -300,7 +300,7 @@ describe("websocket-handler", () => {
       assert.ok(aliceActions(game).includes("showCard1"));
       assert.deepStrictEqual(showdownRecords(game), []);
 
-      processPokerAction(game, alice, "showCard1", { seat: 0 });
+      processPokerAction(game, alice, { action: "showCard1" });
 
       assert.deepStrictEqual(playerView(game, bob).seats[0].cards, [
         "As",
@@ -316,8 +316,8 @@ describe("websocket-handler", () => {
       const game = foldMidHand();
       assert.throws(
         () =>
-          processPokerAction(game, carol, "toggleShowCard", {
-            seat: 2,
+          processPokerAction(game, carol, {
+            action: "toggleShowCard",
             card: 0,
           }),
         /after folding mid-hand/,
@@ -326,8 +326,8 @@ describe("websocket-handler", () => {
       endHand(game);
       assert.throws(
         () =>
-          processPokerAction(game, alice, "toggleShowCard", {
-            seat: 0,
+          processPokerAction(game, alice, {
+            action: "toggleShowCard",
             card: 0,
           }),
         /after folding mid-hand/,
@@ -335,41 +335,10 @@ describe("websocket-handler", () => {
       HandHistory.clearRecorder(game.id);
     });
 
-    it("acts only on the sender's own seat", () => {
+    it("rejects an action from a player without a seat", () => {
       const game = foldMidHand();
-      // Bob tries to act for Alice and for Carol, whose turn it is not.
-      assert.throws(() =>
-        processPokerAction(game, bob, "toggleShowCard", { seat: 0, card: 0 }),
-      );
-      assert.throws(() =>
-        processPokerAction(game, bob, "showBothCards", { seat: 0 }),
-      );
-      assert.deepStrictEqual(seatView(game, 0).cardChoice, {
-        show: [false, false],
-        open: true,
-      });
-
-      game.hand.turn = { seat: 2, open: true };
       assert.throws(
-        () => processPokerAction(game, bob, "fold", { seat: 2 }),
-        /not your turn/,
-      );
-      assert.strictEqual(seatView(game, 2).folded, false);
-      HandHistory.clearRecorder(game.id);
-    });
-
-    it("rejects actions that are not a player's to send", () => {
-      const game = foldMidHand();
-      for (const action of ["resolvePendingShows", "endHand", "startHand"]) {
-        assert.throws(
-          () => processPokerAction(game, bob, action, {}),
-          /unknown action/,
-        );
-      }
-      assert.strictEqual(spectatorView(game).hand.phase, "flop");
-      assert.throws(
-        () =>
-          processPokerAction(game, { id: "spectator" }, "fold", { seat: 1 }),
+        () => processPokerAction(game, { id: "spectator" }, { action: "fold" }),
         /not seated/,
       );
       HandHistory.clearRecorder(game.id);
@@ -392,7 +361,7 @@ describe("websocket-handler", () => {
       HandHistory.clearRecorder(game.id);
       HandHistory.startHand(game);
 
-      processPokerAction(game, player, "muck", { seat: 0 });
+      processPokerAction(game, player, { action: "muck" });
 
       const muckAction = HandHistory.getRecorder(game.id).actions.find(
         (action) => action.action === "Mucks Cards",
@@ -412,8 +381,8 @@ describe("websocket-handler", () => {
     function startHeadsUpHand() {
       const game = createTestGame({ seats: 3 });
       for (const player of [alice, bob]) {
-        processPokerAction(game, player, "sit", {});
-        processPokerAction(game, player, "buyIn", { amount: 50 });
+        processPokerAction(game, player, { action: "sit" });
+        processPokerAction(game, player, { action: "buyIn", amount: 50 });
       }
       game.handNumber = 1;
       HandHistory.clearRecorder(game.id);
@@ -425,15 +394,15 @@ describe("websocket-handler", () => {
 
     it("lets a player who sits down mid-hand buy in and deals them into the next hand", () => {
       const game = startHeadsUpHand();
-      processPokerAction(game, carol, "sit", {});
-      processPokerAction(game, carol, "buyIn", { amount: 50 });
+      processPokerAction(game, carol, { action: "sit" });
+      processPokerAction(game, carol, { action: "buyIn", amount: 50 });
 
       assert.strictEqual(seatView(game, 2).stack, 2500);
       assert.deepStrictEqual(seatView(game, 2).cards, []);
 
       const actingPlayer =
         game.seats[spectatorView(game).hand.actingSeat].player;
-      processPokerAction(game, actingPlayer, "fold", {});
+      processPokerAction(game, actingPlayer, { action: "fold" });
       assert.strictEqual(spectatorView(game).hand.phase, "waiting");
       assert.strictEqual(seatView(game, 2).stack, 2500);
       HandHistory.clearRecorder(game.id);
@@ -444,12 +413,12 @@ describe("websocket-handler", () => {
 
     it("counts the hand as played only for the players dealt into it", () => {
       const game = startHeadsUpHand();
-      processPokerAction(game, carol, "sit", {});
-      processPokerAction(game, carol, "buyIn", { amount: 50 });
+      processPokerAction(game, carol, { action: "sit" });
+      processPokerAction(game, carol, { action: "buyIn", amount: 50 });
 
       const actingPlayer =
         game.seats[spectatorView(game).hand.actingSeat].player;
-      processPokerAction(game, actingPlayer, "fold", {});
+      processPokerAction(game, actingPlayer, { action: "fold" });
 
       assert.deepStrictEqual(
         [0, 1, 2].map((seatIndex) => rankingOf(game, seatIndex).handsPlayed),
@@ -462,10 +431,14 @@ describe("websocket-handler", () => {
       const game = startHeadsUpHand();
       const acting = game.seats[spectatorView(game).hand.actingSeat];
       assert.ok(acting && !acting.empty);
-      processPokerAction(game, acting.player, "allIn", {});
+      processPokerAction(game, acting.player, { action: "allIn" });
 
       assert.throws(
-        () => processPokerAction(game, acting.player, "buyIn", { amount: 50 }),
+        () =>
+          processPokerAction(game, acting.player, {
+            action: "buyIn",
+            amount: 50,
+          }),
         /cannot buy in while playing a hand/,
       );
       HandHistory.clearRecorder(game.id);
@@ -473,11 +446,11 @@ describe("websocket-handler", () => {
 
     it("rejects a buy-in from a player who still holds chips", () => {
       const game = createTestGame({ seats: 3 });
-      processPokerAction(game, alice, "sit", {});
-      processPokerAction(game, alice, "buyIn", { amount: 50 });
+      processPokerAction(game, alice, { action: "sit" });
+      processPokerAction(game, alice, { action: "buyIn", amount: 50 });
 
       assert.throws(
-        () => processPokerAction(game, alice, "buyIn", { amount: 50 }),
+        () => processPokerAction(game, alice, { action: "buyIn", amount: 50 }),
         /cannot buy in while holding chips/,
       );
     });
@@ -516,7 +489,7 @@ describe("websocket-handler", () => {
         },
       ];
 
-      const handData = processPokerAction(game, player, "sitOut", { seat: 0 });
+      const handData = processPokerAction(game, player, { action: "sitOut" });
       let historyEvent = null;
       if (handData) {
         HandHistory.persistHand(game.id, handData.historyHand);

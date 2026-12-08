@@ -165,7 +165,7 @@ describe("mtt manager", () => {
     const actingSeat = Number(spectatorView(table).hand.actingSeat);
     const folder = table.seats[actingSeat];
     assert.ok(folder && !folder.empty);
-    applyGameAction(table, folder.player, "fold", {}, broadcast);
+    applyGameAction(table, folder.player, { action: "fold" }, broadcast);
 
     waitForHand(2);
     t.mock.timers.tick(4 * TIMER_INTERVAL);
