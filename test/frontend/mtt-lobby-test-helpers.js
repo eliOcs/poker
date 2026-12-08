@@ -23,7 +23,6 @@ export function createTournamentView() {
     pendingBreak: false,
     createdAt: "2026-03-14T10:00:00.000Z",
     startedAt: "2026-03-14T10:05:00.000Z",
-    endedAt: null,
     entrants: [
       {
         playerId: "owner",
@@ -32,7 +31,6 @@ export function createTournamentView() {
         stack: 1500,
         tableId: "table1",
         seatIndex: 0,
-        finishPosition: null,
       },
     ],
     standings: [
@@ -43,7 +41,7 @@ export function createTournamentView() {
         stack: 1500,
         tableId: "table1",
         seatIndex: 0,
-        finishPosition: null,
+        netWinnings: 0,
       },
     ],
     tables: [

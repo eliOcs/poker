@@ -96,8 +96,6 @@ describe("phg-mtt-lobby", () => {
     view.currentPlayer = {
       isOwner: false,
       status: "not_registered",
-      tableId: null,
-      seatIndex: null,
     };
     view.actions.canRegister = true;
 
@@ -156,8 +154,6 @@ describe("phg-mtt-lobby", () => {
     view.currentPlayer = {
       isOwner: false,
       status: "not_registered",
-      tableId: null,
-      seatIndex: null,
     };
     view.actions.canRegister = false;
 
@@ -176,9 +172,6 @@ describe("phg-mtt-lobby", () => {
       name: "Waiting Player",
       status: "registered",
       stack: 5000,
-      tableId: null,
-      seatIndex: null,
-      finishPosition: null,
       netWinnings: -500,
     };
     view.entrants.push(waitingEntrant);
@@ -186,8 +179,6 @@ describe("phg-mtt-lobby", () => {
     view.currentPlayer = {
       isOwner: false,
       status: "registered",
-      tableId: null,
-      seatIndex: null,
     };
 
     const element = await fixture(html`
@@ -227,6 +218,36 @@ describe("phg-mtt-lobby", () => {
     ).to.equal(false);
   });
 
+  it("signs each player's net result and leaves an even result unsigned", async () => {
+    const view = createTournamentView();
+    const [owner] = view.standings;
+    view.standings = [
+      { ...owner, netWinnings: 1000 },
+      { ...owner, playerId: "p2", name: "Bob", netWinnings: -500 },
+      { ...owner, playerId: "p3", name: "Cleo", netWinnings: 0 },
+    ];
+
+    const element = await fixture(html`
+      <phg-mtt-lobby tournament-id="mtt123" .tournament=${view}></phg-mtt-lobby>
+    `);
+
+    const standings = Array.from(element.querySelectorAll("table")).find(
+      (table) => table.tHead.textContent.includes("Net"),
+    );
+    const netColumn = Array.from(standings.tHead.rows[0].cells).findIndex(
+      (cell) => cell.textContent === "Net",
+    );
+    const netCells = Array.from(standings.tBodies[0].rows, (row) => ({
+      text: row.cells[netColumn].textContent.trim(),
+      style: row.cells[netColumn].className,
+    }));
+    expect(netCells).to.deep.equal([
+      { text: "+$10", style: "positive" },
+      { text: "-$5", style: "negative" },
+      { text: "$0", style: "" },
+    ]);
+  });
+
   it("prefixes fallback player ids with #", async () => {
     const view = createTournamentView();
     view.standings = [
@@ -237,7 +258,7 @@ describe("phg-mtt-lobby", () => {
         stack: 1500,
         tableId: "table1",
         seatIndex: 0,
-        finishPosition: null,
+        netWinnings: 0,
       },
     ];
 
@@ -272,7 +293,6 @@ describe("phg-mtt-lobby", () => {
         stack: 1500,
         tableId: "table1",
         seatIndex: 0,
-        finishPosition: null,
       },
     ];
 
@@ -295,7 +315,6 @@ describe("phg-mtt-lobby", () => {
         stack: 1500,
         tableId: "table1",
         seatIndex: 0,
-        finishPosition: null,
       },
     ];
 
@@ -383,8 +402,6 @@ describe("phg-mtt-lobby", () => {
     view.currentPlayer = {
       isOwner: true,
       status: "registered",
-      tableId: null,
-      seatIndex: null,
     };
     view.actions = {
       canRegister: false,

@@ -48,9 +48,6 @@ function makeLateRegistrationTournament({
     currentPlayer: {
       isOwner: false,
       status: queued ? "registered" : "not_registered",
-      tableId: null,
-      seatIndex: null,
-      finishPosition: null,
     },
     actions: {
       canRegister: entryPeriodOpen && !queued,

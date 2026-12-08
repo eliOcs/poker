@@ -3,7 +3,6 @@ import { formatCurrency } from "./currency.js";
 import { getHistoryPath, getTablePath } from "../shared/routes.js";
 import {
   calculatePrizesFromPool,
-  DEFAULT_TOURNAMENT_SPEED,
   estimateScheduleBreakDurationMinutes,
   getTournamentSpeedPreset,
 } from "../shared/tournament.js";
@@ -13,40 +12,60 @@ import {
   renderSignInButton,
 } from "./registration-buttons.js";
 
+/**
+ * @typedef {import('../backend/mtt.js').ManagedTournamentView} ManagedTournamentView
+ * @typedef {import('../backend/mtt.js').ManagedTournamentViewEntrant} ManagedTournamentViewEntrant
+ * @typedef {import('../backend/mtt.js').EntrantStatus} EntrantStatus
+ * @typedef {import('../backend/mtt.js').TournamentStatus} TournamentStatus
+ */
+
+/** @type {Record<Exclude<EntrantStatus, "registered">, string>} */
+const ENTRANT_STATUS_LABELS = {
+  seated: "Playing",
+  eliminated: "Eliminated",
+  winner: "Winner",
+};
+
+/** @param {number} n */
 function ordinal(n) {
   const s = ["th", "st", "nd", "rd"];
   const v = n % 100;
-  return n + (s[(v - 20) % 10] ?? s[v] ?? s[0]);
+  return n + (s[(v - 20) % 10] ?? s[v] ?? "th");
 }
 
+/** @param {number} seconds */
 export function formatTimer(seconds) {
-  const safeSeconds = Math.max(0, seconds ?? 0);
+  const safeSeconds = Math.max(0, seconds);
   const mins = Math.floor(safeSeconds / 60);
   const secs = safeSeconds % 60;
   return `${mins}:${secs.toString().padStart(2, "0")}`;
 }
 
+/** @param {TournamentStatus} status */
 export function formatStatus(status) {
   if (status === "registration") return "Registration Open";
   if (status === "running") return "Running";
   return "Finished";
 }
 
+/**
+ * @param {EntrantStatus} status
+ * @param {TournamentStatus} tournamentStatus
+ */
 export function formatEntrantStatus(status, tournamentStatus) {
   if (status === "registered") {
     return tournamentStatus === "running" ? "Waiting for table" : "Registered";
   }
-  if (status === "seated") return "Playing";
-  if (status === "eliminated") return "Eliminated";
-  if (status === "winner") return "Winner";
-  return status;
+  return ENTRANT_STATUS_LABELS[status];
 }
 
+/** @param {import('../backend/poker/types.js').Cents} cents */
 export function formatNetWinnings(cents) {
   const prefix = cents > 0 ? "+" : "";
   return `${prefix}${formatCurrency(cents)}`;
 }
 
+/** @param {ManagedTournamentView} tournament */
 export function formatPayoutTier(tournament) {
   const prizes = calculatePrizesFromPool(
     tournament.entrants.length,
@@ -58,10 +77,12 @@ export function formatPayoutTier(tournament) {
     .join(", ");
 }
 
+/** @param {import('../shared/tournament.js').MttSpeed} speed */
 function formatMttSpeed(speed) {
-  return getTournamentSpeedPreset(speed ?? DEFAULT_TOURNAMENT_SPEED).label;
+  return getTournamentSpeedPreset(speed).label;
 }
 
+/** @param {number} minutes */
 function formatMinutes(minutes) {
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;
@@ -70,6 +91,7 @@ function formatMinutes(minutes) {
   return `${hours}h ${remainingMinutes}m`;
 }
 
+/** @param {ManagedTournamentView} tournament */
 function formatEstimatedDuration(tournament) {
   const playMinutes = tournament.durationMinutes;
   const breakMinutes = estimateScheduleBreakDurationMinutes(
@@ -81,7 +103,7 @@ function formatEstimatedDuration(tournament) {
   )} breaks`;
 }
 
-/** @param {import('../backend/mtt.js').ManagedTournamentView} tournament */
+/** @param {ManagedTournamentView} tournament */
 export function renderSummary(tournament) {
   return html`
     <section class="summary">
@@ -137,8 +159,8 @@ export function renderSummary(tournament) {
   `;
 }
 
+/** @param {ManagedTournamentView} tournament */
 function formatLevel(tournament) {
-  if (!tournament) return "Level 1";
   if (tournament.onBreak) {
     return `Break ${formatTimer(tournament.timeToNextLevel)}`;
   }
@@ -150,23 +172,30 @@ function formatLevel(tournament) {
   )}`;
 }
 
+/**
+ * @param {ManagedTournamentView} tournament
+ * @param {string} tableId
+ */
 function getTableName(tournament, tableId) {
   return (
-    tournament?.tables.find((table) => table.tableId === tableId)?.tableName ??
+    tournament.tables.find((table) => table.tableId === tableId)?.tableName ??
     tableId
   );
 }
 
+/** @param {{ playerId: string, name?: string }} entrant */
 export function formatEntrantName(entrant) {
   return entrant.name && entrant.name !== entrant.playerId
     ? entrant.name
     : `#${entrant.playerId}`;
 }
 
+/** @param {string} playerId */
 function getPlayerProfilePath(playerId) {
   return `/players/${playerId}`;
 }
 
+/** @param {ManagedTournamentViewEntrant} entrant */
 function renderPlayerProfileLink(entrant) {
   const path = getPlayerProfilePath(entrant.playerId);
   return html`<a class="text-link text-link--subtle" href=${path}
@@ -176,7 +205,7 @@ function renderPlayerProfileLink(entrant) {
 
 /**
  * @param {object} params
- * @param {import('../backend/mtt.js').ManagedTournamentView} params.tournament
+ * @param {ManagedTournamentView} params.tournament
  * @param {string} params.tournamentId
  * @param {(path: string) => void} params.onNavigate
  */
@@ -212,7 +241,7 @@ function renderMyTableAction({ tournament, tournamentId, onNavigate }) {
 
 /**
  * @param {object} params
- * @param {import('../backend/mtt.js').ManagedTournamentView} params.tournament
+ * @param {ManagedTournamentView} params.tournament
  * @param {boolean} params.actionPending
  * @param {(action: import("../backend/game-routes.js").MttAction) => void} params.onMttAction
  */
@@ -240,7 +269,7 @@ function renderRegisterAction({ tournament, actionPending, onMttAction }) {
 
 /**
  * @param {object} params
- * @param {import('../backend/mtt.js').ManagedTournamentView} params.tournament
+ * @param {ManagedTournamentView} params.tournament
  * @param {boolean} params.isGuest
  * @param {boolean} params.actionPending
  * @param {(action: import("../backend/game-routes.js").MttAction) => void} params.onMttAction
@@ -289,7 +318,7 @@ function renderRegistrationActions({
 
 /**
  * @param {object} params
- * @param {import('../backend/mtt.js').ManagedTournamentView['actions']} params.actions
+ * @param {ManagedTournamentView['actions']} params.actions
  * @param {boolean} params.actionPending
  * @param {(action: import("../backend/game-routes.js").MttAction) => void} params.onMttAction
  */
@@ -310,7 +339,7 @@ function renderTournamentActions({ actions, actionPending, onMttAction }) {
 
 /**
  * @param {object} params
- * @param {import('../backend/mtt.js').ManagedTournamentView|undefined} params.tournament
+ * @param {ManagedTournamentView} params.tournament
  * @param {string} params.tournamentId
  * @param {boolean} params.isGuest
  * @param {boolean} params.actionPending
@@ -333,7 +362,6 @@ export function renderActions({
   copied,
   onShare,
 }) {
-  if (!tournament) return "";
   const { actions } = tournament;
 
   return html`
@@ -371,12 +399,11 @@ export function renderActions({
 
 /**
  * @param {object} params
- * @param {import('../backend/mtt.js').ManagedTournamentView|undefined} params.tournament
+ * @param {ManagedTournamentView} params.tournament
  * @param {string} params.tournamentId
  * @param {(path: string) => void} params.onNavigate
  */
 export function renderTables({ tournament, tournamentId, onNavigate }) {
-  if (!tournament) return "";
   if (tournament.tables.length === 0) {
     return html`<div class="empty">
       Tables will be generated when the owner starts the tournament.
@@ -437,6 +464,10 @@ export function renderTables({ tournament, tournamentId, onNavigate }) {
   `;
 }
 
+/**
+ * @param {ManagedTournamentView} tournament
+ * @param {ManagedTournamentViewEntrant} entrant
+ */
 function renderEntrantCells(tournament, entrant) {
   return html`
     <td>${renderPlayerProfileLink(entrant)}</td>
@@ -449,8 +480,8 @@ function renderEntrantCells(tournament, entrant) {
   `;
 }
 
+/** @param {ManagedTournamentView} tournament */
 export function renderEntrantsTable(tournament) {
-  if (!tournament) return "";
   if (tournament.entrants.length === 0) {
     return html`<div class="empty">No entrants yet.</div>`;
   }
@@ -477,14 +508,15 @@ export function renderEntrantsTable(tournament) {
   `;
 }
 
-export function renderStandingsTable(tournament) {
-  if (!tournament) return "";
-  if (tournament.standings.length === 0) {
-    return html`<div class="empty">
-      Standings will appear once the field is set.
-    </div>`;
-  }
+/** @param {import('../backend/poker/types.js').Cents} netWinnings */
+function renderNetWinningsCell(netWinnings) {
+  const className =
+    netWinnings > 0 ? "positive" : netWinnings < 0 ? "negative" : "";
+  return html`<td class=${className}>${formatNetWinnings(netWinnings)}</td>`;
+}
 
+/** @param {Exclude<ManagedTournamentView, { status: "registration" }>} tournament */
+export function renderStandingsTable(tournament) {
   return html`
     <div class="table-wrap standings">
       <table>
@@ -503,21 +535,7 @@ export function renderStandingsTable(tournament) {
             (entrant) => html`
               <tr>
                 ${renderEntrantCells(tournament, entrant)}
-                <td
-                  class=${
-                    entrant.netWinnings > 0
-                      ? "positive"
-                      : entrant.netWinnings < 0
-                        ? "negative"
-                        : ""
-                  }
-                >
-                  ${
-                    (entrant.netWinnings ?? undefined) !== undefined
-                      ? formatNetWinnings(entrant.netWinnings)
-                      : "\u2014"
-                  }
-                </td>
+                ${renderNetWinningsCell(entrant.netWinnings)}
               </tr>
             `,
           )}

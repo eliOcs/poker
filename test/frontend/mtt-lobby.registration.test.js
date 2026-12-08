@@ -19,8 +19,6 @@ describe("phg-mtt-lobby registration", () => {
     view.currentPlayer = {
       isOwner: false,
       status: "not_registered",
-      tableId: null,
-      seatIndex: null,
     };
     view.actions = {
       canRegister: true,
@@ -53,8 +51,6 @@ describe("phg-mtt-lobby registration", () => {
     view.currentPlayer = {
       isOwner: false,
       status: "not_registered",
-      tableId: null,
-      seatIndex: null,
     };
     view.actions = {
       canRegister: true,
@@ -87,8 +83,6 @@ describe("phg-mtt-lobby registration", () => {
     view.currentPlayer = {
       isOwner: false,
       status: "not_registered",
-      tableId: null,
-      seatIndex: null,
     };
 
     const element = await fixture(html`
@@ -106,8 +100,6 @@ describe("phg-mtt-lobby registration", () => {
     view.currentPlayer = {
       isOwner: false,
       status: "not_registered",
-      tableId: null,
-      seatIndex: null,
     };
 
     const element = await fixture(html`
@@ -125,8 +117,6 @@ describe("phg-mtt-lobby registration", () => {
     view.currentPlayer = {
       isOwner: false,
       status: "not_registered",
-      tableId: null,
-      seatIndex: null,
     };
     view.actions = {
       canRegister: true,

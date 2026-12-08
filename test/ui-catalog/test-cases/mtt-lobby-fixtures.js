@@ -37,12 +37,19 @@ export function makeEntrant(playerId, name, overrides = {}) {
     name,
     status: "registered",
     stack: 1000,
-    tableId: null,
-    seatIndex: null,
-    finishPosition: null,
-    netWinnings: null,
     ...overrides,
   };
+}
+
+/**
+ * Ranked entrants as the server sends them once play starts
+ * @param {[ReturnType<typeof makeEntrant>, import('../../../src/backend/poker/types.js').Cents][]} ranking
+ */
+export function makeStandings(ranking) {
+  return ranking.map(([entrant, netWinnings]) => ({
+    ...entrant,
+    netWinnings,
+  }));
 }
 
 export function makeTable(tableId, tableName, overrides = {}) {
@@ -77,17 +84,12 @@ export function makeBaseTournament(overrides = {}) {
     onBreak: false,
     pendingBreak: false,
     createdAt: BASE_CREATED_AT,
-    startedAt: null,
-    endedAt: null,
     entrants: [],
     standings: [],
     tables: [],
     currentPlayer: {
       isOwner: false,
       status: "not_registered",
-      tableId: null,
-      seatIndex: null,
-      finishPosition: null,
     },
     actions: {
       canRegister: true,
@@ -100,6 +102,12 @@ export function makeBaseTournament(overrides = {}) {
 
   return {
     ...tournament,
+    owner: {
+      id: tournament.ownerId,
+      name: tournament.entrants.find(
+        (entrant) => entrant.playerId === tournament.ownerId,
+      )?.name,
+    },
     prizePool:
       overrides.prizePool ?? tournament.entrants.length * tournament.buyIn,
   };

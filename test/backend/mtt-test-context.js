@@ -44,8 +44,8 @@ export function tournamentView(manager, tournamentId) {
  * @param {string} playerId
  */
 export function entrantView(manager, tournamentId, playerId) {
-  const entrant = tournamentView(manager, tournamentId).standings.find(
-    (standing) => standing.playerId === playerId,
+  const entrant = tournamentView(manager, tournamentId).entrants.find(
+    (candidate) => candidate.playerId === playerId,
   );
   if (!entrant) throw new Error(`No entrant ${playerId}`);
   return entrant;

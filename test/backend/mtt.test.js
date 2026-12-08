@@ -33,6 +33,7 @@ describe("mtt-manager", () => {
     assert.equal(view.status, "registration");
     assert.equal(view.name, "Multi-Table Tournament");
     assert.equal(view.entrants.length, 1);
+    assert.deepEqual(view.standings, []);
     assert.equal(view.prizePool, 500);
     assert.equal(view.maxRebuys, 1);
     assert.equal(view.speed, "normal");

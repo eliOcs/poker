@@ -51,6 +51,7 @@ import { getUserAvatarRevision } from "./avatar.js";
 
 /**
  * @typedef {import('./user.js').User} User
+ * @typedef {import('./poker/types.js').Cents} Cents
  * @typedef {import('./poker/game.js').Game} Game
  * @typedef {"registration"|"running"|"finished"} TournamentStatus
  * @typedef {"registered"|"seated"|"eliminated"|"winner"} EntrantStatus
@@ -123,20 +124,27 @@ import { getUserAvatarRevision } from "./avatar.js";
  * @property {string} [name]
  * @property {string} [avatarRevision]
  * @property {EntrantStatus} status
- * @property {number} stack
+ * @property {Cents} stack
  * @property {string} [tableId]
  * @property {number} [seatIndex]
  * @property {number} [finishPosition]
- * @property {number} [netWinnings]
  *
- * @typedef {object} ManagedTournamentView
+ * @typedef {ManagedTournamentViewEntrant & { netWinnings: Cents }} ManagedTournamentStanding
+ *
+ * @typedef {(
+ *   | { status: "registration", standings: [] }
+ *   | { status: Exclude<TournamentStatus, "registration">, standings: ManagedTournamentStanding[] }
+ * )} ManagedTournamentStandingsView
+ *
+ * @typedef {ManagedTournamentViewDetails & ManagedTournamentStandingsView} ManagedTournamentView
+ *
+ * @typedef {object} ManagedTournamentViewDetails
  * @property {string} id
  * @property {string} name
- * @property {TournamentStatus} status
  * @property {string} ownerId
  * @property {{ id: string, name?: string }} owner
- * @property {number} buyIn
- * @property {number} prizePool
+ * @property {Cents} buyIn
+ * @property {Cents} prizePool
  * @property {number} maxRebuys
  * @property {number} entryPeriodLevels
  * @property {boolean} entryPeriodOpen
@@ -155,7 +163,6 @@ import { getUserAvatarRevision } from "./avatar.js";
  * @property {string} [startedAt]
  * @property {string} [endedAt]
  * @property {ManagedTournamentViewEntrant[]} entrants
- * @property {ManagedTournamentViewEntrant[]} standings
  * @property {ManagedTournamentViewTable[]} tables
  * @property {{ isOwner: boolean, status: EntrantStatus|"not_registered", tableId?: string, seatIndex?: number, finishPosition?: number }} currentPlayer
  * @property {{ canRegister: boolean, canUnregister: boolean, canStart: boolean, canRename: boolean }} actions

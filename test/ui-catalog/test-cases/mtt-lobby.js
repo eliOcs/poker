@@ -3,6 +3,7 @@ import {
   BASE_CREATED_AT,
   makeBaseTournament,
   makeEntrant,
+  makeStandings,
   makeTable,
   mttLobbyView,
 } from "./mtt-lobby-fixtures.js";
@@ -30,13 +31,9 @@ export const MTT_LOBBY_TEST_CASES = {
       user: null,
       tournament: makeBaseTournament({
         entrants: [makeEntrant("owner1", "Alice")],
-        standings: [makeEntrant("owner1", "Alice")],
         currentPlayer: {
           isOwner: false,
           status: "not_registered",
-          tableId: null,
-          seatIndex: null,
-          finishPosition: null,
         },
         actions: { canRegister: true, canUnregister: false, canStart: false },
       }),
@@ -46,7 +43,6 @@ export const MTT_LOBBY_TEST_CASES = {
     mttLobbyView({
       tournament: makeBaseTournament({
         entrants: ENTRANTS_3,
-        standings: ENTRANTS_3,
       }),
     }),
 
@@ -54,13 +50,9 @@ export const MTT_LOBBY_TEST_CASES = {
     mttLobbyView({
       tournament: makeBaseTournament({
         entrants: [makeEntrant("owner1", "Alice"), makeEntrant("you", "You")],
-        standings: [makeEntrant("owner1", "Alice"), makeEntrant("you", "You")],
         currentPlayer: {
           isOwner: false,
           status: "registered",
-          tableId: null,
-          seatIndex: null,
-          finishPosition: null,
         },
         actions: { canRegister: false, canUnregister: true, canStart: false },
       }),
@@ -70,13 +62,9 @@ export const MTT_LOBBY_TEST_CASES = {
     mttLobbyView({
       tournament: makeBaseTournament({
         entrants: ENTRANTS_3,
-        standings: ENTRANTS_3,
         currentPlayer: {
           isOwner: true,
           status: "registered",
-          tableId: null,
-          seatIndex: null,
-          finishPosition: null,
         },
         actions: {
           canRegister: false,
@@ -92,13 +80,9 @@ export const MTT_LOBBY_TEST_CASES = {
       actionPending: true,
       tournament: makeBaseTournament({
         entrants: ENTRANTS_3,
-        standings: ENTRANTS_3,
         currentPlayer: {
           isOwner: true,
           status: "registered",
-          tableId: null,
-          seatIndex: null,
-          finishPosition: null,
         },
         actions: {
           canRegister: false,
@@ -130,6 +114,7 @@ export const MTT_LOBBY_TEST_CASES = {
         seatIndex: 4,
       }),
     ];
+    const [alice, bob, charlie] = entrants;
     const tables = [makeTable("table1", "Table 1", { handNumber: 12 })];
     return mttLobbyView({
       tournament: makeBaseTournament({
@@ -140,14 +125,17 @@ export const MTT_LOBBY_TEST_CASES = {
         onBreak: true,
         pendingBreak: false,
         entrants,
-        standings: entrants,
+        standings: makeStandings([
+          [alice, 1000],
+          [bob, -500],
+          [charlie, -500],
+        ]),
         tables,
         currentPlayer: {
           isOwner: false,
           status: "seated",
           tableId: "table1",
           seatIndex: 2,
-          finishPosition: null,
         },
         actions: { canRegister: false, canUnregister: false, canStart: false },
       }),
@@ -175,6 +163,7 @@ export const MTT_LOBBY_TEST_CASES = {
         seatIndex: 4,
       }),
     ];
+    const [alice, bob, charlie] = entrants;
     const tables = [makeTable("table1", "Table 1", { handNumber: 8 })];
     return mttLobbyView({
       tournament: makeBaseTournament({
@@ -185,14 +174,17 @@ export const MTT_LOBBY_TEST_CASES = {
         onBreak: false,
         pendingBreak: true,
         entrants,
-        standings: entrants,
+        standings: makeStandings([
+          [alice, 1000],
+          [bob, -500],
+          [charlie, -500],
+        ]),
         tables,
         currentPlayer: {
           isOwner: false,
           status: "seated",
           tableId: "table1",
           seatIndex: 2,
-          finishPosition: null,
         },
         actions: { canRegister: false, canUnregister: false, canStart: false },
       }),
@@ -216,7 +208,6 @@ export const MTT_LOBBY_TEST_CASES = {
       makeEntrant("player3", "Charlie", {
         status: "eliminated",
         stack: 0,
-        tableId: null,
         finishPosition: 6,
       }),
       makeEntrant("player4", "Dana", {
@@ -234,10 +225,10 @@ export const MTT_LOBBY_TEST_CASES = {
       makeEntrant("player6", "Frank", {
         status: "eliminated",
         stack: 0,
-        tableId: null,
         finishPosition: 5,
       }),
     ];
+    const [alice, bob, charlie, dana, eve, frank] = entrants;
     const tables = [
       makeTable("table1", "Table 1", { playerCount: 2, handNumber: 20 }),
       makeTable("table2", "Table 2", { playerCount: 2, handNumber: 15 }),
@@ -254,18 +245,20 @@ export const MTT_LOBBY_TEST_CASES = {
         level: 4,
         timeToNextLevel: 310,
         entrants,
-        standings: [...entrants].sort((a, b) => {
-          if (a.status === "seated" && b.status !== "seated") return -1;
-          if (a.status !== "seated" && b.status === "seated") return 1;
-          return 0;
-        }),
+        standings: makeStandings([
+          [alice, 1900],
+          [bob, -500],
+          [dana, 100],
+          [eve, -500],
+          [charlie, -500],
+          [frank, -500],
+        ]),
         tables,
         currentPlayer: {
           isOwner: false,
           status: "seated",
           tableId: "table1",
           seatIndex: 3,
-          finishPosition: null,
         },
         actions: { canRegister: false, canUnregister: false, canStart: false },
       }),
@@ -286,14 +279,12 @@ export const MTT_LOBBY_TEST_CASES = {
       makeEntrant("player2", "Bob", {
         status: "eliminated",
         stack: 0,
-        tableId: null,
         finishPosition: 2,
         netWinnings: -500,
       }),
       makeEntrant("player3", "Charlie", {
         status: "eliminated",
         stack: 0,
-        tableId: null,
         finishPosition: 3,
         netWinnings: -500,
       }),
@@ -319,7 +310,6 @@ export const MTT_LOBBY_TEST_CASES = {
           isOwner: false,
           status: "eliminated",
           tableId: "table1",
-          seatIndex: null,
           finishPosition: 2,
         },
         actions: { canRegister: false, canUnregister: false, canStart: false },
@@ -339,7 +329,6 @@ export const MTT_LOBBY_TEST_CASES = {
       makeEntrant("player2", "Bob", {
         status: "eliminated",
         stack: 0,
-        tableId: null,
         finishPosition: 2,
         netWinnings: -500,
       }),
@@ -366,7 +355,6 @@ export const MTT_LOBBY_TEST_CASES = {
           isOwner: false,
           status: "winner",
           tableId: "table1",
-          seatIndex: null,
           finishPosition: 1,
         },
         actions: { canRegister: false, canUnregister: false, canStart: false },

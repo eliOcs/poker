@@ -16,6 +16,11 @@ import {
 import "./edit-label.js";
 import "./tournament-levels-panel.js";
 
+/**
+ * @typedef {import('../backend/mtt.js').ManagedTournamentView} ManagedTournamentView
+ * @typedef {import("../backend/game-routes.js").MttAction} MttAction
+ */
+
 class MttLobby extends LitElement {
   createRenderRoot() {
     return this;
@@ -36,8 +41,11 @@ class MttLobby extends LitElement {
 
   constructor() {
     super();
+    /** @type {string|undefined} */
     this.tournamentId = undefined;
+    /** @type {ManagedTournamentView|undefined} */
     this.tournament = undefined;
+    /** @type {import('../backend/game-routes.js').UserResponse|undefined} */
     this.user = undefined;
     this.loading = false;
     this.error = "";
@@ -73,17 +81,15 @@ class MttLobby extends LitElement {
     );
   }
 
-  /** @param {import("../backend/game-routes.js").MttAction} action */
-  _dispatchMttAction(action) {
+  /**
+   * @param {string} tournamentId
+   * @param {MttAction} action
+   */
+  _dispatchMttAction(tournamentId, action) {
     if (action === "register" && !this.user?.email) {
-      if (this.tournamentId) {
-        const url = new URL(
-          getMttPath(this.tournamentId),
-          window.location.href,
-        );
-        url.searchParams.set("action", "register");
-        history.replaceState(history.state, "", url);
-      }
+      const url = new URL(getMttPath(tournamentId), window.location.href);
+      url.searchParams.set("action", "register");
+      history.replaceState(history.state, "", url);
       this.openSignUp();
       return;
     }
@@ -111,19 +117,20 @@ class MttLobby extends LitElement {
     if (url.searchParams.get("action") !== "register") return;
     if (!this.user?.email) return;
 
-    if (this.tournament?.currentPlayer?.status === "registered") {
+    if (this.tournament?.currentPlayer.status === "registered") {
       this._clearUrlActionParam();
       return;
     }
 
     this._clearUrlActionParam();
-    this._dispatchMttAction("register");
+    this._dispatchMttAction(this.tournamentId, "register");
   }
 
   updated() {
     this._maybePerformUrlAction();
   }
 
+  /** @param {CustomEvent<{ value: string }>} event */
   _dispatchRename(event) {
     this.dispatchEvent(
       new CustomEvent("mtt-rename", {
@@ -133,48 +140,59 @@ class MttLobby extends LitElement {
     );
   }
 
+  /** @param {string} path */
   _navigate(path) {
     dispatchNavigate(this, path);
   }
 
-  openLobby() {
-    if (!this.tournamentId) return;
-    dispatchNavigate(this, getMttPath(this.tournamentId), {
+  /** @param {string} tournamentId */
+  openLobby(tournamentId) {
+    dispatchNavigate(this, getMttPath(tournamentId), {
       allowMttLobby: true,
     });
   }
 
-  openTable(tableId) {
-    if (!this.tournamentId) return;
-    this._navigate(getTablePath("mtt", tableId, this.tournamentId));
+  /**
+   * @param {string} tournamentId
+   * @param {string} tableId
+   */
+  openTable(tournamentId, tableId) {
+    this._navigate(getTablePath("mtt", tableId, tournamentId));
   }
 
-  _tournamentUrl() {
-    return `${window.location.origin}${getMttPath(this.tournamentId)}`;
+  /** @param {string} tournamentId */
+  _tournamentUrl(tournamentId) {
+    return `${window.location.origin}${getMttPath(tournamentId)}`;
   }
 
   _getCurrentTable() {
-    const tableId = this.tournament?.currentPlayer?.tableId;
+    const tableId = this.tournament?.currentPlayer.tableId;
     if (!tableId) return;
     return this.tournament?.tables.find((table) => table.tableId === tableId);
   }
 
-  async _copyLink() {
-    await navigator.clipboard.writeText(this._tournamentUrl());
+  /** @param {string} tournamentId */
+  async _copyLink(tournamentId) {
+    await navigator.clipboard.writeText(this._tournamentUrl(tournamentId));
     this._copied = true;
     setTimeout(() => {
       this._copied = false;
     }, 2000);
   }
 
-  _share() {
+  /** @param {string} tournamentId */
+  _share(tournamentId) {
     navigator.share({
       title: "Join my poker tournament",
-      url: this._tournamentUrl(),
+      url: this._tournamentUrl(tournamentId),
     });
   }
 
-  _buildDrawerParams(tournament) {
+  /**
+   * @param {string} tournamentId
+   * @param {ManagedTournamentView|undefined} tournament
+   */
+  _buildDrawerParams(tournamentId, tournament) {
     const activeTables =
       tournament?.tables.filter((table) => !table.closed) ?? [];
     return {
@@ -182,52 +200,63 @@ class MttLobby extends LitElement {
       share:
         "share" in navigator
           ? () => {
-              this._share();
+              this._share(tournamentId);
             }
           : undefined,
     };
   }
 
+  /** @param {ManagedTournamentView} tournament */
   _renderTitle(tournament) {
-    const tournamentName =
-      tournament?.name ?? `Tournament #${tournament?.id ?? this.tournamentId}`;
-    if (!tournament?.actions?.canRename) return tournamentName;
+    if (!tournament.actions.canRename) return tournament.name;
 
     return html`<phg-edit-label
-      .value=${tournamentName}
+      .value=${tournament.name}
       placeholder="Tournament name"
       @value-changed=${this._dispatchRename}
     ></phg-edit-label>`;
   }
 
+  /** @param {ManagedTournamentView} tournament */
   _renderOwner(tournament) {
-    if (tournament.owner) {
-      return formatEntrantName({
-        playerId: tournament.owner.id,
-        name: tournament.owner.name,
-      });
-    }
+    return formatEntrantName({
+      playerId: tournament.owner.id,
+      name: tournament.owner.name,
+    });
+  }
 
-    const owner = tournament?.entrants.find(
-      (entrant) => entrant.playerId === tournament.ownerId,
-    );
-    return owner ? formatEntrantName(owner) : `#${tournament.ownerId}`;
+  _renderPending() {
+    if (this.loading) {
+      return html`<section class="panel">
+        <div class="loading">Loading tournament lobby…</div>
+      </section>`;
+    }
+    if (this.error) {
+      return html`<section class="panel">
+        <div class="error">${this.error}</div>
+      </section>`;
+    }
+    return "";
   }
 
   render() {
-    const tournament = this.tournament;
+    const { tournament, tournamentId } = this;
+    if (tournamentId === undefined) return html``;
     const currentTable = this._getCurrentTable();
-    const { activeTables, share } = this._buildDrawerParams(tournament);
+    const { activeTables, share } = this._buildDrawerParams(
+      tournamentId,
+      tournament,
+    );
     const copyLink = () => {
-      void this._copyLink();
+      void this._copyLink(tournamentId);
     };
+    /** @param {string} path */
     const onNavigate = (path) => {
       this._navigate(path);
     };
-    const onMttAction = (
-      /** @type {import("../backend/game-routes.js").MttAction} */ action,
-    ) => {
-      this._dispatchMttAction(action);
+    /** @param {MttAction} action */
+    const onMttAction = (action) => {
+      this._dispatchMttAction(tournamentId, action);
     };
 
     return html`
@@ -239,13 +268,13 @@ class MttLobby extends LitElement {
         user: this.user,
         lobbyActive: true,
         onOpenLobby: () => {
-          this.openLobby();
+          this.openLobby(tournamentId);
         },
         tableItems: activeTables.map((table) => ({
           label: table.tableName,
           isCurrentPlayerTable: table.tableId === currentTable?.tableId,
           onOpen: () => {
-            this.openTable(table.tableId);
+            this.openTable(tournamentId, table.tableId);
           },
         })),
         onCopyLink: copyLink,
@@ -263,17 +292,7 @@ class MttLobby extends LitElement {
       })}
       <main class="main">
         <div class="content">
-          ${
-            this.loading && !tournament
-              ? html`<section class="panel">
-                  <div class="loading">Loading tournament lobby…</div>
-                </section>`
-              : this.error && !tournament
-                ? html`<section class="panel">
-                    <div class="error">${this.error}</div>
-                  </section>`
-                : ""
-          }
+          ${tournament ? "" : this._renderPending()}
           ${
             tournament
               ? html`
@@ -303,7 +322,7 @@ class MttLobby extends LitElement {
                     ${renderSummary(tournament)}
                     ${renderActions({
                       tournament,
-                      tournamentId: this.tournamentId,
+                      tournamentId,
                       isGuest: !this.user?.email,
                       actionPending: this.actionPending,
                       onMttAction,
@@ -325,7 +344,7 @@ class MttLobby extends LitElement {
                               <h2>Tables</h2>
                               ${renderTables({
                                 tournament,
-                                tournamentId: this.tournamentId,
+                                tournamentId,
                                 onNavigate,
                               })}
                             </div>

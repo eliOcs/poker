@@ -40,14 +40,23 @@ function buildEntrants(tournament) {
 }
 
 /**
- * The field in standing order; once play starts, each entry carries the net
- * result its place would pay.
  * @param {ManagedTournament} tournament
- * @returns {ManagedTournamentViewEntrant[]}
+ * @returns {import('./mtt.js').ManagedTournamentStandingsView}
+ */
+function buildStandingsView(tournament) {
+  const { status } = tournament;
+  if (status === "registration") return { status, standings: [] };
+  return { status, standings: buildStandings(tournament) };
+}
+
+/**
+ * The field in standing order, each entry with the net result its place
+ * would pay.
+ * @param {ManagedTournament} tournament
+ * @returns {import('./mtt.js').ManagedTournamentStanding[]}
  */
 function buildStandings(tournament) {
   const entrants = buildEntrants(tournament);
-  if (tournament.status === "registration") return entrants;
 
   const field = entrants.map((entrant) => ({
     entrant,
@@ -143,12 +152,11 @@ export function buildTournamentView(tournament, games, playerId) {
   const entrant = tournament.entrants.get(playerId);
   const entrants = buildEntrants(tournament);
   const prizePool = calculatePrizePool(tournament);
-  const standings = buildStandings(tournament);
   const tables = buildTables(tournament, games);
   return {
     id: tournament.id,
     name: tournament.name,
-    status: tournament.status,
+    ...buildStandingsView(tournament),
     ownerId: tournament.ownerId,
     owner: {
       id: tournament.ownerId,
@@ -170,7 +178,6 @@ export function buildTournamentView(tournament, games, playerId) {
     startedAt: tournament.startedAt,
     endedAt: tournament.endedAt,
     entrants,
-    standings,
     tables,
     currentPlayer: buildCurrentPlayerView(tournament, entrant, playerId),
     actions: buildTournamentActions(tournament, entrant, playerId),
