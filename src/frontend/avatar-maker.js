@@ -17,7 +17,8 @@ import {
   getAvatarSpriteTypes,
 } from "./avatar-sprite-data.js";
 
-const TABS = [
+/** @type {{ id: import('../shared/avatar.js').AvatarPartId, label: string, showStyles?: false }[]} */
+const TAB_PARTS = [
   { id: "face", label: "Face" },
   { id: "eyes", label: "Eyes" },
   { id: "eyebrows", label: "Eyebrows" },
@@ -27,7 +28,11 @@ const TABS = [
   { id: "hair", label: "Hair" },
   { id: "facialHair", label: "Facial hair" },
   { id: "clothes", label: "Clothes", showStyles: false },
-].map((tab) => ({ ...tab, types: getAvatarSpriteTypes(tab.id) }));
+];
+const TABS = TAB_PARTS.map((tab) => ({
+  ...tab,
+  types: getAvatarSpriteTypes(tab.id),
+}));
 
 const POSITION = {
   key: "position",

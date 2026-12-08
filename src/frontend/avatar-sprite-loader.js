@@ -1,14 +1,23 @@
-import { AVATAR_SPRITE_PARTS } from "./avatar-sprite-data.js";
+import { AVATAR_SPRITE_PARTS, findSpriteStyle } from "./avatar-sprite-data.js";
+
+/**
+ * @typedef {import('../shared/avatar.js').AvatarPartId} AvatarPartId
+ * @typedef {-1 | 0 | 1} SpriteDirection
+ */
 
 /** @type {Map<string, HTMLImageElement>} */
 const spriteImages = new Map();
+/** @type {Map<string, Promise<HTMLImageElement>>} */
 const spriteImagePromises = new Map();
+/** @type {Promise<void>|undefined} */
 let allSpritesPromise;
 
 export function loadAllAvatarSprites() {
   allSpritesPromise ??= Promise.all(
-    Object.entries(AVATAR_SPRITE_PARTS).flatMap(([partId, part]) =>
-      Object.keys(part.styles).flatMap((type) => loadPartSprites(partId, type)),
+    getAvatarPartIds().flatMap((partId) =>
+      Object.keys(AVATAR_SPRITE_PARTS[partId].styles).flatMap((type) =>
+        loadPartSprites(partId, type),
+      ),
     ),
   )
     .then(() => undefined)
@@ -36,6 +45,12 @@ export function getAvatarSpritePaths(avatar) {
   );
 }
 
+/**
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ * @param {string} role
+ * @param {SpriteDirection} direction
+ */
 export function getAvatarSpriteImage(partId, type, role, direction) {
   // Drawing starts only after the selected sprites have loaded.
   return /** @type {HTMLImageElement} */ (
@@ -45,26 +60,35 @@ export function getAvatarSpriteImage(partId, type, role, direction) {
 
 /** @param {import('../shared/avatar.js').AvatarConfiguration} avatar */
 function getAvatarSpriteReferences(avatar) {
-  const parts = /** @type {import('../shared/avatar.js').AvatarPartId[]} */ (
-    Object.keys(AVATAR_SPRITE_PARTS)
-  );
-  return parts.flatMap((partId) =>
+  return getAvatarPartIds().flatMap((partId) =>
     getPartSpriteReferences(partId, avatar[partId].type),
   );
 }
 
+function getAvatarPartIds() {
+  // The sprite data has an entry for every avatar part and no other.
+  return /** @type {AvatarPartId[]} */ (Object.keys(AVATAR_SPRITE_PARTS));
+}
+
+/**
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ */
 function loadPartSprites(partId, type) {
   return getPartSpriteReferences(partId, type).map(({ role, direction }) =>
     loadSpriteImage(partId, type, role, direction),
   );
 }
 
+/**
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ */
 function getPartSpriteReferences(partId, type) {
-  const part = AVATAR_SPRITE_PARTS[partId];
-  const sprite = part.styles[type];
+  const sprite = findSpriteStyle(partId, type);
   if (!sprite) return [];
-  return Object.keys(sprite.layers).flatMap((role) =>
-    getSpriteDirections(part).map((direction) => ({
+  return sprite.layers.flatMap(({ role }) =>
+    getSpriteDirections(AVATAR_SPRITE_PARTS[partId]).map((direction) => ({
       partId,
       type,
       role,
@@ -73,6 +97,13 @@ function getPartSpriteReferences(partId, type) {
   );
 }
 
+/**
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ * @param {string} role
+ * @param {SpriteDirection} direction
+ * @returns {Promise<HTMLImageElement>}
+ */
 function loadSpriteImage(partId, type, role, direction) {
   const id = getSpriteId(partId, type, role, direction);
   const cachedImage = spriteImages.get(id);
@@ -97,16 +128,32 @@ function loadSpriteImage(partId, type, role, direction) {
   return promise;
 }
 
+/**
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ * @param {string} role
+ * @param {SpriteDirection} direction
+ */
 function getSpritePath(partId, type, role, direction) {
   const directory = partId.replace(/([A-Z])/g, "-$1").toLowerCase();
   const side = direction < 0 ? "-left" : direction > 0 ? "-right" : "";
   return `/assets/avatar/${directory}/${type}-${role}${side}.png`;
 }
 
-function getSpriteId(partId, type, role, direction = 0) {
+/**
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ * @param {string} role
+ * @param {SpriteDirection} direction
+ */
+function getSpriteId(partId, type, role, direction) {
   return `${partId}/${type}/${role}/${direction}`;
 }
 
+/**
+ * @param {{ splitHorizontally?: true }} part
+ * @returns {SpriteDirection[]}
+ */
 function getSpriteDirections(part) {
   return part.splitHorizontally ? [-1, 1] : [0];
 }

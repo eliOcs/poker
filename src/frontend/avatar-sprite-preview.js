@@ -1,3 +1,18 @@
+/**
+ * @typedef {import('../shared/avatar.js').AvatarConfiguration} AvatarConfiguration
+ * @typedef {import('../shared/avatar.js').AvatarPartId} AvatarPartId
+ * @typedef {{ x: number, y: number, width: number, height: number }} Bounds
+ */
+
+/**
+ * @param {object} params
+ * @param {CanvasRenderingContext2D} params.context
+ * @param {CanvasRenderingContext2D} params.sourceContext
+ * @param {HTMLCanvasElement} params.sourceCanvas
+ * @param {AvatarConfiguration} params.avatar
+ * @param {AvatarPartId} params.partId
+ * @param {(context: CanvasRenderingContext2D, avatar: AvatarConfiguration, partId: AvatarPartId, direction?: -1) => void} params.drawPart
+ */
 export function drawOvalFacePartPreview({
   context,
   sourceContext,
@@ -24,6 +39,12 @@ export function drawOvalFacePartPreview({
   drawBoundedSpritePreview(context, sourceCanvas, partBounds);
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {number} [minSearchX]
+ * @param {number} [maxSearchX]
+ * @returns {Bounds | undefined}
+ */
 export function getAlphaBounds(
   context,
   minSearchX = 0,
@@ -52,6 +73,10 @@ export function getAlphaBounds(
   return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {HTMLCanvasElement} sourceCanvas
+ */
 function drawEarSpritePreview(context, sourceCanvas) {
   context.imageSmoothingEnabled = false;
   context.drawImage(
@@ -67,6 +92,11 @@ function drawEarSpritePreview(context, sourceCanvas) {
   );
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {HTMLCanvasElement} sourceCanvas
+ * @param {Bounds} bounds
+ */
 function drawBoundedSpritePreview(context, sourceCanvas, bounds) {
   const crop = getPartCrop(sourceCanvas, bounds);
   const scale = Math.min(
@@ -89,6 +119,11 @@ function drawBoundedSpritePreview(context, sourceCanvas, bounds) {
   );
 }
 
+/**
+ * @param {HTMLCanvasElement} sourceCanvas
+ * @param {Bounds} bounds
+ * @returns {Bounds}
+ */
 function getPartCrop(sourceCanvas, bounds) {
   const margin = 4;
   const x = Math.max(0, bounds.x - margin);
@@ -122,6 +157,11 @@ function getPartCrop(sourceCanvas, bounds) {
   };
 }
 
+/**
+ * @param {number} value
+ * @param {number} minimum
+ * @param {number} maximum
+ */
 function clamp(value, minimum, maximum) {
   return Math.max(minimum, Math.min(maximum, value));
 }

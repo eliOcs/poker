@@ -1,18 +1,114 @@
-const singleLayer = (source) => ({ source, layers: { details: undefined } });
+/**
+ * @typedef {import('../shared/avatar.js').AvatarPartId} AvatarPartId
+ * @typedef {"details" | "skin" | "contour" | "color" | "sclera" | "iris" | "tongue" | "teeth" | "background" | "foreground"} SpriteLayerRole
+ */
+
+/**
+ * A layer names the source layer it is exported from, or none to export the
+ * style itself.
+ * @template {SpriteLayerRole} [Role=SpriteLayerRole]
+ * @typedef {Readonly<{ role: Role, layer?: string }>} SpriteLayer
+ */
+
+/**
+ * @template {SpriteLayer[]} [Layers=SpriteLayer[]]
+ * @typedef {Readonly<{ source: string, direct?: true, layers: Readonly<Layers> }>} SpriteStyle
+ */
+
+/**
+ * Only the "none" style draws nothing.
+ * @template {string} Style
+ * @template Sprite
+ * @typedef {{
+ *   category: string,
+ *   splitHorizontally?: true,
+ *   styles: { [S in Style]: S extends "none" ? undefined : Sprite },
+ * }} SpritePart
+ */
+
+/**
+ * The layer combinations each part's styles are drawn from.
+ * @typedef {[SpriteLayer<"details">]} DetailsLayers
+ * @typedef {[SpriteLayer<"skin">, SpriteLayer<"contour">]} SkinLayers
+ * @typedef {[SpriteLayer<"sclera">, SpriteLayer<"iris">, SpriteLayer<"contour">]} EyeLayers
+ * @typedef {[SpriteLayer<"background">, SpriteLayer<"foreground">]} HairLayers
+ * @typedef {(
+ *   | [SpriteLayer<"tongue">, SpriteLayer<"contour">]
+ *   | [SpriteLayer<"teeth">, SpriteLayer<"contour">]
+ *   | [SpriteLayer<"color">, SpriteLayer<"contour">]
+ *   | [SpriteLayer<"teeth">, SpriteLayer<"details">]
+ * )} MouthLayers
+ * @typedef {{
+ *   torso: SkinLayers,
+ *   clothes: [SpriteLayer<"color">, SpriteLayer<"contour">],
+ *   face: SkinLayers,
+ *   eyes: DetailsLayers | EyeLayers,
+ *   eyebrows: DetailsLayers,
+ *   nose: DetailsLayers,
+ *   mouth: DetailsLayers | MouthLayers,
+ *   ears: SkinLayers,
+ *   hair: DetailsLayers | HairLayers,
+ *   facialHair: DetailsLayers | HairLayers,
+ * }} PartLayers
+ * @typedef {{
+ *   [Part in AvatarPartId]: SpritePart<
+ *     (typeof import('../shared/avatar.js').AVATAR_TYPES)[Part][number],
+ *     SpriteStyle<PartLayers[Part]>
+ *   >
+ * }} SpriteParts
+ * @typedef {{ positionStep: number, rotationStep: number, sizeStep: number }} StepSizes
+ * @typedef {StepSizes & { paired?: undefined, preserveSourcePosition?: undefined, horizontalPositionStep?: number }} SingleAdjustment
+ * @typedef {StepSizes & { paired: true, preserveSourcePosition?: undefined, spacingStep: number }} PairedAdjustment
+ * @typedef {StepSizes & { paired?: undefined, preserveSourcePosition: true, horizontalPositionStep: number }} SourcePositionedAdjustment
+ * @typedef {SingleAdjustment | PairedAdjustment | SourcePositionedAdjustment} PartAdjustment
+ * @typedef {{
+ *   torso: SingleAdjustment,
+ *   clothes: SingleAdjustment,
+ *   face: SingleAdjustment,
+ *   eyes: PairedAdjustment,
+ *   eyebrows: PairedAdjustment,
+ *   nose: SingleAdjustment,
+ *   mouth: SingleAdjustment,
+ *   ears: PairedAdjustment,
+ *   hair: SingleAdjustment,
+ *   facialHair: SourcePositionedAdjustment,
+ * }} PartAdjustments
+ */
+
+/**
+ * @param {string} source
+ * @returns {SpriteStyle<DetailsLayers>}
+ */
+const singleLayer = (source) => ({ source, layers: [{ role: "details" }] });
 
 export const AVATAR_SPRITE_SIZE = 128;
 
+/** @type {SpriteParts} */
 export const AVATAR_SPRITE_PARTS = {
   torso: {
     category: "Torso",
     styles: {
-      torso: directLayer("Torso", { skin: "Skin", contour: "Contour" }),
+      torso: {
+        source: "Torso",
+        direct: true,
+        layers: [
+          { role: "skin", layer: "Skin" },
+          { role: "contour", layer: "Contour" },
+        ],
+      },
     },
   },
   clothes: {
     category: "Clothes",
     styles: {
-      shirt: directLayer("Clothes", { color: "Color", contour: "Contour" }),
+      shirt: {
+        source: "Clothes",
+        direct: true,
+        layers: [
+          { role: "color", layer: "Color" },
+          { role: "contour", layer: "Contour" },
+        ],
+      },
     },
   },
   face: {
@@ -75,19 +171,46 @@ export const AVATAR_SPRITE_PARTS = {
     category: "Mouths",
     styles: {
       happy: singleLayer("Happy"),
-      smile: layeredMouth("Smile", { tongue: "Tongue" }),
+      smile: {
+        source: "Smile",
+        layers: [
+          { role: "tongue", layer: "Tongue" },
+          { role: "contour", layer: "Contour" },
+        ],
+      },
       straight: singleLayer("Straight"),
       kiss: singleLayer("Kiss"),
       kawai: singleLayer("Kawai"),
       skull: singleLayer("Skull"),
-      frontTooth: layeredMouth("Front Tooth", { teeth: "Teeth" }),
-      teeth: layeredMouth("Teeth", { teeth: "Teeth" }),
+      frontTooth: {
+        source: "Front Tooth",
+        layers: [
+          { role: "teeth", layer: "Teeth" },
+          { role: "contour", layer: "Contour" },
+        ],
+      },
+      teeth: {
+        source: "Teeth",
+        layers: [
+          { role: "teeth", layer: "Teeth" },
+          { role: "contour", layer: "Contour" },
+        ],
+      },
       sad: singleLayer("Sad"),
       openMouth: singleLayer("Open mouth"),
-      lips: layeredMouth("Lips", { color: "Color" }),
+      lips: {
+        source: "Lips",
+        layers: [
+          { role: "color", layer: "Color" },
+          { role: "contour", layer: "Contour" },
+        ],
+      },
       angry: {
         source: "Angry",
-        layers: { teeth: "Teeth", details: "Angry" },
+        layers: [
+          { role: "teeth", layer: "Teeth" },
+          { role: "details", layer: "Angry" },
+        ],
       },
     },
   },
@@ -135,6 +258,7 @@ export const AVATAR_SPRITE_PARTS = {
 
 export const COLORABLE_EYE_TYPES = ["round", "lashes", "sparkle", "sleepy"];
 
+/** @type {PartAdjustments} */
 export const PART_ADJUSTMENTS = {
   torso: { positionStep: 0, rotationStep: 0, sizeStep: 0 },
   clothes: { positionStep: 0, rotationStep: 0, sizeStep: 0 },
@@ -187,38 +311,79 @@ export const PART_ADJUSTMENTS = {
   },
 };
 
+/** @param {AvatarPartId} partId */
 export function getAvatarSpriteTypes(partId) {
-  const part = AVATAR_SPRITE_PARTS[partId];
-  if (!part) throw new Error(`Unknown avatar sprite part: ${partId}`);
-  return Object.keys(part.styles);
+  return Object.keys(AVATAR_SPRITE_PARTS[partId].styles);
 }
 
+/**
+ * The sprite a part's style draws; none for a style that draws nothing.
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ * @returns {SpriteStyle | undefined}
+ */
+export function findSpriteStyle(partId, type) {
+  /** @type {Partial<Record<string, SpriteStyle>>} */
+  const styles = AVATAR_SPRITE_PARTS[partId].styles;
+  return styles[type];
+}
+
+/**
+ * @param {string} source
+ * @param {string} [contour]
+ * @returns {SpriteStyle<SkinLayers>}
+ */
 function layeredHead(source, contour = "Contour") {
-  return { source, layers: { skin: "Skin", contour } };
+  return {
+    source,
+    layers: [
+      { role: "skin", layer: "Skin" },
+      { role: "contour", layer: contour },
+    ],
+  };
 }
 
+/**
+ * @param {string} source
+ * @param {string} [iris]
+ * @returns {SpriteStyle<EyeLayers>}
+ */
 function layeredEyes(source, iris = "Iris") {
   return {
     source,
-    layers: { sclera: "Sclera", iris, contour: "Contour" },
+    layers: [
+      { role: "sclera", layer: "Sclera" },
+      { role: "iris", layer: iris },
+      { role: "contour", layer: "Contour" },
+    ],
   };
 }
 
-function layeredMouth(source, fill) {
-  return { source, layers: { ...fill, contour: "Contour" } };
-}
-
+/**
+ * @param {string} source
+ * @returns {SpriteStyle<SkinLayers>}
+ */
 function layeredSkin(source) {
-  return { source, layers: { skin: "Skin", contour: "Contour" } };
+  return {
+    source,
+    layers: [
+      { role: "skin", layer: "Skin" },
+      { role: "contour", layer: "Contour" },
+    ],
+  };
 }
 
+/**
+ * @param {string} source
+ * @param {string} [foreground]
+ * @returns {SpriteStyle<HairLayers>}
+ */
 function layeredHair(source, foreground = "Foregound") {
   return {
     source,
-    layers: { background: "Background", foreground },
+    layers: [
+      { role: "background", layer: "Background" },
+      { role: "foreground", layer: foreground },
+    ],
   };
-}
-
-function directLayer(source, layers) {
-  return { source, direct: true, layers };
 }

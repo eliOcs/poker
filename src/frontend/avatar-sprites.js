@@ -2,12 +2,26 @@ import {
   AVATAR_SPRITE_PARTS,
   AVATAR_SPRITE_SIZE,
   PART_ADJUSTMENTS,
+  findSpriteStyle,
 } from "./avatar-sprite-data.js";
 import {
   drawOvalFacePartPreview,
   getAlphaBounds,
 } from "./avatar-sprite-preview.js";
 import { getAvatarSpriteImage } from "./avatar-sprite-loader.js";
+
+/**
+ * @typedef {import('../shared/avatar.js').AvatarConfiguration} AvatarConfiguration
+ * @typedef {import('../shared/avatar.js').AvatarPartId} AvatarPartId
+ * @typedef {import('./avatar-sprite-data.js').SpriteStyle} SpriteStyle
+ * @typedef {import('./avatar-sprite-data.js').PartAdjustment} PartAdjustment
+ * @typedef {import('./avatar-sprite-data.js').SingleAdjustment} SingleAdjustment
+ * @typedef {import('./avatar-sprite-data.js').PairedAdjustment} PairedAdjustment
+ * @typedef {import('./avatar-sprite-data.js').SourcePositionedAdjustment} SourcePositionedAdjustment
+ * @typedef {import('./avatar-sprite-loader.js').SpriteDirection} SpriteDirection
+ * @typedef {import('./avatar-sprite-preview.js').Bounds} Bounds
+ * @typedef {{ type: string, position: number, size: number, horizontalPosition?: number, spacing?: number, rotation?: number }} AdjustablePart
+ */
 
 const PIXEL_SIZE = AVATAR_SPRITE_SIZE;
 const DARK = "#151522";
@@ -18,7 +32,9 @@ const SHARED_PREVIEW_SCALE_PARTS = new Set(["face", "nose"]);
 const FULL_SKIN_PREVIEW_PARTS = new Set(["eyes", "eyebrows", "nose", "mouth"]);
 const BEARD_TYPES = new Set(["neckbeard", "beard", "beardCurly"]);
 const OVAL_FACE_PREVIEW_PARTS = new Set(["ears", "hair", "facialHair"]);
+/** @type {Map<string, { x: number, y: number }>} */
 const spriteCenters = new Map();
+/** @type {Map<AvatarPartId, number>} */
 const sharedPreviewScales = new Map();
 const tintContext = createSpriteContext();
 // getAlphaBounds reads these back, so keep them on the CPU instead of the GPU.
@@ -38,7 +54,7 @@ function createSpriteContext(settings) {
 
 /**
  * @param {CanvasRenderingContext2D} context
- * @param {import('../shared/avatar.js').AvatarConfiguration} avatar
+ * @param {AvatarConfiguration} avatar
  */
 export function drawSpriteAvatar(context, avatar) {
   drawAdjustedPart(context, avatar, "torso");
@@ -57,8 +73,8 @@ export function drawSpriteAvatar(context, avatar) {
 
 /**
  * @param {CanvasRenderingContext2D} context
- * @param {import('../shared/avatar.js').AvatarConfiguration} avatar
- * @param {import('../shared/avatar.js').AvatarPartId} partId
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
  */
 export function drawSpritePart(context, avatar, partId) {
   drawAdjustedPart(context, avatar, partId);
@@ -66,12 +82,12 @@ export function drawSpritePart(context, avatar, partId) {
 
 /**
  * @param {CanvasRenderingContext2D} context
- * @param {import('../shared/avatar.js').AvatarConfiguration} avatar
- * @param {import('../shared/avatar.js').AvatarPartId} partId
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
  * @param {string} type
  */
 export function drawSpritePartPreview(context, avatar, partId, type) {
-  const sprite = AVATAR_SPRITE_PARTS[partId].styles[type];
+  const sprite = findSpriteStyle(partId, type);
 
   context.clearRect(0, 0, context.canvas.width, context.canvas.height);
   if (!sprite) {
@@ -124,6 +140,10 @@ export function drawSpritePartPreview(context, avatar, partId, type) {
   return true;
 }
 
+/**
+ * @param {AvatarPartId} partId
+ * @param {Bounds} bounds
+ */
 function getPreviewScale(partId, bounds) {
   const fitWidth = partId === "face" ? 92 : 86;
   const fitHeight = partId === "face" ? 60 : 52;
@@ -160,10 +180,15 @@ function getPreviewScale(partId, bounds) {
   return scale;
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
+ */
 function drawAdjustedPart(context, avatar, partId) {
+  /** @type {AdjustablePart} */
   const part = avatar[partId];
-  const partConfig = AVATAR_SPRITE_PARTS[partId];
-  if (!partConfig.styles[part.type]) return;
+  if (!findSpriteStyle(partId, part.type)) return;
   const adjustment = PART_ADJUSTMENTS[partId];
   if (adjustment.paired) {
     drawPairedPart(context, avatar, partId, part, adjustment);
@@ -177,13 +202,20 @@ function drawAdjustedPart(context, avatar, partId) {
   drawSinglePart(context, avatar, partId, part, adjustment);
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
+ * @param {AdjustablePart} part
+ * @param {SourcePositionedAdjustment} adjustment
+ */
 function drawSourcePositionedPart(context, avatar, partId, part, adjustment) {
-  const scale = 1 + (part.size ?? 0) * adjustment.sizeStep;
+  const scale = 1 + part.size * adjustment.sizeStep;
   context.save();
   context.translate(
     PIXEL_SIZE / 2 +
       (part.horizontalPosition ?? 0) * adjustment.horizontalPositionStep,
-    PIXEL_SIZE / 2 + (part.position ?? 0) * adjustment.positionStep,
+    PIXEL_SIZE / 2 + part.position * adjustment.positionStep,
   );
   context.scale(scale, scale);
   context.translate(-PIXEL_SIZE / 2, -PIXEL_SIZE / 2);
@@ -191,18 +223,25 @@ function drawSourcePositionedPart(context, avatar, partId, part, adjustment) {
   context.restore();
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
+ * @param {AdjustablePart} part
+ * @param {PairedAdjustment} adjustment
+ */
 function drawPairedPart(context, avatar, partId, part, adjustment) {
-  for (const direction of [-1, 1]) {
+  for (const direction of /** @type {const} */ ([-1, 1])) {
     const center = getPartCenter(partId, part.type, direction);
     context.save();
     context.translate(
       center.x + direction * (part.spacing ?? 0) * adjustment.spacingStep,
-      center.y + (part.position ?? 0) * adjustment.positionStep,
+      center.y + part.position * adjustment.positionStep,
     );
     context.rotate(
       direction * ((part.rotation ?? 0) * adjustment.rotationStep),
     );
-    const scale = 1 + (part.size ?? 0) * adjustment.sizeStep;
+    const scale = 1 + part.size * adjustment.sizeStep;
     context.scale(scale, scale);
     context.translate(-center.x, -center.y);
     drawPartLayers(context, avatar, partId, direction);
@@ -210,28 +249,41 @@ function drawPairedPart(context, avatar, partId, part, adjustment) {
   }
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
+ * @param {AdjustablePart} part
+ * @param {SingleAdjustment} adjustment
+ */
 function drawSinglePart(context, avatar, partId, part, adjustment) {
   const center = getPartCenter(partId, part.type, 0);
   context.save();
   context.translate(
     center.x +
       (part.horizontalPosition ?? 0) * (adjustment.horizontalPositionStep ?? 0),
-    center.y + (part.position ?? 0) * adjustment.positionStep,
+    center.y + part.position * adjustment.positionStep,
   );
   context.rotate((part.rotation ?? 0) * adjustment.rotationStep);
-  const scale = 1 + (part.size ?? 0) * adjustment.sizeStep;
+  const scale = 1 + part.size * adjustment.sizeStep;
   context.scale(scale, scale);
   context.translate(-center.x, -center.y);
   drawPartLayers(context, avatar, partId);
   context.restore();
 }
 
+/**
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ * @param {SpriteDirection} direction
+ */
 function getPartCenter(partId, type, direction) {
   const id = `${partId}/${type}/${direction}`;
   const cached = spriteCenters.get(id);
   if (cached) return cached;
 
-  const sprite = AVATAR_SPRITE_PARTS[partId].styles[type];
+  // Only parts with a sprite for their style are drawn.
+  const sprite = /** @type {SpriteStyle} */ (findSpriteStyle(partId, type));
   const context = boundsContext;
   context.clearRect(0, 0, PIXEL_SIZE, PIXEL_SIZE);
   drawSpriteBoundsLayers(context, partId, type, sprite);
@@ -250,18 +302,33 @@ function getPartCenter(partId, type, direction) {
   return center;
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ * @param {SpriteStyle} sprite
+ */
 function drawSpriteBoundsLayers(context, partId, type, sprite) {
-  for (const role of Object.keys(sprite.layers)) {
+  for (const { role } of sprite.layers) {
     for (const { image } of getSpriteLayerImages(partId, type, role)) {
       context.drawImage(image, 0, 0);
     }
   }
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
+ * @param {SpriteDirection} [direction]
+ */
 function drawPartLayers(context, avatar, partId, direction = 0) {
   const part = avatar[partId];
-  const sprite = AVATAR_SPRITE_PARTS[partId].styles[part.type];
-  for (const role of Object.keys(sprite.layers)) {
+  // Only parts with a sprite for their style are drawn.
+  const sprite = /** @type {SpriteStyle} */ (
+    findSpriteStyle(partId, part.type)
+  );
+  for (const { role } of sprite.layers) {
     for (const layer of getSpriteLayerImages(
       partId,
       part.type,
@@ -278,8 +345,15 @@ function drawPartLayers(context, avatar, partId, direction = 0) {
   }
 }
 
+/**
+ * @param {AvatarPartId} partId
+ * @param {string} type
+ * @param {string} role
+ * @param {SpriteDirection} [direction]
+ */
 function getSpriteLayerImages(partId, type, role, direction = 0) {
   const part = AVATAR_SPRITE_PARTS[partId];
+  /** @type {SpriteDirection[]} */
   const directions = part.splitHorizontally
     ? direction === 0
       ? [-1, 1]
@@ -291,6 +365,12 @@ function getSpriteLayerImages(partId, type, role, direction = 0) {
   }));
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {HTMLImageElement} image
+ * @param {string} color
+ * @param {SpriteDirection} direction
+ */
 function drawTintedLayer(context, image, color, direction) {
   tintContext.clearRect(0, 0, PIXEL_SIZE, PIXEL_SIZE);
   tintContext.globalCompositeOperation = "source-over";
@@ -330,36 +410,67 @@ function drawTintedLayer(context, image, color, direction) {
   }
 }
 
+/**
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
+ * @param {string} role
+ */
 function getLayerColor(avatar, partId, role) {
   if (role === "skin" || partId === "nose") {
     return getSkinLayerColor(avatar.face.color, partId);
   }
   if (WHITE_LAYER_ROLES.has(role)) return WHITE;
   if (role === "iris") return avatar.eyes.color;
-  if (["background", "foreground"].includes(role)) {
-    return getHairLayerColor(avatar[partId].color, role);
+  if (role === "background" || role === "foreground") {
+    // Only hair and facial hair have background and foreground layers.
+    const hair = avatar[/** @type {"hair" | "facialHair"} */ (partId)];
+    return getHairLayerColor(hair.color, role);
   }
   if (role === "color") return getColorLayerColor(avatar, partId);
   if (role === "tongue") return ACCENT;
   if (role === "contour") return getContourLayerColor(avatar, partId);
-  if (["eyebrows", "hair", "facialHair"].includes(partId)) {
+  return getPartColor(avatar, partId);
+}
+
+/**
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
+ */
+function getPartColor(avatar, partId) {
+  if (partId === "eyebrows" || partId === "hair" || partId === "facialHair") {
     return avatar[partId].color;
   }
   return DARK;
 }
 
+/**
+ * @param {string} color
+ * @param {AvatarPartId} partId
+ */
 function getSkinLayerColor(color, partId) {
   return partId === "nose" ? shade(color, -34) : color;
 }
 
+/**
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
+ */
 function getColorLayerColor(avatar, partId) {
   return partId === "clothes" ? avatar.clothes.color : ACCENT;
 }
 
+/**
+ * @param {string} color
+ * @param {"background" | "foreground"} role
+ */
 function getHairLayerColor(color, role) {
   return role === "foreground" ? shade(color, 24) : color;
 }
 
+/**
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarPartId} partId
+ */
 function getContourLayerColor(avatar, partId) {
   if (partId === "clothes") return shade(avatar.clothes.color, -34);
   if (["face", "ears", "torso"].includes(partId)) {
@@ -368,11 +479,16 @@ function getContourLayerColor(avatar, partId) {
   return DARK;
 }
 
+/**
+ * @param {CanvasRenderingContext2D} context
+ * @param {string} color
+ */
 function drawPreviewSkin(context, color) {
   context.fillStyle = color;
   context.fillRect(0, 0, context.canvas.width, context.canvas.height);
 }
 
+/** @param {CanvasRenderingContext2D} context */
 function drawEmptyPreview(context) {
   context.strokeStyle = "#777781";
   context.lineWidth = 5;
@@ -382,6 +498,10 @@ function drawEmptyPreview(context) {
   context.stroke();
 }
 
+/**
+ * @param {string} color
+ * @param {number} amount
+ */
 function shade(color, amount) {
   const value = Number.parseInt(color.slice(1), 16);
   const red = Math.max(0, Math.min(255, (value >> 16) + amount));

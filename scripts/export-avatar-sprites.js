@@ -18,7 +18,7 @@ for (const [partId, part] of Object.entries(AVATAR_SPRITE_PARTS)) {
 
   for (const [type, sprite] of Object.entries(part.styles)) {
     if (!sprite) continue;
-    for (const [role, layer] of Object.entries(sprite.layers)) {
+    for (const { role, layer } of sprite.layers) {
       exports.push({
         category: part.category,
         style: sprite.source,

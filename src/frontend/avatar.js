@@ -5,6 +5,14 @@ import { loadPlayerAvatar } from "./avatar-loader.js";
 import { loadAvatarSprites } from "./avatar-sprite-loader.js";
 import { ICONS } from "./icons.js";
 
+/**
+ * @typedef {import('../shared/avatar.js').AvatarConfiguration} AvatarConfiguration
+ * @typedef {{ generation: number } & (
+ *   | { avatar: AvatarConfiguration, playerId?: undefined, revision?: undefined }
+ *   | { avatar?: undefined, playerId: string, revision: string }
+ * )} AvatarLoad
+ */
+
 class Avatar extends LitElement {
   createRenderRoot() {
     return this;
@@ -21,14 +29,17 @@ class Avatar extends LitElement {
 
   constructor() {
     super();
+    /** @type {string|undefined} */
     this.playerId = undefined;
+    /** @type {string|undefined} */
     this.revision = undefined;
     this.label = "Player avatar";
-    /** @type {import('../shared/avatar.js').AvatarConfiguration|undefined} */
+    /** @type {AvatarConfiguration|undefined} */
     this.avatar = undefined;
     this._loadGeneration = 0;
   }
 
+  /** @param {import('lit').PropertyValues<Avatar>} changedProperties */
   updated(changedProperties) {
     if (
       !changedProperties.has("playerId") &&
@@ -45,9 +56,7 @@ class Avatar extends LitElement {
     if (!request) return;
 
     try {
-      const avatar =
-        request.avatar ??
-        (await loadPlayerAvatar(request.playerId, request.revision));
+      const avatar = await loadRequestedAvatar(request);
       await loadAvatarSprites(avatar);
       if (!isCurrentLoad(this, request)) return;
       drawLoadedAvatar(this, avatar, request);
@@ -72,6 +81,10 @@ class Avatar extends LitElement {
   }
 }
 
+/**
+ * @param {Avatar} avatar
+ * @returns {AvatarLoad|undefined}
+ */
 function beginAvatarLoad(avatar) {
   const generation = ++avatar._loadGeneration;
   if (avatar.avatar) {
@@ -85,10 +98,25 @@ function beginAvatarLoad(avatar) {
   };
 }
 
+/** @param {AvatarLoad} request */
+function loadRequestedAvatar(request) {
+  if (request.avatar) return Promise.resolve(request.avatar);
+  return loadPlayerAvatar(request.playerId, request.revision);
+}
+
+/**
+ * @param {Avatar} avatar
+ * @param {AvatarLoad} request
+ */
 function isCurrentLoad(avatar, request) {
   return request.generation === avatar._loadGeneration;
 }
 
+/**
+ * @param {Avatar} avatarElement
+ * @param {AvatarConfiguration} avatar
+ * @param {AvatarLoad} request
+ */
 function drawLoadedAvatar(avatarElement, avatar, request) {
   const canvas = avatarElement.querySelector("canvas");
   if (!(canvas instanceof HTMLCanvasElement)) {
@@ -103,6 +131,10 @@ function drawLoadedAvatar(avatarElement, avatar, request) {
   else delete canvas.dataset.revision;
 }
 
+/**
+ * @param {Avatar} avatar
+ * @param {unknown} error
+ */
 function reportAvatarError(avatar, error) {
   const canvas = avatar.querySelector("canvas");
   if (canvas instanceof HTMLCanvasElement) {
