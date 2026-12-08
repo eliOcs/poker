@@ -11,7 +11,75 @@ import { getLeavingCards } from "./leaving-cards.js";
 import "./card.js";
 import "./chips.js";
 import "./avatar.js";
-/** @typedef {(seat: any) => boolean} SeatClassCondition */
+
+/**
+ * @typedef {import('../backend/poker/types.js').Cents} Cents
+ * @typedef {import('../backend/poker/deck.js').Card} Card
+ * @typedef {Card | typeof import('../backend/poker/deck.js').HIDDEN} SeatCard
+ */
+
+/**
+ * What a seat displays about its player, common to live tables
+ * (`ViewSeat`), hand history (`HistoryViewSeat`) and lessons (`LearnSeat`).
+ * @typedef {object} OccupiedSeatBase
+ * @property {false} empty
+ * @property {{ id?: string, name?: string, avatarRevision?: string, bot?: true }} player
+ * @property {Cents} stack
+ * @property {Cents} [bet]
+ * @property {SeatCard[]} cards
+ * @property {boolean} folded
+ * @property {boolean} allIn
+ * @property {boolean} sittingOut
+ * @property {boolean} disconnected
+ * @property {boolean} isActing
+ * @property {string} [lastAction]
+ * @property {Cents} [handResult]
+ * @property {boolean} [isWinner]
+ * @property {string} [handRank]
+ * @property {Card[]} [winningCards]
+ * @property {number} [bustedPosition]
+ */
+
+/**
+ * Hand history shows how the hand ended for a seat.
+ * @typedef {{ netResult: Cents, endingStack: Cents } | { netResult?: undefined, endingStack?: undefined }} SeatOutcome
+ */
+
+/**
+ * Only the viewer's own seat offers the show-or-muck choice.
+ * @typedef {{ isCurrentPlayer: boolean, cardChoice?: undefined } | { isCurrentPlayer: true, cardChoice?: import('../backend/poker/player-view.js').CardChoiceView }} SeatOwner
+ */
+
+/**
+ * @typedef {OccupiedSeatBase & SeatOutcome & SeatOwner} OccupiedSeatData
+ * @typedef {{ empty: true } | OccupiedSeatData} SeatData
+ */
+
+/**
+ * A seat from any view the table renders. Render helpers take `SeatData`, so
+ * a backend seat that stops fitting it fails to compile where it is passed.
+ * @typedef {import('../backend/poker/player-view.js').ViewSeat | import('../backend/poker/hand-history/view.js').HistoryViewSeat | import('../backend/learn-types.js').LearnSeat} RenderedSeat
+ */
+
+/**
+ * @param {RenderedSeat|undefined} seat
+ * @returns {SeatCard[]|undefined}
+ */
+function cardsOf(seat) {
+  return seat?.empty === false ? seat.cards : undefined;
+}
+
+/** @param {SeatData|undefined} seat */
+function cardChoiceOf(seat) {
+  return seat?.empty === false ? seat.cardChoice : undefined;
+}
+
+/** @param {number|undefined} frame */
+function cancelFrame(frame) {
+  if (frame !== undefined) cancelAnimationFrame(frame);
+}
+
+/** @typedef {(seat: OccupiedSeatData) => boolean} SeatClassCondition */
 
 // Hole cards arrive one at a time around the table.
 const DEAL_STEP_MS = 60;
@@ -38,6 +106,7 @@ class Seat extends LitElement {
 
   constructor() {
     super();
+    /** @type {RenderedSeat|undefined} */
     this.seat = undefined;
     /** @type {import('../shared/avatar.js').AvatarConfiguration|undefined} */
     this.avatar = undefined;
@@ -47,18 +116,25 @@ class Seat extends LitElement {
     this.isButton = false;
     this.noAnimation = false;
     this.displayBigBlind = 0;
+    /** @type {number|undefined} Seconds left on a called clock */
     this.clockRemaining = undefined;
     this.hideBet = false;
     this.settingsEnabled = true;
-    /** @type {string[]|undefined} Cards leaving as the hand is cleared */
+    /** @type {SeatCard[]|undefined} Cards leaving as the hand is cleared */
     this._leavingCards = undefined;
     /** Counts the hands whose cards have left; each gets new card elements */
     this._cardSet = 0;
+    /** @type {string|undefined} */
     this._activeEmote = undefined;
+    /** @type {ReturnType<typeof setTimeout>|undefined} */
     this._emoteTimer = undefined;
+    /** @type {number|undefined} */
     this._emoteFrame = undefined;
+    /** @type {string|undefined} */
     this._activeChat = undefined;
+    /** @type {ReturnType<typeof setTimeout>|undefined} */
     this._chatTimer = undefined;
+    /** @type {number|undefined} */
     this._chatFrame = undefined;
     this._handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") this._clearBubbles();
@@ -81,66 +157,69 @@ class Seat extends LitElement {
 
   /** @type {[string, SeatClassCondition][]} */
   static _seatClassStates = [
-    ["empty", (s) => !s || s.empty],
-    ["acting", (s) => s?.isActing],
-    ["folded", (s) => s?.folded],
-    ["all-in", (s) => s?.allIn],
-    [
-      "sitting-out",
-      (s) => s?.sittingOut && (s?.bustedPosition ?? undefined) === undefined,
-    ],
-    ["busted", (s) => (s?.bustedPosition ?? undefined) !== undefined],
-    ["disconnected", (s) => s?.disconnected],
-    ["current-player", (s) => s?.isCurrentPlayer],
+    ["acting", (s) => s.isActing],
+    ["folded", (s) => s.folded],
+    ["all-in", (s) => s.allIn],
+    ["sitting-out", (s) => s.sittingOut && s.bustedPosition === undefined],
+    ["busted", (s) => s.bustedPosition !== undefined],
+    ["disconnected", (s) => s.disconnected],
+    ["current-player", (s) => s.isCurrentPlayer],
     [
       "winner",
-      (s) => Boolean(s?.isWinner) || (s?.netResult ?? s?.handResult) > 0,
+      (s) => Boolean(s.isWinner) || (s.netResult ?? s.handResult ?? 0) > 0,
     ],
   ];
 
+  /** @param {import('lit').PropertyValues<Seat>} changedProperties */
   willUpdate(changedProperties) {
     if (!changedProperties.has("seat") || this.noAnimation) return;
     // Only the update that clears the cards starts them leaving; any later
     // one ends it, even if the animation never got to run.
     const wasLeaving = Boolean(this._leavingCards);
     this._leavingCards = getLeavingCards(
-      changedProperties.get("seat")?.cards,
-      this.seat?.cards,
+      cardsOf(changedProperties.get("seat")),
+      cardsOf(this.seat),
     );
     if (wasLeaving && !this._leavingCards) this._cardSet++;
   }
 
+  /** @param {import('lit').PropertyValues<Seat>} changedProperties */
   updated(changedProperties) {
-    if (!["seat", "settingsEnabled"].some((key) => changedProperties.has(key)))
+    if (
+      !changedProperties.has("seat") &&
+      !changedProperties.has("settingsEnabled")
+    )
       return;
-    const isEmpty = !this.seat || this.seat.empty;
+    const seat = this.seat?.empty === false ? this.seat : undefined;
+    this.classList.toggle("empty", !seat);
     for (const [cls, condition] of Seat._seatClassStates) {
-      this.classList.toggle(
-        cls,
-        cls === "empty" ? isEmpty : !isEmpty && condition(this.seat),
-      );
+      this.classList.toggle(cls, seat !== undefined && condition(seat));
     }
   }
 
   _clearBubbles() {
     clearTimeout(this._emoteTimer);
     clearTimeout(this._chatTimer);
-    cancelAnimationFrame(this._emoteFrame);
-    cancelAnimationFrame(this._chatFrame);
+    cancelFrame(this._emoteFrame);
+    cancelFrame(this._chatFrame);
     this._activeEmote = undefined;
     this._activeChat = undefined;
     this.requestUpdate();
   }
 
+  /**
+   * @param {string} value
+   * @param {"emote" | "chat"} kind
+   */
   _showBubble(value, kind) {
     if (document.visibilityState === "hidden" || !this.isConnected) return;
     const timerKey = kind === "emote" ? "_emoteTimer" : "_chatTimer";
     const frameKey = kind === "emote" ? "_emoteFrame" : "_chatFrame";
     const stateKey = kind === "emote" ? "_activeEmote" : "_activeChat";
-    const text = String(value ?? "").trim();
+    const text = value.trim();
     if (!text) return;
     clearTimeout(this[timerKey]);
-    cancelAnimationFrame(this[frameKey]);
+    cancelFrame(this[frameKey]);
     this[stateKey] = undefined;
     this.requestUpdate();
     this[frameKey] = requestAnimationFrame(() => {
@@ -155,17 +234,19 @@ class Seat extends LitElement {
     });
   }
 
+  /** @param {string} emoji */
   showEmote(emoji) {
     this._showBubble(emoji, "emote");
   }
+  /** @param {string} message */
   showChat(message) {
     this._showBubble(message, "chat");
   }
 
-  _getStatusLabel() {
-    const s = this.seat;
+  /** @param {OccupiedSeatData} s */
+  _getStatusLabel(s) {
     if (s.disconnected) return { label: "DISCONNECTED", isStatus: true };
-    if ((s.bustedPosition ?? undefined) !== undefined) {
+    if (s.bustedPosition !== undefined) {
       return { label: formatPosition(s.bustedPosition), isStatus: true };
     }
     if (s.sittingOut) return { label: "SITTING OUT", isStatus: true };
@@ -175,40 +256,42 @@ class Seat extends LitElement {
     return;
   }
 
-  _renderStatusOrAction() {
-    if ((this.seat.bustedPosition ?? undefined) !== undefined) {
+  /** @param {OccupiedSeatData} seat */
+  _renderStatusOrAction(seat) {
+    if (seat.bustedPosition !== undefined) {
       return html`<div class="status-label">
-        ${formatPosition(this.seat.bustedPosition)}
+        ${formatPosition(seat.bustedPosition)}
       </div>`;
     }
-    if ((this.seat.handResult ?? this.seat.netResult) !== undefined) return "";
-    const status = this._getStatusLabel();
+    if ((seat.handResult ?? seat.netResult) !== undefined) return "";
+    const status = this._getStatusLabel(seat);
     if (!status) return "";
     return status.isStatus
       ? html`<div class="status-label">${status.label}</div>`
       : html`<div class="last-action">${status.label}</div>`;
   }
 
-  _renderStackOrResult() {
-    if ((this.seat.bustedPosition ?? undefined) !== undefined) {
+  /** @param {OccupiedSeatData} seat */
+  _renderStackOrResult(seat) {
+    if (seat.bustedPosition !== undefined) {
       return "";
     }
-    if ((this.seat.netResult ?? undefined) !== undefined) {
+    if (seat.netResult !== undefined) {
       return html`
-        <div class="hand-result ${getResultClass(this.seat.netResult)}">
-          ${formatHandResult(this.seat.netResult, this.displayBigBlind)}
+        <div class="hand-result ${getResultClass(seat.netResult)}">
+          ${formatHandResult(seat.netResult, this.displayBigBlind)}
         </div>
         <div class="stack ending-stack">
-          ${formatAmount(this.seat.endingStack, this.displayBigBlind)}
+          ${formatAmount(seat.endingStack, this.displayBigBlind)}
         </div>
       `;
     }
-    return (this.seat.handResult ?? undefined) !== undefined
-      ? html`<div class="hand-result ${getResultClass(this.seat.handResult)}">
-          ${formatHandResult(this.seat.handResult, this.displayBigBlind)}
+    return seat.handResult !== undefined
+      ? html`<div class="hand-result ${getResultClass(seat.handResult)}">
+          ${formatHandResult(seat.handResult, this.displayBigBlind)}
         </div>`
       : html`<div class="stack">
-          ${formatAmount(this.seat.stack, this.displayBigBlind)}
+          ${formatAmount(seat.stack, this.displayBigBlind)}
         </div>`;
   }
 
@@ -232,37 +315,40 @@ class Seat extends LitElement {
         >`
       : "";
   }
-  _renderHandRank() {
-    return this.seat.handRank &&
-      !this.seat.isCurrentPlayer &&
-      !this.seat.lastAction &&
-      (this.seat.netResult ?? undefined) === undefined
-      ? html`<div class="hand-rank">${this.seat.handRank}</div>`
+  /** @param {OccupiedSeatData} seat */
+  _renderHandRank(seat) {
+    return seat.handRank &&
+      !seat.isCurrentPlayer &&
+      !seat.lastAction &&
+      seat.netResult === undefined
+      ? html`<div class="hand-rank">${seat.handRank}</div>`
       : "";
   }
 
-  _renderBetIndicator() {
-    return this.seat.bet > 0 && !this.hideBet
+  /** @param {OccupiedSeatData} seat */
+  _renderBetIndicator(seat) {
+    return seat.bet && seat.bet > 0 && !this.hideBet
       ? html`<div class="bet-indicator">
-          <phg-chips .amount=${this.seat.bet}></phg-chips>
-          ${formatAmount(this.seat.bet, this.displayBigBlind)}
+          <phg-chips .amount=${seat.bet}></phg-chips>
+          ${formatAmount(seat.bet, this.displayBigBlind)}
         </div>`
       : "";
   }
 
-  _renderPlayerInfo() {
-    const player = this.seat.player;
+  /** @param {OccupiedSeatData} seat */
+  _renderPlayerInfo(seat) {
+    const { player } = seat;
     return html`<div class="player-info">
       <phg-avatar
         .avatar=${this.avatar}
-        .playerId=${player?.id}
-        .revision=${player?.avatarRevision}
-        .label=${`${player?.name ?? "Player"}'s avatar`}
+        .playerId=${player.id}
+        .revision=${player.avatarRevision}
+        .label=${`${player.name ?? "Player"}'s avatar`}
       ></phg-avatar>
       <span class="player-name"
-        >${player?.name ?? `Seat ${this.seatNumber + 1}`}</span
+        >${player.name ?? `Seat ${this.seatNumber + 1}`}</span
       >
-      ${player?.bot ? html`<span class="bot-badge">Bot</span>` : ""}
+      ${player.bot ? html`<span class="bot-badge">Bot</span>` : ""}
     </div>`;
   }
 
@@ -272,7 +358,7 @@ class Seat extends LitElement {
    * @param {0 | 1} index
    */
   _toggleShowCard(index) {
-    if (!this.seat?.cardChoice?.open) return;
+    if (!cardChoiceOf(this.seat)?.open) return;
     this.dispatchEvent(
       new CustomEvent("toggle-show-card", {
         bubbles: true,
@@ -307,11 +393,12 @@ class Seat extends LitElement {
    * Marks which cards the player shows, and while the choice is open
    * the card element itself becomes the toggle, so it is never replaced and
    * never replays its deal animation.
-   * @param {string} card
+   * @param {OccupiedSeatData} seat
+   * @param {SeatCard} card
    * @param {0 | 1} index
    */
-  _renderHoleCard(card, index) {
-    const choice = getHoleCardState(card, this.seat.cardChoice, index);
+  _renderHoleCard(seat, card, index) {
+    const choice = getHoleCardState(card, seat.cardChoice, index);
     return html`<phg-card
       class=${choice.className}
       role=${choice.toggle?.role ?? nothing}
@@ -326,7 +413,7 @@ class Seat extends LitElement {
       }}
       .card=${choice.card}
       style=${this._dealDelay(index)}
-      ?winning=${this.seat.winningCards?.includes(card)}
+      ?winning=${seat.winningCards?.some((winning) => winning === card)}
       ?noAnimation=${this.noAnimation}
       size="large"
     ></phg-card>`;
@@ -335,15 +422,18 @@ class Seat extends LitElement {
   /**
    * The seat's hole cards. When the hand is cleared away they turn face down,
    * then go; the same card elements do it, so they flip rather than redeal.
+   * @param {OccupiedSeatData} seat
    */
-  _renderHoleCards() {
+  _renderHoleCards(seat) {
     const leaving = this._leavingCards;
-    const shown = leaving ?? this.seat.cards;
-    const cards = leaving ? leaving.map(() => "??") : this.seat.cards;
-    const classes = `hole-cards ${shown?.some((card) => card !== "??") ? "revealed" : ""} ${leaving ? "leaving" : ""}`;
+    const shown = leaving ?? seat.cards;
+    const cards = leaving
+      ? leaving.map(() => /** @type {const} */ ("??"))
+      : seat.cards;
+    const classes = `hole-cards ${shown.some((card) => card !== "??") ? "revealed" : ""} ${leaving ? "leaving" : ""}`;
     // Hold'em deals two hole cards.
-    const content = cards?.map((card, index) =>
-      this._renderHoleCard(card, /** @type {0 | 1} */ (index)),
+    const content = cards.map((card, index) =>
+      this._renderHoleCard(seat, card, /** @type {0 | 1} */ (index)),
     );
     const handleLeft = (/** @type {AnimationEvent} */ event) => {
       if (event.animationName !== "leave-table") return;
@@ -364,8 +454,9 @@ class Seat extends LitElement {
    * Your own player panel opens settings. It is a button of its own over the
    * panel, so clicking your cards or chips does not open settings.
    */
-  _renderSettingsButton() {
-    if (!this.settingsEnabled || !this.seat?.isCurrentPlayer) return "";
+  /** @param {OccupiedSeatData} seat */
+  _renderSettingsButton(seat) {
+    if (!this.settingsEnabled || !seat.isCurrentPlayer) return "";
     return html`<button
       type="button"
       class="seat-settings"
@@ -377,15 +468,16 @@ class Seat extends LitElement {
   }
 
   render() {
-    if (!this.seat || this.seat.empty) return "";
+    const seat = this.seat;
+    if (!seat || seat.empty) return "";
 
     return html`
       <div class="seat-content">
-        ${this._renderPlayerInfo()} ${this._renderStackOrResult()}
-        ${this._renderClock()} ${this._renderStatusOrAction()}
-        ${this._renderHandRank()} ${this._renderHoleCards()}
+        ${this._renderPlayerInfo(seat)} ${this._renderStackOrResult(seat)}
+        ${this._renderClock()} ${this._renderStatusOrAction(seat)}
+        ${this._renderHandRank(seat)} ${this._renderHoleCards(seat)}
       </div>
-      ${this._renderSettingsButton()}
+      ${this._renderSettingsButton(seat)}
       ${
         this._activeEmote
           ? html`<div class="emote-bubble">${this._activeEmote}</div>`
@@ -396,7 +488,7 @@ class Seat extends LitElement {
           ? html`<div class="chat-bubble">${this._activeChat}</div>`
           : ""
       }
-      ${this._renderBetIndicator()} ${this._renderDealerButton()}
+      ${this._renderBetIndicator(seat)} ${this._renderDealerButton()}
     `;
   }
 }

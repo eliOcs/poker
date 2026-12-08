@@ -61,11 +61,22 @@ export { processGameFlow } from "./game-flow.js";
  */
 
 /**
- * @typedef {object} WinnerMessage
- * @property {string} [playerName] - Winner's player name/ID (absent for split pots)
+ * @typedef {object} PotWon
+ * @property {false} isSplit
+ * @property {string} playerName - Winner's player name/ID
  * @property {string} [handRank] - Winning hand description (absent if won by fold)
  * @property {Cents} amount - Amount won
- * @property {boolean} isSplit - True when multiple players split the pot
+ */
+
+/**
+ * @typedef {object} PotSplit
+ * @property {true} isSplit
+ * @property {string} handRank - The hand the winners share
+ * @property {Cents} amount - Amount split
+ */
+
+/**
+ * @typedef {PotWon | PotSplit} WinnerMessage
  */
 
 /**
@@ -80,7 +91,7 @@ export { processGameFlow } from "./game-flow.js";
  * @property {number} breakTicks - Ticks elapsed in current break
  * @property {string|undefined} startTime - Tournament start time (ISO string)
  * @property {number} initialStack - Starting stack for each player
- * @property {number|undefined} winner - Seat index of tournament winner (undefined if ongoing)
+ * @property {import('./seat-index.js').SeatIndex|undefined} winner - Seat of the tournament winner (undefined if ongoing)
  * @property {Cents} buyIn - Buy-in amount in cents
  * @property {import('../../shared/tournament.js').BlindLevel[]} blindLevels
  * @property {number} levelDurationTicks

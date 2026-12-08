@@ -11,6 +11,7 @@ import { formatCurrency } from "./currency.js";
  * @property {TournamentView} [tournament]
  */
 
+/** @type {Partial<Record<number, string>>} */
 const TABLE_SIZE_LABELS = { 2: "Heads-Up", 6: "6-Max", 9: "Full Ring" };
 
 /**

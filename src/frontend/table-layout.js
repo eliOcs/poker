@@ -1,6 +1,10 @@
 import { findOwnSeatIndex } from "./seat-utils.js";
 
-/** Keep seat identity independent of its position around the local player. */
+/**
+ * Keep seat identity independent of its position around the local player.
+ * @param {number} index
+ * @param {Parameters<typeof findOwnSeatIndex>[0]} seats
+ */
 export function visualSeat(index, seats) {
   const hero = findOwnSeatIndex(seats) ?? 0;
   return (index - hero + seats.length) % seats.length;

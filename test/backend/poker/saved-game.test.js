@@ -14,6 +14,7 @@ import {
   saveLeavingMemory,
 } from "../../../src/backend/poker/saved-game.js";
 import { createHeadsUpGame, runClock, spectatorView } from "./test-helpers.js";
+import { FIRST_SEAT } from "../../../src/backend/poker/seat-index.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
 import { shouldTickBeRunning } from "../../../src/backend/poker/game-tick.js";
 import { createTempDataDir, restoreDataDir } from "../temp-data-dir.js";
@@ -70,6 +71,15 @@ describe("saved games", () => {
       JSON.parse(JSON.stringify(expected)),
     );
     assert.equal(existsSync(`${savedFile(game.id)}.tmp`), false);
+  });
+
+  it("brings back a finished Sit & Go with its winner", () => {
+    const game = sitAndGo();
+    game.tournament.winner = FIRST_SEAT;
+
+    saveGame(game);
+
+    assert.equal(loadSavedGame(game.id)?.tournament?.winner, 0);
   });
 
   it("keeps the bots at a bot table connected and deals on", (t) => {

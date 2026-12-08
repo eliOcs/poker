@@ -82,8 +82,8 @@ export function createGame(overrides = {}) {
     blinds: { ante: 0, small: 25, big: 50 },
     board: { cards: [] },
     hand: { phase: "waiting", collectedPot: 0, currentBet: 0 },
-    countdown: null,
-    winnerMessage: null,
+    countdown: undefined,
+    winnerMessage: undefined,
     rankings: [],
     tickMs: 1000,
     seats: emptyTableSeats(),
@@ -118,9 +118,9 @@ export function createPlayer(name, overrides = {}) {
       : [],
     isCurrentPlayer: false,
     isActing: false,
-    lastAction: null,
-    handResult: null,
-    handRank: null,
+    lastAction: undefined,
+    handResult: undefined,
+    handRank: undefined,
     ...overrides,
   };
 }

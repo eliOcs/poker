@@ -40,7 +40,7 @@ import { toSeatNumber } from "../seat-index.js";
  * @property {number} ante_amount
  * @property {Array<{ id: string, seat: import('../seat-index.js').SeatNumber, name: string|null, starting_stack: number, is_sitting_out?: boolean|null }>} players
  * @property {OHHHand['rounds']} rounds
- * @property {Array<{ number: number, amount: number, winning_hand: string|null, winning_cards: string[]|null, player_wins: Array<{ player_id: string, win_amount: number, contributed_rake: number }> }>} pots
+ * @property {Array<{ number: number, amount: number, winning_hand: string|null, winning_cards: import("../deck.js").Card[]|null, player_wins: Array<{ player_id: string, win_amount: number, contributed_rake: number }> }>} pots
  * @property {boolean} [tournament]
  * @property {OHHHand['tournament_info']} [tournament_info]
  */

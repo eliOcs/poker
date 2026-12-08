@@ -310,6 +310,54 @@ describe("hand-history-view", function () {
       assert.strictEqual(view.seats[1].handRank, undefined);
     });
 
+    it("leaves out the hand rank of a split pot whose file names no winning hand", function () {
+      const hand = createTestHand({
+        players: [
+          { id: "player1", seat: 0, name: "Alice", starting_stack: 1000 },
+          { id: "player2", seat: 1, name: "Bob", starting_stack: 1000 },
+        ],
+        rounds: [
+          {
+            id: 0,
+            street: "Preflop",
+            actions: [
+              {
+                action_number: 1,
+                player_id: "player1",
+                action: "Bet",
+                amount: 100,
+              },
+              {
+                action_number: 2,
+                player_id: "player2",
+                action: "Call",
+                amount: 100,
+              },
+            ],
+          },
+        ],
+        pots: [
+          {
+            number: 0,
+            amount: 200,
+            winning_hand: null,
+            player_wins: [
+              { player_id: "player1", win_amount: 100, contributed_rake: 0 },
+              { player_id: "player2", win_amount: 100, contributed_rake: 0 },
+            ],
+          },
+        ],
+      });
+
+      const filtered = HandHistory.filterHandForPlayer(hand, "player1");
+      const view = HandHistory.getHandView(filtered, "player1");
+
+      assert.deepStrictEqual(view.winnerMessage, {
+        isSplit: true,
+        amount: 20000,
+      });
+    });
+
     it("returns isSplit=true and no playerName for split pots", function () {
       // Regression test: split pots used to show only the first winner's name
       // (e.g. "Angel wins!") instead of indicating a split.

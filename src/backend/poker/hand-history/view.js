@@ -48,7 +48,7 @@ import { HIDDEN } from "../deck.js";
  * @property {number} number
  * @property {Cents} amount
  * @property {string|null} winning_hand
- * @property {string[]|undefined} [winning_cards]
+ * @property {Card[]|undefined} [winning_cards]
  * @property {Array<{ player_id: string, win_amount: Cents, contributed_rake: number }>} player_wins
  */
 
@@ -90,38 +90,48 @@ import { HIDDEN } from "../deck.js";
  */
 
 /**
- * @typedef {object} HistoryOccupiedSeat
+ * @typedef {object} HistoryOccupiedSeatBase
  * @property {false} empty
  * @property {{ id: string, name: string }} player
  * @property {Cents} stack
  * @property {Cents} [bet]
- * @property {string[]} cards
+ * @property {DealtCards} cards
  * @property {HistoryLastAction} [lastAction]
  * @property {Cents} [handResult]
- * @property {Cents} [netResult] - Net gain/loss for this hand (winnings - contributions)
- * @property {Cents} [endingStack] - Stack after the hand completed
  * @property {boolean} [isWinner] - True if the player received any pot winnings
  * @property {string} [handRank]
- * @property {string[]} [winningCards]
+ * @property {Card[]} [winningCards]
  * @property {boolean} isCurrentPlayer
  * @property {boolean} folded
  * @property {boolean} allIn
- * @property {boolean} sittingOut
  * @property {boolean} disconnected
  * @property {boolean} isActing
  */
 
 /**
+ * How the hand ended for a seat. Players sitting out have no outcome, nor
+ * do seats in replay snapshots taken before the hand ends.
+ * @typedef {{ sittingOut: false, netResult: Cents, endingStack: Cents } | { sittingOut: boolean, netResult?: undefined, endingStack?: undefined }} HistorySeatOutcome
+ * `netResult` is winnings minus contributions; `endingStack` the stack after the hand.
+ */
+
+/**
+ * @typedef {HistoryOccupiedSeatBase & HistorySeatOutcome} HistoryOccupiedSeat
  * @typedef {HistoryEmptySeat | HistoryOccupiedSeat} HistoryViewSeat
+ */
+
+/**
+ * A split pot read from a file may not name its winning hand.
+ * @typedef {import('../game.js').PotWon | (Omit<import('../game.js').PotSplit, "handRank"> & { handRank?: string })} HistoryWinnerMessage
  */
 
 /**
  * @typedef {object} HistoryView
  * @property {HistoryViewSeat[]} seats
- * @property {{ cards: string[], phase: import('./replay.js').ReplayStreet }} board
+ * @property {{ cards: Card[], phase: import('./replay.js').ReplayStreet }} board
  * @property {Cents} pot
- * @property {{ playerName?: string, handRank?: string, amount: Cents, isSplit: boolean }} [winnerMessage]
- * @property {string[]} [winningCards]
+ * @property {HistoryWinnerMessage} [winnerMessage]
+ * @property {Card[]} [winningCards]
  * @property {import('../seat-index.js').SeatIndex} button
  */
 
@@ -393,8 +403,8 @@ function isKnownCard(card) {
  * @param {string} winnerId
  * @param {Map<string, DealtCards>} playerCards
  * @param {Card[]} boardCards
- * @param {string[]|undefined} sharedWinningCards
- * @returns {string[]|undefined}
+ * @param {Card[]|undefined} sharedWinningCards
+ * @returns {Card[]|undefined}
  */
 function getSplitWinnerCards(
   winnerId,
@@ -416,10 +426,10 @@ function getSplitWinnerCards(
  * @param {HandPot|undefined} mainPot
  * @param {Map<string, DealtCards>} playerCards
  * @param {Card[]} boardCards
- * @returns {Map<string, string[]>}
+ * @returns {Map<string, Card[]>}
  */
 function buildWinnerWinningCardsMap(mainPot, playerCards, boardCards) {
-  /** @type {Map<string, string[]>} */
+  /** @type {Map<string, Card[]>} */
   const winnerCards = new Map();
   const wins = mainPot?.player_wins ?? [];
   if (wins.length === 0) return winnerCards;
@@ -458,7 +468,7 @@ function buildWinnerWinningCardsMap(mainPot, playerCards, boardCards) {
  * @param {Map<string, Cents>} winAmounts
  * @param {Map<string, Cents>} contributions
  * @param {string|void} winningHand
- * @param {Map<string, string[]>} winnerWinningCards
+ * @param {Map<string, Card[]>} winnerWinningCards
  * @param {string} playerId
  * @returns {HistoryOccupiedSeat}
  */
@@ -481,19 +491,22 @@ function buildOccupiedSeat(
   const playerName = playerDisplayName(player);
   const displayName = playerName;
 
+  /** @type {HistorySeatOutcome} */
+  const outcome = player.is_sitting_out
+    ? { sittingOut: true }
+    : { sittingOut: false, netResult, endingStack };
   /** @type {HistoryOccupiedSeat} */
   const seat = {
     empty: false,
     player: { id: player.id, name: displayName },
     stack: startingStack,
     cards: playerCards.get(player.id) ?? [],
-    ...(player.is_sitting_out ? {} : { netResult, endingStack }),
+    ...outcome,
     isWinner,
     winningCards: isWinner ? winnerWinningCards.get(player.id) : undefined,
     isCurrentPlayer,
     folded: false,
     allIn: false,
-    sittingOut: player.is_sitting_out === true,
     disconnected: false,
     isActing: false,
   };
@@ -574,7 +587,7 @@ function shownUncontestedHand(mainPot, playerCards, boardCards) {
  * @param {HandPot|undefined} mainPot - Pot data with amounts in Cents
  * @param {HandPlayer[]} players - Player data with amounts in Cents
  * @param {string|undefined} handRank
- * @returns {{ playerName?: string, handRank?: string, amount: Cents, isSplit: boolean }|undefined}
+ * @returns {HistoryWinnerMessage|undefined}
  */
 function buildViewWinnerMessage(mainPot, players, handRank) {
   if (!mainPot?.player_wins.length) return;
@@ -583,9 +596,9 @@ function buildViewWinnerMessage(mainPot, players, handRank) {
 
   if (isSplit) {
     return {
-      handRank: /** @type {string} */ (handRank),
+      ...(handRank ? { handRank } : {}),
       amount: mainPot.amount,
-      isSplit,
+      isSplit: true,
     };
   }
 
@@ -597,7 +610,7 @@ function buildViewWinnerMessage(mainPot, players, handRank) {
     playerName,
     ...(handRank ? { handRank } : {}),
     amount: firstWin.win_amount,
-    isSplit,
+    isSplit: false,
   };
 }
 

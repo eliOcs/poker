@@ -148,10 +148,11 @@ function handleShowdown(game) {
   const winnerName =
     winnerInfo.winnerSeat.player.name ?? `Seat ${winnerInfo.seatIndex + 1}`;
   game.winnerMessage = {
-    ...(winnerInfo.isSplit ? {} : { playerName: winnerName }),
+    ...(winnerInfo.isSplit
+      ? { isSplit: true }
+      : { isSplit: false, playerName: winnerName }),
     handRank: winnerInfo.handRank,
     amount: winnerInfo.amount,
-    isSplit: winnerInfo.isSplit,
   };
   logHandEnded(game, winnerName, winnerInfo.handRank, winnerInfo.amount);
 

@@ -1,5 +1,6 @@
 import { formatAmount } from "./currency.js";
 
+/** @param {number} position - A finishing place, 1 for first */
 export function formatPosition(position) {
   const suffixes = ["th", "st", "nd", "rd"];
   const v = position % 100;
@@ -7,12 +8,17 @@ export function formatPosition(position) {
   return `${position}${suffix}`;
 }
 
+/**
+ * @param {import('../backend/poker/types.js').Cents} result
+ * @param {import('../backend/poker/types.js').Cents} [displayBigBlind]
+ */
 export function formatHandResult(result, displayBigBlind = 0) {
   if (result > 0) return `+${formatAmount(result, displayBigBlind)}`;
   if (result < 0) return `-${formatAmount(Math.abs(result), displayBigBlind)}`;
   return formatAmount(0, displayBigBlind);
 }
 
+/** @param {import('../backend/poker/types.js').Cents} result */
 export function getResultClass(result) {
   if (result > 0) return "won";
   if (result < 0) return "lost";

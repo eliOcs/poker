@@ -84,7 +84,7 @@ const SitAndGoState = z
     breakTicks: count,
     startTime: unset(UtcTimestamp),
     initialStack: cents,
-    winner: unset(z.int().min(0)),
+    winner: unset(SeatIndex),
     buyIn: cents,
     blindLevels: z.array(Blinds.extend({ level: z.int().min(1) })).min(1),
     levelDurationTicks: z.int().positive(),

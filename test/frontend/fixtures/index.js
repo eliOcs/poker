@@ -9,7 +9,7 @@ export const mockEmptySeat = {
 
 export const mockOccupiedSeat = {
   empty: false,
-  player: { id: "test-player-123", name: null },
+  player: { id: "test-player-123", name: undefined },
   stack: 100000, // $1,000 in cents
   bet: 5000, // $50 in cents
   totalBuyIn: 100000, // $1,000 in cents
@@ -22,8 +22,8 @@ export const mockOccupiedSeat = {
   actions: [{ action: "check" }],
   isCurrentPlayer: true,
   isActing: true,
-  lastAction: null,
-  handResult: null,
+  lastAction: undefined,
+  handResult: undefined,
   handRank: "A High",
 };
 
@@ -46,7 +46,7 @@ export const mockAllInSeat = {
 
 export const mockOpponentSeat = {
   ...mockOccupiedSeat,
-  player: { id: "opponent-456", name: null },
+  player: { id: "opponent-456", name: undefined },
   cards: ["??", "??"],
   isCurrentPlayer: false,
   isActing: false,
@@ -174,9 +174,9 @@ export function createMockGameWithBuyIn() {
         actions: [{ action: "buyIn", min: 20, max: 100, bigBlind: 5000 }], // $50 big blind in cents
         isCurrentPlayer: true,
         isActing: false,
-        lastAction: null,
-        handResult: null,
-        handRank: null,
+        lastAction: undefined,
+        handResult: undefined,
+        handRank: undefined,
       },
       { ...mockEmptySeat, actions: [{ action: "sit", seat: 1 }] },
       { ...mockEmptySeat, actions: [{ action: "sit", seat: 2 }] },
@@ -194,7 +194,7 @@ export function createMockTournamentGameState(overrides = {}) {
       timeToNextLevel: 900,
       onBreak: false,
       pendingBreak: false,
-      winner: null,
+      winner: undefined,
       buyIn: 500,
       blindLevels: [
         { level: 1, ante: 0, small: 2500, big: 5000 },
@@ -248,7 +248,7 @@ export function createMockGameWithRankings() {
       },
       {
         ...mockOpponentSeat,
-        player: { id: "opponent-456", name: null },
+        player: { id: "opponent-456", name: undefined },
         stack: 80000, // $800 in cents
         totalBuyIn: 100000, // $1,000 in cents
         handsPlayed: 50,
@@ -272,7 +272,7 @@ export function createMockGameWithRankings() {
       {
         seatIndex: 1,
         playerId: "opponent-456",
-        playerName: null,
+        playerName: undefined,
         stack: 80000, // $800 in cents
         totalBuyIn: 100000, // $1,000 in cents
         netWinnings: -20000, // -$200 in cents

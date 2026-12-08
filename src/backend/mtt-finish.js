@@ -3,6 +3,7 @@ import {
   clearTableWinner,
 } from "./mtt-table-state.js";
 import * as ActionClock from "./poker/action-clock.js";
+import { seatIndex } from "./poker/seat-index.js";
 import { getEntrantSeatContext } from "./mtt-seating.js";
 import * as TournamentSummary from "./poker/tournament-summary.js";
 import * as logger from "./logger.js";
@@ -43,7 +44,7 @@ export function finishTournament(
       resolvedWinner.tableId === table.tableId &&
       resolvedWinner.seatIndex !== undefined
     ) {
-      game.tournament.winner = resolvedWinner.seatIndex;
+      game.tournament.winner = seatIndex(resolvedWinner.seatIndex);
     }
     delete game.startingNextHand;
     delete game.countdown;

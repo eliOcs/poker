@@ -226,11 +226,7 @@ import { BUY_IN_BIG_BLINDS } from "./stakes.js";
  */
 
 /**
- * @typedef {object} WinnerMessage
- * @property {string} [playerName] - Winner's player name/ID (absent for split pots)
- * @property {string} [handRank] - Winning hand description
- * @property {Cents} amount - Amount won
- * @property {boolean} isSplit - True when multiple players split the pot
+ * @typedef {import('./game.js').WinnerMessage} WinnerMessage
  */
 
 /**
@@ -239,7 +235,7 @@ import { BUY_IN_BIG_BLINDS } from "./stakes.js";
  * @property {number} timeToNextLevel - Seconds until next level or break ends
  * @property {boolean} onBreak - Whether currently on break
  * @property {boolean} pendingBreak - Whether break will start after current hand
- * @property {number} [winner] - Seat index of tournament winner
+ * @property {SeatIndex} [winner] - Seat of the tournament winner
  * @property {Cents} buyIn - Buy-in amount in cents
  * @property {import('../../shared/tournament.js').BlindLevel[]} blindLevels - Blind schedule
  * @property {number} levelDurationTicks - Playing level duration

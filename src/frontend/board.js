@@ -1,20 +1,29 @@
 import { html, LitElement } from "lit";
 import { formatAmount } from "./currency.js";
 import { animatesLeaving } from "./leaving-cards.js";
+import { findOwnSeat } from "./seat-utils.js";
 import "./card.js";
 import "./chips.js";
+
+/**
+ * @typedef {import('../backend/poker/hand-history/view.js').HistoryWinnerMessage} WinnerMessage Live results fit it too
+ * @typedef {import('../backend/poker/deck.js').Card} Card
+ * @typedef {Card | typeof import('../backend/poker/deck.js').HIDDEN} BoardCard
+ * @typedef {{ cards: Card[], winnerMessage: WinnerMessage|undefined }} ShownHand
+ * @typedef {Pick<import('../backend/poker/player-view.js').ViewHand, "totalPot" | "collectedPot" | "collectingBets"> & { phase: import('../backend/poker/player-view.js').ViewHand["phase"] | import('../backend/poker/hand-history/view.js').HistoryView["board"]["phase"] }} BoardHand
+ */
 
 /**
  * Whether an update took the finished hand off the board: its cards or its
  * result were there, and now neither is. A hand folded preflop leaves only
  * its result.
- * @param {{ cards: string[], winnerMessage: any }} before
- * @param {{ board?: { cards?: string[] }, winnerMessage?: any }} after
+ * @param {ShownHand} before
+ * @param {{ board?: { cards: Card[] }, winnerMessage?: WinnerMessage }} after
  */
 function isHandCleared(before, after) {
   const hadHand = before.cards.length > 0 || Boolean(before.winnerMessage);
   const hasHand =
-    Boolean(after.board?.cards?.length) || Boolean(after.winnerMessage);
+    Boolean(after.board?.cards.length) || Boolean(after.winnerMessage);
   return hadHand && !hasHand && animatesLeaving();
 }
 
@@ -40,25 +49,33 @@ class Board extends LitElement {
 
   constructor() {
     super();
+    /** @type {{ cards: Card[] }|undefined} */
     this.board = undefined;
+    /** @type {BoardHand|undefined} */
     this.hand = undefined;
+    /** @type {number|undefined} */
     this.countdown = undefined;
     this.handNumber = 0;
+    /** @type {WinnerMessage|undefined} */
     this.winnerMessage = undefined;
+    /** @type {Card[]|undefined} */
     this.winningCards = undefined;
     this.noAnimation = false;
     this.displayBigBlind = 0;
+    /** @type {import('../backend/poker/player-view.js').TournamentView|undefined} */
     this.tournament = undefined;
+    /** @type {import('../backend/poker/player-view.js').ViewSeat[]|undefined} Live tables only */
     this.seats = undefined;
-    /** @type {{ cards: string[], winnerMessage: any }|undefined} The cleared hand, leaving */
+    /** @type {ShownHand|undefined} The cleared hand, leaving */
     this._leaving = undefined;
   }
 
+  /** @param {import('lit').PropertyValues<Board>} changed */
   willUpdate(changed) {
     if (!changed.has("board") || this.noAnimation) return;
     // Only the update that clears the hand starts it leaving; any later one
     // ends it, even if the animation never got to run.
-    /** @type {{ cards: string[], winnerMessage: any }} */
+    /** @type {ShownHand} */
     const before = {
       cards: changed.get("board")?.cards ?? [],
       winnerMessage: changed.has("winnerMessage")
@@ -68,20 +85,19 @@ class Board extends LitElement {
     this._leaving = isHandCleared(before, this) ? before : undefined;
   }
 
-  getTournamentWinnerName() {
-    if ((this.tournament?.winner ?? undefined) === undefined || !this.seats)
-      return;
-    const winnerSeat = this.seats[this.tournament.winner];
+  /** @param {import('../backend/poker/seat-index.js').SeatIndex} winner */
+  getTournamentWinnerName(winner) {
+    const winnerSeat = this.seats?.[winner];
     if (winnerSeat && !winnerSeat.empty) {
-      return winnerSeat.player?.name ?? `Seat ${this.tournament.winner + 1}`;
+      return winnerSeat.player.name ?? `Seat ${winner + 1}`;
     }
-    return `Seat ${this.tournament.winner + 1}`;
+    return `Seat ${winner + 1}`;
   }
 
   renderTournamentWinner() {
-    if (!this.tournament || (this.tournament.winner ?? undefined) === undefined)
-      return "";
-    const winnerName = this.getTournamentWinnerName();
+    const winner = this.tournament?.winner;
+    if (winner === undefined) return "";
+    const winnerName = this.getTournamentWinnerName(winner);
     return html`
       <div class="tournament-winner-overlay">
         <div class="tournament-winner-title">Tournament Winner!</div>
@@ -90,10 +106,12 @@ class Board extends LitElement {
     `;
   }
 
+  /** @param {BoardCard} card */
   isWinningCard(card) {
-    return this.winningCards?.includes(card);
+    return this.winningCards?.some((winning) => winning === card);
   }
 
+  /** @param {BoardCard[]} cards */
   renderCommunityCards(cards) {
     return html`
       <div class="community-cards">
@@ -110,12 +128,17 @@ class Board extends LitElement {
     `;
   }
 
+  /** @param {WinnerMessage} winnerMessage */
   renderWinnerMessage(winnerMessage) {
-    const { playerName, handRank, amount, isSplit } = winnerMessage;
+    const { handRank, amount } = winnerMessage;
     return html`
       <div class="winner-message">
         <div class="winner-name">
-          ${isSplit ? "Split pot!" : `${playerName} wins!`}
+          ${
+            winnerMessage.isSplit
+              ? "Split pot!"
+              : `${winnerMessage.playerName} wins!`
+          }
         </div>
         ${handRank ? html`<div class="winner-hand">${handRank}</div>` : ""}
         <div class="winner-amount">
@@ -126,11 +149,11 @@ class Board extends LitElement {
   }
 
   hasTournamentWinner() {
-    return (this.tournament?.winner ?? undefined) !== undefined;
+    return this.tournament?.winner !== undefined;
   }
 
   hasCountdown() {
-    return (this.countdown ?? undefined) !== undefined;
+    return this.countdown !== undefined;
   }
 
   renderCountdownView() {
@@ -151,17 +174,16 @@ class Board extends LitElement {
   }
 
   get displayedPot() {
-    // Live tables display incoming chips during collection. History views
-    // supply only a total and keep displaying that amount.
-    return this.hand?.collectingBets
+    // While bets slide to the pot, it already counts them.
+    if (!this.hand) return 0;
+    return this.hand.collectingBets
       ? this.hand.totalPot
-      : (this.hand?.collectedPot ?? this.hand?.totalPot ?? 0);
+      : this.hand.collectedPot;
   }
 
   renderCurrentHandRank() {
-    const currentPlayer = this.seats?.find(
-      (seat) => !seat.empty && seat.isCurrentPlayer && !seat.folded,
-    );
+    const own = this.seats && findOwnSeat(this.seats);
+    const currentPlayer = own && !own.seat.folded ? own.seat : undefined;
     return currentPlayer?.handRank
       ? html`<button
           type="button"
@@ -188,6 +210,7 @@ class Board extends LitElement {
       : "";
   }
 
+  /** @param {WinnerMessage|undefined} winnerMessage */
   renderBoardHeader(winnerMessage) {
     if (this.hasTournamentWinner() || winnerMessage) return "";
     // Between hands the table is simply clear until the next deal.
@@ -195,6 +218,7 @@ class Board extends LitElement {
     return html`<div class="phase">${this.hand?.phase ?? "Waiting"}</div>`;
   }
 
+  /** @param {WinnerMessage|undefined} winnerMessage */
   renderBoardFooter(winnerMessage) {
     if (this.hasTournamentWinner()) return "";
     if (winnerMessage) return this.renderWinnerMessage(winnerMessage);
@@ -204,8 +228,8 @@ class Board extends LitElement {
   /**
    * Every view with community cards shares this template so Lit keeps the
    * card elements; recreating them would replay the deal animation.
-   * @param {string[]} cards
-   * @param {any} winnerMessage
+   * @param {BoardCard[]} cards
+   * @param {WinnerMessage|undefined} winnerMessage
    * @param {boolean} leaving - the hand is being cleared and fades out
    */
   renderBoardInfo(cards, winnerMessage, leaving) {
@@ -231,7 +255,7 @@ class Board extends LitElement {
       // The cleared hand's cards turn face down before the board fades.
       const { cards, winnerMessage } = this._leaving;
       return this.renderBoardInfo(
-        cards.map(() => "??"),
+        cards.map(() => /** @type {const} */ ("??")),
         winnerMessage,
         true,
       );

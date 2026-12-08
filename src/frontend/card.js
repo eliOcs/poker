@@ -2,6 +2,11 @@ import { html, LitElement } from "lit";
 
 /** @typedef {import("../backend/poker/deck.js").Rank} Rank */
 /** @typedef {import("../backend/poker/deck.js").Suit} Suit */
+/**
+ * A dealt card, "??" face down, or for a card still to come in the hand
+ * rankings, a rank or suit or both left open as "*".
+ * @typedef {import("../backend/poker/deck.js").Card | typeof import("../backend/poker/deck.js").HIDDEN | `${Rank}*` | `*${Suit}` | "*"} CardFace
+ */
 
 /** @type {Record<Suit, string>} */
 const SUIT_SYMBOLS = {
@@ -32,7 +37,7 @@ const RANK_DISPLAY = {
 };
 
 /**
- * @param {string} face
+ * @param {Exclude<CardFace, "??">} face
  * @returns {[Rank, Suit] | [Rank, "*"] | ["*", Suit] | ["", "*"]}
  */
 function splitFace(face) {
@@ -95,24 +100,28 @@ class Card extends LitElement {
 
   constructor() {
     super();
+    /** @type {CardFace|undefined} */
     this.card = undefined;
     this.winning = false;
     this.noAnimation = false;
     /** A card still to come, drawn as an outline. With `noAnimation`, its rank, suit or both may be "*". */
     this.undealt = false;
     this.size = "large";
+    /** @type {CardFace|undefined} */
     this._prevCard = undefined;
-    /** @type {string|undefined} The last face shown, kept while turning face down */
+    /** @type {CardFace|undefined} The last face shown, kept while turning face down */
     this._faceCard = undefined;
     this._flipping = false;
     this._dealing = false;
   }
 
+  /** @param {import('lit').PropertyValues<Card>} changed */
   willUpdate(changed) {
     if (changed.has("card") && !this.noAnimation) {
       const prev = this._prevCard;
       this._prevCard = this.card;
-      const isFace = (card) => Boolean(card) && card !== "??";
+      const isFace = (/** @type {CardFace|undefined} */ card) =>
+        Boolean(card) && card !== "??";
       if (prev === "??" && isFace(this.card)) {
         this._flipping = true;
       } else if (isFace(prev) && this.card === "??") {
@@ -153,11 +162,12 @@ class Card extends LitElement {
     }
   }
 
-  _renderStatic() {
-    if (this.card === "??") {
+  /** @param {CardFace} card */
+  _renderStatic(card) {
+    if (card === "??") {
       return html`<span class="card back static"></span>`;
     }
-    const [rank, suit] = splitFace(this.card);
+    const [rank, suit] = splitFace(card);
     const color = suit === "*" ? "unknown" : SUIT_COLORS[suit];
     const classes = `card static ${color}${this.winning ? " winning" : ""}${this.undealt ? " undealt" : ""}`;
     return html`
@@ -169,17 +179,17 @@ class Card extends LitElement {
   }
 
   /**
-   * @param {string|undefined} face - the card on the front; none while face down
+   * @param {CardFace|undefined} face - the card on the front; none while face down
    */
   _renderFront(face) {
     if (!face || face === "??") {
       return { frontClasses: "card front", frontContent: undefined };
     }
-    const rank = face.slice(0, -1);
-    const suit = face.slice(-1);
-    const color = suit === "h" || suit === "d" ? "red" : "black";
+    // Only the hand rankings show wildcards, and it renders them statically.
+    const rank = /** @type {Rank} */ (face.slice(0, -1));
+    const suit = /** @type {Suit} */ (face.slice(-1));
     return {
-      frontClasses: `card front ${color}${this.winning ? " winning" : ""}`,
+      frontClasses: `card front ${SUIT_COLORS[suit]}${this.winning ? " winning" : ""}`,
       frontContent: html`
         <span class="rank">${RANK_DISPLAY[rank]}</span>
         <span class="suit">${SUIT_SYMBOLS[suit]}</span>
@@ -193,7 +203,7 @@ class Card extends LitElement {
     }
 
     if (this.noAnimation) {
-      return this._renderStatic();
+      return this._renderStatic(this.card);
     }
 
     const isHidden = this.card === "??";

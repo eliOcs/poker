@@ -29,7 +29,7 @@ function riverPlayer(index, hero, size) {
       ? size === 2
         ? "Three Kings"
         : "One Pair"
-      : null,
+      : undefined,
     actions: isCurrentPlayer
       ? [
           { action: "fold" },
@@ -54,7 +54,7 @@ function crowdedGame(size, showdown = false) {
       isActing: false,
       bet: 0,
       cards: showsCards ? HOLE_CARDS[index] : [],
-      lastAction: null,
+      lastAction: undefined,
       actions: seat.isCurrentPlayer
         ? [{ action: "emote" }, { action: "chat" }]
         : [],
@@ -71,7 +71,7 @@ function crowdedGame(size, showdown = false) {
             "Pair of Sevens",
             "Pair of Sixes",
           ][index]
-        : null,
+        : undefined,
     };
   });
   return createGame({
