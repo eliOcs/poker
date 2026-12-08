@@ -31,7 +31,7 @@ describe("app-mtt-routing", () => {
   it("redirects from the tournament lobby into the assigned table", () => {
     const app = createRunningMttApp();
 
-    const redirectPath = resolveMttRedirectPath(app, {
+    const redirectPath = resolveMttRedirectPath(app, app._mttView, {
       kind: "mtt",
       tournamentId: "mtt123",
     });
@@ -42,7 +42,7 @@ describe("app-mtt-routing", () => {
   it("allows intentional navigation to another tournament table", () => {
     const app = createRunningMttApp();
 
-    const redirectPath = resolveMttRedirectPath(app, {
+    const redirectPath = resolveMttRedirectPath(app, app._mttView, {
       kind: "mtt_table",
       tournamentId: "mtt123",
       tableId: "table2",

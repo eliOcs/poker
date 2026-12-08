@@ -269,7 +269,7 @@ class Seat extends LitElement {
   /**
    * After folding, each hole card toggles between shown and mucked. Nothing
    * reaches the table until the hand ends, so the choice stays open.
-   * @param {number} index
+   * @param {0 | 1} index
    */
   _toggleShowCard(index) {
     if (!this.seat?.cardChoice?.open) return;
@@ -284,7 +284,7 @@ class Seat extends LitElement {
 
   /**
    * @param {KeyboardEvent} event
-   * @param {number} index
+   * @param {0 | 1} index
    */
   _handleCardChoiceKeydown(event, index) {
     if (event.key !== "Enter" && event.key !== " ") return;
@@ -308,7 +308,7 @@ class Seat extends LitElement {
    * the card element itself becomes the toggle, so it is never replaced and
    * never replays its deal animation.
    * @param {string} card
-   * @param {number} index
+   * @param {0 | 1} index
    */
   _renderHoleCard(card, index) {
     const choice = getHoleCardState(card, this.seat.cardChoice, index);
@@ -341,8 +341,9 @@ class Seat extends LitElement {
     const shown = leaving ?? this.seat.cards;
     const cards = leaving ? leaving.map(() => "??") : this.seat.cards;
     const classes = `hole-cards ${shown?.some((card) => card !== "??") ? "revealed" : ""} ${leaving ? "leaving" : ""}`;
+    // Hold'em deals two hole cards.
     const content = cards?.map((card, index) =>
-      this._renderHoleCard(card, index),
+      this._renderHoleCard(card, /** @type {0 | 1} */ (index)),
     );
     const handleLeft = (/** @type {AnimationEvent} */ event) => {
       if (event.animationName !== "leave-table") return;

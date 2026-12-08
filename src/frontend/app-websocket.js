@@ -10,6 +10,7 @@ import { showToast } from "./app-toasts.js";
 import { findOwnSeatIndex } from "./seat-utils.js";
 
 /**
+ * @typedef {import('./app.js').App} App
  * @typedef {import('../backend/ws-json.js').ServerMessage} ServerMessage
  * @typedef {import('../backend/ws-json.js').SocialMessage} SocialMessage
  * @typedef {import('../backend/mtt.js').ManagedTournamentView} ManagedTournamentView
@@ -45,7 +46,7 @@ function startPendingGameActionTimeout(app, socket, actionId) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {string | undefined} actionId
  */
 function resolvePendingGameAction(app, actionId) {
@@ -67,7 +68,7 @@ function clearSocketHealthCheck(app, socket = app._socket) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {string | undefined} pingId
  */
 function resolveSocketHealthCheck(app, pingId) {
@@ -152,7 +153,7 @@ function runSocketHealthCheck(app) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {SocialMessage} data
  */
 function handleSocialMessage(app, data) {
@@ -168,7 +169,7 @@ function handleSocialMessage(app, data) {
 
 /**
  * Announces level increases after the initial table snapshot.
- * @param {any} app
+ * @param {App} app
  * @param {import('../backend/poker/player-view.js').PlayerView} game
  */
 function notifyTournamentLevelChange(app, game) {
@@ -207,7 +208,7 @@ export function isOwnTurn(game) {
 /**
  * Plays the table's turn alert for a player away from the table, such as in
  * the avatar editor. The table view alerts on its own.
- * @param {any} app
+ * @param {App} app
  * @param {import('../backend/poker/player-view.js').PlayerView} game
  */
 function alertTurnAwayFromTable(app, game) {
@@ -223,15 +224,15 @@ function alertTurnAwayFromTable(app, game) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {ManagedTournamentView} tournament
  */
 function handleTournamentState(app, tournament) {
-  const previousTableId = app._mttView?.currentPlayer?.tableId;
+  const previousTableId = app._mttView?.currentPlayer.tableId;
   app._mttView = tournament;
   app._mttLoading = false;
   app._mttError = "";
-  followMissedReseat(app, previousTableId);
+  followMissedReseat(app, tournament, previousTableId);
   app._maybeRedirectMttRoute();
 }
 
@@ -266,7 +267,7 @@ const typedMessageHandlers = {
 };
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {TypedServerMessage} message
  */
 function handleTypedSocketMessage(app, message) {
@@ -278,7 +279,7 @@ function handleTypedSocketMessage(app, message) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {import('../backend/ws-json.js').ActionErrorMessage} message
  */
 function handleActionError(app, message) {
@@ -293,7 +294,7 @@ function handleActionError(app, message) {
 
 /**
  * Connects to a game via WebSocket
- * @param {any} app
+ * @param {App} app
  * @param {string} path
  */
 export function connectToGame(app, path) {
@@ -386,7 +387,7 @@ export function connectToGame(app, path) {
 
 /**
  * Reconnects to the active game if the socket is closed
- * @param {any} app
+ * @param {App} app
  */
 export function reconnectIfNeeded(app) {
   if (
@@ -403,7 +404,7 @@ export function reconnectIfNeeded(app) {
 
 /**
  * Refreshes the current game connection when the page becomes visible again.
- * @param {any} app
+ * @param {App} app
  */
 export function resumeConnectionIfNeeded(app) {
   if (!app._activeGamePath) return;
@@ -424,7 +425,7 @@ export function resumeConnectionIfNeeded(app) {
 
 /**
  * Disconnects from the current game
- * @param {any} app
+ * @param {App} app
  */
 export function disconnectFromGame(app) {
   clearReconnectTimer(app);
@@ -442,8 +443,8 @@ export function disconnectFromGame(app) {
 
 /**
  * Sends a message to the game via WebSocket
- * @param {any} app
- * @param {{action: string}} message
+ * @param {App} app
+ * @param {import('../backend/client-message.js').ClientMessageInput} message
  */
 export function sendToGame(app, message) {
   if (app._socket?.readyState !== WebSocket.OPEN) return;
@@ -480,7 +481,7 @@ export function sendToGame(app, message) {
 
 /**
  * Reports a frontend error to the backend
- * @param {any} app
+ * @param {App} app
  * @param {Record<string, unknown>} error
  */
 export function reportFrontendError(app, error) {
@@ -501,7 +502,7 @@ export function reportFrontendError(app, error) {
 
 /**
  * Handles the case when a game is not found
- * @param {any} app
+ * @param {App} app
  */
 export function handleGameNotFound(app) {
   const liveRoute = matchLiveRoute(app.path);
@@ -522,7 +523,7 @@ export function handleGameNotFound(app) {
 
 /**
  * Manages WebSocket connection based on current path
- * @param {any} app
+ * @param {App} app
  * @param {string|undefined} path
  */
 export function manageConnection(app, path) {

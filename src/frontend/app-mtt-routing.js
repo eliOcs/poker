@@ -4,8 +4,13 @@ import { parseAppPath } from "./app-route-state.js";
 import { showToast } from "./app-toasts.js";
 
 /**
+ * @typedef {import('./app.js').App} App
+ * @typedef {import('../backend/mtt.js').ManagedTournamentView} ManagedTournamentView
+ */
+
+/**
  * Syncs MTT route state when the live route changes
- * @param {any} app
+ * @param {App} app
  * @param {{ kind: string, tournamentId?: string }|undefined} liveRoute
  */
 export function syncMttRoute(app, liveRoute) {
@@ -24,7 +29,7 @@ export function syncMttRoute(app, liveRoute) {
 
 /**
  * Sets the MTT lobby override flag
- * @param {any} app
+ * @param {App} app
  * @param {boolean} allowMttLobby
  */
 export function setMttLobbyOverride(app, allowMttLobby) {
@@ -32,7 +37,7 @@ export function setMttLobbyOverride(app, allowMttLobby) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {{ kind: string }} liveRoute
  * @returns {boolean}
  */
@@ -57,14 +62,6 @@ function isMttLiveRoute(liveRoute) {
   return liveRoute?.kind === "mtt" || liveRoute?.kind === "mtt_table";
 }
 
-/**
- * @param {any} app
- * @returns {boolean}
- */
-function hasLoadedMttRouteState(app) {
-  return !!app._mttTournamentId && !!app._mttView;
-}
-
 function isQueuedRegistration(action, tournament) {
   return (
     action === "register" &&
@@ -75,13 +72,14 @@ function isQueuedRegistration(action, tournament) {
 
 /**
  * Resolves the MTT redirect path if the player should be moved
- * @param {any} app
+ * @param {App} app
+ * @param {ManagedTournamentView} tournament
  * @param {{ kind: "mtt", tournamentId: string, tableId?: undefined } | { kind: "mtt_table", tournamentId: string, tableId: string }} liveRoute
  * @returns {string|undefined}
  */
-export function resolveMttRedirectPath(app, liveRoute) {
-  const nextTableId = app._mttView.currentPlayer?.tableId;
-  if (app._mttView.status !== "running" || !nextTableId) {
+export function resolveMttRedirectPath(app, tournament, liveRoute) {
+  const nextTableId = tournament.currentPlayer.tableId;
+  if (tournament.status !== "running" || !nextTableId) {
     return;
   }
 
@@ -90,7 +88,7 @@ export function resolveMttRedirectPath(app, liveRoute) {
   }
 
   if (shouldRedirectToTable(liveRoute)) {
-    return getTablePath("mtt", nextTableId, app._mttTournamentId);
+    return getTablePath("mtt", nextTableId, liveRoute.tournamentId);
   }
 
   return;
@@ -100,12 +98,13 @@ export function resolveMttRedirectPath(app, liveRoute) {
  * Follows a reseat whose playerMoved event was missed, e.g. while switching
  * sockets. Only applies while viewing the player's previous own table, so
  * players watching another table stay where they are.
- * @param {any} app
+ * @param {App} app
+ * @param {ManagedTournamentView} tournament
  * @param {string|undefined} previousTableId
  */
-export function followMissedReseat(app, previousTableId) {
+export function followMissedReseat(app, tournament, previousTableId) {
   const { liveRoute } = parseAppPath(app.path);
-  const tableId = app._mttView.currentPlayer?.tableId;
+  const tableId = tournament.currentPlayer.tableId;
   if (
     liveRoute?.kind !== "mtt_table" ||
     liveRoute.tableId !== previousTableId ||
@@ -122,13 +121,16 @@ export function followMissedReseat(app, previousTableId) {
 
 /**
  * Redirects the app to the correct MTT route if needed
- * @param {any} app
+ * @param {App} app
  */
 export function maybeRedirectMttRoute(app) {
   const { liveRoute } = parseAppPath(app.path);
-  if (!isMttLiveRoute(liveRoute) || !hasLoadedMttRouteState(app)) return;
+  const tournament = app._mttView;
+  if (!isMttLiveRoute(liveRoute) || !app._mttTournamentId || !tournament) {
+    return;
+  }
 
-  const nextPath = resolveMttRedirectPath(app, liveRoute);
+  const nextPath = resolveMttRedirectPath(app, tournament, liveRoute);
   if (!nextPath || nextPath === app.path) return;
 
   navigateApp(app, nextPath, { replace: true });
@@ -136,7 +138,7 @@ export function maybeRedirectMttRoute(app) {
 
 /**
  * Performs an MTT action (register, unregister, start, etc.)
- * @param {any} app
+ * @param {App} app
  * @param {string} action
  */
 export async function performMttAction(app, action) {
@@ -170,7 +172,7 @@ export async function performMttAction(app, action) {
 
 /**
  * Renames the current MTT.
- * @param {any} app
+ * @param {App} app
  * @param {string} name
  */
 export async function renameMttTournament(app, name) {

@@ -462,9 +462,8 @@ const GAME_TEST_CASES = {
         _settingsName: "You",
         _settingsVolume: 0.75,
         _settingsVibration: true,
+        _settingsAmountDisplay: "default",
         _settingsAvatar: undefined,
-        closeProfileSettings() {},
-        saveProfileSettings() {},
       },
     ),
   "game-sign-up-modal": () =>
@@ -482,8 +481,6 @@ const GAME_TEST_CASES = {
       {
         user: { id: "player-you", name: "You", settings: {} },
         _modal: "sign-up",
-        closeProfileSignUp() {},
-        openProfileSignIn() {},
       },
     ),
 };

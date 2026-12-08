@@ -1,5 +1,8 @@
 import { html, LitElement } from "lit";
 import { renderModal } from "./modal.js";
+import { closeAppModal, openAppModal } from "./app-navigation.js";
+
+/** @typedef {import('./app.js').App} App */
 
 class AppSignInModal extends LitElement {
   static get properties() {
@@ -181,31 +184,35 @@ class AppSignInModal extends LitElement {
 customElements.define("phg-app-sign-in-modal", AppSignInModal);
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function renderProfileSignInModal(app) {
   if (app._modal !== "sign-in") return "";
   return html`<phg-app-sign-in-modal
     mode="sign-in"
-    .prefillEmail=${app._signInPrefillEmail ?? ""}
-    @close=${() => app.closeProfileSignIn()}
+    .prefillEmail=${app._signInPrefillEmail}
+    @close=${() => {
+      closeAppModal(app);
+    }}
     @switch-mode=${() => {
-      app.openProfileSignUp({ replace: true });
+      openAppModal(app, "sign-up", { replace: true });
     }}
   ></phg-app-sign-in-modal>`;
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function renderProfileSignUpModal(app) {
   if (app._modal !== "sign-up") return "";
   return html`<phg-app-sign-in-modal
     mode="sign-up"
     .prefillName=${app.user?.name ?? ""}
-    @close=${() => app.closeProfileSignUp()}
+    @close=${() => {
+      closeAppModal(app);
+    }}
     @switch-mode=${() => {
-      app.openProfileSignIn({ replace: true });
+      openAppModal(app, "sign-in", { replace: true });
     }}
   ></phg-app-sign-in-modal>`;
 }

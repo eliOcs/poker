@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { renderProfileSettingsModal } from "./app-profile-settings.js";
+import { applyAvatarDraft } from "./app-profile-actions.js";
 import {
   renderProfileSignInModal,
   renderProfileSignUpModal,
@@ -15,11 +16,13 @@ import { renderModal } from "./modal.js";
 import { isOwnTurn } from "./app-websocket.js";
 import { dismissToast } from "./app-toasts.js";
 
+/** @typedef {import('./app.js').App} App */
+
 /**
  * Pages away from the table keep its connection, so a player there sees when
  * it is their turn until they act or the turn passes. That toast follows the
  * game state, so it cannot be dismissed and does not expire.
- * @param {any} app
+ * @param {App} app
  * @param {boolean} awayFromTable
  */
 export function renderToastStack(app, awayFromTable) {
@@ -30,7 +33,11 @@ export function renderToastStack(app, awayFromTable) {
           {
             message: "Your turn to act",
             variant: "warning",
-            action: { label: "Back to table", href: app._activeGamePath },
+            // A game view arrives only over the socket of the active game.
+            action: {
+              label: "Back to table",
+              href: /** @type {string} */ (app._activeGamePath),
+            },
           },
         ]
       : [];
@@ -43,7 +50,7 @@ export function renderToastStack(app, awayFromTable) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function renderLeaveTableModal(app) {
   /** @type {string|undefined} */
@@ -81,7 +88,7 @@ export function renderLeaveTableModal(app) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {{ kind: "cash"|"sitngo"|"bots"|"mtt_table", tableId: string, tournamentId?: string }} liveRoute
  */
 export function renderGameView(app, liveRoute) {
@@ -95,9 +102,7 @@ export function renderGameView(app, liveRoute) {
       .mttTournament=${
         liveRoute.kind === "mtt_table" ? app._mttView : undefined
       }
-      .tournamentFinishPosition=${
-        app._mttView?.currentPlayer?.finishPosition ?? undefined
-      }
+      .tournamentFinishPosition=${app._mttView?.currentPlayer.finishPosition}
       .connectionStatus=${app.gameConnectionStatus}
       .actionPending=${
         !!app.gameActionPending ||
@@ -113,7 +118,7 @@ export function renderGameView(app, liveRoute) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {{ tableId: string }} historyRoute
  */
 export function renderHistoryView(app, historyRoute) {
@@ -132,7 +137,7 @@ export function renderHistoryView(app, historyRoute) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function renderPlayerProfileView(app) {
   return html`<phg-player-profile
@@ -154,14 +159,14 @@ export function renderAboutView() {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function renderTournamentsView(app) {
   return html`<phg-tournaments .user=${app.user}></phg-tournaments>`;
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function renderMttLobbyView(app) {
   return html`<phg-mtt-lobby
@@ -181,18 +186,22 @@ export function renderReleaseNotesView() {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function renderAvatarMakerView(app) {
   return html`<phg-avatar-maker
     .avatar=${app._settingsAvatar ?? DEFAULT_AVATAR}
-    @avatar-cancel=${app.closeAvatarMaker}
-    @avatar-done=${(event) => app.applyAvatarDraft(event.detail.avatar)}
+    @avatar-cancel=${() => {
+      window.history.back();
+    }}
+    @avatar-done=${(event) => {
+      applyAvatarDraft(app, event.detail.avatar);
+    }}
   ></phg-avatar-maker>`;
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {import("lit").TemplateResult} content
  * @param {{ navigationRenderer?: ((shell: any) => import("lit").TemplateResult|string) }} [options]
  */
@@ -209,7 +218,7 @@ export function renderShellView(app, content, options = {}) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function renderShellPageView(app, page) {
   const pageViews = {
@@ -221,7 +230,9 @@ export function renderShellPageView(app, page) {
       html`<phg-learn
         .user=${app.user}
         .rangeOpen=${app._modal === "learn-details"}
-        @seat-settings=${() => app.openProfileSettings()}
+        @seat-settings=${() => {
+          openAppModal(app, "settings");
+        }}
         @open-details=${() => {
           openAppModal(app, "learn-details");
         }}

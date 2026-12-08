@@ -1,5 +1,7 @@
 import { showToast } from "./app-toasts.js";
 
+/** @typedef {import('./app.js').App} App */
+
 /**
  * @typedef {{ allowMttLobby?: boolean, modalEntry?: boolean }} AppNavigationState
  * @typedef {{ path: string, allowMttLobby?: boolean }} AppNavigationDetail
@@ -9,7 +11,7 @@ import { showToast } from "./app-toasts.js";
 const APP_MODALS = new Set(["settings", "sign-in", "sign-up", "learn-details"]);
 const handledNavigationRoutes = new Map();
 
-function browserNavigation() {
+export function browserNavigation() {
   return /** @type {any} */ (globalThis).navigation;
 }
 
@@ -61,7 +63,7 @@ function consumeHandledNavigation(route) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {URL|string} url
  * @param {AppNavigationState|null|undefined} [state]
  */
@@ -75,7 +77,7 @@ export function applyAppRoute(app, url, state = {}) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {string} path
  * @param {{ replace?: boolean, allowMttLobby?: boolean, modalEntry?: boolean }} [options]
  */
@@ -120,7 +122,7 @@ export function navigateApp(app, path, options = {}) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {AppModal} modal
  * @param {{ replace?: boolean }} [options]
  */
@@ -137,7 +139,7 @@ export function openAppModal(app, modal, options = {}) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function closeAppModal(app) {
   if (!app._modal) return;
@@ -221,7 +223,7 @@ export function shouldInterceptNavigation(event) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {NavigateEvent} event
  * @returns {boolean} whether the traversal was held
  */
@@ -245,7 +247,7 @@ function holdTraversalLeavingSeat(app, event) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {string} destinationKey
  */
 export async function continueHeldTraversal(app, destinationKey) {
@@ -261,14 +263,14 @@ export async function continueHeldTraversal(app, destinationKey) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function cancelHeldTraversal(app) {
   app._heldTraversalKey = undefined;
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {any} event
  */
 export function interceptNavigation(app, event) {
@@ -294,7 +296,7 @@ export function interceptNavigation(app, event) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {MouseEvent} event
  */
 export function handleAppLinkClick(app, event) {

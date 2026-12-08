@@ -16,8 +16,8 @@ import "./toasts.js";
 import "./modal.js";
 import {
   connectAppEventHandlers,
+  createAppEventHandlers,
   disconnectAppEventHandlers,
-  initAppEventHandlers,
 } from "./app-event-handlers.js";
 import {
   renderGameView,
@@ -37,15 +37,18 @@ import {
 } from "./app-route-state.js";
 import * as ws from "./app-websocket.js";
 import * as mttRouting from "./app-mtt-routing.js";
-import { appSignInActions } from "./app-sign-in-actions.js";
-import { appProfileActions, syncProfileDraft } from "./app-profile-actions.js";
+import { syncProfileDraft } from "./app-profile-actions.js";
 import { getAppModal, navigateApp } from "./app-navigation.js";
 import { showToast } from "./app-toasts.js";
 import { holdsActiveSeat } from "./seat-utils.js";
 
-/** @typedef {import('../backend/game-routes.js').UserResponse} UserResponse */
+/**
+ * @typedef {import('../backend/game-routes.js').UserResponse} UserResponse
+ * @typedef {import('../backend/user.js').UserSettings} UserSettings
+ * @typedef {ReturnType<typeof setTimeout>} TimeoutId
+ */
 
-class App extends LitElement {
+export class App extends LitElement {
   createRenderRoot() {
     return this;
   }
@@ -89,32 +92,45 @@ class App extends LitElement {
     this.toasts = [];
     /** @type {UserResponse | undefined} */
     this.user = undefined;
-    // Game state
+    /** @type {import('../backend/poker/player-view.js').PlayerView | undefined} */
     this.game = undefined;
     /** @type {import('../backend/ws-json.js').SocialMessage | undefined} */
     this.socialAction = undefined;
+    /** @type {"disconnected" | "connecting" | "connected"} */
     this.gameConnectionStatus = "disconnected";
     this.gameActionPending = false;
+    /** @type {string | undefined} */
     this._pendingGameActionId = undefined;
+    /** @type {TimeoutId | undefined} */
     this._pendingGameActionTimeoutId = undefined;
+    /** @type {string | undefined} */
     this._activeGameId = undefined;
+    /** @type {string | undefined} */
     this._activeGamePath = undefined;
+    /** @type {WebSocket | undefined} */
     this._socket = undefined;
+    /** @type {{ socket: WebSocket, timeoutId: TimeoutId, pingId: string } | undefined} */
     this._socketHealthCheck = undefined;
+    /** @type {TimeoutId | undefined} */
     this._reconnectTimeoutId = undefined;
     this._reconnectAttempt = 0;
     this._awaitingGameSnapshot = false;
+    /** @type {WeakSet<WebSocket>} */
     this._intentionalSocketCloses = new WeakSet();
-    // History route params
+    /** @type {string | undefined} */
     this._historyTableId = undefined;
+    /** @type {number | undefined} */
     this._historyHandNumber = undefined;
     this._historyListRefreshNonce = 0;
+    /** @type {string | undefined} */
     this._mttTournamentId = undefined;
+    /** @type {import('../backend/mtt.js').ManagedTournamentView | undefined} */
     this._mttView = undefined;
     this._mttLoading = false;
     this._mttError = "";
     this._mttActionPending = false;
     this._allowMttLobby = false;
+    /** @type {string | undefined} */
     this._playerProfileId = undefined;
     this._modal = getAppModal(window.location.href);
     this._modalHistoryEntry = history.state?.modalEntry === true;
@@ -124,13 +140,15 @@ class App extends LitElement {
     this._confirmedTraversalKey = undefined;
     this._settingsVolume = 0.75;
     this._settingsVibration = true;
+    /** @type {NonNullable<UserSettings["amountDisplay"]>} */
     this._settingsAmountDisplay = "default";
     this._settingsName = "";
+    /** @type {UserSettings["avatar"]} */
     this._settingsAvatar = undefined;
     this._settingsDraftActive = false;
     this._signInCallbackHandled = false;
     this._signInPrefillEmail = "";
-    initAppEventHandlers(this);
+    this._eventHandlers = createAppEventHandlers(this);
   }
 
   _normalizeCallbackReturnPath(value) {
@@ -339,6 +357,7 @@ class App extends LitElement {
     ws.disconnectFromGame(this);
   }
 
+  /** @param {import('../backend/client-message.js').ClientMessageInput} message */
   sendToGame(message) {
     ws.sendToGame(this, message);
   }
@@ -370,20 +389,20 @@ class App extends LitElement {
     return this._hasHistoryRoute() ? this._getHistoryApiBase() : undefined;
   }
 
-  _assertHistoryRouteState() {
+  _requireHistoryTableId() {
     if (!this._historyTableId) {
       throw new Error("Expected active history route state");
     }
+    return this._historyTableId;
   }
 
   _getHistoryApiBase() {
-    this._assertHistoryRouteState();
-    return getHistoryApiBase(this._historyTableId);
+    return getHistoryApiBase(this._requireHistoryTableId());
   }
 
-  _getHistoryPath(handNumber = undefined) {
-    this._assertHistoryRouteState();
-    return getHistoryPath(this._historyTableId, handNumber);
+  /** @param {number} [handNumber] */
+  _getHistoryPath(handNumber) {
+    return getHistoryPath(this._requireHistoryTableId(), handNumber);
   }
 
   // --- MTT Routing ---
@@ -529,8 +548,5 @@ class App extends LitElement {
     return html`${renderToastStack(this, !route.liveRoute)}${page}${renderLeaveTableModal(this)}`;
   }
 }
-
-Object.assign(App.prototype, appProfileActions);
-Object.assign(App.prototype, appSignInActions);
 
 customElements.define("phg-app", App);

@@ -1,28 +1,42 @@
 import { html } from "lit";
 import { renderModal } from "./modal.js";
 import "./avatar.js";
+import {
+  closeProfileSettings,
+  saveProfileSettings,
+} from "./app-profile-actions.js";
+
+/** @typedef {import('./app.js').App} App */
 
 const SETTINGS_VOLUME_LABELS = ["Off", "25%", "75%", "100%"];
 const SETTINGS_VOLUME_STEPS = [0, 0.25, 0.75, 1];
+/** @type {[App["_settingsAmountDisplay"], string][]} */
+const AMOUNT_DISPLAY_OPTIONS = [
+  ["default", "Default"],
+  ["currency", "Currency"],
+  ["bb", "Big Blinds"],
+];
 const SETTINGS_TURN_VIBRATION_OPTIONS = [
   { label: "Off", value: false },
   { label: "On", value: true },
 ];
 
 /**
- * @param {any} app
+ * @param {App} app
  */
 export function renderProfileSettingsModal(app) {
   if (app._modal !== "settings") return "";
 
   return renderModal(
     "Settings",
-    app.closeProfileSettings,
+    () => {
+      closeProfileSettings(app);
+    },
     html`<form
       class="settings-content"
       @submit=${(event) => {
         event.preventDefault();
-        app.saveProfileSettings(event.currentTarget);
+        void saveProfileSettings(app, event.currentTarget);
       }}
     >
       <label for="profile-settings-name-input">Name</label>
@@ -107,26 +121,16 @@ export function renderProfileSettingsModal(app) {
       <fieldset>
         <legend>Table amounts</legend>
         <div class="volume-slider">
-          ${[
-            ["default", "Default"],
-            ["currency", "Currency"],
-            ["bb", "Big Blinds"],
-          ].map(
+          ${AMOUNT_DISPLAY_OPTIONS.map(
             ([value, label]) =>
               html`<label
-                class=${
-                  (app._settingsAmountDisplay ?? "default") === value
-                    ? "active"
-                    : ""
-                }
+                class=${app._settingsAmountDisplay === value ? "active" : ""}
               >
                 <input
                   type="radio"
                   name="amountDisplay"
                   value=${value}
-                  .checked=${
-                    (app._settingsAmountDisplay ?? "default") === value
-                  }
+                  .checked=${app._settingsAmountDisplay === value}
                   @change=${() => {
                     app._settingsAmountDisplay = value;
                   }}
@@ -140,7 +144,9 @@ export function renderProfileSettingsModal(app) {
         <button
           type="button"
           class="button button--muted"
-          @click=${() => app.closeProfileSettings()}
+          @click=${() => {
+            closeProfileSettings(app);
+          }}
         >
           Cancel
         </button>

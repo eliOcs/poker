@@ -33,6 +33,7 @@ import { renderActionPanel } from "./game-action-panel.js";
 /** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void }} SeatElement */
 /** @typedef {import("../backend/game-routes.js").UserResponse} User */
 /** @typedef {import("../backend/ws-json.js").SocialMessage} SocialMessage */
+/** @typedef {import("../backend/client-message.js").ClientMessageInput} ClientMessageInput */
 /** @typedef {import("../shared/routes.js").LiveTableKind} GameKind */
 
 export class Game extends LitElement {
@@ -142,6 +143,7 @@ export class Game extends LitElement {
     }
   }
 
+  /** @param {ClientMessageInput} message */
   send(message) {
     this.dispatchEvent(
       new CustomEvent("game-action", {
@@ -151,6 +153,7 @@ export class Game extends LitElement {
     );
   }
 
+  /** @param {CustomEvent<ClientMessageInput>} e */
   handleGameAction(e) {
     e.stopPropagation();
     if (e.detail.action === "sit") Audio.resume();
@@ -434,7 +437,7 @@ export class Game extends LitElement {
                         gameModalActions.openSettings.call(this);
                       }}
                       @toggle-show-card=${(
-                        /** @type {CustomEvent<{ index: number }>} */ event,
+                        /** @type {CustomEvent<{ index: 0 | 1 }>} */ event,
                       ) => {
                         event.stopPropagation();
                         this.send({

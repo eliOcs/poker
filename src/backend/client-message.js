@@ -1,7 +1,7 @@
 import * as z from "zod";
 import { BUY_IN_BIG_BLINDS } from "./poker/stakes.js";
 
-/** @type {z.ZodType<import('./poker/types.js').Cents>} */
+/** @type {z.ZodType<import('./poker/types.js').Cents, import('./poker/types.js').Cents>} */
 const cents = z.int().min(0);
 
 const correlationId = z.string().regex(/\S/, "must not be empty");
@@ -65,4 +65,7 @@ export const ClientMessage = z.discriminatedUnion("action", [
   }),
 ]);
 
-/** @typedef {z.output<typeof ClientMessage>} ClientMessageType */
+/**
+ * @typedef {z.output<typeof ClientMessage>} ClientMessageType
+ * @typedef {z.input<typeof ClientMessage>} ClientMessageInput
+ */

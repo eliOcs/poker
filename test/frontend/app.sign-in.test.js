@@ -104,7 +104,7 @@ describe("phg-app sign in", () => {
       timeout: 2000,
     });
     const returnPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
-    element.openProfileSignUp();
+    element.dispatchEvent(new CustomEvent("open-sign-up"));
     await element.updateComplete;
     await waitUntil(
       () =>
@@ -513,7 +513,7 @@ describe("phg-app sign in", () => {
     };
 
     const element = await fixture(html`<phg-app></phg-app>`);
-    element.openProfileSignIn();
+    element.dispatchEvent(new CustomEvent("open-sign-in"));
     await element.updateComplete;
     expect(new URL(window.location.href).searchParams.get("modal")).to.equal(
       "sign-in",

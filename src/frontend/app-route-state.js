@@ -4,6 +4,8 @@ import {
   matchLiveRoute,
 } from "../shared/routes.js";
 
+/** @typedef {import('./app.js').App} App */
+
 const CONNECTABLE_LIVE_KINDS = new Set([
   "cash",
   "sitngo",
@@ -87,7 +89,7 @@ export function parseAppPath(path) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {ReturnType<typeof parseAppPath>} route
  */
 export function syncAppRouteState(app, route) {
@@ -99,7 +101,7 @@ export function syncAppRouteState(app, route) {
 }
 
 /**
- * @param {any} app
+ * @param {App} app
  * @param {ReturnType<typeof parseAppPath>["historyRoute"]} historyRoute
  */
 export function syncAppHistoryState(app, historyRoute) {

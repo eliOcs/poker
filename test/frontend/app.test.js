@@ -508,13 +508,22 @@ describe("phg-app", () => {
       element._activeGameId = "testgame";
       element.gameConnectionStatus = "connected";
 
-      element._handleWindowError({
-        error: new Error("boom"),
-        message: "boom",
-        filename: "/src/frontend/index.js",
-        lineno: 10,
-        colno: 20,
-      });
+      // Mocha fails the test on any window error it sees.
+      const mochaOnError = window.onerror;
+      window.onerror = null;
+      try {
+        window.dispatchEvent(
+          new ErrorEvent("error", {
+            error: new Error("boom"),
+            message: "boom",
+            filename: "/src/frontend/index.js",
+            lineno: 10,
+            colno: 20,
+          }),
+        );
+      } finally {
+        window.onerror = mochaOnError;
+      }
       await Promise.resolve();
 
       const report = requests.find(
@@ -545,10 +554,13 @@ describe("phg-app", () => {
         return { ok: false };
       };
 
-      const element = await fixture(html`<phg-app></phg-app>`);
-      element._handleUnhandledRejection({
-        reason: new Error("async boom"),
-      });
+      await fixture(html`<phg-app></phg-app>`);
+      window.dispatchEvent(
+        new PromiseRejectionEvent("unhandledrejection", {
+          promise: Promise.resolve(),
+          reason: new Error("async boom"),
+        }),
+      );
       await Promise.resolve();
 
       const report = requests.find(

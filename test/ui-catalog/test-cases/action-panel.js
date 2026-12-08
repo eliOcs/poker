@@ -48,6 +48,7 @@ function runningMtt(canRegister) {
   return {
     status: "running",
     tables: [],
+    currentPlayer: { isOwner: false, status: "not_registered" },
     actions: {
       canRegister,
       canUnregister: false,

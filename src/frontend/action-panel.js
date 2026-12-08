@@ -88,6 +88,7 @@ class ActionPanel extends LitElement {
     }
   }
 
+  /** @param {import("../backend/client-message.js").ClientMessageInput} action */
   sendAction(action) {
     this.dispatchEvent(
       new CustomEvent("game-action", {

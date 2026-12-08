@@ -5,12 +5,19 @@ import {
 import { requestSignIn } from "./app-auth.js";
 import {
   applyAppRoute,
+  browserNavigation,
   handleAppLinkClick,
   interceptNavigation,
   navigateApp,
+  openAppModal,
   supportsNavigationApi,
 } from "./app-navigation.js";
 import { showToast } from "./app-toasts.js";
+
+/**
+ * @typedef {import('./app.js').App} App
+ * @typedef {import('../backend/client-message.js').ClientMessageInput} ClientMessageInput
+ */
 
 function getCurrentReturnPath() {
   const url = new URL(window.location.href);
@@ -19,156 +26,169 @@ function getCurrentReturnPath() {
 }
 
 /**
- * Initializes event handler callbacks on the app instance
- * @param {any} app
+ * Builds the app's event handlers, bound to it, so the same functions can be
+ * added and removed.
+ * @param {App} app
  */
-export function initAppEventHandlers(app) {
-  app._handlePopState = (event) => {
-    const state = /** @type {PopStateEvent} */ (event).state;
-    applyAppRoute(app, window.location.href, state);
-  };
-  app._handleNavigation = (event) => {
-    interceptNavigation(app, event);
-  };
-  app._handleAppLinkClick = (event) => {
-    handleAppLinkClick(app, /** @type {MouseEvent} */ (event));
-  };
-  app._handleVisibilityChange = () => {
-    if (document.visibilityState === "visible") {
+export function createAppEventHandlers(app) {
+  return {
+    /** @param {Event} event */
+    popState(event) {
+      const state = /** @type {PopStateEvent} */ (event).state;
+      applyAppRoute(app, window.location.href, state);
+    },
+    /** @param {Event} event */
+    navigation(event) {
+      interceptNavigation(app, event);
+    },
+    /** @param {Event} event */
+    appLinkClick(event) {
+      handleAppLinkClick(app, /** @type {MouseEvent} */ (event));
+    },
+    visibilityChange() {
+      if (document.visibilityState === "visible") {
+        app._resumeConnectionIfNeeded();
+      }
+    },
+    /** @param {Event} event */
+    pageShow(event) {
+      if (/** @type {PageTransitionEvent} */ (event).persisted) {
+        app._resumeConnectionIfNeeded();
+      }
+    },
+    online() {
       app._resumeConnectionIfNeeded();
-    }
+    },
+    /** @param {Event} event */
+    navigate(event) {
+      const detail =
+        /** @type {CustomEvent<{ path: string, allowMttLobby?: boolean, replace?: boolean }>} */ (
+          event
+        ).detail;
+      navigateApp(app, detail.path, {
+        allowMttLobby: detail.allowMttLobby === true,
+        replace: detail.replace === true,
+      });
+    },
+    /** @param {Event} event */
+    toast(event) {
+      showToast(
+        app,
+        /** @type {CustomEvent<import('./toasts.js').Toast>} */ (event).detail,
+      );
+    },
+    /** @param {Event} event */
+    handSelect(event) {
+      const detail = /** @type {CustomEvent<{ handNumber: number }>} */ (event)
+        .detail;
+      app.handleHandSelect(detail.handNumber);
+    },
+    /** @param {Event} event */
+    gameAction(event) {
+      app.sendToGame(
+        /** @type {CustomEvent<ClientMessageInput>} */ (event).detail,
+      );
+    },
+    /** @param {Event} event */
+    updateUser(event) {
+      void app._updateUser(/** @type {CustomEvent<object>} */ (event).detail);
+    },
+    /** @param {Event} event */
+    async requestSignIn(event) {
+      const detail =
+        /** @type {CustomEvent<{ email: string, name?: string }>} */ (event)
+          .detail;
+      if (detail.name !== undefined) {
+        await app._updateUser({ name: detail.name });
+      }
+      await requestSignIn(app, detail.email, getCurrentReturnPath());
+    },
+    openSettings() {
+      openAppModal(app, "settings");
+    },
+    openSignIn() {
+      openAppModal(app, "sign-in");
+    },
+    openSignUp() {
+      openAppModal(app, "sign-up");
+    },
+    /** @param {Event} event */
+    mttAction(event) {
+      const detail = /** @type {CustomEvent<{ action: string }>} */ (event)
+        .detail;
+      void app.performMttAction(detail.action);
+    },
+    /** @param {Event} event */
+    mttRename(event) {
+      const detail = /** @type {CustomEvent<{ name: string }>} */ (event)
+        .detail;
+      void app.renameMttTournament(detail.name);
+    },
+    /** @param {Event} event */
+    windowError(event) {
+      app.reportFrontendError(
+        getWindowErrorDetails(/** @type {ErrorEvent} */ (event)),
+      );
+    },
+    /** @param {Event} event */
+    unhandledRejection(event) {
+      app.reportFrontendError(
+        getUnhandledRejectionDetails(
+          /** @type {PromiseRejectionEvent} */ (event),
+        ),
+      );
+    },
   };
-  app._handlePageShow = (event) => {
-    if (/** @type {PageTransitionEvent} */ (event).persisted) {
-      app._resumeConnectionIfNeeded();
-    }
-  };
-  app._handleOnline = () => {
-    app._resumeConnectionIfNeeded();
-  };
-  app._handleNavigate = (e) => {
-    const detail =
-      /** @type {CustomEvent<{ path: string, allowMttLobby?: boolean, replace?: boolean }>} */ (
-        e
-      ).detail;
-    navigateApp(app, detail.path, {
-      allowMttLobby: detail.allowMttLobby === true,
-      replace: detail.replace === true,
-    });
-  };
-  app._handleToast = (e) => {
-    showToast(
-      app,
-      /** @type {CustomEvent<import('./toasts.js').Toast>} */ (e).detail,
-    );
-  };
-  app._handleHandSelect = (e) => {
-    const detail = /** @type {CustomEvent<{ handNumber: number }>} */ (e)
-      .detail;
-    app.handleHandSelect(detail.handNumber);
-  };
-  app._handleGameAction = (e) => {
-    app.sendToGame(/** @type {CustomEvent<object>} */ (e).detail);
-  };
-  app._handleUpdateUser = (e) => {
-    app._updateUser(/** @type {CustomEvent<object>} */ (e).detail);
-  };
-  app._handleRequestSignIn = async (e) => {
-    const detail =
-      /** @type {CustomEvent<{ email: string, name?: string }>} */ (e).detail;
-    if (detail.name !== undefined) {
-      await app._updateUser({ name: detail.name });
-    }
-    requestSignIn(app, detail.email, getCurrentReturnPath());
-  };
-  app._handleOpenSettings = () => {
-    app.openProfileSettings();
-  };
-  app._handleOpenSignIn = () => {
-    app.openProfileSignIn();
-  };
-  app._handleOpenSignUp = () => {
-    app.openProfileSignUp();
-  };
-  app._handleMttAction = (e) => {
-    const detail = /** @type {CustomEvent<{ action: string }>} */ (e).detail;
-    app.performMttAction(detail.action);
-  };
-  app._handleMttRename = (e) => {
-    const detail = /** @type {CustomEvent<{ name: string }>} */ (e).detail;
-    app.renameMttTournament(detail.name);
-  };
-  app._handleWindowError = (event) => {
-    app.reportFrontendError(getWindowErrorDetails(event));
-  };
-  app._handleUnhandledRejection = (event) => {
-    app.reportFrontendError(getUnhandledRejectionDetails(event));
-  };
+}
+
+/** @typedef {ReturnType<typeof createAppEventHandlers>} AppEventHandlers */
+
+/**
+ * @param {App} app
+ * @returns {[EventTarget, string, EventListener][]}
+ */
+function getAppListeners(app) {
+  const handlers = app._eventHandlers;
+  return [
+    supportsNavigationApi()
+      ? [browserNavigation(), "navigate", handlers.navigation]
+      : [window, "popstate", handlers.popState],
+    [window, "error", handlers.windowError],
+    [window, "unhandledrejection", handlers.unhandledRejection],
+    [window, "pageshow", handlers.pageShow],
+    [window, "online", handlers.online],
+    [document, "visibilitychange", handlers.visibilityChange],
+    [app, "click", handlers.appLinkClick],
+    [app, "navigate", handlers.navigate],
+    [app, "toast", handlers.toast],
+    [app, "hand-select", handlers.handSelect],
+    [app, "game-action", handlers.gameAction],
+    [app, "update-user", handlers.updateUser],
+    [app, "request-sign-in", handlers.requestSignIn],
+    [app, "open-settings", handlers.openSettings],
+    [app, "open-sign-in", handlers.openSignIn],
+    [app, "open-sign-up", handlers.openSignUp],
+    [app, "mtt-action", handlers.mttAction],
+    [app, "mtt-rename", handlers.mttRename],
+  ];
 }
 
 /**
  * Attaches global and component event listeners for the app
- * @param {any} app
+ * @param {App} app
  */
 export function connectAppEventHandlers(app) {
-  if (supportsNavigationApi()) {
-    /** @type {any} */ (globalThis).navigation.addEventListener(
-      "navigate",
-      app._handleNavigation,
-    );
-  } else {
-    window.addEventListener("popstate", app._handlePopState);
+  for (const [target, type, handler] of getAppListeners(app)) {
+    target.addEventListener(type, handler);
   }
-  window.addEventListener("error", app._handleWindowError);
-  window.addEventListener("unhandledrejection", app._handleUnhandledRejection);
-  window.addEventListener("pageshow", app._handlePageShow);
-  window.addEventListener("online", app._handleOnline);
-  document.addEventListener("visibilitychange", app._handleVisibilityChange);
-  app.addEventListener("click", app._handleAppLinkClick);
-  app.addEventListener("navigate", app._handleNavigate);
-  app.addEventListener("toast", app._handleToast);
-  app.addEventListener("hand-select", app._handleHandSelect);
-  app.addEventListener("game-action", app._handleGameAction);
-  app.addEventListener("update-user", app._handleUpdateUser);
-  app.addEventListener("request-sign-in", app._handleRequestSignIn);
-  app.addEventListener("open-settings", app._handleOpenSettings);
-  app.addEventListener("open-sign-in", app._handleOpenSignIn);
-  app.addEventListener("open-sign-up", app._handleOpenSignUp);
-  app.addEventListener("mtt-action", app._handleMttAction);
-  app.addEventListener("mtt-rename", app._handleMttRename);
 }
 
 /**
  * Detaches global and component event listeners for the app
- * @param {any} app
+ * @param {App} app
  */
 export function disconnectAppEventHandlers(app) {
-  if (supportsNavigationApi()) {
-    /** @type {any} */ (globalThis).navigation.removeEventListener(
-      "navigate",
-      app._handleNavigation,
-    );
-  } else {
-    window.removeEventListener("popstate", app._handlePopState);
+  for (const [target, type, handler] of getAppListeners(app)) {
+    target.removeEventListener(type, handler);
   }
-  window.removeEventListener("error", app._handleWindowError);
-  window.removeEventListener(
-    "unhandledrejection",
-    app._handleUnhandledRejection,
-  );
-  window.removeEventListener("pageshow", app._handlePageShow);
-  window.removeEventListener("online", app._handleOnline);
-  document.removeEventListener("visibilitychange", app._handleVisibilityChange);
-  app.removeEventListener("click", app._handleAppLinkClick);
-  app.removeEventListener("navigate", app._handleNavigate);
-  app.removeEventListener("toast", app._handleToast);
-  app.removeEventListener("hand-select", app._handleHandSelect);
-  app.removeEventListener("game-action", app._handleGameAction);
-  app.removeEventListener("update-user", app._handleUpdateUser);
-  app.removeEventListener("request-sign-in", app._handleRequestSignIn);
-  app.removeEventListener("open-settings", app._handleOpenSettings);
-  app.removeEventListener("open-sign-in", app._handleOpenSignIn);
-  app.removeEventListener("open-sign-up", app._handleOpenSignUp);
-  app.removeEventListener("mtt-action", app._handleMttAction);
-  app.removeEventListener("mtt-rename", app._handleMttRename);
 }

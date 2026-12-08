@@ -1,7 +1,9 @@
 import { showToast } from "./app-toasts.js";
 
+/** @typedef {import('./app.js').App} App */
+
 /**
- * @param {any} app
+ * @param {App} app
  * @param {string} email
  * @param {string} returnPath
  */
