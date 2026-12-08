@@ -27,6 +27,16 @@ handler, so a new one fails the type check until the frontend handles it. Only
 type imports cross from `src/frontend` to `src/backend`; dependency-cruiser
 rejects any other import.
 
+HTTP responses and component properties are typed the same way.
+`noImplicitAny` leaves no value untyped and the frontend declares no `any`, so
+renaming or removing a field fails the check wherever the frontend reads it
+through those types. Browser APIs that return `any`, such as `history.state`,
+are the exception: annotate what they return where it is read. Code handles only what those types
+allow: no fallbacks for fields the server always sends, and no branches for
+values it never sends. Lit does not check template bindings (`.prop=${...}`)
+against a component's properties, so a component's property types hold only
+as far as its callers pass what they declare.
+
 ## Light DOM
 
 Components render into the light DOM (`createRenderRoot() { return this; }`)

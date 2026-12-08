@@ -204,7 +204,7 @@ export function renderAvatarMakerView(app) {
 /**
  * @param {App} app
  * @param {import("lit").TemplateResult} content
- * @param {{ navigationRenderer?: ((shell: any) => import("lit").TemplateResult|string) }} [options]
+ * @param {{ navigationRenderer?: ((shell: import('./app-shell.js').AppShell) => import("lit").TemplateResult|string) }} [options]
  */
 export function renderShellView(app, content, options = {}) {
   return html`<phg-app-shell

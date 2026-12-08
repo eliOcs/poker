@@ -28,7 +28,7 @@ describe("http routes", () => {
     games = new Map();
     const users = { [user.id]: user };
     server = await serveRoutes(
-      createRoutes(users, games, () => {}),
+      createRoutes(users, games, () => {}, {}),
       {
         users,
         games,

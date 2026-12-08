@@ -102,9 +102,15 @@ export function getFilePath(url) {
 
 const compressibleTypes = new Set([".html", ".js", ".css", ".json", ".woff2"]);
 
+/**
+ * @param {import("http").IncomingMessage} req
+ * @param {import("http").ServerResponse} res
+ * @param {string} filePath
+ */
 export async function respondWithFile(req, res, filePath) {
   const ext = path.extname(filePath);
   const contentType = mimeTypes[ext];
+  /** @type {Record<string, string>} */
   const headers = {
     "content-type": contentType ?? "application/octet-stream",
   };

@@ -6,6 +6,7 @@ import { sendWebSocketJson } from "./ws-json.js";
  * @typedef {import('./user.js').User} UserType
  * @typedef {import('./poker/game.js').Game} Game
  * @typedef {import('./poker/game.js').BroadcastMessage} BroadcastMessage
+ * @typedef {Exclude<BroadcastMessage, { type: "handEnded" }>} ClientBroadcast
  * @typedef {Extract<BroadcastMessage, { type: "gameState" }>} GameStateBroadcast
  * @typedef {Extract<BroadcastMessage, { type: "social" }>} SocialBroadcast
  * @typedef {Extract<BroadcastMessage, { type: "history" }>} HistoryBroadcast
@@ -162,12 +163,13 @@ export function createGameBroadcaster(
   };
 
   /**
-   * @param {BroadcastMessage} message
+   * @param {ClientBroadcast} message
    * @returns {BroadcastStats}
    */
   function broadcastGameMessage(message) {
+    // Each handler takes the message type it is keyed by.
     const handler =
-      /** @type {(message: BroadcastMessage) => BroadcastDispatch} */ (
+      /** @type {(message: ClientBroadcast) => BroadcastDispatch} */ (
         handlers[message.type]
       );
     const dispatch = handler(message);

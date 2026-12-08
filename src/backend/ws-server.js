@@ -210,15 +210,6 @@ async function handleUpgrade(request, socket, head, params) {
  *   broadcastGameStateMessage: WebSocketServerParams["broadcastGameStateMessage"],
  *   handleManagedTableAction?: WebSocketServerParams["handleManagedTableAction"],
  * }} params
- * @returns {(
- *   ws: import("ws").WebSocket,
- *   request: import("http").IncomingMessage,
- *   user: UserType,
- *   game: Game|undefined,
- *   gameId: string|undefined,
- *   tournamentId: string|undefined,
- *   initialTournamentMessage: TournamentStateMessage|undefined,
- * ) => void}
  */
 function createConnectionHandler({
   clientConnections,
@@ -228,6 +219,15 @@ function createConnectionHandler({
   broadcastGameStateMessage,
   handleManagedTableAction,
 }) {
+  /**
+   * @param {import("ws").WebSocket} ws
+   * @param {import("http").IncomingMessage} _request
+   * @param {UserType} user
+   * @param {Game|undefined} game
+   * @param {string|undefined} gameId
+   * @param {string|undefined} tournamentId
+   * @param {TournamentStateMessage|undefined} initialTournamentMessage
+   */
   function handleConnection(
     ws,
     _request,

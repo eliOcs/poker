@@ -137,7 +137,11 @@ export class App extends LitElement {
     /** @type {string | undefined} */
     this._playerProfileId = undefined;
     this._modal = getAppModal(window.location.href);
-    this._modalHistoryEntry = history.state?.modalEntry === true;
+    const historyState =
+      /** @type {import('./app-navigation.js').AppNavigationState | null} */ (
+        history.state
+      );
+    this._modalHistoryEntry = historyState?.modalEntry === true;
     /** @type {string|undefined} */
     this._heldTraversalKey = undefined;
     /** @type {string|undefined} */

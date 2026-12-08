@@ -11,6 +11,7 @@ import * as Ranking from "./ranking.js";
 import { HIDDEN } from "./deck.js";
 import { TIMER_INTERVAL } from "./game-constants.js";
 import { BUY_IN_BIG_BLINDS } from "./stakes.js";
+import { seatIndex as toSeatIndex } from "./seat-index.js";
 
 /**
  * @typedef {import('./types.js').Cents} Cents
@@ -668,7 +669,7 @@ function isTournamentSeatLocked(game) {
 /**
  * Gets available actions for a seat
  * @param {Game} game
- * @param {number} seatIndex
+ * @param {SeatIndex} seatIndex
  * @param {SeatIndex | undefined} playerSeatIndex
  * @returns {PlayerAction[]}
  */
@@ -679,6 +680,13 @@ function getEmptySeatActions(game, seatIndex, playerSeatIndex) {
   return [];
 }
 
+/**
+ * @param {Game} game
+ * @param {import('./seat.js').OccupiedSeat} seat
+ * @param {SeatIndex} seatIndex
+ * @param {PlayerAction[]} actions
+ * @returns {PlayerAction[]}
+ */
 function getNotActingActions(game, seat, seatIndex, actions) {
   if (canSetPreAction(game, seat, seatIndex)) {
     actions.push({
@@ -717,13 +725,14 @@ function getPendingRebuyEntryActions(game, entry, playerSeatIndex) {
     : [{ action: "emote" }, { action: "chat" }];
 }
 
-function getAvailableActions(game, seatIndex, playerSeatIndex) {
-  const seat = game.seats[seatIndex];
-
-  if (seat.empty) {
-    return getEmptySeatActions(game, seatIndex, playerSeatIndex);
-  }
-
+/**
+ * @param {Game} game
+ * @param {import('./seat.js').OccupiedSeat} seat
+ * @param {SeatIndex} seatIndex
+ * @param {SeatIndex | undefined} playerSeatIndex
+ * @returns {PlayerAction[]}
+ */
+function getOccupiedSeatActions(game, seat, seatIndex, playerSeatIndex) {
   // Not the player's seat - no actions
   if (seatIndex !== playerSeatIndex) {
     return [];
@@ -792,7 +801,7 @@ function learnerRiverOdds(seat, game) {
 /**
  * Creates a view for an occupied seat
  * @param {import('./seat.js').OccupiedSeat} seat
- * @param {number} index
+ * @param {SeatIndex} index
  * @param {SeatIndex | undefined} playerSeatIndex
  * @param {Game} game
  * @returns {ViewSeatOccupied}
@@ -824,7 +833,7 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
     sittingOut: seat.sittingOut,
     disconnected: seat.disconnected,
     cards: getCardsForView(seat, revealAllCards, isOwnSeat),
-    actions: getAvailableActions(game, index, playerSeatIndex),
+    actions: getOccupiedSeatActions(game, seat, index, playerSeatIndex),
     isActing: index === Betting.actingSeatIndex(game) || isRebuyDecisionPending,
     // A player facing a raise is deciding again, so their earlier action in
     // the round no longer describes them.
@@ -918,11 +927,12 @@ export default function playerView(game, player) {
     rankings: Ranking.computeRankings(game),
     tournament,
     tickMs: TIMER_INTERVAL,
-    seats: game.seats.map((seat, index) => {
+    seats: game.seats.map((seat, position) => {
+      const index = toSeatIndex(position);
       if (seat.empty) {
         return {
           empty: true,
-          actions: getAvailableActions(game, index, playerSeatIndex),
+          actions: getEmptySeatActions(game, index, playerSeatIndex),
         };
       }
       return createOccupiedSeatView(seat, index, playerSeatIndex, game);

@@ -19,7 +19,7 @@ function saveWrittenHand(game) {
 }
 
 /**
- * @param {(message: BroadcastMessage) => unknown} broadcast
+ * @param {(message: Extract<BroadcastMessage, { type: "history" }>) => unknown} broadcast
  * @returns {(game: Game, handNumber: number, hand: import("./poker/hand-history/index.js").OHHHand) => void}
  */
 export function createHandRecorder(broadcast) {

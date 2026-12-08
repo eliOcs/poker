@@ -181,6 +181,14 @@ const STREET_HANDLERS = {
 };
 
 /**
+ * @param {Game["hand"]["phase"]} phase
+ */
+function getStreetHandler(phase) {
+  // Bets are collected and runouts dealt only on a street before the river.
+  return STREET_HANDLERS[/** @type {"preflop" | "flop" | "turn"} */ (phase)];
+}
+
+/**
  * @param {Game} game
  * @returns {FinalizedHand | undefined}
  */
@@ -230,8 +238,7 @@ export function finishCollectBets(game) {
     return;
   }
 
-  const handler =
-    STREET_HANDLERS[/** @type {"preflop" | "flop" | "turn"} */ (phase)];
+  const handler = getStreetHandler(phase);
   runAll(handler.deal(game));
   HandHistory.recordStreet(game.id, handler.next, handler.getCards(game));
   Betting.startBettingRound(game, handler.next);
@@ -248,12 +255,10 @@ export function dealRunoutStreet(game) {
     return handleShowdown(game);
   }
 
-  const handler = STREET_HANDLERS[phase];
-  if (handler) {
-    runAll(handler.deal(game));
-    HandHistory.recordStreet(game.id, handler.next, handler.getCards(game));
-    game.hand.phase = handler.next;
-  }
+  const handler = getStreetHandler(phase);
+  runAll(handler.deal(game));
+  HandHistory.recordStreet(game.id, handler.next, handler.getCards(game));
+  game.hand.phase = handler.next;
 
   game.runout = { active: true, delayTicks: RUNOUT_DELAY_TICKS };
   return;

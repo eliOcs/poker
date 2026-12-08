@@ -4,6 +4,7 @@ import * as Betting from "./betting.js";
  * @typedef {import('./types.js').Cents} Cents
  * @typedef {import('./game.js').Game} Game
  * @typedef {import('./seat.js').OccupiedSeat} OccupiedSeat
+ * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
  */
 
 /**
@@ -24,7 +25,7 @@ import * as Betting from "./betting.js";
 /**
  * @param {Game} game
  * @param {OccupiedSeat} seat
- * @param {number} seatIndex
+ * @param {SeatIndex} seatIndex
  * @returns {boolean}
  */
 export function canSetPreAction(game, seat, seatIndex) {
@@ -49,8 +50,8 @@ export function clearPreAction(seat) {
  * Resolves a pre-action to a concrete action if valid.
  * @param {PreAction} preAction
  * @param {Game} game
- * @param {number} seatIndex
- * @returns {{ action: string, args: Record<string, unknown> } | undefined}
+ * @param {SeatIndex} seatIndex
+ * @returns {{ action: "check" | "fold" | "allIn" | "call", args: { seat: SeatIndex } } | undefined}
  */
 export function resolvePreAction(preAction, game, seatIndex) {
   const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);

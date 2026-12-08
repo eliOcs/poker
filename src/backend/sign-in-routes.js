@@ -1,5 +1,9 @@
 import { HttpError } from "./http-error.js";
-import { setSessionCookie } from "./http-route-utils.js";
+import {
+  getOrCreateUser,
+  parseBody,
+  setSessionCookie,
+} from "./http-route-utils.js";
 import * as Store from "./store.js";
 import { sendSignInEmail as sendEmail } from "./email.js";
 import { rewritePlayerIdInHandHistory } from "./poker/hand-history/io.js";
@@ -280,6 +284,7 @@ function completeSignIn(
  *   sendSignInEmail?: typeof sendEmail,
  *   clientConnections?: Map<import('ws').WebSocket, { user: import('./user.js').User, gameId?: Id, tournamentId?: Id }>
  * }} [services]
+ * @returns {import('./http-routes.js').Route[]}
  */
 export function createSignInRoutes(services = {}) {
   const sendSignInEmail = services.sendSignInEmail ?? sendEmail;
@@ -289,7 +294,7 @@ export function createSignInRoutes(services = {}) {
     {
       method: "POST",
       path: "/api/sign-in-links",
-      handler: async ({ req, res, users, getOrCreateUser, parseBody, log }) => {
+      handler: async ({ req, res, users, log }) => {
         const user = getOrCreateUser(req, res, users, log);
         const { email, returnPath } = await parseBody(req, SignInLinkRequest);
 
@@ -320,7 +325,7 @@ export function createSignInRoutes(services = {}) {
     {
       method: "POST",
       path: "/api/sign-in-links/verify",
-      handler: async ({ req, res, users, games, broadcast, parseBody }) => {
+      handler: async ({ req, res, users, games, broadcast }) => {
         const { token } = await parseBody(req, SignInVerifyRequest);
 
         const pending = findEmailSignInToken(token);

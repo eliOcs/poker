@@ -5,7 +5,6 @@ import { createLearnRoutes } from "./learn-routes.js";
 import { createBotRoutes } from "./bot-routes.js";
 import { UNAVAILABLE_BOT_ENGINE } from "./bot-engine.js";
 import { createHistoryRoutes } from "./history-routes.js";
-import { getOrCreateUser, parseBody } from "./http-route-utils.js";
 import {
   HISTORY_ROUTE,
   LIVE_BOTS_ROUTE,
@@ -62,9 +61,17 @@ function spaPageRoute(path) {
  * @param {Record<string, UserType>} users
  * @param {Map<Id, Game>} games
  * @param {(gameId: Id) => void} broadcast
+ * @param {{
+ *   mttManager: Parameters<typeof createGameRoutes>[3]["mttManager"],
+ *   sendTournamentStartEmail?: Parameters<typeof createGameRoutes>[3]["sendTournamentStartEmail"],
+ *   sendSignInEmail?: NonNullable<Parameters<typeof createSignInRoutes>[0]>["sendSignInEmail"],
+ *   clientConnections?: NonNullable<Parameters<typeof createSignInRoutes>[0]>["clientConnections"],
+ *   botEngine?: Parameters<typeof createBotRoutes>[2],
+ *   broadcastGameMessage: Parameters<typeof createBotRoutes>[3],
+ * }} services
  * @returns {Route[]}
  */
-export function createRoutes(users, games, broadcast, services = {}) {
+export function createRoutes(users, games, broadcast, services) {
   return [
     {
       method: "GET",
@@ -82,15 +89,7 @@ export function createRoutes(users, games, broadcast, services = {}) {
     ...createSignInRoutes({
       sendSignInEmail: services.sendSignInEmail,
       clientConnections: services.clientConnections,
-    }).map((route) => ({
-      ...route,
-      handler: (ctx) =>
-        route.handler({
-          ...ctx,
-          getOrCreateUser,
-          parseBody,
-        }),
-    })),
+    }),
     spaPageRoute(LIVE_CASH_ROUTE),
     spaPageRoute(LIVE_SITNGO_ROUTE),
     spaPageRoute(LIVE_MTT_ROUTE),

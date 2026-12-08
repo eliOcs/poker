@@ -17,16 +17,13 @@ const APP_MODALS = /** @type {const} */ ([
 /** @type {Map<string, number>} */
 const handledNavigationRoutes = new Map();
 
+/**
+ * The Navigation API, in the browsers that have it. The DOM types declare it
+ * on every window.
+ * @returns {Navigation | undefined}
+ */
 export function browserNavigation() {
-  return /** @type {any} */ (globalThis).navigation;
-}
-
-export function supportsNavigationApi() {
-  const navigation = browserNavigation();
-  return (
-    typeof navigation?.addEventListener === "function" &&
-    typeof navigation?.navigate === "function"
-  );
+  return window.navigation;
 }
 
 /** @param {URL} url */
@@ -96,17 +93,18 @@ export function navigateApp(app, path, options = {}) {
     modalEntry: options.modalEntry === true,
   };
 
-  if (supportsNavigationApi()) {
+  const navigation = browserNavigation();
+  if (navigation) {
     const route = routeUrl(url);
     rememberHandledNavigation(route);
     try {
-      const navigationResult = browserNavigation().navigate(route, {
+      const navigationResult = navigation.navigate(route, {
         history: options.replace ? "replace" : "push",
         state,
       });
-      void navigationResult?.finished
+      void navigationResult.finished
         ?.catch(() => {})
-        ?.finally(() => {
+        .finally(() => {
           consumeHandledNavigation(route);
         });
     } catch {
@@ -214,7 +212,7 @@ function shouldHandleAnchorClick(event, anchor) {
 }
 
 /**
- * @param {any} event
+ * @param {NavigateEvent} event
  */
 export function shouldInterceptNavigation(event) {
   if (!event.canIntercept) return false;
@@ -279,7 +277,7 @@ export function cancelHeldTraversal(app) {
 
 /**
  * @param {App} app
- * @param {any} event
+ * @param {NavigateEvent} event
  */
 export function interceptNavigation(app, event) {
   if (holdTraversalLeavingSeat(app, event)) return;
@@ -294,7 +292,7 @@ export function interceptNavigation(app, event) {
   if (!shouldInterceptNavigation(event)) return;
 
   const destinationState =
-    /** @type {AppNavigationState} */ (event.destination.getState?.()) ?? {};
+    /** @type {AppNavigationState} */ (event.destination.getState()) ?? {};
 
   event.intercept({
     handler() {

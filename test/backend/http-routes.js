@@ -89,7 +89,7 @@ describe("http-routes", () => {
 
   it("does not create a guest for an SPA page request", async () => {
     const users = {};
-    const routes = createRoutes(users, new Map(), () => {});
+    const routes = createRoutes(users, new Map(), () => {}, {});
     const response = new Writable({
       write(_chunk, _encoding, callback) {
         callback();
@@ -136,7 +136,7 @@ describe("http-routes", () => {
     "/auth/email-sign-in/callback?token=abc123",
   ]) {
     it(`serves ${path} through the SPA`, async () => {
-      const routes = createRoutes({}, new Map(), () => {});
+      const routes = createRoutes({}, new Map(), () => {}, {});
       const response = new Writable({
         write(_chunk, _encoding, callback) {
           callback();

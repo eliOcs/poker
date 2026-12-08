@@ -10,7 +10,6 @@ import {
   interceptNavigation,
   navigateApp,
   openAppModal,
-  supportsNavigationApi,
 } from "./app-navigation.js";
 import { showToast } from "./app-toasts.js";
 
@@ -39,7 +38,7 @@ export function createAppEventHandlers(app) {
     },
     /** @param {Event} event */
     navigation(event) {
-      interceptNavigation(app, event);
+      interceptNavigation(app, /** @type {NavigateEvent} */ (event));
     },
     /** @param {Event} event */
     appLinkClick(event) {
@@ -154,9 +153,10 @@ export function createAppEventHandlers(app) {
  */
 function getAppListeners(app) {
   const handlers = app._eventHandlers;
+  const navigation = browserNavigation();
   return [
-    supportsNavigationApi()
-      ? [browserNavigation(), "navigate", handlers.navigation]
+    navigation
+      ? [navigation, "navigate", handlers.navigation]
       : [window, "popstate", handlers.popState],
     [window, "error", handlers.windowError],
     [window, "unhandledrejection", handlers.unhandledRejection],

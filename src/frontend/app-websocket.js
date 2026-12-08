@@ -254,7 +254,7 @@ function handleTournamentState(app, tournament) {
   app._maybeRedirectMttRoute();
 }
 
-/** @type {{ [Type in TypedServerMessage["type"]]: (app: any, message: Extract<TypedServerMessage, { type: Type }>) => void }} */
+/** @type {{ [Type in TypedServerMessage["type"]]: (app: App, message: Extract<TypedServerMessage, { type: Type }>) => void }} */
 const typedMessageHandlers = {
   pong: (app, message) => {
     resolveSocketHealthCheck(app, message.pingId);
@@ -290,7 +290,7 @@ const typedMessageHandlers = {
  */
 function handleTypedSocketMessage(app, message) {
   const handler =
-    /** @type {(app: any, message: TypedServerMessage) => void} */ (
+    /** @type {(app: App, message: TypedServerMessage) => void} */ (
       typedMessageHandlers[message.type]
     );
   handler(app, message);

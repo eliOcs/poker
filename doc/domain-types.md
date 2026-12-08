@@ -40,5 +40,6 @@ A brand still widens to a plain `number`, so it protects only where both sides
 are branded. Rules such as frequency totals and card uniqueness still need
 runtime validation and behavior tests.
 
-Run `npm run typecheck` after contract changes. Since `noImplicitAny` is disabled,
-also check that untyped helpers have not erased the domain types.
+Run `npm run typecheck` after contract changes. `noImplicitAny` leaves no
+parameter untyped, but a helper that declares a plain `number` still widens a
+brand.
