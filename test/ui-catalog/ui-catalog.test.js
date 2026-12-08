@@ -229,7 +229,6 @@ async function prepareTestCase(testCase, page, component) {
   }[testCase];
   if (replayIndex !== undefined) {
     await component.evaluate(async (element, index) => {
-      element.stopPlayback();
       element.replayIndex = index;
       await element.updateComplete;
     }, replayIndex);

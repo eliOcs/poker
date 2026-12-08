@@ -33,7 +33,7 @@ const nonContributionActions = new Set([
 
 /**
  * @typedef {object} HandReplay
- * @property {ReplayStep[]} steps
+ * @property {[ReplayStep, ...ReplayStep[]]} steps
  */
 
 /**
@@ -345,7 +345,7 @@ function resetBets(seats) {
  * @property {Map<string, Set<Card>>} revealedCards
  * @property {Map<string, Cents>} streetBets
  * @property {Card[]} boardCards
- * @property {ReplayStep[]} steps
+ * @property {[ReplayStep, ...ReplayStep[]]} steps
  * @property {ReplayStreet} currentStreet
  * @property {Cents} pot
  */

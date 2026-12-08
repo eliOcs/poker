@@ -1,25 +1,32 @@
 import { html } from "lit";
 import { ICONS } from "./icons.js";
 
-/** @param {import('./history.js').History} history */
+/**
+ * @typedef {import('./history.js').History} History
+ * @typedef {import('./history.js').LoadedHistory} LoadedHistory
+ * @typedef {import('../backend/poker/hand-history/replay.js').ReplayStep} ReplayStep
+ * @typedef {import('../backend/poker/hand-history/replay.js').ReplayStreet} ReplayStreet
+ */
+
+/** @param {History} history */
 function stopPlaybackTimer(history) {
   clearTimeout(history.replayTimer);
   history.replayTimer = undefined;
 }
 
-/** @param {import('./history.js').History} history */
+/** @param {History} history */
 export function stopPlayback(history) {
   stopPlaybackTimer(history);
   history.isPlaying = false;
 }
 
-/** @param {import('./history.js').History} history */
+/** @param {import('./history.js').ReplayingHistory} history */
 export function resetReplay(history) {
   stopPlayback(history);
   history.replayIndex = history.replay.steps.length - 1;
 }
 
-/** @param {import('./history.js').History} history */
+/** @param {LoadedHistory} history */
 function scheduleReplayAdvance(history) {
   stopPlaybackTimer(history);
   history.replayTimer = setTimeout(() => {
@@ -27,7 +34,7 @@ function scheduleReplayAdvance(history) {
   }, 1000);
 }
 
-/** @param {import('./history.js').History} history */
+/** @param {LoadedHistory} history */
 export function advancePlayback(history) {
   const lastIndex = history.replay.steps.length - 1;
   if (!history.isPlaying || history.replayIndex >= lastIndex) {
@@ -43,7 +50,7 @@ export function advancePlayback(history) {
   scheduleReplayAdvance(history);
 }
 
-/** @param {import('./history.js').History} history */
+/** @param {LoadedHistory} history */
 export function togglePlayback(history) {
   if (history.isPlaying) {
     stopPlayback(history);
@@ -57,8 +64,8 @@ export function togglePlayback(history) {
 }
 
 /**
- * @param {import('./history.js').History} history
- * @param {number} direction
+ * @param {LoadedHistory} history
+ * @param {-1 | 1} direction
  */
 export function stepReplay(history, direction) {
   const lastIndex = history.replay.steps.length - 1;
@@ -69,13 +76,14 @@ export function stepReplay(history, direction) {
   );
 }
 
-/** @param {import('./history.js').History} history */
+/** @param {LoadedHistory} history */
 export function getCurrentReplayStep(history) {
-  return history.replay.steps[history.replayIndex];
+  // The replay index only moves between the replay's own steps.
+  return /** @type {ReplayStep} */ (history.replay.steps[history.replayIndex]);
 }
 
 /**
- * @param {import('./history.js').History} history
+ * @param {LoadedHistory} history
  * @param {number} actionNumber
  */
 export function getReplayStepIndexForAction(history, actionNumber) {
@@ -85,8 +93,8 @@ export function getReplayStepIndexForAction(history, actionNumber) {
 }
 
 /**
- * @param {import('./history.js').History} history
- * @param {string} street
+ * @param {LoadedHistory} history
+ * @param {ReplayStreet} street
  */
 export function getReplayStepIndexForStreet(history, street) {
   const steps = history.replay.steps;
@@ -102,13 +110,12 @@ export function getReplayStepIndexForStreet(history, street) {
 }
 
 /**
- * @param {import('./history.js').History} history
+ * @param {LoadedHistory} history
  * @param {number} stepIndex
- * @param {string} [street]
+ * @param {ReplayStreet} [street]
  */
 export function getReplayEntryStatus(history, stepIndex, street) {
-  const steps = history.replay.steps;
-  const currentStep = steps[history.replayIndex];
+  const currentStep = getCurrentReplayStep(history);
   if (street && currentStep.street === street) return "active";
   if (stepIndex < 0) {
     return currentStep.kind === "result" ? "completed" : "future";
@@ -118,7 +125,7 @@ export function getReplayEntryStatus(history, stepIndex, street) {
   return "active";
 }
 
-/** @param {import('./history.js').History} history */
+/** @param {LoadedHistory} history */
 export function renderReplayControls(history) {
   const stepCount = history.replay.steps.length;
   const atStart = history.replayIndex <= 0;

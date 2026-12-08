@@ -3,29 +3,43 @@ import { visualSeat } from "./table-layout.js";
 import { formatCurrency } from "./currency.js";
 import { renderHistoryTimeline } from "./history-timeline.js";
 import {
-  advancePlayback,
   getCurrentReplayStep,
   renderReplayControls,
   resetReplay,
-  stepReplay,
   stopPlayback,
-  togglePlayback,
 } from "./history-replay.js";
 import { getHistoryPath } from "../shared/routes.js";
 import "./card.js";
 import "./seat.js";
 import "./board.js";
 
+/**
+ * @typedef {import('../backend/poker/hand-history/view.js').HandSummary} HandSummary
+ * @typedef {History & {
+ *   replay: import('../backend/poker/hand-history/replay.js').HandReplay,
+ * }} ReplayingHistory
+ * @typedef {ReplayingHistory & {
+ *   gameId: string,
+ *   hand: import('../backend/poker/hand-history/view.js').FilteredHand,
+ *   handList: HandSummary[],
+ * }} LoadedHistory
+ */
+
 const TIMELINE_MIN_HEIGHT = 120;
 const TABLE_MIN_HEIGHT = 160;
 const TIMELINE_KEYBOARD_STEP = 16;
 
+/** @param {number} mainHeight */
 function getTimelineHeightBounds(mainHeight) {
   const maxHeight = Math.max(0, mainHeight - TABLE_MIN_HEIGHT);
   const minHeight = Math.min(TIMELINE_MIN_HEIGHT, maxHeight);
   return { minHeight, maxHeight };
 }
 
+/**
+ * @param {number} height
+ * @param {number} mainHeight
+ */
 function clampTimelineHeight(height, mainHeight) {
   const { minHeight, maxHeight } = getTimelineHeightBounds(mainHeight);
   return Math.min(maxHeight, Math.max(minHeight, height));
@@ -54,20 +68,33 @@ export class History extends LitElement {
 
   constructor() {
     super();
+    /** @type {string|undefined} */
     this.gameId = undefined;
+    /** @type {number|undefined} */
     this.handNumber = undefined;
+    /** @type {import('../backend/poker/hand-history/view.js').FilteredHand|undefined} */
     this.hand = undefined;
+    /** @type {import('../backend/poker/hand-history/view.js').HistoryView|undefined} */
     this.view = undefined;
+    /** @type {import('../backend/poker/hand-history/replay.js').HandReplay|undefined} */
     this.replay = undefined;
+    /** @type {HandSummary[]|undefined} */
     this.handList = undefined;
+    /** @type {string|undefined} */
     this.error = undefined;
+    /** @type {string|undefined} */
     this.playerId = undefined;
+    /** @type {number|undefined} */
     this.timelineHeight = undefined;
     this.replayIndex = 0;
     this.isPlaying = false;
+    /** @type {ReturnType<typeof setTimeout>|undefined} */
     this.replayTimer = undefined;
+    /** @type {number|undefined} */
     this.touchStartX = undefined;
+    /** @type {number|undefined} */
     this.timelineResizeStartY = undefined;
+    /** @type {number|undefined} */
     this.timelineResizeStartHeight = undefined;
     this.boundHandleKeydown = this.handleKeydown.bind(this);
     this.boundHandleTouchStart = this.handleTouchStart.bind(this);
@@ -89,32 +116,33 @@ export class History extends LitElement {
     this.removeEventListener("touchstart", this.boundHandleTouchStart);
     this.removeEventListener("touchend", this.boundHandleTouchEnd);
     this.stopTimelineResize();
-    this.stopPlayback();
+    stopPlayback(this);
   }
 
+  /** @returns {this is LoadedHistory} */
+  isLoaded() {
+    return (
+      this.gameId !== undefined &&
+      this.hand !== undefined &&
+      this.replay !== undefined &&
+      this.handList !== undefined
+    );
+  }
+
+  /** @param {import('lit').PropertyValues<History>} changedProperties */
   willUpdate(changedProperties) {
     if (changedProperties.has("handNumber")) stopPlayback(this);
-    if (changedProperties.has("replay") && this.replay) {
+    if (changedProperties.has("replay") && this.hasReplay()) {
       resetReplay(this);
     }
   }
 
-  stopPlayback() {
-    stopPlayback(this);
+  /** @returns {this is ReplayingHistory} */
+  hasReplay() {
+    return this.replay !== undefined;
   }
 
-  advancePlayback() {
-    advancePlayback(this);
-  }
-
-  togglePlayback() {
-    togglePlayback(this);
-  }
-
-  stepReplay(direction) {
-    stepReplay(this, direction);
-  }
-
+  /** @param {KeyboardEvent} e */
   handleKeydown(e) {
     if (e.key === "ArrowLeft") {
       this.navigatePrev();
@@ -125,16 +153,20 @@ export class History extends LitElement {
     }
   }
 
+  /** @param {TouchEvent} e */
   handleTouchStart(e) {
     if (this.isTimelineResizeEvent(e)) return;
-    this.touchStartX = e.touches[0].clientX;
+    // A touchstart always has the touch that started it.
+    this.touchStartX = /** @type {Touch} */ (e.touches[0]).clientX;
   }
 
+  /** @param {TouchEvent} e */
   handleTouchEnd(e) {
     if (this.isTimelineResizeEvent(e)) return;
     if (this.touchStartX === undefined) return;
 
-    const touchEndX = e.changedTouches[0].clientX;
+    // A touchend always has the touch that ended it.
+    const touchEndX = /** @type {Touch} */ (e.changedTouches[0]).clientX;
     const diff = this.touchStartX - touchEndX;
     const threshold = 50; // Minimum swipe distance
 
@@ -151,12 +183,18 @@ export class History extends LitElement {
     this.touchStartX = undefined;
   }
 
+  /** @param {Event} event */
   isTimelineResizeEvent(event) {
     return event
       .composedPath()
-      .some((element) => element.classList?.contains("timeline-resize-handle"));
+      .some(
+        (target) =>
+          target instanceof Element &&
+          target.classList.contains("timeline-resize-handle"),
+      );
   }
 
+  /** @param {PointerEvent} event */
   handleTimelineResizeStart(event) {
     const timeline = this.renderRoot.querySelector(".timeline-panel");
     if (!timeline) return;
@@ -171,6 +209,7 @@ export class History extends LitElement {
     window.addEventListener("blur", this.boundStopTimelineResize);
   }
 
+  /** @param {PointerEvent} event */
   handleTimelineResize(event) {
     if (
       this.timelineResizeStartHeight === undefined ||
@@ -191,6 +230,7 @@ export class History extends LitElement {
     );
   }
 
+  /** @param {KeyboardEvent} event */
   handleTimelineResizeKeydown(event) {
     const direction =
       event.key === "ArrowUp" ? 1 : event.key === "ArrowDown" ? -1 : 0;
@@ -217,6 +257,7 @@ export class History extends LitElement {
     window.removeEventListener("blur", this.boundStopTimelineResize);
   }
 
+  /** @param {number} handNumber */
   navigateTo(handNumber) {
     this.dispatchEvent(
       new CustomEvent("hand-select", {
@@ -227,23 +268,26 @@ export class History extends LitElement {
   }
 
   navigatePrev() {
-    if (!this.handList) return;
-    const currentIndex = this.handList.findIndex(
-      (h) => h.hand_number === this.handNumber,
-    );
-    if (currentIndex > 0) {
-      this.navigateTo(this.handList[currentIndex - 1].hand_number);
-    }
+    const previous = this.getNeighborHand(-1);
+    if (previous) this.navigateTo(previous.hand_number);
   }
 
   navigateNext() {
-    if (!this.handList) return;
+    const next = this.getNeighborHand(1);
+    if (next) this.navigateTo(next.hand_number);
+  }
+
+  /**
+   * The hand before or after the current one; from an unlisted hand, only
+   * the first hand comes next.
+   * @param {-1 | 1} offset
+   */
+  getNeighborHand(offset) {
+    if (!this.handList) return undefined;
     const currentIndex = this.handList.findIndex(
       (h) => h.hand_number === this.handNumber,
     );
-    if (currentIndex < this.handList.length - 1) {
-      this.navigateTo(this.handList[currentIndex + 1].hand_number);
-    }
+    return this.handList[currentIndex + offset];
   }
 
   goBack() {
@@ -257,6 +301,7 @@ export class History extends LitElement {
     window.history.back();
   }
 
+  /** @param {string} playerId */
   getPlayerName(playerId) {
     const player = this.hand?.players.find((p) => p.id === playerId);
     if (!player) return "Seat ?";
@@ -267,7 +312,13 @@ export class History extends LitElement {
     return this.handList?.find((h) => h.hand_number === this.handNumber);
   }
 
-  renderHandNavLink(label, title, handNumber) {
+  /**
+   * @param {string} gameId
+   * @param {string} label
+   * @param {string} title
+   * @param {number|undefined} handNumber
+   */
+  renderHandNavLink(gameId, label, title, handNumber) {
     if (handNumber === undefined) {
       return html`<button type="button" class="nav-btn" disabled title=${title}>
         ${label}
@@ -275,7 +326,7 @@ export class History extends LitElement {
     }
     return html`<a
       class="nav-btn"
-      href=${getHistoryPath(this.gameId, handNumber)}
+      href=${getHistoryPath(gameId, handNumber)}
       data-app-history="replace"
       title=${title}
     >
@@ -283,17 +334,19 @@ export class History extends LitElement {
     </a>`;
   }
 
+  /** @param {HandSummary} summary */
   renderHandSummaryCards(summary) {
     // Show player's hole cards if dealt, otherwise winner's hole cards
     const cards = summary.was_dealt
       ? summary.hole_cards
-      : (summary.winner_hole_cards ?? []);
+      : summary.winner_hole_cards;
     return cards.map(
       (card) =>
         html`<phg-card .card=${card} noAnimation size="medium"></phg-card>`,
     );
   }
 
+  /** @param {HandSummary} summary */
   renderHandSummaryResult(summary) {
     if (summary.was_dealt) {
       // Player was dealt - show net result
@@ -315,21 +368,13 @@ export class History extends LitElement {
     }
   }
 
-  renderNavBar() {
+  /** @param {LoadedHistory} history */
+  renderNavBar(history) {
     const summary = this.getCurrentHandSummary();
     if (!summary) return "";
 
-    const currentIndex = this.handList.findIndex(
-      (h) => h.hand_number === this.handNumber,
-    );
-    const prevHandNumber =
-      currentIndex > 0
-        ? this.handList[currentIndex - 1].hand_number
-        : undefined;
-    const nextHandNumber =
-      currentIndex < this.handList.length - 1
-        ? this.handList[currentIndex + 1].hand_number
-        : undefined;
+    const prevHandNumber = this.getNeighborHand(-1)?.hand_number;
+    const nextHandNumber = this.getNeighborHand(1)?.hand_number;
 
     return html`
       <div class="nav-bar">
@@ -341,19 +386,20 @@ export class History extends LitElement {
         >
           ✕
         </button>
-        ${this.renderHandNavLink("←", "Previous hand", prevHandNumber)}
+        ${this.renderHandNavLink(history.gameId, "←", "Previous hand", prevHandNumber)}
         <div class="nav-info">
           <span class="nav-number">#${summary.hand_number}</span>
           <div class="nav-cards">${this.renderHandSummaryCards(summary)}</div>
           ${this.renderHandSummaryResult(summary)}
         </div>
-        ${this.renderHandNavLink("→", "Next hand", nextHandNumber)}
+        ${this.renderHandNavLink(history.gameId, "→", "Next hand", nextHandNumber)}
       </div>
     `;
   }
 
-  renderTableState() {
-    const view = getCurrentReplayStep(this).view;
+  /** @param {LoadedHistory} history */
+  renderTableState(history) {
+    const view = getCurrentReplayStep(history).view;
 
     const hand = {
       totalPot: view.pot,
@@ -397,14 +443,11 @@ export class History extends LitElement {
     `;
   }
 
-  renderReplayControls() {
-    return renderReplayControls(this);
-  }
-
-  renderTimeline() {
+  /** @param {LoadedHistory} history */
+  renderTimeline(history) {
     const { minHeight: ariaMinHeight, maxHeight: ariaMaxHeight } =
       getTimelineHeightBounds(this.clientHeight);
-    return renderHistoryTimeline(this, {
+    return renderHistoryTimeline(history, {
       minHeight: ariaMinHeight,
       maxHeight: ariaMaxHeight,
       height: Math.round(
@@ -416,6 +459,7 @@ export class History extends LitElement {
     });
   }
 
+  /** @param {HandSummary} item */
   renderHandListResult(item) {
     if (item.was_dealt) {
       // Player was dealt - show net result
@@ -437,7 +481,8 @@ export class History extends LitElement {
     }
   }
 
-  renderSidebar() {
+  /** @param {LoadedHistory} history */
+  renderSidebar(history) {
     return html`
       <div class="sidebar">
         <div class="sidebar-header">
@@ -449,16 +494,16 @@ export class History extends LitElement {
           >
             ✕
           </button>
-          <span>Hands (${this.handList.length})</span>
+          <span>Hands (${history.handList.length})</span>
         </div>
         <ul class="hand-list">
-          ${[...this.handList].reverse().map((item) => {
+          ${[...history.handList].reverse().map((item) => {
             const isActive = item.hand_number === this.handNumber;
             const isWinner = item.is_winner;
             // Show player's hole cards if dealt, otherwise winner's hole cards
             const cards = item.was_dealt
               ? item.hole_cards
-              : (item.winner_hole_cards ?? []);
+              : item.winner_hole_cards;
 
             return html`
               <li>
@@ -466,7 +511,7 @@ export class History extends LitElement {
                   class="hand-item ${isActive ? "active" : ""} ${
                     isWinner ? "winner" : ""
                   }"
-                  href=${getHistoryPath(this.gameId, item.hand_number)}
+                  href=${getHistoryPath(history.gameId, item.hand_number)}
                   data-app-history="replace"
                 >
                   <span class="hand-number">#${item.hand_number}</span>
@@ -498,7 +543,7 @@ export class History extends LitElement {
           <a
             class="back-link"
             href="/"
-            @click=${(e) => {
+            @click=${(/** @type {MouseEvent} */ e) => {
               e.preventDefault();
               this.goBack();
             }}
@@ -521,7 +566,7 @@ export class History extends LitElement {
           <a
             class="back-link"
             href="/"
-            @click=${(e) => {
+            @click=${(/** @type {MouseEvent} */ e) => {
               e.preventDefault();
               this.goBack();
             }}
@@ -533,19 +578,19 @@ export class History extends LitElement {
     }
 
     // Waiting for selected hand details; avoid replacing UI with a loading screen.
-    if (!this.hand || !this.replay) {
+    if (!this.isLoaded()) {
       return html``;
     }
 
     return html`
       <div class="container">
-        ${this.renderNavBar()}
+        ${this.renderNavBar(this)}
         <div class="main">
           <div class="table-area">
-            ${this.renderTableState()} ${this.renderReplayControls()}
-            ${this.renderTimeline()}
+            ${this.renderTableState(this)} ${renderReplayControls(this)}
+            ${this.renderTimeline(this)}
           </div>
-          ${this.renderSidebar()}
+          ${this.renderSidebar(this)}
         </div>
       </div>
     `;

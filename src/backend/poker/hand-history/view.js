@@ -76,12 +76,12 @@ import { HIDDEN } from "../deck.js";
  * @typedef {object} HandSummary
  * @property {string} game_number
  * @property {number} hand_number
- * @property {(Card | string)[]} hole_cards
+ * @property {DealtCards} hole_cards
  * @property {Cents} pot
  * @property {boolean} is_winner
  * @property {boolean} was_dealt - Whether the player was dealt cards in this hand
  * @property {Cents} net_result - Net gain/loss (positive = won, negative = lost)
- * @property {string[]} winner_hole_cards - Winner's hole cards (if shown)
+ * @property {DealtCards} winner_hole_cards - Winner's hole cards, hidden unless shown
  */
 
 /**
@@ -246,7 +246,7 @@ export function filterHandForPlayer(hand, playerId) {
  * Finds a player's hole cards from dealt cards actions
  * @param {OHHHand} hand
  * @param {string} playerId
- * @returns {string[]}
+ * @returns {DealtCards}
  */
 function findPlayerHoleCards(hand, playerId) {
   for (const round of hand.rounds) {
@@ -265,7 +265,7 @@ function findPlayerHoleCards(hand, playerId) {
  * @param {OHHHand} hand
  * @param {string} playerId
  * @param {string} actionType
- * @returns {string[]|undefined}
+ * @returns {Card[]|undefined}
  */
 function findPlayerCards(hand, playerId, actionType) {
   for (const round of hand.rounds) {
@@ -286,7 +286,7 @@ function findPlayerCards(hand, playerId, actionType) {
  * Gets the winner's hole cards, masking any cards not shown at showdown
  * @param {OHHHand} hand
  * @param {string} winnerId
- * @returns {string[]}
+ * @returns {DealtCards}
  */
 function getWinnerHoleCards(hand, winnerId) {
   const dealtCards = findPlayerCards(hand, winnerId, "Dealt Cards");
@@ -294,9 +294,9 @@ function getWinnerHoleCards(hand, winnerId) {
 
   const shownCardsByPlayer = collectShownCardsByPlayer(hand);
   const shownCards = shownCardsByPlayer.get(winnerId);
-  if (!shownCards) return dealtCards.map(() => "??");
+  if (!shownCards) return dealtCards.map(() => HIDDEN);
 
-  return dealtCards.map((card) => (shownCards.has(card) ? card : "??"));
+  return dealtCards.map((card) => (shownCards.has(card) ? card : HIDDEN));
 }
 
 /**

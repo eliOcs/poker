@@ -7,6 +7,23 @@ import {
   mockOhhHandView,
   mockOhhHandWithShowdownView,
 } from "./setup.js";
+import { advancePlayback } from "../../src/frontend/history-replay.js";
+
+/** @param {HTMLElement} element */
+function togglePlayback(element) {
+  element
+    .querySelector('[aria-label="Play replay"], [aria-label="Pause replay"]')
+    .click();
+}
+
+/**
+ * @param {HTMLElement} element
+ * @param {"Previous" | "Next"} direction
+ */
+async function stepReplay(element, direction) {
+  await element.updateComplete;
+  element.querySelector(`[aria-label="${direction} replay step"]`).click();
+}
 
 describe("phg-history hand replay", () => {
   let element;
@@ -25,6 +42,25 @@ describe("phg-history hand replay", () => {
       ></phg-history>`,
     );
     await element.updateComplete;
+  });
+
+  it("opens on the result when the hand arrives before the hand list", async () => {
+    const early = await fixture(
+      html`<phg-history
+        .gameId=${"test123"}
+        .handNumber=${1}
+        .playerId=${"player1"}
+        .hand=${mockOhhHand}
+        .view=${mockOhhHandView}
+        .replay=${createMockReplay(mockOhhHand, "player1", mockOhhHandView)}
+      ></phg-history>`,
+    );
+    early.handList = createMockHandList();
+    await early.updateComplete;
+
+    const board = early.querySelector("phg-board");
+    await board.updateComplete;
+    expect(board.textContent).to.include("Alice wins!");
   });
 
   it("initially renders the terminal snapshot with boundary controls", async () => {
@@ -55,27 +91,27 @@ describe("phg-history hand replay", () => {
   });
 
   it("advances after one second and can pause and resume in place", async () => {
-    element.togglePlayback();
+    togglePlayback(element);
     await new Promise((resolve) => setTimeout(resolve, 1050));
     await element.updateComplete;
 
     expect(element.replayIndex).to.equal(1);
-    element.togglePlayback();
+    togglePlayback(element);
     expect(element.isPlaying).to.be.false;
     expect(element.replayIndex).to.equal(1);
 
-    element.togglePlayback();
+    togglePlayback(element);
     expect(element.isPlaying).to.be.true;
     expect(element.replayIndex).to.equal(1);
-    element.stopPlayback();
+    togglePlayback(element);
   });
 
-  it("pauses playback before a manual step", () => {
-    element.togglePlayback();
-    element.advancePlayback();
+  it("pauses playback before a manual step", async () => {
+    togglePlayback(element);
+    advancePlayback(element);
     expect(element.replayIndex).to.equal(1);
 
-    element.stepReplay(-1);
+    await stepReplay(element, "Previous");
     expect(element.isPlaying).to.be.false;
     expect(element.replayIndex).to.equal(0);
   });
@@ -83,7 +119,7 @@ describe("phg-history hand replay", () => {
   it("stops automatically on the terminal snapshot", () => {
     element.replayIndex = element.replay.steps.length - 2;
     element.isPlaying = true;
-    element.advancePlayback();
+    advancePlayback(element);
 
     expect(element.replayIndex).to.equal(element.replay.steps.length - 1);
     expect(element.isPlaying).to.be.false;
@@ -91,7 +127,7 @@ describe("phg-history hand replay", () => {
   });
 
   it("resets to the new hand's terminal snapshot and cancels playback", async () => {
-    element.togglePlayback();
+    togglePlayback(element);
     expect(element.replayIndex).to.equal(0);
 
     element.handNumber = 2;
@@ -104,7 +140,7 @@ describe("phg-history hand replay", () => {
   });
 
   it("cleans up its timer when disconnected", () => {
-    element.togglePlayback();
+    togglePlayback(element);
     expect(element.replayTimer).to.exist;
 
     element.remove();
@@ -113,7 +149,7 @@ describe("phg-history hand replay", () => {
   });
 
   it("renders replay snapshots and highlights timeline progress", async () => {
-    element.togglePlayback();
+    togglePlayback(element);
     await element.updateComplete;
 
     const board = element.querySelector("phg-board");
@@ -123,7 +159,7 @@ describe("phg-history hand replay", () => {
       element.querySelectorAll(".action-item.future").length,
     ).to.be.greaterThan(0);
 
-    element.stepReplay(1);
+    await stepReplay(element, "Next");
     await element.updateComplete;
     expect(element.querySelector(".action-item.active")).to.exist;
   });
@@ -194,7 +230,7 @@ describe("phg-history hand replay", () => {
   });
 
   it("uses the pixel-art Pause icon during playback", async () => {
-    element.togglePlayback();
+    togglePlayback(element);
     await element.updateComplete;
 
     const pause = element.querySelector('[aria-label="Pause replay"]');
@@ -202,6 +238,6 @@ describe("phg-history hand replay", () => {
     expect(pause.querySelector("path").getAttribute("d")).to.equal(
       "M10 20H4V4h6v16Zm8-16v16h-6V4h6Zm-4 2v12h2V6h-2ZM6 18h2V6H6v12Z",
     );
-    element.stopPlayback();
+    togglePlayback(element);
   });
 });

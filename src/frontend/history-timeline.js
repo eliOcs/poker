@@ -13,14 +13,15 @@ function renderShowdownHand(view) {
 }
 
 /**
- * @param {import('./history.js').History} history
+ * @param {import('./history.js').LoadedHistory} history
  * @param {string} status
  */
 function renderResult(history, status) {
-  const mainPot = history.hand?.pots[0];
+  const mainPot = history.hand.pots[0];
   if (!mainPot) return "";
 
   const winningCards = mainPot.winning_cards;
+  /** @type {Map<string, import('../backend/poker/types.js').Cents>} */
   const winTotals = new Map();
   for (const pot of history.hand.pots) {
     for (const win of pot.player_wins) {
@@ -61,7 +62,7 @@ function renderResult(history, status) {
 }
 
 /**
- * @param {import('./history.js').History} history
+ * @param {import('./history.js').LoadedHistory} history
  * @param {import('../backend/poker/hand-history/view.js').HandAction} action
  */
 function renderAction(history, action) {
@@ -102,6 +103,7 @@ function renderAction(history, action) {
   `;
 }
 
+/** @param {import('../backend/poker/deck.js').Card[] | undefined} cards */
 function renderStreetCards(cards) {
   if (!cards) return "";
   return html`<div class="street-cards">
@@ -112,6 +114,10 @@ function renderStreetCards(cards) {
   </div>`;
 }
 
+/**
+ * @param {import('./history.js').LoadedHistory} history
+ * @param {import('../backend/poker/hand-history/view.js').HandRound} round
+ */
 function getRoundReplayState(history, round) {
   const streetName = round.street;
   const streetStatus = getReplayEntryStatus(
@@ -122,6 +128,11 @@ function getRoundReplayState(history, round) {
   return { streetName, streetStatus };
 }
 
+/**
+ * @param {import('./history.js').LoadedHistory} history
+ * @param {import('../backend/poker/hand-history/view.js').HandRound} round
+ * @param {boolean} showResult
+ */
 function renderRoundActions(history, round, showResult) {
   const actions = round.actions.filter(
     (action) => action.action !== "Dealt Cards",
@@ -137,7 +148,7 @@ function renderRoundActions(history, round, showResult) {
 }
 
 /**
- * @param {import('./history.js').History} history
+ * @param {import('./history.js').LoadedHistory} history
  * @param {import('../backend/poker/hand-history/view.js').HandRound} round
  * @param {number} roundIndex
  * @param {number} roundCount
@@ -156,7 +167,7 @@ function renderRound(history, round, roundIndex, roundCount) {
 }
 
 /**
- * @param {import("./history.js").History} history
+ * @param {import("./history.js").LoadedHistory} history
  * @param {{ minHeight: number, maxHeight: number, height: number }} aria
  */
 export function renderHistoryTimeline(history, aria) {
