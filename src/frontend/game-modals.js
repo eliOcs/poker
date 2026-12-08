@@ -107,7 +107,9 @@ export function renderChatModal(game) {
     },
     html`<form
       class="chat-input-container"
-      @submit=${(event) => {
+      @submit=${(
+        /** @type {SubmitEvent & { currentTarget: HTMLFormElement }} */ event,
+      ) => {
         event.preventDefault();
         const message = new FormData(event.currentTarget).get("message");
         game.sendChat(typeof message === "string" ? message : "");
@@ -121,7 +123,9 @@ export function renderChatModal(game) {
         placeholder="Type a message..."
         maxlength="100"
         rows="2"
-        @keydown=${(e) => {
+        @keydown=${(
+          /** @type {KeyboardEvent & { currentTarget: HTMLTextAreaElement }} */ e,
+        ) => {
           if (e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             const form = e.currentTarget.form;

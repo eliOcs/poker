@@ -3,10 +3,12 @@ let audioContext = undefined;
 let volume = 0.75;
 let vibrationEnabled = true;
 
+/** @param {number} v */
 export function setVolume(v) {
   volume = v;
 }
 
+/** @param {boolean} enabled */
 export function setVibrationEnabled(enabled) {
   vibrationEnabled = enabled;
 }
@@ -22,6 +24,13 @@ function getContext() {
   }
 }
 
+/**
+ * @param {AudioContext} ctx
+ * @param {number} frequency
+ * @param {number} startTime
+ * @param {number} duration
+ * @param {number} [gain]
+ */
 function playBeep(ctx, frequency, startTime, duration, gain = 0.15) {
   if (volume === 0) return;
   const oscillator = ctx.createOscillator();

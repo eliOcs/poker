@@ -177,6 +177,7 @@ export class Game extends LitElement {
     this.send(e.detail);
   }
 
+  /** @param {string} emoji */
   sendEmote(emoji) {
     this.send({ action: "emote", emoji });
     this.showEmotePicker = false;
@@ -198,6 +199,7 @@ export class Game extends LitElement {
     this.showChat = false;
   }
 
+  /** @param {string} message */
   sendChat(message) {
     const trimmed = message.trim();
     if (!trimmed) return;
@@ -264,6 +266,7 @@ export class Game extends LitElement {
     });
   }
 
+  /** @param {import("../backend/id.js").Id} tableId */
   openTournamentTable(tableId) {
     if (this.gameKind !== "mtt" || !this.tournamentId) return;
     dispatchNavigate(this, getTablePath("mtt", tableId, this.tournamentId));
@@ -338,12 +341,14 @@ export class Game extends LitElement {
     }
   }
 
+  /** @param {PropertyValues} changedProperties */
   _handleUserSettingsUpdate(changedProperties) {
     if (changedProperties.has("user") && this.user) {
       this._syncSettingsFromUser();
     }
   }
 
+  /** @param {PropertyValues} changedProperties */
   _handleSocialActionUpdate(changedProperties) {
     if (changedProperties.has("socialAction") && this.socialAction) {
       this._applySocialAction(this.socialAction);
@@ -361,6 +366,7 @@ export class Game extends LitElement {
     this._flushPendingCollection();
   }
 
+  /** @param {PropertyValues} changedProperties */
   updated(changedProperties) {
     this._handleUserSettingsUpdate(changedProperties);
     this._handleSocialActionUpdate(changedProperties);
