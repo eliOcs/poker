@@ -12,6 +12,7 @@ import {
 import { getTablePath } from "../shared/routes.js";
 import {
   DEFAULT_TABLE_SIZE,
+  getSelectedTableSize,
   getSelectedTournamentSpeed,
   postCreate,
   renderCreatePage,
@@ -65,8 +66,7 @@ class Home extends LitElement {
   }
 
   handleTableSizeChange(e) {
-    const target = /** @type {HTMLSelectElement} */ (e.target);
-    this.selectedTableSize = parseInt(target.value, 10);
+    this.selectedTableSize = getSelectedTableSize(e);
   }
 
   handleSpeedChange(e) {
@@ -76,27 +76,19 @@ class Home extends LitElement {
   async createGame() {
     this.creating = true;
     try {
-      const endpoint = this.selectedGameType === "cash" ? "/cash" : "/sitngo";
-      const { id, type } = await postCreate(
-        endpoint,
+      const { id, type } =
         this.selectedGameType === "cash"
-          ? {
-              type: "cash",
+          ? await postCreate("/cash", {
               small: this.selectedStakes.small,
               big: this.selectedStakes.big,
               seats: this.selectedTableSize,
-            }
-          : {
-              type: "sitngo",
+            })
+          : await postCreate("/sitngo", {
               seats: this.selectedTableSize,
               buyIn: this.selectedBuyIn.amount,
               speed: this.selectedSpeed,
-            },
-      );
-      dispatchNavigate(
-        this,
-        getTablePath(type === "sitngo" ? "sitngo" : "cash", id),
-      );
+            });
+      dispatchNavigate(this, getTablePath(type, id));
     } catch (err) {
       console.error("Failed to create game:", err);
       this.creating = false;

@@ -8,6 +8,7 @@ import {
 import { getMttPath } from "../shared/routes.js";
 import {
   DEFAULT_TABLE_SIZE,
+  getSelectedTableSize,
   getSelectedTournamentSpeed,
   postCreate,
   renderCreatePage,
@@ -59,8 +60,7 @@ class Tournaments extends LitElement {
   }
 
   handleTableSizeChange(e) {
-    const target = /** @type {HTMLSelectElement} */ (e.target);
-    this.selectedTableSize = parseInt(target.value, 10);
+    this.selectedTableSize = getSelectedTableSize(e);
   }
 
   handleSpeedChange(e) {
@@ -76,7 +76,6 @@ class Tournaments extends LitElement {
     this.creating = true;
     try {
       const { id } = await postCreate("/mtt", {
-        type: "mtt",
         seats: this.selectedTableSize,
         buyIn: this.selectedBuyIn.amount,
         speed: this.selectedSpeed,

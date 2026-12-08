@@ -35,6 +35,15 @@ import {
  */
 
 /**
+ * @template {import('../shared/routes.js').LiveTableKind} Kind
+ * @typedef {{ id: Id, type: Kind }} CreatedGameResponse
+ */
+
+/**
+ * @typedef {{ revision: string, avatar: import('../shared/avatar.js').AvatarConfiguration }} AvatarResponse
+ */
+
+/**
  * @param {Map<Id, Game>} games
  * @param {Id} userId
  * @returns {string|undefined}
@@ -164,7 +173,9 @@ function respondWithAvatar(req, res, avatar) {
     ...headers,
     "content-type": "application/json",
   });
-  res.end(JSON.stringify({ revision, avatar }));
+  res.end(
+    JSON.stringify(/** @satisfies {AvatarResponse} */ ({ revision, avatar })),
+  );
 }
 
 /**
@@ -235,7 +246,13 @@ export function createGameRoutes(users, games, broadcast, services) {
             seats,
           },
         });
-        respondWithJson(res, { id: game.id, type: "cash" });
+        respondWithJson(
+          res,
+          /** @satisfies {CreatedGameResponse<"cash">} */ ({
+            id: game.id,
+            type: "cash",
+          }),
+        );
       },
     },
     {
@@ -261,7 +278,13 @@ export function createGameRoutes(users, games, broadcast, services) {
             initialStack: game.tournament.initialStack,
           },
         });
-        respondWithJson(res, { id: game.id, type: "sitngo" });
+        respondWithJson(
+          res,
+          /** @satisfies {CreatedGameResponse<"sitngo">} */ ({
+            id: game.id,
+            type: "sitngo",
+          }),
+        );
       },
     },
     {
@@ -291,7 +314,13 @@ export function createGameRoutes(users, games, broadcast, services) {
               speed,
             },
           });
-          respondWithJson(res, { id, type: "mtt" });
+          respondWithJson(
+            res,
+            /** @satisfies {CreatedGameResponse<"mtt">} */ ({
+              id,
+              type: "mtt",
+            }),
+          );
         });
       },
     },

@@ -67,10 +67,7 @@
  * @property {LearnSeat[]} seats
  * @property {LearnReplayStep[]} replay Earlier action snapshots, including the initial deal and final action. Empty when already first to act.
  *
- * @typedef {object} LearnSubmission
- * @property {ScenarioId} id
- * @property {Frequencies} frequencies
- * @property {BigBlinds} [raiseTo] Required when the submitted mix includes raising.
+ * @typedef {import('zod').input<typeof import('./learn.js').LearnStrategy> & {id: ScenarioId, frequencies: Frequencies, raiseTo?: BigBlinds}} LearnSubmission Sends `raiseTo` when the mix includes raising.
  *
  * @typedef {object} OpponentHand
  * @property {Percentage} frequency

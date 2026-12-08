@@ -53,7 +53,13 @@ export function createBotRoutes(users, games, engine, broadcast) {
         const game = createBotTable(Player.fromUser(user));
         games.set(game.id, game);
         log.context.game = { type: "bots", id: game.id };
-        respondWithJson(res, { id: game.id, type: "bots" });
+        respondWithJson(
+          res,
+          /** @satisfies {import('./game-routes.js').CreatedGameResponse<"bots">} */ ({
+            id: game.id,
+            type: "bots",
+          }),
+        );
       },
     },
     {

@@ -1,5 +1,6 @@
 import { fixture, expect, html, oneEvent } from "@open-wc/testing";
 import "../../src/frontend/home.js";
+import { selectHeadsUp } from "./create-form-test-helpers.js";
 
 describe("phg-home", () => {
   it("renders the game creation form", async () => {
@@ -26,8 +27,7 @@ describe("phg-home", () => {
     globalThis.fetch = async (url, options) => {
       expect(url).to.equal("/sitngo");
       expect(JSON.parse(options.body)).to.include({
-        type: "sitngo",
-        seats: 6,
+        seats: 2,
         speed: "turbo",
       });
       return {
@@ -48,7 +48,7 @@ describe("phg-home", () => {
     );
     speedSelect.value = "2";
     speedSelect.dispatchEvent(new Event("change"));
-    await element.updateComplete;
+    await selectHeadsUp(element);
 
     setTimeout(() => {
       element.querySelector("button.button").click();

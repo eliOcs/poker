@@ -5,11 +5,15 @@ import {
 } from "../shared/tournament.js";
 import { renderTooltip } from "./tooltip.js";
 
+/** @typedef {NonNullable<import('zod').input<typeof import('../backend/game-requests.js').TournamentRequest>["seats"]>} TableSize */
+
+/** @type {{ seats: TableSize, label: string }[]} */
 export const TABLE_SIZES = [
   { seats: 2, label: "Heads-Up" },
   { seats: 6, label: "6-Max" },
   { seats: 9, label: "Full Ring" },
 ];
+/** @type {TableSize} */
 export const DEFAULT_TABLE_SIZE = 6;
 
 /**
@@ -171,6 +175,16 @@ export function getSelectedTournamentSpeed(event) {
 }
 
 /**
+ * @param {Event} event
+ * @returns {TableSize}
+ */
+export function getSelectedTableSize(event) {
+  const target = /** @type {HTMLSelectElement} */ (event.target);
+  // The select offers only TABLE_SIZES, so its value is one of them
+  return /** @type {TableSize} */ (Number(target.value));
+}
+
+/**
  * @param {object} params
  * @param {number} params.selectedTableSize
  * @param {(event: Event) => void} params.onChange
@@ -197,9 +211,37 @@ export function renderTableSizeSelect({ selectedTableSize, onChange }) {
 }
 
 /**
- * @param {string} endpoint
- * @param {object} body
- * @returns {Promise<any>}
+ * @template {"cash" | "sitngo" | "mtt"} Kind
+ * @typedef {import('../backend/game-routes.js').CreatedGameResponse<Kind>} CreatedGameResponse
+ */
+
+/**
+ * @typedef {import('zod').input<typeof import('../backend/game-requests.js').CashTableRequest>} CashTableRequest
+ * @typedef {import('zod').input<typeof import('../backend/game-requests.js').TournamentRequest>} TournamentRequest
+ */
+
+/**
+ * @overload
+ * @param {"/cash"} endpoint
+ * @param {CashTableRequest} body
+ * @returns {Promise<CreatedGameResponse<"cash">>}
+ */
+/**
+ * @overload
+ * @param {"/sitngo"} endpoint
+ * @param {TournamentRequest} body
+ * @returns {Promise<CreatedGameResponse<"sitngo">>}
+ */
+/**
+ * @overload
+ * @param {"/mtt"} endpoint
+ * @param {TournamentRequest} body
+ * @returns {Promise<CreatedGameResponse<"mtt">>}
+ */
+/**
+ * @param {"/cash" | "/sitngo" | "/mtt"} endpoint
+ * @param {CashTableRequest | TournamentRequest} body
+ * @returns {Promise<CreatedGameResponse<"cash" | "sitngo" | "mtt">>}
  */
 export async function postCreate(endpoint, body) {
   const response = await fetch(endpoint, {
@@ -208,5 +250,7 @@ export async function postCreate(endpoint, body) {
     body: JSON.stringify(body),
   });
   if (!response.ok) throw new Error(`${response.status}`);
-  return response.json();
+  return /** @type {Promise<CreatedGameResponse<"cash" | "sitngo" | "mtt">>} */ (
+    response.json()
+  );
 }

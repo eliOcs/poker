@@ -16,8 +16,11 @@ export function loadPlayerAvatar(playerId, revision) {
   const request = fetch(`/api/players/${encodeURIComponent(playerId)}/avatar`)
     .then(async (response) => {
       if (!response.ok) throw new Error("Unable to load player avatar");
-      const data = await response.json();
-      if (data.revision !== revision || !data.avatar) {
+      const data =
+        /** @type {import('../backend/game-routes.js').AvatarResponse} */ (
+          await response.json()
+        );
+      if (data.revision !== revision) {
         throw new Error("Player avatar revision changed while loading");
       }
       return data.avatar;

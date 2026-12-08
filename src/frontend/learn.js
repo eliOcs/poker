@@ -134,7 +134,9 @@ export class Learn extends LitElement {
     });
     if (!response.ok)
       throw new Error("Could not reach the lesson. Please try again.");
-    return response.json();
+    return /** @type {Promise<LearnScenario | LearnEvaluation>} */ (
+      response.json()
+    );
   }
 
   async nextHand() {

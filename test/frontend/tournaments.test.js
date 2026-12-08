@@ -1,5 +1,6 @@
 import { fixture, expect, html, oneEvent } from "@open-wc/testing";
 import "../../src/frontend/tournaments.js";
+import { selectHeadsUp } from "./create-form-test-helpers.js";
 
 describe("phg-tournaments", () => {
   it("renders the tournament creation form without a game type selector", async () => {
@@ -17,7 +18,7 @@ describe("phg-tournaments", () => {
     globalThis.fetch = async (url, options) => {
       expect(url).to.equal("/mtt");
       expect(JSON.parse(options.body)).to.include({
-        type: "mtt",
+        seats: 2,
         speed: "normal",
       });
       return {
@@ -29,6 +30,7 @@ describe("phg-tournaments", () => {
     const element = await fixture(html`<phg-tournaments></phg-tournaments>`);
     element.user = { email: "player@example.com" };
     await element.updateComplete;
+    await selectHeadsUp(element);
 
     setTimeout(() => {
       element.querySelector("button.button").click();
