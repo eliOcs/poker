@@ -45,6 +45,9 @@ import { holdsActiveSeat } from "./seat-utils.js";
 /**
  * @typedef {import('../backend/game-routes.js').UserResponse} UserResponse
  * @typedef {import('../backend/user.js').UserSettings} UserSettings
+ * @typedef {import('../backend/history-routes.js').HandListResponse} HandListResponse
+ * @typedef {import('../backend/history-routes.js').HandResponse} HandResponse
+ * @typedef {import('../backend/player-profile.js').PlayerProfile} PlayerProfile
  * @typedef {ReturnType<typeof setTimeout>} TimeoutId
  */
 
@@ -253,7 +256,7 @@ export class App extends LitElement {
       if (!historyApiBase) return;
       const res = await fetch(historyApiBase, { signal });
       if (!res.ok) throw new Error("Failed to load hand history");
-      return res.json();
+      return /** @type {Promise<HandListResponse>} */ (res.json());
     },
     args: () => [this._historyApiBase(), this._historyListRefreshNonce],
   });
@@ -263,7 +266,7 @@ export class App extends LitElement {
       if (!historyApiBase || !handNumber) return;
       const res = await fetch(`${historyApiBase}/${handNumber}`, { signal });
       if (!res.ok) throw new Error("Hand not found");
-      return res.json();
+      return /** @type {Promise<HandResponse>} */ (res.json());
     },
     args: () => [this._historyApiBase(), this._historyHandNumber],
   });
@@ -273,7 +276,7 @@ export class App extends LitElement {
       if (!playerId) return;
       const res = await fetch(`/api/players/${playerId}`, { signal });
       if (!res.ok) throw new Error("Player not found");
-      return res.json();
+      return /** @type {Promise<PlayerProfile>} */ (res.json());
     },
     args: () => [this._playerProfileId],
   });
@@ -448,14 +451,13 @@ export class App extends LitElement {
   _redirectToLatestHandIfNeeded() {
     if (!this._hasHistoryRoute()) return;
     if (this._historyListTask.status !== TaskStatus.COMPLETE) return;
-    const hands = this._historyListTask.value?.hands ?? [];
+    const latest = this._historyListTask.value?.hands.at(-1);
     if (
       this._historyHandNumber === undefined &&
-      hands.length > 0 &&
+      latest &&
       this.path === this._getHistoryPath()
     ) {
-      const latest = hands[hands.length - 1].hand_number;
-      const nextPath = this._getHistoryPath(latest);
+      const nextPath = this._getHistoryPath(latest.hand_number);
       navigateApp(this, nextPath, { replace: true });
     }
   }

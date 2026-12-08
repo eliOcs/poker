@@ -1,10 +1,16 @@
 import * as HandHistory from "./poker/hand-history/index.js";
 import { HttpError } from "./http-error.js";
-import { getOrCreateUser, routeParam } from "./http-route-utils.js";
+import {
+  getOrCreateUser,
+  respondWithJson,
+  routeParam,
+} from "./http-route-utils.js";
 
 /**
  * @typedef {import('./http-route-utils.js').UserType} UserType
  * @typedef {import('./id.js').Id} Id
+ * @typedef {{ hands: import('./poker/hand-history/view.js').HandSummary[], playerId: Id }} HandListResponse
+ * @typedef {{ hand: import('./poker/hand-history/view.js').FilteredHand, view: import('./poker/hand-history/view.js').HistoryView, replay: import('./poker/hand-history/replay.js').HandReplay, playerId: Id }} HandResponse
  */
 
 /**
@@ -25,8 +31,13 @@ export function createHistoryRoutes(users) {
         const summaries = hands.map((hand) =>
           HandHistory.getHandSummary(hand, user.id),
         );
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ hands: summaries, playerId: user.id }));
+        respondWithJson(
+          res,
+          /** @satisfies {HandListResponse} */ ({
+            hands: summaries,
+            playerId: user.id,
+          }),
+        );
       },
     },
     {
@@ -45,9 +56,9 @@ export function createHistoryRoutes(users) {
         const filteredHand = HandHistory.filterHandForPlayer(hand, user.id);
         const view = HandHistory.getHandView(filteredHand, user.id);
         const replay = HandHistory.getHandReplay(filteredHand, user.id, view);
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(
-          JSON.stringify({
+        respondWithJson(
+          res,
+          /** @satisfies {HandResponse} */ ({
             hand: filteredHand,
             view,
             replay,
