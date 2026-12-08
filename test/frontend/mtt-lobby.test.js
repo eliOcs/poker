@@ -344,6 +344,39 @@ describe("phg-mtt-lobby", () => {
     });
   });
 
+  it("opens another table from its card or the drawer", async () => {
+    const tournament = createTournamentView();
+    tournament.tables.push({
+      tableId: "table2",
+      tableName: "Table 2",
+      playerCount: 5,
+      handNumber: 3,
+      waiting: false,
+      closed: false,
+    });
+    const element = await fixture(html`
+      <phg-mtt-lobby
+        tournament-id="mtt123"
+        .tournament=${tournament}
+      ></phg-mtt-lobby>
+    `);
+    const buttons = [...element.querySelectorAll("button")];
+    const openTableTwo = buttons.find(
+      (button) => button.textContent.trim() === "Open Table",
+    );
+    const tableTwoDrawerItem = buttons.find(
+      (button) => button.textContent.trim() === "Table 2",
+    );
+
+    for (const button of [openTableTwo, tableTwoDrawerItem]) {
+      const navigation = oneEvent(element, "navigate");
+      button.click();
+      expect((await navigation).detail).to.deep.equal({
+        path: "/mtt/mtt123/tables/table2",
+      });
+    }
+  });
+
   it("dispatches MTT actions from lobby controls", async () => {
     const view = createTournamentView();
     view.status = "registration";

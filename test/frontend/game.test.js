@@ -295,7 +295,7 @@ describe("phg-game", () => {
       expect(styles.fill).to.not.equal("rgb(0, 0, 0)");
     });
 
-    it("shows active MTT tables in the drawer and omits rankings", async () => {
+    it("lists active MTT tables in the drawer, opens one, and omits rankings", async () => {
       element.gameId = "table1";
       element.gameKind = "mtt";
       element.tournamentId = "mtt123";
@@ -329,6 +329,14 @@ describe("phg-game", () => {
       expect(drawerText).to.include("Table 1");
       expect(drawerText).to.include("Table 2");
       expect(drawerText).to.not.include("Rankings");
+
+      const navigation = oneEvent(element, "navigate");
+      [...element.querySelectorAll("phg-navigation-drawer button")]
+        .find((button) => button.textContent.trim() === "Table 2")
+        .click();
+      expect((await navigation).detail).to.deep.equal({
+        path: "/mtt/mtt123/tables/table2",
+      });
     });
 
     it("requests the shared settings modal when settings is clicked", async () => {
