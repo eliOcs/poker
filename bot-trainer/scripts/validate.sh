@@ -18,6 +18,8 @@ fi
 "$venv_bin/lint-imports"
 "$venv_bin/python" scripts/check_orphans.py
 "$venv_bin/python" scripts/check_file_length.py
+"$venv_bin/shellcheck" -S warning scripts/*.sh bin/deepcfr-serve terraform/*.sh
+terraform fmt -check -diff terraform
 
 "$venv_bin/clang-format" --dry-run --Werror src/deepcfr/native/*.cpp src/deepcfr/native/*.hpp
 "$venv_bin/clang-tidy" --quiet src/deepcfr/native/*.cpp -- -std=c++17 -fopenmp

@@ -20,8 +20,8 @@ Neural 6-handed No-Limit Hold'em AI with native variable-stack support, built on
 ## Quick Start
 
 Requires Python 3.12 via `uv`, `g++` (for the C++17/OpenMP native traversal
-accelerator, enabled by default; `--no-native` opts out), and an NVIDIA CUDA GPU
-for training:
+accelerator, enabled by default; `--no-native` opts out), `terraform` (for
+validation and AWS Spot runs), and an NVIDIA CUDA GPU for training:
 
 ```bash
 cd bot-trainer
@@ -142,6 +142,8 @@ include `jscpd` duplication checks):
   file-length limits.
 - **C++**: `clang-format`, `clang-tidy`, strict C++17 warnings (`-Werror`), and
   native tests under AddressSanitizer and UndefinedBehaviorSanitizer.
+- **Shell & Terraform**: `shellcheck` on helper and worker scripts, and
+  `terraform fmt -check` on `terraform/`.
 - **Coverage**: `pytest --cov` enforces 100% Python line and branch coverage
   (including subprocesses via `patch = ["subprocess"]`), and `gcov` enforces
   100% C++ line and function coverage on `src/deepcfr/native/`. On CPU-only
