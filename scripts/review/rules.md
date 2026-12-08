@@ -1,8 +1,8 @@
 # Semantic Review Rules
 
 These rules cover the principles and conventions in the
-[README](../../README.md) that need judgment; whatever a linter, the type
-checker, Knip or dependency-cruiser can check belongs there instead. Inspect
+[README](../../README.md) that need judgment; whatever a linter, type checker,
+dead-code detector or architecture checker can check belongs there instead. Inspect
 surrounding code to tell whether a state is invalid, expected or unreachable.
 
 ## backend-authority
@@ -83,8 +83,8 @@ or truthiness assertions (such as `assert.ok(x)`, `.to.exist`, or
 tests that recompute expected values using duplicated production logic instead
 of concrete expectations. Report a test that builds a state no code path
 produces just to cover its guard: delete the guard instead. Report a coverage
-exclusion (`c8 ignore`, `pragma: no cover`) on a path a test could reach, or
-without a comment saying why none can.
+exclusion (`c8 ignore`, `# cuda-only`, `pragma: no cover`) on a path a test
+could reach, or without a comment saying why none can.
 
 Report tests that mock internal modules instead of system edges, assert on
 internal state or call sequences instead of observable results, or are named or
@@ -122,7 +122,7 @@ belongs in the nearest README.
 
 Do not report JSDoc types, tool directives, or comments on a constraint from
 outside the code, such as a spec, a browser quirk, a third-party limit or why
-no test can reach a `c8 ignore` path.
+no test can reach a coverage exclusion such as `c8 ignore` or `# cuda-only`.
 
 ## money-in-cents
 
@@ -134,7 +134,8 @@ big-blind counts.
 ## file-names
 
 Report a new source file not named after its primary export, or a new test
-outside the directory that mirrors the source area it tests.
+outside the directory that mirrors the source area it tests (grouped around
+public module boundaries rather than one file per internal helper).
 
 ## open-record-formats
 

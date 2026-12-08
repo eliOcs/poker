@@ -21,11 +21,12 @@ prevents invalid combinations. Inspired by Scott Wlaschin’s
   Prefer narrowing internally; assertions require an established guarantee.
   Never silence type errors with casts or defaults that hide invalid state.
 
-For example, an observed open requires an opponent:
+For example, modeling an observed open as a discriminated union makes it
+impossible to omit the opponent:
 
 ```javascript
 /**
- * @typedef {import('../src/backend/learn-types.js').Position} Position
+ * @typedef {'UTG' | 'HJ' | 'CO' | 'BTN' | 'SB' | 'BB'} Position
  * @typedef {{kind: 'first-in'} | {kind: 'facing-open', opponent: Position}} Decision
  */
 ```

@@ -17,9 +17,9 @@ npm run test:ui-catalog:update:docker -- --grep game-clock-called
 npm run test:ui-catalog:docker
 ```
 
-Inspect updated images before running the comparison. Remove obsolete snapshots explicitly; filtered updates preserve unrelated files. `npm run validate` and the pre-commit hook also run the Docker comparison for web app changes and on a clean tree.
+Inspect updated images before running the comparison. Remove obsolete snapshots explicitly; filtered updates preserve unrelated files.
 
-Fixtures live in `test-cases.js`, `test-cases-*.js` and `test-cases/`. Baselines are in `ui-catalog.test.js-snapshots/` (Git LFS); failure artifacts are in `test-results/ui-catalog/` at the repository root.
+Baselines live in `ui-catalog.test.js-snapshots/` (Git LFS); failure artifacts are written to `test-results/ui-catalog/` at the repository root.
 
 ## Rendering constraints
 

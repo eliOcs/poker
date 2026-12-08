@@ -24,17 +24,14 @@ explanation and the reference ranges.
 - **Big blinds by default.** Lessons show amounts in BB, while live tables
   default to currency. The _Table amounts_ setting overrides both. Internally,
   everything is still cents.
-- **Teaching tolerances, not EV.** Grading requires every action the reference
-  uses at least 10% of the time, allows 15 percentage points of difference per
-  action, and treats a raise size within 1 BB as close. These limits reward
+- **Teaching tolerances, not EV.** Grading requires every non-trivial action
+  in the reference mix, allows moderate per-action frequency variance, and
+  accepts raise sizes close to the reference size. These tolerances reward
   understanding the strategy without demanding solver precision.
 - **Opponent ranges are derived, never stored.** Feedback shows the
   opponent's range for the action they took. It is computed at evaluation time
   from the same chart catalog, conditioned on the earlier actions and on the
   learner's cards (card removal).
-
-Code lives in `src/backend/learn*.js` and `src/frontend/learn*.js`, and the
-types in `src/backend/learn-types.js`.
 
 ## Source data
 
@@ -49,15 +46,21 @@ How the numbers were produced, and the caveats that come with them:
 
 - Each per-hand frequency is measured from a chart's cell colors and rounded to
   five percentage points, which is teaching precision.
-- As a sanity check, combination-weighted totals (6 per pair, 4 per suited
-  hand, 12 per offsuit hand) must match each chart's published caption within
-  one point. Agreement in total does not prove that every per-hand frequency is
-  exact.
-- Known inconsistencies in the source are resolved in favor of the chart.
-  Page 188's BTN chart barely differs from page 187, and its caption sums to
-  100.4%, so that chart is allowed two points of difference. Page 186 quotes
-  pots that contradict the bet sizes prescribed on page 181. The trainer uses
-  those sizes and computes the pots from actual contributions.
+- As a sanity check, combination-weighted totals must match each chart's
+  published caption within one point. Agreement in total does not prove that
+  every per-hand frequency is exact.
+- Known inconsistencies in the source are resolved in favor of the chart:
+  - Page 188's BTN chart barely differs from page 187, and its caption sums to
+    100.4%, so it allows a two-point bound.
+  - Page 186 quotes pots that contradict the bet sizes prescribed on page 181;
+    the trainer uses those sizes and computes pots from actual contributions.
+  - Page 227 (`BTN_VS_HJ_OPEN`) explicitly gives `54s` a 4% 3-bet whose thin
+    red strip disappears in pixel sampling, so it is retained manually at
+    five-point precision.
+  - In the BB 4-bet defense charts, `BB_VS_LJ_4BET` drifts slightly past one
+    point after rounding (two-point bound), and `BB_VS_BTN_4BET`'s chart cells
+    disagree with its prose and caption (~62% calls in the chart vs 54.1% in
+    the caption), so the chart is preserved with an explicit wider bound.
 - In follow-up charts, white cells mean the hand is absent from the range that
   reached this decision, not a fold. Such hands are never dealt.
 - The book's solver assumed 5% rake capped at $3. This platform has no rake,

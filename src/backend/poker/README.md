@@ -96,22 +96,19 @@ does not jump. Pot-sized bet presets are also based on it.
 
 ## River odds
 
-`river-odds.js` gives, for hole cards and a board, the exact chance of each
-final hand category by enumerating every runout (`river-outcomes.js`). That
-means 1,081 boards on the flop and 46 on the turn, quick enough to run on
-demand and cache. Before the flop there are 2,118,760 boards, which takes
-seconds per hand, so `preflop-river-outcomes.json` stores the outcomes of the
-169 starting hands. They are written in fixed suits (`starting-hands.js`) and
-mapped to the real ones on lookup. After changing how outcomes are counted,
-regenerate it with `npm run generate:preflop-odds` (about 90 seconds on 12
-cores).
+`river-odds.js` computes, for hole cards and a board, the exact chance of each
+final hand category by enumerating every remaining runout (`river-outcomes.js`).
+Flop and turn enumerations are small enough to run on demand and cache.
+Preflop enumeration is too slow per hand, so `preflop-river-outcomes.json`
+precomputes the canonical starting hands in fixed suits (`starting-hands.js`)
+and maps them to the dealt suits on lookup. After changing how outcomes are
+counted, regenerate it with `npm run generate:preflop-odds`.
 
-Each category also gets an example: the most frequent shape of the five cards
-that make it. Cards still to come show only what the hand needs from them: a
-rank for pairs and straights, a suit for flushes, the exact card for straight
-flushes, and nothing for kickers. Showing only that much lets one example
-cover many runouts. The made cards are chosen first and the kickers second,
-so a varying kicker does not split the count. Ties go to the higher ranks.
+Each category also gets an example representing its most frequent five-card
+shape. Undealt cards keep only the minimum constraint needed to make that hand
+(rank, suit, exact card, or wildcard kicker) so one example covers many
+runouts, choosing made cards before kickers so varying kickers do not split
+the count.
 
 ## Hand history
 
@@ -127,9 +124,9 @@ results use [Open Tournament Summary](https://ts-specs.handhistory.org/)
 decimal dollars. The code that writes these files or reads amounts from
 them converts with `to-cents.js`, and game state is integer `Cents`. Seats follow the same rule: the files number them
 from 1, as players do, while memory uses the 0-based `SeatIndex` of
-`game.seats`. Only the readers and writer of `.ohh` files (`io.js` and
-`parse.js`) convert, so the rest of the code never adds or
-subtracts 1.
+`game.seats`. Hand-history modules convert between `SeatIndex` and 1-based
+`SeatNumber` (see [Domain types](../../../doc/domain-types.md)), keeping game
+state 0-based throughout.
 
 A hand lists everyone at the table, as the spec asks, and marks those sitting
 out of it with `is_sitting_out`, set to `false` for those dealt in. A hand
@@ -139,8 +136,9 @@ dealt into.
 
 A hand is written only once it has finished completely, after every player's
 show-or-muck choice, so its record holds every show and muck. A choice still
-open when the next hand's countdown clears the table, or when a bot table
-closes, ends as a muck.
+open when the next hand's countdown clears the table ends as a muck. (Bot
+tables never offer show-or-muck; closing a bot table flushes a finished hand
+that is still waiting on the next-hand countdown.)
 
 `view.js` and `replay.js` build the history pages and step-by-step replays from
 stored hands. They apply the same privacy rule as live views, so history never

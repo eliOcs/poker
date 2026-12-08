@@ -27,18 +27,14 @@ apart from a network drop. Clients send JSON intents with an `action` field.
 `client-message.js` lists every intent a client may send as a schema, and
 `ws-message-handler.js` parses each message against it, then executes it. Messages name no seat: an action
 always applies to the sender's own, so nobody can act for another player. The
-server pushes:
+server pushes per-player game views (see [player views](poker/README.md#player-views),
+sent whenever the game changes, including on each clock tick while a timer
+runs), MTT standings and table-move notifications, social events (chat and
+emotes), and hand-recorded notifications.
 
-- `gameState`: a view built separately for each player (see
-  [player views](poker/README.md#player-views)). It is sent whenever the game
-  changes, including on each clock tick while a timer runs.
-- `tournamentState`: MTT standings, tables and clock.
-- `social` (chat and emotes) and `history` (a hand was recorded).
-
-The server sends the full view every time rather than diffs, which keeps
+The server sends the full game view every time rather than diffs, which keeps
 clients stateless: a client that reconnects simply receives the current view.
-Diffs are a possible later optimization if traffic ever matters. A heartbeat
-closes dead connections.
+A heartbeat closes dead connections.
 
 **Rate limiting.** HTTP requests and WebSocket actions share one budget per
 session, falling back to the IP address. Creating guest accounts has its own
@@ -150,15 +146,10 @@ tables.
 
 ## Lessons
 
-`/learn` lists two training modes. `/learn/preflop` is a preflop trainer
-(`learn*.js`). The server deals a scenario and grades the submitted strategy
-against reference charts in `learn-ranges.json`. The answer is revealed only
-after the submission. Scenarios are stateless identifiers: no game, connection
-or stored progress is involved. The pre-decision action sequence also comes from
-the server as replay snapshots, so the browser never derives poker actions or
-answers itself. The charts come from a book; see
-[Preflop lessons](../../doc/learn.md) for their source, extraction and the
-teaching decisions.
+`/learn` offers two training modes: `/learn/preflop` (stateless preflop
+scenarios graded against reference charts; see
+[Preflop lessons](../../doc/learn.md)) and `/learn/bots` (Play vs bots,
+below).
 
 ## Bot tables
 
@@ -203,23 +194,16 @@ and showdown are the same code as everywhere else. What differs:
   the driver asks the engine what it would play in their spot, and grades their
   action against that mix once it is recorded (`decision-feedback.js`). It
   asks before their turn opens, so a pre-action, played as it opens, is graded
-  too. A
-  mixed strategy has no single right answer, so an action is optimal when the
-  engine takes it often, close when it does so rarely or with a bet size it
-  never uses, and not optimal otherwise. The grades and the mix shown beside
-  them are worded as the solver's view rather than as right and wrong, since
-  the engine only approximates equilibrium. The grade stays on the learner's seat
-  until the table clears for the next hand, and the action panel shows it
-  whenever the learner is waiting, in place of the waiting message, but not
-  while they decide. Nothing about the engine's view reaches the learner
-  before they act.
+  too. A mixed strategy has no single right answer, so an action is optimal
+  when the engine takes it often, close when it does so rarely or with a bet
+  size it never uses, and not optimal otherwise. Grades and mixes are presented
+  as the solver's view rather than right and wrong, since the engine only
+  approximates equilibrium, and nothing about the engine's view reaches the
+  learner before they act.
 - **The learner sees their odds of each final hand.** The learner's own seat
-  view carries `riverOdds`: for each hand category, the chance that it is
-  their best hand at the river, with the most frequent way to make it. The
-  hand rankings dialog shows these in place of its generic examples. Only the
-  learner's cards and the board count as known, since that is all they can
-  see. Other tables never get odds: there they would help against real
-  people. See [river odds](poker/README.md#river-odds).
+  view carries `riverOdds`, computed using only the learner's hole cards and
+  the board. Other tables never receive odds, where they would help against
+  real people. See [river odds](poker/README.md#river-odds).
 
 The engine (`bot-engine.js`) runs as one child process answering JSON lines
 (`BOT_ENGINE_PATH serve --blueprint BOT_BLUEPRINT_PATH`). A child process needs
@@ -230,32 +214,13 @@ so the engine keeps no table state and a crash loses nothing; it restarts with
 growing delays. Until it reports ready, opening a table answers 503. Bot
 identities and their avatars come from a fixed roster (`bot-roster.js`).
 
-Two runtimes serve Deep CFR checkpoints over this protocol (and `noregrets`
-remains compatible as a benchmark baseline):
-
-- **Production Node.js server (`src/backend/deepcfr/serve.js`):** loads a
-  compact `.dcp` strategy export (`deepcfr export`) directly in Node with
-  `Float32Array` weights (zero Python or native dependencies). On heads-up and
-  three-way river decisions (when all entrants enter the river with chips), it
-  estimates river-entry ranges by geometrically blending a compact distilled
-  blueprint likelihood network with hand-strength/draw heuristics, then refines
-  the blueprint's raw action distribution with a 1,081-combo DCFR subgame solve
-  anchored via piKL regularization (`source: "search"`), exact heads-up and
-  using first-order opponent card removal in three-way pots (enumerating all
-  1,081 combos per player while approximating joint opponent-vs-opponent card
-  removal), injecting any observed off-tree river bet sizes into the subgame
-  tree. On heads-up turn decisions, it similarly blends the distilled range net
-  with preflop/flop heuristics and solves the 1,128-combo turn subgame across
-  texture-stratified river runouts with unified one-bet river continuation
-  leaves whenever stacks remain behind (`source: "search"`); preflop, flop,
-  multiway turns, and four-or-more-way rivers answer directly from the blueprint
-  (`source: "blueprint"`).
-- **Training PyTorch server ([`bot-trainer/`](../../bot-trainer/README.md)):**
-  serves `.pt` checkpoints directly during training and evaluation.
-
-The UI never calls the bots "GTO": preflop play differs from the lesson charts
-because the bots train via self-play without rake rather than from the book's
-raked charts.
+Production uses the zero-dependency Node.js Deep CFR engine in
+[`deepcfr/`](deepcfr/README.md) (which runs exported `.dcp` blueprints plus
+real-time river and turn subgame search). The training PyTorch server in
+[`bot-trainer/`](../../bot-trainer/README.md) serves `.pt` checkpoints over the
+same protocol, and `noregrets` remains compatible as a benchmark baseline.
+Because the bots train via zero-rake self-play rather than the raked book
+charts used in preflop lessons, the product never labels them "GTO".
 
 ## Avatars
 
@@ -266,20 +231,14 @@ by revision. See [Avatars](../../doc/avatar.md).
 ## Logging
 
 The server emits **canonical log lines**: one structured line at the end of
-each unit of work, carrying all the context gathered along the way. A log is a
-plain object made by `createLog(message)`. Code adds fields to `log.context`,
-and `emitLog(log)` writes the line once, adding `durationMs`. One line per
-unit makes filtering by table, player or hand trivial.
-
-| Message          | One per           |
-| ---------------- | ----------------- |
-| `http_request`   | HTTP request      |
-| `ws_action`      | WebSocket message |
-| `timer_action`   | game tick         |
-| `hand`           | poker hand        |
-| `bot_action`     | bot decision      |
-| `eviction_sweep` | eviction run      |
+each unit of work (such as an HTTP request, WebSocket action, tick, hand, bot
+or learner decision, eviction sweep, or MTT start email batch), carrying all
+the context gathered along the way. A log is a plain object made by
+`createLog(message)`; code adds fields to `log.context`, and `emitLog(log)`
+writes the line once with `durationMs`. One line per unit makes filtering by
+table, player or hand trivial.
 
 The hand log lives on `game.handLog` and spans many messages and ticks. One-off
-events (connect, shutdown, recovery warnings) use plain `logger.info` or
-`logger.warn`. Set `LOG_FORMAT=json` for structured output, as in production.
+events (connect, shutdown, recovery warnings, unexpected failures) use plain
+`logger.info`, `logger.warn` or `logger.error`. Set `LOG_FORMAT=json` for
+structured output, as in production.

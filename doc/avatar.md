@@ -12,7 +12,7 @@ later or re-rendered when sprites improve.
 maker offers. The server's `Avatar` schema, built from them, is the boundary
 check. It runs on HTTP input and on database
 reads, rejects unknown keys and values, normalizes colors, orders fields, and
-upgrades older schema versions. Everything past that point trusts the
+defaults an omitted schema version to the current one. Everything past that point trusts the
 configuration, including the browser, which draws what the server sends
 without checking it again. Adding a style means changing the styles and the
 sprite mapping (`src/frontend/avatar-sprite-data.js`) together.
@@ -42,8 +42,7 @@ behave like every other setting, with no separate save action.
 `<phg-avatar>` takes either a local configuration (editor and Settings
 previews) or a player ID plus revision (tables and profiles). It loads only the
 sprite layers the configuration uses. The editor preloads every sprite, since
-every option is displayed. The canvas is 128×128 and scales with pixelated
-rendering.
+every option is displayed. The canvas scales with pixelated rendering.
 
 ## Sprites
 

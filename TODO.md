@@ -12,11 +12,10 @@
 - Sidepot bets are actually not shown on the table
 - https://micrologics.org/blog/sqlite-in-production-optimizing-wal-mode-concurrency-and-vfs-layers-for-low-latency-app-servers
 - Poker club: invite members, members notified of events.
-- Seasons: allow grouping games into a seasson to get aggregate results
+- Seasons: allow grouping games into a season to get aggregate results
 - Events: schedule, track assistance, notify
 - background on pot numbers
 - keyboard short cuts for buttons on desktop: https://developer.mozilla.org/en-US/docs/Web/HTML/Reference/Elements/kbd, inspiration fizzy
-- on your turn player card border animated
 - Dealer button out of player card
 - Ready button to skip the break
 - Larger suit icon
@@ -27,29 +26,16 @@
 - Inspiration Chess.com - "Hand review"
 - Inspiration Chess.com - "Play coach"
 - Inspiration Chess.com - "Ranked Poker"
-- Allow different currencys USD, EUR and BTC
+- Allow different currencies USD, EUR and BTC
 - graph of the evolution on tournament
 - Bounty option: (+10% buyin)
 - Ideas from: https://plaspokerleague.blogspot.com/, add to poker tournament summary the number of knockouts, the number of rebuys, announce next scheduled tournament, poll to select the best date.
-- use Zod for validation (we get types and validation in sync if we used compiled schemas performance is ok)
 - use SSE instead of websockets when we are only communicating updates from the backend to the frontend (eg: hand history)
 - OLAP db to store logs (DuckDB)
 - Play vs bots follow-ups:
   - reveal the bots' strategy mix and cards after each hand
-  - grade the learner's decisions on every street against the engine
   - hint button showing the engine's recommendation before acting
   - human-like bot delays and an optional action clock
-  - real-time search, once a search setup is less exploitable than the
-    blueprint alone (none is yet)
-
-## Hand Rank modal [WIP]
-
-- Allow clicking your hand rank to understand your odds to improve your hand with the current available information
-  AcKs - Ace High
-  Pair of Kings
-  Pair of Aces
-  Full House
-  Straight
 
 # Not right now
 

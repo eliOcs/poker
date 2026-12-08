@@ -35,37 +35,30 @@ coverage instead measures how much confidence the end-to-end suite gives.
 
 Pick the cheapest layer that can observe the behavior.
 
-| Layer        | Location                              | Runs                                                 | Use for                                                             |
-| ------------ | ------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
-| Backend unit | `backend/` (mirrors `src`), `shared/` | `node:test`, `npm run test:backend`                  | Poker rules, calculations, routes, persistence, tournament policies |
-| Frontend     | `frontend/`                           | web-test-runner in Chromium, `npm run test:frontend` | Component behavior and interaction, with `@open-wc/testing`         |
-| End-to-end   | `e2e/`                                | Playwright against a real server, `npm run test:e2e` | Full user flows across browser, server and storage                  |
-| UI catalog   | [`ui-catalog/`](ui-catalog/README.md) | Playwright screenshots                               | One baseline per distinct visual state                              |
+| Layer        | Location                                         | Runs                                                 | Use for                                                             |
+| ------------ | ------------------------------------------------ | ---------------------------------------------------- | ------------------------------------------------------------------- |
+| Backend unit | `backend/` (mirrors `src`), `shared/`, `.kamal/` | `node:test`, `npm run test:backend`                  | Poker rules, calculations, routes, persistence, tournament policies |
+| Frontend     | `frontend/`                                      | web-test-runner in Chromium, `npm run test:frontend` | Component behavior and interaction, with `@open-wc/testing`         |
+| End-to-end   | `e2e/`                                           | Playwright against a real server, `npm run test:e2e` | Full user flows across browser, server and storage                  |
+| UI catalog   | [`ui-catalog/`](ui-catalog/README.md)            | Playwright screenshots                               | One baseline per distinct visual state                              |
 
 - **Backend** tests set up game states directly, but check what the code
-  produces: return values, the player view (`spectatorView` and `seatView` in
-  `backend/poker/test-helpers.js`), recorded hands and responses. Game,
+  produces: return values, player views, recorded hands and responses. Game,
   tournament, and session fields are internal, so tests that read them break
   when their shapes change and miss what players see. Timing is checked by
-  ticking the clock (`ticksUntilNextHandIsDue`, or `runClock` on mocked timers)
-  rather than by reading counters or sleeping. To inspect intermediate steps,
-  step through the dealing and showdown generators with `.next()`. Use strict
-  equality (`node:assert/strict`), comparing small focused outputs with
-  `deepEqual` and checking only the relevant slice on large views.
+  ticking the clock rather than by reading counters or sleeping. To inspect
+  intermediate steps, step through the dealing and showdown generators with
+  `.next()`. Use strict equality (`node:assert/strict`), comparing small
+  focused outputs with `deepEqual` and checking only the relevant slice on
+  large views.
 - **Backend coverage** must stay at 100% of lines, branches and functions in
-  `src/backend` and `src/shared`: `npm run test:backend` fails below it, so the
-  pre-commit hook and CI do too (`backend/c8.json`). An uncovered path either
+  `src/backend` and `src/shared` (`backend/c8.json`). An uncovered path either
   needs a test of the behavior it exists for or has none and goes. When a type
   cannot express what the code guarantees, a cast states it instead of a check
   no input can reach. `c8 ignore` is a last resort for code that cannot run in a
   test, with a comment saying why. c8 also records the Node processes a test
   starts, so the entry points (`index.js`, `deepcfr/serve.js`) are covered by
-  starting them for real; only the files that hold only types are left out.
-- **`bot-trainer` coverage** is held at 100% of Python lines and branches in
-  `bot-trainer/pyproject.toml` (`pytest --cov`, including subprocesses via
-  `patch = ["subprocess"]`). On CPU-only hosts without CUDA (such as CI),
-  `bot-trainer/scripts/validate.sh` excludes only `# cuda-only` blocks while
-  keeping the 100% threshold on every CPU-reachable path.
+  starting them for real; only type-only files are excluded.
 - **Frontend** tests load the real `app.css` (see `web-test-runner.config.js`),
   so layout-dependent behavior matches production. Query components through
   rendered output and accessible roles, labels, or text rather than private `_`
@@ -73,10 +66,12 @@ Pick the cheapest layer that can observe the behavior.
 - **The bot engine** is a system edge. Tests use `test/fake-bot-engine.js`,
   which speaks the same protocol and always checks or calls; the e2e server
   runs it too. Changes to how requests are built should also be played
-  against the real binary and a blueprint, which catches disagreements about
+  against the real engine and a blueprint, which catches disagreements about
   the rules that the fake cannot.
-- **UI catalog** cases set up states directly. Interactions belong in
-  component or e2e tests, and poker calculations in backend tests.
+- **Bot trainer** Python/C++ tests and coverage live in
+  [bot-trainer/README.md](../bot-trainer/README.md).
+- **UI catalog** conventions live in
+  [ui-catalog/README.md](ui-catalog/README.md).
 
 ## End-to-end
 
@@ -95,13 +90,13 @@ catalog tests do the same. A running dev server is never affected.
   `STRESS_RNG_SEED=<seed>`.
 - `coverage` checks the coverage collection itself and exists only while
   collecting it (see below).
-- `TIMER_SPEED=10` runs the server's clocks ten times faster. Assert on durable
+- `TIMER_SPEED` accelerates server clocks in e2e runs. Assert on durable
   state, such as the number of board cards, rather than on messages that may
-  only last a few frames at that speed.
-- `DEBUG_E2E=1` forwards page console output and errors.
+  only last a few frames at high speed.
+- `DEBUG_E2E=1` forwards page console output and errors on player fixtures.
 
-The pre-commit hook (for web app changes and on a clean tree) and CI run `npm run test:e2e`. They leave out the stress
-tests, which take several minutes; run them when you change game flow.
+Stress tests take several minutes and are excluded from `npm run validate` and
+CI; run them when changing game flow.
 
 ### Coverage
 

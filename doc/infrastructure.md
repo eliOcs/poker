@@ -6,13 +6,13 @@ managed database and no cluster. The app keeps live games in memory and its
 data on local disk ([why](../README.md#principles)). Hardware is cheaper than
 the complexity of running more than one instance.
 
-| Concern       | Choice                                                    | Defined in                                  |
-| ------------- | --------------------------------------------------------- | ------------------------------------------- |
-| AWS resources | Terraform                                                 | `terraform/`                                |
-| Deploys       | [Kamal](https://kamal-deploy.org/), image in ECR          | `config/deploy.yml`, `Dockerfile`           |
-| TLS           | Let's Encrypt, terminated by kamal-proxy                  | `config/deploy.yml`                         |
-| Email         | AWS SES for sign-in links                                 | `terraform/main.tf`, `src/backend/email.js` |
-| CI / CD       | GitHub Actions: checks on push, deploy on manual dispatch | `.github/workflows/`                        |
+| Concern       | Choice                                                           | Defined in                                  |
+| ------------- | ---------------------------------------------------------------- | ------------------------------------------- |
+| AWS resources | Terraform                                                        | `terraform/`                                |
+| Deploys       | [Kamal](https://kamal-deploy.org/), image in ECR                 | `config/deploy.yml`, `Dockerfile`           |
+| TLS           | Let's Encrypt, terminated by kamal-proxy                         | `config/deploy.yml`                         |
+| Email         | AWS SES for sign-in links                                        | `terraform/main.tf`, `src/backend/email.js` |
+| CI / CD       | GitHub Actions: checks on push and PR, deploy on manual dispatch | `.github/workflows/`                        |
 
 ## Provisioning
 
@@ -39,16 +39,15 @@ After a replacement, run **Deploy to Production** to start the app on it.
 
 **Bot engine.** Production runs the pure Node.js Deep CFR inference server
 (`src/backend/deepcfr/serve.js`), which ships inside the `node:26-alpine` image
-with zero extra runtime dependencies or native build steps. Exported strategy
-weights (`.dcp`, ~19 MB float32) live on the data volume under `engine/`.
+with no extra runtime dependencies or native build steps. Exported strategy
+weights (`.dcp`) live on the data volume under `engine/`.
 `npm run upload:blueprint -- <model.dcp>` copies a model there, and
 `BOT_BLUEPRINT_PATH` in `config/deploy.yml` picks one by file name, so a deploy
 switches models and a rollback switches back. Without a readable model file,
-the bots are unavailable and the rest of the site is unaffected. Blueprint forward passes take a few milliseconds with ~20 MB of weight memory,
-and eligible heads-up and three-way river decisions run an additional subgame
-solve (~20–35 ms, using ~1 MB of persistent scratch buffers plus transient
-per-solve tree arrays of a few hundred KB), leaving generous headroom on the
-`t4g.micro`.
+the bots are unavailable and the rest of the site is unaffected. Both blueprint
+inference and real-time subgame search fit comfortably within `t4g.micro` CPU
+and memory; see [deepcfr](../src/backend/deepcfr/README.md) for how the engine
+works.
 
 **Monitoring.** A scheduled Lambda requests the site over HTTPS. When the site
 goes down or recovers, an email goes out through SNS. CloudWatch alarms
@@ -96,16 +95,17 @@ skill in `.claude/skills/`.
 
 Environment variables, read at startup:
 
-| Variable                                          | Purpose                                                |
-| ------------------------------------------------- | ------------------------------------------------------ |
-| `PORT`, `HOST`                                    | Listen address                                         |
-| `APP_ORIGIN`, `DOMAIN`                            | Public origin, used in sign-in links                   |
-| `DATA_DIR`                                        | SQLite and history files (default `data`)              |
-| `LOG_FORMAT`, `LOG_LEVEL`                         | `json` in production                                   |
-| `TRUSTED_PROXY_CIDRS`                             | Proxies whose `X-Forwarded-For` is trusted             |
-| `AWS_REGION`, `SES_FROM_EMAIL`                    | Email delivery                                         |
-| `EMAIL_SINK_DIR`                                  | Write emails to files instead of SES (local and tests) |
-| `EMAIL_SIGN_IN_TTL_MINUTES`                       | Sign-in link lifetime                                  |
-| `GAME_INACTIVITY_MS`, `GAME_EVICTION_INTERVAL_MS` | When idle games leave memory                           |
-| `BOT_ENGINE_PATH`, `BOT_BLUEPRINT_PATH`           | Bot engine binary and blueprint; bots are off if unset |
-| `RNG_SEED`, `TIMER_SPEED`                         | Deterministic deals and faster clocks, for tests only  |
+| Variable                                          | Purpose                                                    |
+| ------------------------------------------------- | ---------------------------------------------------------- |
+| `PORT`, `HOST`                                    | Listen address                                             |
+| `APP_ORIGIN`                                      | Public origin, used in sign-in links and cookie security   |
+| `DOMAIN`                                          | Session cookie `Domain` attribute                          |
+| `DATA_DIR`                                        | SQLite and history files (default `data`)                  |
+| `LOG_FORMAT`                                      | `text` (default) or `json` in production                   |
+| `TRUSTED_PROXY_CIDRS`                             | Proxies whose `X-Forwarded-For` is trusted                 |
+| `AWS_REGION`, `SES_FROM_EMAIL`                    | Email delivery                                             |
+| `EMAIL_SINK_DIR`                                  | Write emails to files instead of SES (local and tests)     |
+| `EMAIL_SIGN_IN_TTL_MINUTES`                       | Sign-in link lifetime                                      |
+| `GAME_INACTIVITY_MS`, `GAME_EVICTION_INTERVAL_MS` | When idle games leave memory                               |
+| `BOT_ENGINE_PATH`, `BOT_BLUEPRINT_PATH`           | Bot engine entrypoint and blueprint; bots are off if unset |
+| `RNG_SEED`, `TIMER_SPEED`                         | Deterministic deals and faster clocks, for tests only      |

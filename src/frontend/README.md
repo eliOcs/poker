@@ -21,10 +21,10 @@ compression well enough that bundling would buy little here.
 Components render into the light DOM (`createRenderRoot() { return this; }`)
 and are styled by ordinary global stylesheets. `app.css` imports
 `base.css` (design tokens and resets) and one file per area in `styles/`.
-Pages share one of three looks. Prose (About, Release Notes) is a plain
-article column. The create pages (Quick play, Tournaments) are a centred form
-under the logo. Every other page is an app page: framed panels with an
-eyebrow over the title, and dark tiles inside, styled once in `shell.css`.
+Non-table pages share one of three layouts: a plain prose article column, a
+centred create form under the logo, or framed app panels styled once in
+`shell.css`. Table views (live play, hand-history replays and the preflop
+trainer) use their own full-viewport layout.
 Shadow DOM was used originally and removed. Its isolation protects
 independently distributed components, which this app does not have, and it
 cost a lot: shared CSS had to be imported into every component, parents could
@@ -58,18 +58,18 @@ properties.
   it only after user activation and within the document; elsewhere the
   traversal goes through. Links and buttons that leave are deliberate and
   are not held.
-- **App-level modals** (settings, sign-in, sign-up) live in the URL as
-  `?modal=…`. The Back button closes them naturally, and the avatar editor can
-  return to the settings draft it came from.
+- **App-level modals** (such as settings, sign-in, sign-up and range details)
+  live in the URL as `?modal=…`. The Back button closes them naturally, and the
+  avatar editor can return to the settings draft it came from.
 - **WebSocket.** There is one connection per page, opened for the current game
-  or tournament. Each game action carries an ID that the server acknowledges.
+  or tournament. Gameplay actions carry an ID that the server acknowledges.
   If the acknowledgement is missing or does not match, the app reconnects to
   resync rather than guessing at state. Leaving the table for its hand
   history or the avatar editor keeps the connection, so the player stays
   present and is told when it is their turn.
 - **Toasts** stack in one top-layer container. Event messages are app state
-  (`app-toasts.js`): each expires on a timer and the oldest give way past
-  three. A toast that reflects ongoing state, such as "Your turn to act", is
+  (`app-toasts.js`): each expires on a timer and the oldest give way when the
+  stack is full. A toast that reflects ongoing state, such as "Your turn to act", is
   derived from that state on each render instead of being shown and hidden,
   so it cannot outlive what it describes.
 - **Errors** in the browser are reported to the backend
@@ -77,10 +77,11 @@ properties.
 
 ## Table layout
 
-`table-layout.js` is shared by live games and hand-history replays. The table
-is drawn on a fixed logical surface (portrait or landscape), and one scale
-factor fits that surface into whatever space remains after the navigation and
-controls. Fixed logical coordinates make the layout predictable at any size.
+`table-layout.js` is shared by live games, hand-history replays and the
+preflop trainer. The table is drawn on a logical surface (portrait or
+landscape), and one scale factor fits it into whatever space remains after the
+navigation and controls (extending portrait height on tall viewports to fill
+spare space without enlarging cards). Fixed logical coordinates make the layout predictable at any size.
 The seat positions for 2, 6 and 9 players are explicit CSS Grid placements
 (`styles/table-layout.css`), not computed geometry, with a separate region
 reserved for the board. This replaced viewport media queries and
@@ -109,7 +110,7 @@ decision the player did not see.
   presets and slider appear on the player's turn, so a stray press there only
   moves the amount. A slot with nothing to offer stays empty rather than
   letting its neighbours widen. Stacked slots in short landscape keep one
-  height, so a label wrapping cannot move them. `action-layout.test.js` checks
+  height, so a label wrapping cannot move them. `test/ui-catalog/action-layout.test.js` checks
   that no waiting slot overlaps a different slot once the turn opens.
 - **New buttons arm after a moment.** Each button names its intent
   (`data-intent`, such as `fold` or `call:200`). An intent that was not on

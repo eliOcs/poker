@@ -2,7 +2,8 @@
 
 Texas Hold'em for home games, played in the browser in real time: cash games,
 Sit & Go and multi-table tournaments, hand histories and replays, pixel-art
-avatars, and a preflop trainer. Live at [plutonpoker.com](https://plutonpoker.com).
+avatars, a preflop trainer, and play against bots. Live at
+[plutonpoker.com](https://plutonpoker.com).
 
 This README is the entry point for humans and AI agents alike. It covers what
 applies to the whole project: principles, architecture and conventions. Each
@@ -20,9 +21,10 @@ npm start              # http://localhost:3000, restarts on backend changes
 ```
 
 Locally, sign-in emails are written to `EMAIL_SINK_DIR` as JSON files instead
-of being sent through AWS SES. To play against bots, keep the server running,
-run `npm run test:game` (`-- --help` lists table size and bot count) and open
-the printed URL.
+of being sent through AWS SES. To spin up a local cash game with simulated
+browser players, keep the server running, run `npm run test:game` (`-- --help`
+lists options) and open the printed URL. For Play vs bots (Deep CFR), see
+[src/backend/deepcfr](src/backend/deepcfr/README.md).
 
 ## Principles
 
@@ -83,40 +85,40 @@ Browser: Lit single-page app (src/frontend)
 Node process (src/backend)
    ├── in memory: live games and tournaments, cached users, sign-in tokens
    ├── data/poker.db (SQLite): users and an index of who played where
-   └── data/*.ohh, data/*.ots: hand histories and tournament summaries
+   ├── data/*.ohh, data/*.ots: hand histories and tournament summaries
+   └── data/*.game.json: saved table state between hands
 ```
 
 A player action travels over the WebSocket. The server validates it, mutates
 the game, builds a separate view for every connected player, and pushes those
-views. A one-second server tick drives everything time-based: action clocks,
-countdowns, blind levels and runouts. The one exception is a half-second pause
-before each turn opens, so that fast players and bots can still be followed.
-The browser holds no game logic beyond presentation, which is why reconnecting
-or reloading always shows the correct state.
+views. A server tick drives everything time-based: action clocks, countdowns,
+blind levels and runouts (see [poker engine](src/backend/poker/README.md)). The
+browser holds no game logic beyond presentation, which is why reconnecting or
+reloading always shows the correct state.
 
 Hand history files are the system of record for play. They follow
 [Open Hand History](https://hh-specs.handhistory.org/) and
 [Open Tournament Summary](https://ts-specs.handhistory.org/), so the records
 work with other poker tools and outlive this code. SQLite holds accounts and
-lookup indices. A cash game, Sit & Go or bot table is also saved whole after
-every hand, when it is evicted from memory after an hour idle, and at
-shutdown, so a deploy does not end it: the next time someone connects, it is
-loaded back.
+lookup indices. Cash games, Sit & Go tables and bot tables are also saved
+between hands, on idle eviction, and at shutdown so deploys do not end them
+(see [backend](src/backend/README.md)).
 
 ### Where things live
 
-| Path                                             | What                                                                                                                                                          |
-| ------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [src/backend](src/backend/README.md)             | Server, sessions, persistence, tournaments, lessons, bot tables, logging                                                                                      |
-| [src/backend/poker](src/backend/poker/README.md) | Poker rules, game engine, hand history                                                                                                                        |
-| [src/frontend](src/frontend/README.md)           | Lit UI: routing, table layout, styling                                                                                                                        |
-| `src/shared`                                     | Imported by both sides: routes, stakes, tournament structure, avatar schema                                                                                   |
-| [bot-trainer](bot-trainer/README.md)             | Python trainer for the Deep CFR bot engine                                                                                                                    |
-| [test](test/README.md)                           | Test strategy and suites                                                                                                                                      |
-| [test/ui-catalog](test/ui-catalog/README.md)     | Visual regression screenshots                                                                                                                                 |
-| [doc](doc/)                                      | Cross-cutting topics: [avatars](doc/avatar.md), [preflop lessons](doc/learn.md), [domain types](doc/domain-types.md), [infrastructure](doc/infrastructure.md) |
-| [scripts](scripts/)                              | Dev and ops tools                                                                                                                                             |
-| `config/`, `terraform/`, `Dockerfile`            | Deployment; see [infrastructure](doc/infrastructure.md)                                                                                                       |
+| Path                                                 | What                                                                                                                                                          |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [src/backend](src/backend/README.md)                 | Server, sessions, persistence, tournaments, lessons, bot tables, logging                                                                                      |
+| [src/backend/poker](src/backend/poker/README.md)     | Poker rules, game engine, hand history                                                                                                                        |
+| [src/backend/deepcfr](src/backend/deepcfr/README.md) | Node.js Deep CFR bot inference and real-time subgame search                                                                                                   |
+| [src/frontend](src/frontend/README.md)               | Lit UI: routing, table layout, styling                                                                                                                        |
+| `src/shared`                                         | Imported by both sides: routes, stakes, tournament structure, avatar schema                                                                                   |
+| [bot-trainer](bot-trainer/README.md)                 | Python/C++ trainer for the Deep CFR bot engine                                                                                                                |
+| [test](test/README.md)                               | Test strategy and suites                                                                                                                                      |
+| [test/ui-catalog](test/ui-catalog/README.md)         | Visual regression screenshots                                                                                                                                 |
+| [doc](doc/)                                          | Cross-cutting topics: [avatars](doc/avatar.md), [preflop lessons](doc/learn.md), [domain types](doc/domain-types.md), [infrastructure](doc/infrastructure.md) |
+| [scripts](scripts/)                                  | Dev and ops tools                                                                                                                                             |
+| `.kamal/`, `config/`, `terraform/`, `Dockerfile`     | Deployment; see [infrastructure](doc/infrastructure.md)                                                                                                       |
 
 ## Development
 
@@ -141,58 +143,34 @@ running. The checks run before every commit, not just in CI, so a problem
 never reaches master. A limit enforced on every commit cannot erode while it
 waits to be "fixed later", and whatever a tool checks, review no longer has
 to. A full run should take at most five minutes: the checks aim for as much
-confidence as fits in that budget. Together they check:
+confidence as fits in that budget. Together they enforce:
 
-- the size of the staged change, so each commit stays a small slice that can
-  be reviewed in one sitting; lines that change only in whitespace, such as
-  re-indented ones, and files marked `linguist-generated` in
-  `.gitattributes` do not count;
-- formatting (Prettier for the web app, Ruff for Python, clang-format for C++),
-  so nobody spends attention on brackets, semicolons or spacing, and diffs
-  show only behavior;
-- linting (ESLint and Stylelint for JS and CSS, Ruff for Python), which
-  rejects whole classes of bugs, and types, which prove statically what would
-  otherwise need a runtime check or a test (principles 6 and 7) and keep wide
-  refactors safe;
-- function complexity (ESLint for JS, Ruff for Python, clang-tidy for C++) and
-  file length, not counting blank and comment lines (ESLint for JS, a script
-  for `bot-trainer`). Agents write the code, but people still review and
-  maintain it, and nobody can properly review unbounded functions and nesting.
-  Hitting a limit forces extracting named pieces, which is where intent
-  belongs (principle 10);
-- unused code and dependencies (Knip for JS, Vulture and deptry for Python) and
-  duplication (jscpd). Dead code describes behavior that no longer exists, and
-  refactors leave it behind. Duplicated logic drifts when only one copy gets a
-  fix. Even now that code is nearly free to write, the right abstraction
-  expresses the same behavior with fewer lines and conditionals;
-- architectural rules (dependency-cruiser for JS: no cycles, no orphans, the
-  frontend never imports the backend; import-linter for Python layers). They
-  are the architecture written as code, so unlike a diagram they cannot drift.
-  Clear layers keep behavior verifiable in isolation and new behavior easy to
-  add, and the frontend rule enforces backend authority;
-- strict C++17 compiler warnings and clang-tidy bug checks on the native
-  traversal accelerator, whose tests also run under AddressSanitizer and
-  UndefinedBehaviorSanitizer, so that `bot-trainer` meets the same bar as the
-  web app;
-- unit tests (`node:test`, web-test-runner, `pytest`), with backend, shared
-  and `bot-trainer` coverage held at 100%, every e2e test except the stress
-  tests, and the UI catalog in Docker. Unit tests miss the wiring of
-  WebSocket, timers and rendering, and a visual regression raises no error, so
-  only these prove a slice works through every layer and keep every commit
-  deployable;
-- the uncommitted changes against the
-  [semantic review rules](scripts/review/rules.md), using the Codex CLI
-  (`npm run review`), for what no tool can check. A failed review resumes its
-  session on retry; a pass is reused while the worktree is unchanged
-  (`REVIEW_FRESH=1` forces a new one).
+- **slice size**, so each commit stays small enough to review in one sitting;
+- **formatting** (Prettier for JS/CSS), so diffs show only behavior;
+- **linting and types** (ESLint, Stylelint, TypeScript), rejecting whole classes
+  of bugs statically (principles 6 and 7) and keeping refactors safe;
+- **function complexity and file length**, keeping code reviewable by humans
+  and forcing named extractions where intent belongs (principle 10);
+- **dead code and duplication** (Knip, jscpd), removing behavior that no longer
+  exists and logic that would drift if copied;
+- **architectural boundaries** (dependency-cruiser: no cycles, no orphans,
+  frontend never imports backend), keeping the architecture checked as code so
+  it cannot drift and enforcing backend authority;
+- **tests and coverage** (`node:test`, web-test-runner, Playwright e2e except
+  stress tests, and the UI catalog in Docker; see [test/README.md](test/README.md)),
+  proving every layer and keeping every commit deployable;
+- **`bot-trainer` checks** (formatting, linting, types, dead code, layer rules,
+  C++ warnings/sanitizers, and tests; see [bot-trainer/README.md](bot-trainer/README.md));
+- **semantic review** (`npm run review`, via the Codex CLI) against
+  [scripts/review/rules.md](scripts/review/rules.md), for what static tools
+  cannot check.
 
-CI runs the same checks except the size check and the review, with the UI
-catalog running natively on Ubuntu instead of in Docker.
+CI runs the same checks except the slice-size check and semantic review, with
+the UI catalog running natively on Ubuntu instead of in Docker.
 
 Type checking for JavaScript uses the TypeScript 7 native compiler
-(`@typescript/native`); `bot-trainer` Python code is checked with Basedpyright.
-The `typescript` dependency is an alias for TypeScript 6 because ESLint still
-needs its compiler API. This follows Microsoft's
+(`@typescript/native`). The `typescript` dependency is an alias for TypeScript 6
+because ESLint still needs its compiler API, following Microsoft's
 [side-by-side setup](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6-0).
 
 `npm run deps` regenerates the dependency graphs in `doc/deps-*.svg`.
