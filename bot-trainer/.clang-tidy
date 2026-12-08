@@ -27,3 +27,4 @@ HeaderFilterRegex: "deepcfr/native/"
 CheckOptions:
   # Chip counts and card indices become float features by design.
   bugprone-narrowing-conversions.WarnOnIntegerToFloatingPointNarrowingConversion: false
+  readability-function-cognitive-complexity.Threshold: 15

@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <optional>
 
 #include "poker.hpp"
 
@@ -16,46 +17,48 @@ struct EvalTables {
   std::array<int32_t, 10> straight_window_masks{};
 };
 
+struct StraightWindow {
+  int mask;
+  int hi;
+};
+
+int highest_straight_rank(int mask, const std::array<StraightWindow, 10>& windows) noexcept {
+  for (const auto& sw : windows) {
+    if ((mask & sw.mask) == sw.mask) return sw.hi;
+  }
+  return 0;
+}
+
+std::optional<int> pack_top5_ranks(int mask) noexcept {
+  int top[5] = {0, 0, 0, 0, 0};
+  int cnt = 0;
+  for (int r = 12; r >= 0 && cnt < 5; --r) {
+    if (((mask >> r) & 1) != 0) top[cnt++] = r;
+  }
+  if (cnt < 5) return std::nullopt;
+  return (top[0] << 16) | (top[1] << 12) | (top[2] << 8) | (top[3] << 4) | top[4];
+}
+
 EvalTables build_eval_tables() noexcept {
   EvalTables t;
-  struct SM {
-    int mask;
-    int hi;
-  };
-  SM sms[10];
+  std::array<StraightWindow, 10> windows{};
   for (int i = 0; i < 9; ++i) {
     const int hi = 12 - i;
     int m = 0;
     for (int k = 0; k < 5; ++k) m |= (1 << (hi - k));
-    sms[i] = {m, hi};
+    windows[i] = {m, hi};
     t.straight_window_masks[i] = m;
   }
-  sms[9] = {(1 << 12) | 0b1111, 3};  // wheel A2345
+  windows[9] = {(1 << 12) | 0b1111, 3};  // wheel A2345
   t.straight_window_masks[9] = (1 << 12) | 0b1111;
 
   for (int mask = 0; mask < 8192; ++mask) {
-    int sh = 0;
-    for (const auto& sm : sms) {
-      if ((mask & sm.mask) == sm.mask) {
-        sh = sm.hi;
-        break;
-      }
-    }
+    const int sh = highest_straight_rank(mask, windows);
     t.straight_high[mask] = sh;
 
-    int top[5] = {0, 0, 0, 0, 0};
-    int cnt = 0;
-    for (int r = 12; r >= 0 && cnt < 5; --r) {
-      if (((mask >> r) & 1) != 0) top[cnt++] = r;
-    }
-    if (cnt >= 5) {
-      const int p5 = (top[0] << 16) | (top[1] << 12) | (top[2] << 8) | (top[3] << 4) | top[4];
-      t.top5_packed[mask] = p5;
-      if (sh > 0) {
-        t.flush_score[mask] = (CAT_STRAIGHT_FLUSH << 20) | (sh << 16);
-      } else {
-        t.flush_score[mask] = (CAT_FLUSH << 20) | p5;
-      }
+    if (const auto p5 = pack_top5_ranks(mask)) {
+      t.top5_packed[mask] = *p5;
+      t.flush_score[mask] = (sh > 0) ? ((CAT_STRAIGHT_FLUSH << 20) | (sh << 16)) : ((CAT_FLUSH << 20) | *p5);
     }
   }
   return t;

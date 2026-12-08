@@ -35,7 +35,9 @@ int distinct_bet_levels(const HandState& st, int levels[NUM_SEATS]) {
   for (const int total_bet : st.total_bets) {
     if (total_bet > 0) levels[n_lvl++] = total_bet;
   }
-  std::sort(levels, levels + n_lvl);
+  // Heap sort avoids GCC -O2 -Warray-bounds false positives on std::sort's 16-element threshold.
+  std::make_heap(levels, levels + n_lvl);
+  std::sort_heap(levels, levels + n_lvl);
   return static_cast<int>(std::unique(levels, levels + n_lvl) - levels);
 }
 
@@ -344,6 +346,36 @@ inline void push_history(HandState& st, const ActionRec& rec) {
   st.hist_count++;
 }
 
+void apply_raise_action(HandState& st, int s, ActiveSeat active, AbstractAction act, const int32_t amounts[NUM_ACTIONS],
+                        int pot_before) {
+  const float bb = static_cast<float>(BIG_BLIND);
+  const int max_to = st.street_bets[s] + active.stack;
+  int target = max_to;
+  if (act != AbstractAction::AllIn) {
+    target = amounts[action_index(act)];
+    if (target <= 0) std::abort();
+  }
+  if (target <= st.street_bets[s] || target > max_to) std::abort();
+
+  const int paid = target - st.street_bets[s];
+  const int prev_cur = st.current_bet;
+  st.seats[s] = deduct_chips(active, paid);
+  st.street_bets[s] = target;
+  st.total_bets[s] += paid;
+  st.pot += paid;
+  const bool is_shove = is_all_in_seat(st.seats[s]);
+  if (target > prev_cur) {
+    st.last_raise_size = std::max(target - prev_cur, st.last_raise_size);
+    st.current_bet = target;
+    st.raises_this_street += 1;
+    st.aggressors = record_raise_aggressor(st.aggressors, st.street, static_cast<int8_t>(s));
+  }
+  bit_set(st.has_acted_mask, s);
+  st.acted_at_bet[s] = st.current_bet;
+  push_history(st, {static_cast<int8_t>(s), st.street,
+                    RaiseActionRec{paid / bb, paid / static_cast<float>(std::max(pot_before, BIG_BLIND)), is_shove}});
+}
+
 }  // namespace
 
 void apply_abstract_action(HandState& st, const DealData& deal, AbstractAction act,
@@ -381,36 +413,7 @@ void apply_abstract_action(HandState& st, const DealData& deal, AbstractAction a
     case AbstractAction::RaisePot:
     case AbstractAction::RaiseOverbet:
     case AbstractAction::AllIn: {
-      const int max_to = st.street_bets[s] + active.stack;
-      int target = 0;
-      if (act == AbstractAction::AllIn) {
-        target = max_to;
-      } else {
-        const int idx = action_index(act);
-        if (amounts[idx] <= 0) std::abort();
-        target = amounts[idx];
-      }
-      if (target <= st.street_bets[s] || target > max_to) std::abort();
-      const int actual_to = target;
-      const int paid = actual_to - st.street_bets[s];
-      const int prev_cur = st.current_bet;
-      st.seats[s] = deduct_chips(active, paid);
-      st.street_bets[s] = actual_to;
-      st.total_bets[s] += paid;
-      st.pot += paid;
-      const bool is_shove = is_all_in_seat(st.seats[s]);
-      if (actual_to > prev_cur) {
-        const int inc = actual_to - prev_cur;
-        st.last_raise_size = std::max(inc, st.last_raise_size);
-        st.current_bet = actual_to;
-        st.raises_this_street += 1;
-        st.aggressors = record_raise_aggressor(st.aggressors, st.street, static_cast<int8_t>(s));
-      }
-      bit_set(st.has_acted_mask, s);
-      st.acted_at_bet[s] = st.current_bet;
-      push_history(st,
-                   {static_cast<int8_t>(s), st.street,
-                    RaiseActionRec{paid / bb, paid / static_cast<float>(std::max(pot_before, BIG_BLIND)), is_shove}});
+      apply_raise_action(st, s, active, act, amounts, pot_before);
       break;
     }
     default: std::abort();

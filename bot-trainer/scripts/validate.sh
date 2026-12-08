@@ -22,13 +22,20 @@ fi
 "$venv_bin/clang-format" --dry-run --Werror src/deepcfr/native/*.cpp src/deepcfr/native/*.hpp
 "$venv_bin/clang-tidy" --quiet src/deepcfr/native/*.cpp -- -std=c++17 -fopenmp
 
-# Each header is also compiled on its own, so it must include what it uses.
-g++ -fsyntax-only -std=c++17 -fopenmp \
-  -Wall -Wextra -Wpedantic -Wshadow -Wnull-dereference -Wformat=2 \
-  -Wcast-align -Woverloaded-virtual -Wmisleading-indentation \
-  -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wundef \
-  -Werror \
-  src/deepcfr/native/*.cpp src/deepcfr/native/*.hpp
+cpp_warn_flags=(
+  -std=c++17 -fopenmp
+  -Wall -Wextra -Wpedantic -Wshadow -Wnull-dereference -Wformat=2
+  -Wcast-align -Woverloaded-virtual -Wmisleading-indentation
+  -Wduplicated-cond -Wduplicated-branches -Wlogical-op -Wundef
+  -Werror
+)
+# Compile .cpp files with optimization so middle-end warnings (such as
+# -Wmaybe-uninitialized and -Warray-bounds) run, and syntax-check each header
+# on its own so headers include what they use.
+for cpp in src/deepcfr/native/*.cpp; do
+  g++ -c -O2 "${cpp_warn_flags[@]}" "$cpp" -o /dev/null
+done
+g++ -fsyntax-only "${cpp_warn_flags[@]}" src/deepcfr/native/*.hpp
 
 cov_args=(--cov)
 if ! "$venv_bin/python" -c "import sys, torch; sys.exit(0 if torch.cuda.is_available() else 1)"; then
@@ -56,4 +63,5 @@ fi
 CUDA_VISIBLE_DEVICES="" DEEPCFR_NATIVE_SANITIZE=1 \
   LD_PRELOAD="$(g++ -print-file-name=libasan.so) $(g++ -print-file-name=libstdc++.so)" \
   ASAN_OPTIONS=detect_leaks=0 \
-  "$venv_bin/pytest" -q -s tests/test_native_parity.py
+  "$venv_bin/pytest" -q -s tests/test_native_parity.py \
+    "tests/test_train_resume.py::test_stop_before_first_checkpoint_and_resume_matches_uninterrupted_run[True]"
