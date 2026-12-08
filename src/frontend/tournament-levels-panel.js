@@ -1,25 +1,39 @@
 import { html, LitElement } from "lit";
 import { formatCurrency } from "./currency.js";
 
+/**
+ * The schedule both the lobby's and the table's tournament views carry.
+ * @typedef {Pick<import('../backend/poker/player-view.js').TournamentView,
+ *   "level" | "onBreak" | "blindLevels" | "levelDurationTicks" | "breakAfterLevels" | "breakDurationTicks"
+ * >} LevelSchedule
+ * @typedef {{ kind: "level" } & import('../shared/tournament.js').BlindLevel} LevelRow
+ * @typedef {{ kind: "break", id: string, afterLevel: number, duration: number }} BreakRow
+ */
+
+/** @param {number} seconds */
 function formatDuration(seconds) {
   const minutes = Math.round(seconds / 60);
   return `${minutes} min`;
 }
 
+/**
+ * @param {LevelSchedule} tournament
+ * @returns {(LevelRow | BreakRow)[]}
+ */
 function getScheduleRows(tournament) {
   return tournament.blindLevels.flatMap((level) => {
+    /** @type {LevelRow} */
     const levelRow = { kind: "level", ...level };
     if (!tournament.breakAfterLevels.includes(level.level)) return [levelRow];
 
-    return [
-      levelRow,
-      {
-        kind: "break",
-        id: `break-${level.level}`,
-        afterLevel: level.level,
-        duration: tournament.breakDurationTicks,
-      },
-    ];
+    /** @type {BreakRow} */
+    const breakRow = {
+      kind: "break",
+      id: `break-${level.level}`,
+      afterLevel: level.level,
+      duration: tournament.breakDurationTicks,
+    };
+    return [levelRow, breakRow];
   });
 }
 
@@ -38,34 +52,48 @@ class TournamentLevelsPanel extends LitElement {
 
   constructor() {
     super();
+    /** @type {LevelSchedule|undefined} */
     this.tournament = undefined;
     this.upcoming = false;
     /** @type {number|undefined} Last level that accepts rebuys; marks those rows. */
     this.lastRebuyLevel = undefined;
   }
 
-  getLevelRowClass(level) {
-    const currentLevel = this.tournament?.level ?? 1;
-    const isBreakAfterThisLevel =
-      this.tournament?.onBreak && level === currentLevel;
+  /**
+   * @param {LevelSchedule} tournament
+   * @param {number} level
+   */
+  getLevelRowClass(tournament, level) {
+    const currentLevel = tournament.level;
+    const isBreakAfterThisLevel = tournament.onBreak && level === currentLevel;
     if (isBreakAfterThisLevel || level < currentLevel) return "past";
     if (level === currentLevel) return "current";
     return "next";
   }
 
-  getBreakRowClass(afterLevel) {
-    const currentLevel = this.tournament?.level ?? 1;
-    if (this.tournament?.onBreak && currentLevel === afterLevel) {
+  /**
+   * @param {LevelSchedule} tournament
+   * @param {number} afterLevel
+   */
+  getBreakRowClass(tournament, afterLevel) {
+    const currentLevel = tournament.level;
+    if (tournament.onBreak && currentLevel === afterLevel) {
       return "current";
     }
     if (currentLevel > afterLevel) return "past";
     return "next";
   }
 
-  getRowClass(row) {
+  /**
+   * @param {LevelSchedule} tournament
+   * @param {LevelRow | BreakRow} row
+   */
+  getRowClass(tournament, row) {
     if (this.upcoming) return "next";
-    if (row.kind === "break") return this.getBreakRowClass(row.afterLevel);
-    return this.getLevelRowClass(row.level);
+    if (row.kind === "break") {
+      return this.getBreakRowClass(tournament, row.afterLevel);
+    }
+    return this.getLevelRowClass(tournament, row.level);
   }
 
   /**
@@ -92,10 +120,15 @@ class TournamentLevelsPanel extends LitElement {
     return "";
   }
 
-  renderRow(row, rebuyCell) {
+  /**
+   * @param {LevelSchedule} tournament
+   * @param {LevelRow | BreakRow} row
+   * @param {ReturnType<TournamentLevelsPanel["renderRebuyCell"]>} rebuyCell
+   */
+  renderRow(tournament, row, rebuyCell) {
     if (row.kind === "break") {
       return html`
-        <tr class=${this.getRowClass(row)}>
+        <tr class=${this.getRowClass(tournament, row)}>
           ${rebuyCell}
           <td>Break</td>
           <td>-</td>
@@ -105,11 +138,11 @@ class TournamentLevelsPanel extends LitElement {
     }
 
     return html`
-      <tr class=${this.getRowClass(row)}>
+      <tr class=${this.getRowClass(tournament, row)}>
         ${rebuyCell}
         <td>${row.level}</td>
         <td>${formatCurrency(row.small)}/${formatCurrency(row.big)}</td>
-        <td>${formatDuration(this.tournament.levelDurationTicks)}</td>
+        <td>${formatDuration(tournament.levelDurationTicks)}</td>
       </tr>
     `;
   }
@@ -124,9 +157,10 @@ class TournamentLevelsPanel extends LitElement {
   }
 
   render() {
-    if (!this.tournament) return html``;
+    const { tournament } = this;
+    if (!tournament) return html``;
 
-    const rows = getScheduleRows(this.tournament);
+    const rows = getScheduleRows(tournament);
     const rebuyRowCount = this.countRebuyRows(rows);
 
     return html`
@@ -147,6 +181,7 @@ class TournamentLevelsPanel extends LitElement {
           <tbody>
             ${rows.map((row, rowIndex) =>
               this.renderRow(
+                tournament,
                 row,
                 rebuyRowCount > 0
                   ? this.renderRebuyCell(rowIndex, rows.length, rebuyRowCount)

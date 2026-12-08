@@ -23,6 +23,7 @@ class EditLabel extends LitElement {
     this.draftValue = "";
   }
 
+  /** @param {import('lit').PropertyValues<EditLabel>} changedProperties */
   updated(changedProperties) {
     if (changedProperties.has("editing") && this.editing) {
       const input = this.renderRoot.querySelector("input");
@@ -58,10 +59,12 @@ class EditLabel extends LitElement {
     );
   }
 
+  /** @param {InputEvent & { target: HTMLInputElement }} event */
   handleInput(event) {
     this.draftValue = event.target.value;
   }
 
+  /** @param {KeyboardEvent} event */
   handleKeydown(event) {
     if (event.key === "Escape") {
       event.preventDefault();
@@ -70,6 +73,7 @@ class EditLabel extends LitElement {
     }
   }
 
+  /** @param {SubmitEvent} event */
   handleSubmit(event) {
     event.preventDefault();
     this.submit();

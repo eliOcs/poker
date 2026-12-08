@@ -405,7 +405,6 @@ export const RANKING_MODAL_TEST_CASES = {
             totalBuyIn: 5000,
             netWinnings: 3500,
             handsPlayed: 30,
-            winRate: null,
           },
           {
             seatIndex: 1,
@@ -415,7 +414,6 @@ export const RANKING_MODAL_TEST_CASES = {
             totalBuyIn: 5000,
             netWinnings: 1200,
             handsPlayed: 30,
-            winRate: null,
           },
           {
             seatIndex: 2,
@@ -425,7 +423,6 @@ export const RANKING_MODAL_TEST_CASES = {
             totalBuyIn: 5000,
             netWinnings: -1900,
             handsPlayed: 30,
-            winRate: null,
           },
         ],
       }),

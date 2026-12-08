@@ -16,7 +16,6 @@ describe("phg-ranking-panel", () => {
     {
       seatIndex: 2,
       playerId: "p2",
-      playerName: null,
       stack: 800,
       totalBuyIn: 1000,
       netWinnings: -200,
@@ -31,7 +30,6 @@ describe("phg-ranking-panel", () => {
       totalBuyIn: 1000,
       netWinnings: 0,
       handsPlayed: 5,
-      winRate: null,
     },
   ];
 
@@ -76,7 +74,7 @@ describe("phg-ranking-panel", () => {
     expect(netCell.textContent).to.include("-$2");
   });
 
-  it("shows dash for null winRate", async () => {
+  it("shows a dash when a player has no win rate yet", async () => {
     const el = await fixture(html`
       <phg-ranking-panel .rankings=${mockRankings}></phg-ranking-panel>
     `);
