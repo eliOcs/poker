@@ -11,7 +11,11 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
-    from ctypes import _CFunctionType as CCallback, _Pointer as CPointer
+    # ctypes exposes no public aliases for its pointer and CFUNCTYPE callback classes.
+    from ctypes import (
+        _CFunctionType as CCallback,  # pyright: ignore[reportPrivateUsage]
+        _Pointer as CPointer,  # pyright: ignore[reportPrivateUsage]
+    )
 else:
     CPointer = object
 

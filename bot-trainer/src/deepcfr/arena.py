@@ -174,7 +174,7 @@ class SubprocessEnginePlayer:
     def __enter__(self) -> SubprocessEnginePlayer:
         return self
 
-    def __exit__(self, *_exc) -> None:
+    def __exit__(self, *_exc: object) -> None:
         self.close()
 
     def query_strategy(self, state: NLHEState) -> list[EngineChoice]:
@@ -231,7 +231,7 @@ class ScriptedConcretePlayer:
         self._agent = ScriptedAgent(style)
 
     def decide_concrete(self, state: NLHEState, rng: np.random.Generator) -> ConcreteAction:
-        act = self._agent._act_one(state, rng)
+        act = self._agent.act_one(state, rng)
         return abstract_action_to_concrete(state, act)
 
 

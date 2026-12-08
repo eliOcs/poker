@@ -308,7 +308,7 @@ class ScriptedAgent:
         self.style: ArchetypeStyle = style
         self._policy = _ARCHETYPE_POLICIES[style]
 
-    def _act_one(self, st: NLHEState, rng: np.random.Generator) -> AbstractActionId:
+    def act_one(self, st: NLHEState, rng: np.random.Generator) -> AbstractActionId:
         mask = st.legal_actions().mask()
         s = st.acting_seat
         to_call = max(0, st.current_bet - st.street_bets[s])
@@ -319,4 +319,4 @@ class ScriptedAgent:
     def act_batch(
         self, states: list[NLHEState], rng: np.random.Generator
     ) -> list[AbstractActionId]:
-        return [self._act_one(st, rng) for st in states]
+        return [self.act_one(st, rng) for st in states]

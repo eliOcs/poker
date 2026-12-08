@@ -214,10 +214,7 @@ def _cmd_train(args: argparse.Namespace) -> None:
         print(f"Saved checkpoints & summary to {args.out_dir}")
 
 
-def add_train_command(
-    sub: argparse._SubParsersAction[argparse.ArgumentParser], default_dev: str
-) -> None:
-    p_tr = sub.add_parser("train", help="Train 6-max variable-stack NLHE Deep CFR bot on GPU")
+def configure_train_parser(p_tr: argparse.ArgumentParser, default_dev: str) -> None:
     p_tr.add_argument("--iters", type=positive_int, default=30)
     p_tr.add_argument("--traversals", type=positive_int, default=2048)
     p_tr.add_argument("--traversal-batch", type=positive_int, default=512)

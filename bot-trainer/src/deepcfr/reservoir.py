@@ -316,7 +316,7 @@ class ReservoirBuffer:
             "weights": self.weights[:n].detach().cpu().clone(),
         }
 
-    def _validate_state_dict(
+    def validate_state_dict(
         self, state: object
     ) -> tuple[int, int, float, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         if not isinstance(state, dict) or state.get("kind") != "reservoir":
@@ -369,7 +369,7 @@ class ReservoirBuffer:
         return size, total_seen, float(ws), feats, mask, targs, wts
 
     @torch.no_grad()
-    def _apply_validated_state(
+    def apply_validated_state(
         self,
         validated: tuple[int, int, float, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
     ) -> None:
@@ -383,7 +383,7 @@ class ReservoirBuffer:
 
     @torch.no_grad()
     def load_state_dict(self, state: object) -> None:
-        self._apply_validated_state(self._validate_state_dict(state))
+        self.apply_validated_state(self.validate_state_dict(state))
 
 
 class StratifiedReservoirBuffer:
@@ -467,7 +467,7 @@ class StratifiedReservoirBuffer:
             if bool(sel.any()):
                 buf.add_batch(features[sel], legal_mask[sel], targets[sel], weights[sel])
 
-    def _allocate_counts(self, batch_size: int) -> list[tuple[int, int]]:
+    def allocate_counts(self, batch_size: int) -> list[tuple[int, int]]:
         active = [
             (i, self._bucket_sample_weights[i]) for i, b in enumerate(self.buckets) if b.size > 0
         ]
@@ -506,7 +506,7 @@ class StratifiedReservoirBuffer:
         out_targets: torch.Tensor,
         out_weights: torch.Tensor,
     ) -> None:
-        alloc = self._allocate_counts(batch_size)
+        alloc = self.allocate_counts(batch_size)
         off = 0
         for b_idx, cnt in alloc:
             end = off + cnt
@@ -532,8 +532,8 @@ class StratifiedReservoirBuffer:
         if not isinstance(raw_buckets, list) or len(raw_buckets) != len(self.buckets):
             raise ValueError(f"Expected {len(self.buckets)} reservoir buckets")
         validated = [
-            buf._validate_state_dict(b_state)
+            buf.validate_state_dict(b_state)
             for buf, b_state in zip(self.buckets, raw_buckets, strict=True)
         ]
         for buf, item in zip(self.buckets, validated, strict=True):
-            buf._apply_validated_state(item)
+            buf.apply_validated_state(item)

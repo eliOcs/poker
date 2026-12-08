@@ -39,7 +39,7 @@ class DistilledBufferView:
         out_targets: torch.Tensor,
         out_weights: torch.Tensor,
     ) -> None:
-        alloc = self._source._allocate_counts(batch_size)
+        alloc = self._source.allocate_counts(batch_size)
         off = 0
         for b_idx, cnt in alloc:
             end = off + cnt

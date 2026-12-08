@@ -5,7 +5,7 @@ from __future__ import annotations
 import functools
 import math
 from collections.abc import Callable
-from typing import Literal
+from typing import Literal, override
 
 import torch
 import torch.nn as nn
@@ -25,6 +25,7 @@ class ResBlock(nn.Module):
         self.fc1 = nn.Linear(dim, dim)
         self.fc2 = nn.Linear(dim, dim)
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         h = F.silu(self.fc1(self.norm(x)))
         h = self.fc2(h)
@@ -44,6 +45,7 @@ class LeducNet(nn.Module):
         nn.init.zeros_(self.head.weight)
         nn.init.zeros_(self.head.bias)
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         h = F.silu(self.in_proj(x))
         h = self.block2(self.block1(h))
@@ -73,6 +75,7 @@ class CardEmbeddingBranch(nn.Module):
         suits = torch.where(absent, torch.full_like(card_ids, 4), card_ids % 4)
         return self.rank_emb(ranks) + self.suit_emb(suits) + self.card_emb(card_ids)
 
+    @override
     def forward(self, card_ids: torch.Tensor) -> torch.Tensor:
         emb = self._embed_cards(card_ids)
         hole = emb[:, 0:2].sum(dim=1)
@@ -122,6 +125,7 @@ class NLHEDeepCFRNet(nn.Module):
         nn.init.zeros_(self.head.weight)
         nn.init.zeros_(self.head.bias)
 
+    @override
     def forward(self, x: torch.Tensor) -> torch.Tensor:
         card_ids = x[:, :7].to(torch.long)
         bet_feats = x[:, 7:]

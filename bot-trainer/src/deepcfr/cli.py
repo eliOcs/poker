@@ -23,7 +23,7 @@ from deepcfr.cli_args import (
     prob_cutoff_float,
     stack_bb_float,
 )
-from deepcfr.cli_train import add_train_command
+from deepcfr.cli_train import configure_train_parser
 from deepcfr.evaluator import (
     NeuralAgent,
     evaluate_agents_head_to_head,
@@ -421,7 +421,8 @@ def main(argv: list[str] | None = None) -> None:
     p_lv.add_argument("--strat-steps", type=positive_int, default=1500)
     p_lv.set_defaults(func=_cmd_leduc_verify)
 
-    add_train_command(sub, default_dev)
+    p_tr = sub.add_parser("train", help="Train 6-max variable-stack NLHE Deep CFR bot on GPU")
+    configure_train_parser(p_tr, default_dev)
 
     p_ev = sub.add_parser(
         "eval", help="Evaluate trained checkpoint vs recreational bots, LBR & Acevedo MPT"
