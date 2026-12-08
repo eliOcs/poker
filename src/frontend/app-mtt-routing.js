@@ -10,6 +10,13 @@ import { readErrorMessage } from "./read-error-message.js";
  * @typedef {import('../backend/game-routes.js').MttAction} MttAction
  */
 
+/** @type {Record<MttAction, string>} */
+const MTT_ACTION_FAILURES = {
+  register: "Failed to register",
+  unregister: "Failed to unregister",
+  start: "Failed to start tournament",
+};
+
 /**
  * Syncs MTT route state when the live route changes
  * @param {App} app
@@ -156,7 +163,7 @@ export async function performMttAction(app, action) {
       method: "POST",
     });
     if (!res.ok) {
-      throw new Error(await readErrorMessage(res, `Failed to `));
+      throw new Error(await readErrorMessage(res, MTT_ACTION_FAILURES[action]));
     }
     const tournament = /** @type {ManagedTournamentView} */ (await res.json());
     app._mttView = tournament;

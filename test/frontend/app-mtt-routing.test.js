@@ -141,6 +141,22 @@ describe("app-mtt-routing", () => {
     });
   }
 
+  for (const [action, message] of [
+    ["register", "Failed to register"],
+    ["unregister", "Failed to unregister"],
+    ["start", "Failed to start tournament"],
+  ]) {
+    it(`says the ${action} failed when a proxy answers without JSON`, async () => {
+      const app = createRunningMttApp();
+      globalThis.fetch = async () =>
+        new Response("<html>Bad Gateway</html>", { status: 502 });
+
+      await performMttAction(app, action);
+
+      expect(app.toasts).to.deep.equal([{ message, variant: "error" }]);
+    });
+  }
+
   it("falls back to a generic rename error when a proxy answers without JSON", async () => {
     const app = createRunningMttApp();
     globalThis.fetch = async () =>
