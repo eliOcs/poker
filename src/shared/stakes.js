@@ -23,14 +23,12 @@ export const CHIP_DENOMINATIONS = [
  * @returns {number} - Chip denomination in cents
  */
 export function getChipDenomination(small, big) {
-  // Find largest chip that divides both blinds evenly
-  for (let i = CHIP_DENOMINATIONS.length - 1; i >= 0; i--) {
-    const chip = /** @type {number} */ (CHIP_DENOMINATIONS[i]);
-    if (small % chip === 0 && big % chip === 0) {
-      return chip;
-    }
-  }
-  return 1; // Fallback to 1 cent
+  // The 1-cent chip divides every amount, so a denomination is always found.
+  return /** @type {number} */ (
+    CHIP_DENOMINATIONS.findLast(
+      (chip) => small % chip === 0 && big % chip === 0,
+    )
+  );
 }
 
 /**

@@ -1,6 +1,6 @@
 {
   "all": true,
-  "include": ["src/backend/**/*.js"],
+  "include": ["src/backend/**/*.js", "src/shared/**/*.js"],
   "exclude": ["src/backend/learn-types.js", "src/backend/poker/types.js"],
   "check-coverage": true,
   "100": true,

@@ -27,19 +27,30 @@ export const LIVE_MTT_TABLE_ROUTE = new RegExp(
 export const HISTORY_ROUTE = new RegExp(`^/history/(${ID_RE})(?:/(\\d+))?$`);
 
 /**
- * @param {LiveTableKind} kind
+ * @overload
+ * @param {TableKind} kind
  * @param {string} tableId
- * @param {string|undefined} [tournamentId]
  * @returns {string}
  */
-export function getTablePath(kind, tableId, tournamentId = undefined) {
+/**
+ * @overload
+ * @param {"mtt"} kind
+ * @param {string} tableId
+ * @param {string} tournamentId
+ * @returns {string}
+ */
+/**
+ * @param {LiveTableKind} kind
+ * @param {string} tableId
+ * @param {string} [tournamentId]
+ * @returns {string}
+ */
+export function getTablePath(kind, tableId, tournamentId) {
   if (kind === "cash") return `/cash/${tableId}`;
   if (kind === "sitngo") return `/sitngo/${tableId}`;
   if (kind === "bots") return `/learn/bots/${tableId}`;
-  if (!tournamentId) {
-    throw new Error("tournamentId is required for MTT table routes");
-  }
-  return `/mtt/${tournamentId}/tables/${tableId}`;
+  const mttId = /** @type {string} */ (tournamentId);
+  return `/mtt/${mttId}/tables/${tableId}`;
 }
 
 /**

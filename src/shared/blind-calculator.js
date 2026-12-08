@@ -78,26 +78,6 @@ function requirePositiveSafeInteger(name, value) {
 
 /**
  * @param {string} name
- * @param {number} value
- */
-function requireNonNegativeNumber(name, value) {
-  if (!Number.isFinite(value) || value < 0) {
-    throw new RangeError(`${name} must be a non-negative number`);
-  }
-}
-
-/**
- * @param {string} name
- * @param {number} value
- */
-function requirePositiveNumber(name, value) {
-  if (!Number.isFinite(value) || value <= 0) {
-    throw new RangeError(`${name} must be a positive number`);
-  }
-}
-
-/**
- * @param {string} name
  * @param {number} expectedCount
  * @param {Cents} stack
  */
@@ -111,19 +91,8 @@ function requireStackWhenExpected(name, expectedCount, stack) {
 function validateOptions(options) {
   requirePositiveSafeInteger("playerCount", options.playerCount);
   requirePositiveSafeInteger("startingStack", options.startingStack);
-  if (options.targetAverageGrowth === undefined) {
-    requirePositiveNumber(
-      "tournamentDurationMinutes",
-      /** @type {number} */ (options.tournamentDurationMinutes),
-    );
-  } else {
-    requirePositiveNumber("targetAverageGrowth", options.targetAverageGrowth);
-  }
-  requirePositiveNumber("levelDurationMinutes", options.levelDurationMinutes);
   requirePositiveSafeInteger("smallestChip", options.smallestChip);
   requirePositiveSafeInteger("startingSmallBlind", options.startingSmallBlind);
-  requireNonNegativeNumber("expectedRebuys", options.expectedRebuys);
-  requireNonNegativeNumber("expectedAddOns", options.expectedAddOns);
   requireStackWhenExpected(
     "rebuyStack",
     options.expectedRebuys,
@@ -288,7 +257,11 @@ function calculateGrowthTargetStructure(options, totalChips) {
   const levels = [];
   let targetLevel;
 
-  for (let index = 0; index < 100; index += 1) {
+  while (
+    targetLevel === undefined ||
+    levels.length < targetLevel + RUNOUT_LEVELS
+  ) {
+    const index = levels.length;
     const previousSmall = levels[index - 1]?.small ?? 0;
     const level = calculateLevel(index, previousSmall, options, growthFactor);
     levels.push(level);
@@ -296,15 +269,8 @@ function calculateGrowthTargetStructure(options, totalChips) {
     if (targetLevel === undefined && index > 0 && level.big >= targetBigBlind) {
       targetLevel = level.level;
     }
-    if (
-      targetLevel !== undefined &&
-      levels.length >= targetLevel + RUNOUT_LEVELS
-    ) {
-      return { targetLevel, levels };
-    }
   }
-
-  throw new RangeError("blind structure exceeds the supported level count");
+  return { targetLevel, levels };
 }
 
 /**

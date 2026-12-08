@@ -37,7 +37,7 @@ Pick the cheapest layer that can observe the behavior.
 
 | Layer        | Location                              | Runs                                                 | Use for                                                             |
 | ------------ | ------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------- |
-| Backend unit | `backend/` (mirrors `src`)            | `node:test`, `npm run test:backend`                  | Poker rules, calculations, routes, persistence, tournament policies |
+| Backend unit | `backend/` (mirrors `src`), `shared/` | `node:test`, `npm run test:backend`                  | Poker rules, calculations, routes, persistence, tournament policies |
 | Frontend     | `frontend/`                           | web-test-runner in Chromium, `npm run test:frontend` | Component behavior and interaction, with `@open-wc/testing`         |
 | End-to-end   | `e2e/`                                | Playwright against a real server, `npm run test:e2e` | Full user flows across browser, server and storage                  |
 | UI catalog   | [`ui-catalog/`](ui-catalog/README.md) | Playwright screenshots                               | One baseline per distinct visual state                              |
@@ -52,15 +52,15 @@ Pick the cheapest layer that can observe the behavior.
   step through the dealing and showdown generators with `.next()`. Use strict
   equality (`node:assert/strict`), comparing small focused outputs with
   `deepEqual` and checking only the relevant slice on large views.
-- **Backend coverage** must stay at 100% of lines, branches and functions:
-  `npm run test:backend` fails below it, so the pre-commit hook and CI do too
-  (`backend/c8.json`). An uncovered path either needs a test of the behavior
-  it exists for or has none and goes. When a type cannot express what the
-  code guarantees, a cast states it instead of a check no input can reach.
-  `c8 ignore` is a last resort for code that cannot run in a test, with a
-  comment saying why. c8 also records the Node processes a test starts, so
-  the entry points (`index.js`, `deepcfr/serve.js`) are covered by starting
-  them for real; only the files that hold only types are left out.
+- **Backend coverage** must stay at 100% of lines, branches and functions in
+  `src/backend` and `src/shared`: `npm run test:backend` fails below it, so the
+  pre-commit hook and CI do too (`backend/c8.json`). An uncovered path either
+  needs a test of the behavior it exists for or has none and goes. When a type
+  cannot express what the code guarantees, a cast states it instead of a check
+  no input can reach. `c8 ignore` is a last resort for code that cannot run in a
+  test, with a comment saying why. c8 also records the Node processes a test
+  starts, so the entry points (`index.js`, `deepcfr/serve.js`) are covered by
+  starting them for real; only the files that hold only types are left out.
 - **`bot-trainer` coverage** is held at 100% of Python lines and branches in
   `bot-trainer/pyproject.toml` (`pytest --cov`, including subprocesses via
   `patch = ["subprocess"]`). On CPU-only hosts without CUDA (such as CI),

@@ -73,13 +73,9 @@ export function isValidTournamentSpeed(speed) {
  * @returns {TournamentSpeedPreset}
  */
 export function getTournamentSpeedPreset(speed) {
-  const preset = TOURNAMENT_SPEED_PRESETS.find(
-    (candidate) => candidate.value === speed,
+  return /** @type {TournamentSpeedPreset} */ (
+    TOURNAMENT_SPEED_PRESETS.find((candidate) => candidate.value === speed)
   );
-  if (!preset) {
-    throw new RangeError(`unsupported tournament speed: ${String(speed)}`);
-  }
-  return preset;
 }
 
 /**
@@ -179,7 +175,7 @@ export function calculateTournamentStructure({
   speed,
 }) {
   const preset = getTournamentSpeedPreset(speed);
-  const startingSmallBlind = getBlindsForLevel(1).small;
+  const startingSmallBlind = /** @type {BlindLevel} */ (BLIND_LEVELS[0]).small;
   return calculateBlindStructure({
     playerCount,
     startingStack: initialStack,
@@ -263,18 +259,6 @@ export function estimateScheduleBreakDurationMinutes(
   }
   return estimateBreakDurationMinutes(
     Math.round(durationMinutes / levelDurationMinutes),
-  );
-}
-
-/**
- * Get blinds for a specific level
- * @param {number} level - Level number (1-12)
- * @returns {BlindLevel}
- */
-export function getBlindsForLevel(level) {
-  const found = BLIND_LEVELS.find((l) => l.level === level);
-  return (
-    found ?? /** @type {BlindLevel} */ (BLIND_LEVELS[BLIND_LEVELS.length - 1])
   );
 }
 

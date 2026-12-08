@@ -72,6 +72,7 @@ describe("mtt schedule", () => {
     );
     assert.equal(recoverMttSpeed("TuRbO", 20), "turbo");
     assert.equal(recoverMttSpeed("unknown", 900), "semi-turbo");
+    assert.equal(recoverMttSpeed("unknown", 10), "turbo");
     assert.equal(recoverMttSpeed(undefined, undefined), "normal");
   });
 
