@@ -128,7 +128,8 @@ const GAME_TEST_CASES = {
           recentGames: [
             {
               gameId: "mmgkhas5af01",
-              gameType: "tournament",
+              tableId: "mmgkhas5af01",
+              gameType: "sitngo",
               netWinnings: -500,
               handsPlayed: 17,
               lastPlayedAt: "2026-03-06T22:13:00.000Z",
@@ -136,6 +137,7 @@ const GAME_TEST_CASES = {
             },
             {
               gameId: "mmgkb7da7fa2",
+              tableId: "mmgkb7da7fa2",
               gameType: "cash",
               netWinnings: 4825,
               handsPlayed: 42,
@@ -144,6 +146,7 @@ const GAME_TEST_CASES = {
             },
             {
               gameId: "mmgkbe5a1234",
+              tableId: "mmgkbe5a1234",
               gameType: "cash",
               netWinnings: -1375,
               handsPlayed: 9,

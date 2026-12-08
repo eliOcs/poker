@@ -142,7 +142,6 @@ export function renderHistoryView(app, historyRoute) {
 export function renderPlayerProfileView(app) {
   return html`<phg-player-profile
     .profile=${app._playerProfileTask.value}
-    .user=${app.user}
   ></phg-player-profile>`;
 }
 

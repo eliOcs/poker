@@ -5,6 +5,18 @@ import { formatPlayerLabel } from "./player-label.js";
 import { getHistoryPath, getMttPath } from "../shared/routes.js";
 import "./avatar.js";
 
+/**
+ * @typedef {import('../backend/player-profile.js').PlayerProfile} Profile
+ * @typedef {import('../backend/player-profile.js').RecentGame} RecentGame
+ */
+
+/** @type {Record<RecentGame["gameType"], string>} */
+const GAME_TYPE_LABELS = {
+  cash: "Cash",
+  sitngo: "Sit n Go",
+  mtt: "Tournament",
+};
+
 class PlayerProfile extends LitElement {
   createRenderRoot() {
     return this;
@@ -13,33 +25,28 @@ class PlayerProfile extends LitElement {
   static get properties() {
     return {
       profile: { type: Object },
-      user: { type: Object },
     };
   }
 
   constructor() {
     super();
+    /** @type {Profile|undefined} */
     this.profile = undefined;
-    this.user = undefined;
   }
 
+  /** @param {RecentGame} game */
   navigateToGame(game) {
-    const gameType = normalizeGameType(game.gameType);
-    const tournamentId = game.tournamentId ?? undefined;
-
-    if (gameType === "mtt" && tournamentId) {
-      dispatchNavigate(this, getMttPath(tournamentId));
+    if (game.gameType === "mtt" && game.tournamentId) {
+      dispatchNavigate(this, getMttPath(game.tournamentId));
       return;
     }
 
-    const tableId = game.tableId ?? game.lastTableId ?? game.gameId;
-    if (!tableId) return;
-
-    dispatchNavigate(this, getHistoryPath(tableId, game.lastHandNumber));
+    dispatchNavigate(this, getHistoryPath(game.tableId, game.lastHandNumber));
   }
 
   render() {
-    if (!this.profile) {
+    const { profile } = this;
+    if (!profile) {
       return html`
         <div class="main">
           <div class="content"></div>
@@ -55,28 +62,24 @@ class PlayerProfile extends LitElement {
             <div class="header">
               <div class="profile-overview">
                 <phg-avatar
-                  .playerId=${this.profile.id}
-                  .revision=${this.profile.avatarRevision}
+                  .playerId=${profile.id}
+                  .revision=${profile.avatarRevision}
                   .label=${`${formatPlayerLabel(
-                    this.profile.name,
-                    this.profile.id,
+                    profile.name,
+                    profile.id,
                   )} avatar`}
                 ></phg-avatar>
                 <div class="identity">
-                  <h1>
-                    ${formatPlayerLabel(this.profile.name, this.profile.id)}
-                  </h1>
-                  <div class="player-id">Player ID: ${this.profile.id}</div>
-                  <div class="meta">
-                    Joined ${formatDate(this.profile.joinedAt)}
-                  </div>
+                  <h1>${formatPlayerLabel(profile.name, profile.id)}</h1>
+                  <div class="player-id">Player ID: ${profile.id}</div>
+                  <div class="meta">Joined ${formatDate(profile.joinedAt)}</div>
                 </div>
               </div>
-              <div class=${`status ${this.profile.online ? "" : "offline"}`}>
+              <div class=${`status ${profile.online ? "" : "offline"}`}>
                 ${
-                  this.profile.online
+                  profile.online
                     ? "Playing"
-                    : `Last played ${formatRelativeDate(this.profile.lastSeenAt)}`
+                    : `Last played ${formatRelativeDate(profile.lastSeenAt)}`
                 }
               </div>
             </div>
@@ -84,21 +87,19 @@ class PlayerProfile extends LitElement {
               <article class="stat">
                 <div class="label">Total Net Winnings</div>
                 <div
-                  class=${`value ${getResultClass(this.profile.totalNetWinnings)}`}
+                  class=${`value ${getResultClass(profile.totalNetWinnings)}`}
                 >
-                  ${formatSignedCurrency(this.profile.totalNetWinnings)}
+                  ${formatSignedCurrency(profile.totalNetWinnings)}
                 </div>
               </article>
               <article class="stat">
                 <div class="label">Total Hands</div>
-                <div class="value">
-                  ${formatNumber(this.profile.totalHands)}
-                </div>
+                <div class="value">${formatNumber(profile.totalHands)}</div>
               </article>
               <article class="stat">
                 <div class="label">Games Played</div>
                 <div class="value">
-                  ${formatNumber(this.profile.recentGames?.length ?? 0)}
+                  ${formatNumber(profile.recentGames.length)}
                 </div>
               </article>
             </div>
@@ -106,7 +107,7 @@ class PlayerProfile extends LitElement {
           <section class="section">
             <div class="panel">
               <h2>Recent Games</h2>
-              ${this.renderRecentGames()}
+              ${this.renderRecentGames(profile.recentGames)}
             </div>
           </section>
         </div>
@@ -114,8 +115,8 @@ class PlayerProfile extends LitElement {
     `;
   }
 
-  renderRecentGames() {
-    const games = this.profile?.recentGames ?? [];
+  /** @param {RecentGame[]} games */
+  renderRecentGames(games) {
     if (games.length === 0) {
       return html`<div class="empty">No games recorded yet.</div>`;
     }
@@ -139,13 +140,13 @@ class PlayerProfile extends LitElement {
                   @click=${() => {
                     this.navigateToGame(game);
                   }}
-                  @keydown=${(event) => {
+                  @keydown=${(/** @type {KeyboardEvent} */ event) => {
                     handleRowKeydown(event, () => {
                       this.navigateToGame(game);
                     });
                   }}
                 >
-                  <td class="game-type">${formatGameType(game.gameType)}</td>
+                  <td class="game-type">${GAME_TYPE_LABELS[game.gameType]}</td>
                   <td class=${`value ${getResultClass(game.netWinnings)}`}>
                     ${formatSignedCurrency(game.netWinnings)}
                   </td>
@@ -189,11 +190,10 @@ function formatNumber(value) {
 }
 
 /**
- * @param {string|undefined|undefined} value
+ * @param {string} value
  * @returns {string}
  */
 function formatDate(value) {
-  if (!value) return "Unknown";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Unknown";
   return new Intl.DateTimeFormat("en-US", {
@@ -204,11 +204,10 @@ function formatDate(value) {
 }
 
 /**
- * @param {string|undefined|undefined} value
+ * @param {string} value
  * @returns {string}
  */
 function formatDateTime(value) {
-  if (!value) return "Unknown";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return "Unknown";
   return new Intl.DateTimeFormat("en-US", {
@@ -221,7 +220,7 @@ function formatDateTime(value) {
 }
 
 /**
- * @param {string|undefined|undefined} value
+ * @param {string|undefined} value
  * @returns {string}
  */
 function formatRelativeDate(value) {
@@ -255,25 +254,6 @@ function formatRelativeDate(value) {
   }
 
   return "just now";
-}
-
-/**
- * @param {"cash"|"sitngo"|"mtt"|"tournament"} gameType
- * @returns {string}
- */
-function formatGameType(gameType) {
-  const normalized = normalizeGameType(gameType);
-  if (normalized === "sitngo") return "Sit n Go";
-  if (normalized === "mtt") return "Tournament";
-  return "Cash";
-}
-
-/**
- * @param {"cash"|"sitngo"|"mtt"|"tournament"} gameType
- * @returns {"cash"|"sitngo"|"mtt"}
- */
-function normalizeGameType(gameType) {
-  return gameType === "tournament" ? "sitngo" : gameType;
 }
 
 /**

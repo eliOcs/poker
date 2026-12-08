@@ -33,6 +33,7 @@ describe("phg-player-profile", () => {
           recentGames: [
             {
               gameId: "tour123",
+              tableId: "tour123",
               gameType: "sitngo",
               netWinnings: -500,
               handsPlayed: 3,
@@ -41,6 +42,7 @@ describe("phg-player-profile", () => {
             },
             {
               gameId: "cash456",
+              tableId: "cash456",
               gameType: "cash",
               netWinnings: 8000,
               handsPlayed: 5,
@@ -105,36 +107,53 @@ describe("phg-player-profile", () => {
     );
   });
 
-  it("navigates to the player's last hand when a row is clicked", async () => {
-    const element = await fixture(html`
-      <phg-player-profile
-        .profile=${{
-          id: "player1",
-          name: "Alice",
-          online: false,
-          lastSeenAt: "2026-03-05T18:42:00.000Z",
-          joinedAt: "2025-11-14T20:15:00.000Z",
-          totalNetWinnings: 7500,
-          totalHands: 8,
-          recentGames: [
-            {
-              gameId: "tour123",
-              gameType: "sitngo",
-              netWinnings: -500,
-              handsPlayed: 3,
-              lastPlayedAt: "2026-03-06T21:08:00.000Z",
-              lastHandNumber: 12,
-            },
-          ],
-        }}
-      ></phg-player-profile>
-    `);
+  const ROW_CASES = [
+    {
+      name: "a Sit & Go row opens the player's last hand",
+      game: { tableId: "tour123", gameType: "sitngo" },
+      label: "Sit n Go",
+      path: "/history/tour123/12",
+    },
+    {
+      name: "a tournament row opens the tournament lobby",
+      game: { tableId: "table789", tournamentId: "mtt42", gameType: "mtt" },
+      label: "Tournament",
+      path: "/mtt/mtt42",
+    },
+  ];
 
-    setTimeout(() => {
-      element.querySelector("tbody tr").click();
+  for (const { name, game, label, path } of ROW_CASES) {
+    it(`labels and opens a recent game: ${name}`, async () => {
+      const element = await fixture(html`
+        <phg-player-profile
+          .profile=${{
+            id: "player1",
+            name: "Alice",
+            online: false,
+            lastSeenAt: "2026-03-05T18:42:00.000Z",
+            joinedAt: "2025-11-14T20:15:00.000Z",
+            totalNetWinnings: -500,
+            totalHands: 3,
+            recentGames: [
+              {
+                gameId: game.tableId,
+                netWinnings: -500,
+                handsPlayed: 3,
+                lastPlayedAt: "2026-03-06T21:08:00.000Z",
+                lastHandNumber: 12,
+                ...game,
+              },
+            ],
+          }}
+        ></phg-player-profile>
+      `);
+      const row = element.querySelector("tbody tr");
+
+      const navigation = oneEvent(element, "navigate");
+      row.click();
+
+      expect(row.textContent).to.include(label);
+      expect((await navigation).detail).to.deep.equal({ path });
     });
-
-    const event = await oneEvent(element, "navigate");
-    expect(event.detail).to.deep.equal({ path: "/history/tour123/12" });
-  });
+  }
 });
