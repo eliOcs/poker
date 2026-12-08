@@ -114,8 +114,10 @@ export function createAppEventHandlers(app) {
     },
     /** @param {Event} event */
     mttAction(event) {
-      const detail = /** @type {CustomEvent<{ action: string }>} */ (event)
-        .detail;
+      const detail =
+        /** @type {CustomEvent<{ action: import('../backend/game-routes.js').MttAction }>} */ (
+          event
+        ).detail;
       void app.performMttAction(detail.action);
     },
     /** @param {Event} event */

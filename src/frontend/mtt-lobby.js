@@ -73,6 +73,7 @@ class MttLobby extends LitElement {
     );
   }
 
+  /** @param {import("../backend/game-routes.js").MttAction} action */
   _dispatchMttAction(action) {
     if (action === "register" && !this.user?.email) {
       if (this.tournamentId) {
@@ -223,7 +224,9 @@ class MttLobby extends LitElement {
     const onNavigate = (path) => {
       this._navigate(path);
     };
-    const onMttAction = (action) => {
+    const onMttAction = (
+      /** @type {import("../backend/game-routes.js").MttAction} */ action,
+    ) => {
       this._dispatchMttAction(action);
     };
 

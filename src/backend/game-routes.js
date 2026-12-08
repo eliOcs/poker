@@ -31,6 +31,7 @@ import {
  * @typedef {import('./http-route-utils.js').Game} Game
  * @typedef {import('./id.js').Id} Id
  * @typedef {{ id: Id, name?: string, email?: string, settings: import('./user.js').UserSettings, activeGamePath?: string }} UserResponse
+ * @typedef {"register" | "unregister" | "start"} MttAction
  */
 
 /**

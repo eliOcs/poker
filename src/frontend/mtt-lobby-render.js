@@ -214,7 +214,7 @@ function renderMyTableAction({ tournament, tournamentId, onNavigate }) {
  * @param {object} params
  * @param {import('../backend/mtt.js').ManagedTournamentView} params.tournament
  * @param {boolean} params.actionPending
- * @param {(action: string) => void} params.onMttAction
+ * @param {(action: import("../backend/game-routes.js").MttAction) => void} params.onMttAction
  */
 function renderRegisterAction({ tournament, actionPending, onMttAction }) {
   const isLateRegistration = tournament.status === "running";
@@ -243,7 +243,7 @@ function renderRegisterAction({ tournament, actionPending, onMttAction }) {
  * @param {import('../backend/mtt.js').ManagedTournamentView} params.tournament
  * @param {boolean} params.isGuest
  * @param {boolean} params.actionPending
- * @param {(action: string) => void} params.onMttAction
+ * @param {(action: import("../backend/game-routes.js").MttAction) => void} params.onMttAction
  * @param {() => void} params.onSignIn
  */
 function renderRegistrationActions({
@@ -291,7 +291,7 @@ function renderRegistrationActions({
  * @param {object} params
  * @param {import('../backend/mtt.js').ManagedTournamentView['actions']} params.actions
  * @param {boolean} params.actionPending
- * @param {(action: string) => void} params.onMttAction
+ * @param {(action: import("../backend/game-routes.js").MttAction) => void} params.onMttAction
  */
 function renderTournamentActions({ actions, actionPending, onMttAction }) {
   if (!actions.canStart) return "";
@@ -314,7 +314,7 @@ function renderTournamentActions({ actions, actionPending, onMttAction }) {
  * @param {string} params.tournamentId
  * @param {boolean} params.isGuest
  * @param {boolean} params.actionPending
- * @param {(action: string) => void} params.onMttAction
+ * @param {(action: import("../backend/game-routes.js").MttAction) => void} params.onMttAction
  * @param {() => void} params.onSignIn
  * @param {(path: string) => void} params.onNavigate
  * @param {() => void} params.onCopyLink

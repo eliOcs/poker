@@ -22,6 +22,8 @@ import { whyNoOneCanLeave } from "./poker/actions.js";
 
 /**
  * @typedef {import('./id.js').Id} Id
+ * @typedef {{ returnPath: string }} SignInVerifyResponse
+ * @typedef {{ error: string, status: 409, returnPath: string }} SignInRefusalResponse
  */
 
 const LEAVE_THEN_RETRY =
@@ -50,7 +52,11 @@ function refuseGuestSeatedBesideAccount(games, signIn) {
     const error =
       whyNoOneCanLeave(game) === undefined ? LEAVE_THEN_RETRY : RETRY_WHEN_OVER;
     throw new HttpError(409, error, {
-      body: { error, status: 409, returnPath: signIn.returnPath },
+      body: /** @satisfies {SignInRefusalResponse} */ ({
+        error,
+        status: 409,
+        returnPath: signIn.returnPath,
+      }),
     });
   }
 }
@@ -336,7 +342,11 @@ export function createSignInRoutes(services = {}) {
           signIn,
         );
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ returnPath }));
+        res.end(
+          JSON.stringify(
+            /** @satisfies {SignInVerifyResponse} */ ({ returnPath }),
+          ),
+        );
       },
     },
   ];

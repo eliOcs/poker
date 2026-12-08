@@ -1,6 +1,7 @@
 /**
+ * @typedef {{ error: string, status?: number }} ErrorResponse
  * @typedef {object} HttpErrorOptions
- * @property {Record<string, unknown>} [body]
+ * @property {ErrorResponse & Record<string, unknown>} [body]
  * @property {Record<string, string>} [headers]
  */
 
@@ -33,9 +34,9 @@ export function handleRequestError(res, log, err) {
         "content-type": "application/json",
         ...(err.headers ?? {}),
       });
-      res.end(
-        JSON.stringify(err.body ?? { error: err.message, status: err.status }),
-      );
+      /** @type {ErrorResponse} */
+      const body = err.body ?? { error: err.message, status: err.status };
+      res.end(JSON.stringify(body));
     }
     return;
   }
@@ -45,6 +46,8 @@ export function handleRequestError(res, log, err) {
   }
   if (!res.headersSent) {
     res.writeHead(500, { "content-type": "application/json" });
-    res.end(JSON.stringify({ error: "Internal server error" }));
+    /** @type {ErrorResponse} */
+    const body = { error: "Internal server error" };
+    res.end(JSON.stringify(body));
   }
 }

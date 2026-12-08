@@ -1,9 +1,15 @@
-import { expect } from "@open-wc/testing";
+import { expect, fixture, html, waitUntil } from "@open-wc/testing";
 import {
   performMttAction,
+  renameMttTournament,
   resolveMttRedirectPath,
 } from "../../src/frontend/app-mtt-routing.js";
-import { OriginalFetch } from "./setup.js";
+import { MockWebSocket, OriginalFetch } from "./setup.js";
+import {
+  createMockTournamentView,
+  createMockUser,
+} from "./app-test-helpers.js";
+import "../../src/frontend/app.js";
 
 function createRunningMttApp() {
   return {
@@ -26,6 +32,7 @@ describe("app-mtt-routing", () => {
   afterEach(() => {
     globalThis.fetch = OriginalFetch;
     history.replaceState({}, "", originalLocation);
+    MockWebSocket.instances = [];
   });
 
   it("redirects from the tournament lobby into the assigned table", () => {
@@ -95,6 +102,55 @@ describe("app-mtt-routing", () => {
 
     expect(app.toasts).to.deep.equal([]);
     expect(app.path).to.equal("/mtt/mtt123");
+  });
+
+  for (const [request, send] of [
+    ["a tournament action", (app) => app.performMttAction("register")],
+    ["a rename", (app) => app.renameMttTournament("Saturday game")],
+  ]) {
+    it(`keeps the lobby and shows an error when ${request} answer cannot be read`, async () => {
+      globalThis.fetch = async (url) =>
+        url === "/api/users/me"
+          ? { ok: true, json: async () => createMockUser() }
+          : {
+              ok: true,
+              json: async () => {
+                throw new SyntaxError("Unexpected end of JSON input");
+              },
+            };
+      const app = await fixture(html`<phg-app></phg-app>`);
+      app.path = "/mtt/mtt123";
+      await waitUntil(() => MockWebSocket.instances.length > 0);
+      MockWebSocket.instances.at(-1).simulateMessage({
+        type: "tournamentState",
+        tournament: createMockTournamentView(),
+      });
+      const showsTournament = () =>
+        app
+          .querySelector("phg-mtt-lobby")
+          ?.textContent.includes("Friday Deepstack");
+      await waitUntil(showsTournament);
+
+      await send(app);
+      await app.updateComplete;
+
+      expect(showsTournament()).to.equal(true);
+      expect(app.toasts).to.deep.equal([
+        { message: "Unexpected end of JSON input", variant: "error" },
+      ]);
+    });
+  }
+
+  it("falls back to a generic rename error when a proxy answers without JSON", async () => {
+    const app = createRunningMttApp();
+    globalThis.fetch = async () =>
+      new Response("<html>Bad Gateway</html>", { status: 502 });
+
+    await renameMttTournament(app, "Friday game");
+
+    expect(app.toasts).to.deep.equal([
+      { message: "Failed to rename tournament", variant: "error" },
+    ]);
   });
 
   it("shows the backend error for a stale late registration action", async () => {

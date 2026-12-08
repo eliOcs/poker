@@ -48,6 +48,8 @@ import { holdsActiveSeat } from "./seat-utils.js";
  * @typedef {import('../backend/history-routes.js').HandListResponse} HandListResponse
  * @typedef {import('../backend/history-routes.js').HandResponse} HandResponse
  * @typedef {import('../backend/player-profile.js').PlayerProfile} PlayerProfile
+ * @typedef {import('../backend/sign-in-routes.js').SignInVerifyResponse} SignInVerifyResponse
+ * @typedef {import('../backend/sign-in-routes.js').SignInRefusalResponse} SignInRefusalResponse
  * @typedef {ReturnType<typeof setTimeout>} TimeoutId
  */
 
@@ -154,8 +156,9 @@ export class App extends LitElement {
     this._eventHandlers = createAppEventHandlers(this);
   }
 
+  /** @param {string} value */
   _normalizeCallbackReturnPath(value) {
-    if (typeof value !== "string" || !value.startsWith("/")) {
+    if (!value.startsWith("/")) {
       return "/";
     }
     if (value.startsWith("//")) {
@@ -190,7 +193,9 @@ export class App extends LitElement {
         body: JSON.stringify({ token }),
       });
       if (res.status === 409) {
-        const { error, returnPath } = await res.json();
+        const { error, returnPath } = /** @type {SignInRefusalResponse} */ (
+          await res.json()
+        );
         showToast(this, { message: error, variant: "error" });
         const page = new URL(
           this._normalizeCallbackReturnPath(returnPath),
@@ -201,8 +206,10 @@ export class App extends LitElement {
         await this._fetchUser();
       } else {
         if (!res.ok) throw new Error("Invalid or expired sign-in link");
-        const data = await res.json();
-        returnTo = this._normalizeCallbackReturnPath(data?.returnPath ?? "/");
+        const { returnPath } = /** @type {SignInVerifyResponse} */ (
+          await res.json()
+        );
+        returnTo = this._normalizeCallbackReturnPath(returnPath);
         showToast(this, {
           message: "Signed in successfully",
           variant: "success",
@@ -422,6 +429,7 @@ export class App extends LitElement {
     mttRouting.maybeRedirectMttRoute(this);
   }
 
+  /** @param {import('../backend/game-routes.js').MttAction} action */
   async performMttAction(action) {
     return mttRouting.performMttAction(this, action);
   }

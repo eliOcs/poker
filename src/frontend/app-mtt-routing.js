@@ -2,10 +2,12 @@ import { getTablePath } from "../shared/routes.js";
 import { navigateApp } from "./app-navigation.js";
 import { parseAppPath } from "./app-route-state.js";
 import { showToast } from "./app-toasts.js";
+import { readErrorMessage } from "./read-error-message.js";
 
 /**
  * @typedef {import('./app.js').App} App
  * @typedef {import('../backend/mtt.js').ManagedTournamentView} ManagedTournamentView
+ * @typedef {import('../backend/game-routes.js').MttAction} MttAction
  */
 
 /**
@@ -62,10 +64,14 @@ function isMttLiveRoute(liveRoute) {
   return liveRoute?.kind === "mtt" || liveRoute?.kind === "mtt_table";
 }
 
+/**
+ * @param {MttAction} action
+ * @param {ManagedTournamentView} tournament
+ */
 function isQueuedRegistration(action, tournament) {
   return (
     action === "register" &&
-    tournament.currentPlayer?.status === "registered" &&
+    tournament.currentPlayer.status === "registered" &&
     !tournament.currentPlayer.tableId
   );
 }
@@ -139,7 +145,7 @@ export function maybeRedirectMttRoute(app) {
 /**
  * Performs an MTT action (register, unregister, start, etc.)
  * @param {App} app
- * @param {string} action
+ * @param {MttAction} action
  */
 export async function performMttAction(app, action) {
   if (!app._mttTournamentId || app._mttActionPending) return;
@@ -149,13 +155,13 @@ export async function performMttAction(app, action) {
     const res = await fetch(`/api/mtt/${app._mttTournamentId}/${action}`, {
       method: "POST",
     });
-    const data = await res.json().catch(() => undefined);
     if (!res.ok) {
-      throw new Error(data?.error ?? `Failed to `);
+      throw new Error(await readErrorMessage(res, `Failed to `));
     }
-    app._mttView = data;
+    const tournament = /** @type {ManagedTournamentView} */ (await res.json());
+    app._mttView = tournament;
     app._mttError = "";
-    if (isQueuedRegistration(action, data)) {
+    if (isQueuedRegistration(action, tournament)) {
       showToast(app, {
         message: "Registered. Waiting for a table.",
         variant: "info",
@@ -185,11 +191,12 @@ export async function renameMttTournament(app, name) {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
     });
-    const data = await res.json().catch(() => undefined);
     if (!res.ok) {
-      throw new Error(data?.error ?? "Failed to rename tournament");
+      throw new Error(
+        await readErrorMessage(res, "Failed to rename tournament"),
+      );
     }
-    app._mttView = data;
+    app._mttView = /** @type {ManagedTournamentView} */ (await res.json());
     app._mttError = "";
   } catch (err) {
     const error = /** @type {Error} */ (err);

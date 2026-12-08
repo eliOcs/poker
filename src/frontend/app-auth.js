@@ -1,4 +1,5 @@
 import { showToast } from "./app-toasts.js";
+import { readErrorMessage } from "./read-error-message.js";
 
 /** @typedef {import('./app.js').App} App */
 
@@ -22,9 +23,8 @@ export async function requestSignIn(app, email, returnPath) {
       return;
     }
 
-    const data = await res.json().catch(() => undefined);
     showToast(app, {
-      message: data?.error ?? "Unable to send sign-in link",
+      message: await readErrorMessage(res, "Unable to send sign-in link"),
       variant: "error",
     });
   } catch {
