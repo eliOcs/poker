@@ -48,6 +48,9 @@ def test_serve_stdio_roundtrip(tmp_path) -> None:
     net = NLHEDeepCFRNet(
         NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=64, card_embed_dim=16, num_blocks=2
     )
+    with torch.no_grad():
+        net.head.weight.zero_()
+        net.head.bias.copy_(torch.tensor([3.0, 0.0, 2.0, -5.0, -5.0, -5.0, -5.0, -5.0]))
     ckpt_path = tmp_path / "model.pt"
     save_checkpoint(
         ckpt_path,
@@ -87,8 +90,14 @@ def test_serve_stdio_roundtrip(tmp_path) -> None:
     lines = [json.loads(ln) for ln in stdout.getvalue().strip().splitlines()]
     assert len(lines) == 6
     assert lines[0] == {"ready": True, "infosets": 1}
-    assert lines[1]["id"] == 7 and lines[1]["source"] == "blueprint"
-    assert abs(sum(c["p"] for c in lines[1]["strategy"]) - 1.0) < 1e-4
+    assert lines[1] == {
+        "id": 7,
+        "source": "blueprint",
+        "strategy": [
+            {"type": "fold", "p": 0.731059},
+            {"type": "raise", "to": 250, "p": 0.268941},
+        ],
+    }
     assert lines[2]["id"] is None and "Expecting property name" in lines[2]["error"]
     assert lines[3]["id"] is None and "must be a JSON object" in lines[3]["error"]
     assert lines[4]["id"] is None and "must be an integer" in lines[4]["error"]

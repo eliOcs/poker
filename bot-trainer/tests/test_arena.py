@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import math
 import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -104,7 +105,7 @@ def test_head_to_head_subprocess_arena_and_benchmark_roundtrip(tmp_path: Path) -
         _evals_with_pre, pre_report = benchmark_external_engine(
             fold_sub, ranges_json_path=ranges_path, deals=1, seed=5
         )
-        assert pre_report is not None and len(pre_report.spots) == 13
+        assert len(pre_report.spots) == 13
         assert pre_report.overall_l1 == pytest.approx(0.65919373, abs=1e-6)
         assert pre_report.overall_top1 == pytest.approx(0.68269179, abs=1e-6)
         assert pre_report.overall_allin_freq == pytest.approx(0.0)
@@ -119,7 +120,9 @@ def test_head_to_head_subprocess_arena_and_benchmark_roundtrip(tmp_path: Path) -
     assert mirror.ci95_mbb == pytest.approx(0.0, abs=1e-9)
 
 
-def test_arena_protocol_validation_preflop_mapping_and_runaway_guard(tmp_path: Path) -> None:
+def test_arena_protocol_validation_preflop_mapping_and_runaway_guard(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
     two_player = deal_hand(
         button=0,
         stacks=[10000, 10000],
@@ -156,7 +159,19 @@ def test_arena_protocol_validation_preflop_mapping_and_runaway_guard(tmp_path: P
         ],
     )
     stubborn_pid = int(pid_file.read_text())
-    stubborn.close()
+    real_wait = subprocess.Popen.wait
+    timed_out = False
+
+    def timeout_once(self: subprocess.Popen[str], timeout: float | None = None) -> int:
+        nonlocal timed_out
+        if not timed_out and timeout is not None:
+            timed_out = True
+            raise subprocess.TimeoutExpired(self.args, timeout)
+        return real_wait(self, timeout=timeout)
+
+    with monkeypatch.context() as mp:
+        mp.setattr(subprocess.Popen, "wait", timeout_once)
+        stubborn.close()
     with pytest.raises(ProcessLookupError):
         os.kill(stubborn_pid, 0)
 

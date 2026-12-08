@@ -249,23 +249,29 @@ def test_duplicate_eval_head_to_head_and_lbr_probe() -> None:
 def test_offtree_neural_concrete_agent_h2h_and_3bet_lines() -> None:
     policy = _tiny_policy()
     biased = _tiny_policy(dominant_action=ACT_FOLD, bias_value=2.0)
-    hands = sample_random_hands(np.random.default_rng(4), 6, stack_mode="variable")
+    fixed_hand = _make_hand(3, ("Ah", "Ad"), ["2c", "7d", "Jc", "4s", "8h"])
 
     unpruned = {
-        act
-        for s in range(8)
-        for act in NeuralConcreteAgent(biased, prob_cutoff=0.0).act_batch(
-            hands, np.random.default_rng(s)
-        )
+        NeuralConcreteAgent(biased, prob_cutoff=0.0).act_batch(
+            [fixed_hand], np.random.default_rng(s)
+        )[0]
+        for s in range(40)
     }
     pruned = {
-        act
-        for s in range(8)
-        for act in NeuralConcreteAgent(biased, prob_cutoff=0.25).act_batch(
-            hands, np.random.default_rng(s)
-        )
+        NeuralConcreteAgent(biased, prob_cutoff=0.25).act_batch(
+            [fixed_hand], np.random.default_rng(s)
+        )[0]
+        for s in range(40)
     }
-    assert pruned == {FOLD_ACTION} and len(unpruned) > 1
+    assert pruned == {FOLD_ACTION}
+    assert unpruned == {
+        FOLD_ACTION,
+        RaiseAction(to=250),
+        RaiseAction(to=350),
+        RaiseAction(to=10000),
+    }
+
+    hands = sample_random_hands(np.random.default_rng(4), 6, stack_mode="variable")
     for st, act in zip(
         hands,
         NeuralConcreteAgent(policy, prob_cutoff=0.05).act_batch(hands, np.random.default_rng(5)),
@@ -309,7 +315,7 @@ def test_offtree_neural_concrete_agent_h2h_and_3bet_lines() -> None:
     assert r2.mbb_per_hand == pytest.approx(125.0) and r2.ci95_mbb == pytest.approx(245.0)
     assert r2.bb_seat_mbb == pytest.approx(250.0)
     assert avg_mbb == pytest.approx(375.0)
-    assert avg_ci == pytest.approx(0.5 * math.hypot(1225.0, 245.0))
+    assert avg_ci == pytest.approx(624.62989, abs=1e-5)
 
     bb_aa = _make_hand(2, ("Ah", "Ad"), ["2c", "7d", "Jc", "4s", "8h"])
     for _ in range(5):
