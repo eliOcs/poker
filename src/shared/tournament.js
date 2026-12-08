@@ -166,25 +166,18 @@ export const DEFAULT_SEATS = 6;
  * Calculates the blind structure used by new Sit & Go and MTT schedules.
  * Keeping this in shared code makes creation-page estimates use the same model
  * as the server-created tournament.
- * @param {{ playerCount: number, initialStack: Cents, rebuysEnabled?: boolean, speed: TournamentSpeed }} options
+ * @param {{ playerCount: number, initialStack: Cents, rebuysEnabled?: boolean }} options
  */
 export function calculateTournamentStructure({
   playerCount,
   initialStack,
   rebuysEnabled = false,
-  speed,
 }) {
-  const preset = getTournamentSpeedPreset(speed);
-  const startingSmallBlind = /** @type {BlindLevel} */ (BLIND_LEVELS[0]).small;
   return calculateBlindStructure({
     playerCount,
     startingStack: initialStack,
-    levelDurationMinutes: preset.levelDurationMinutes,
-    smallestChip: startingSmallBlind,
-    startingSmallBlind,
     expectedRebuys: rebuysEnabled ? playerCount * MTT_EXPECTED_REBUY_RATE : 0,
-    rebuyStack: initialStack,
-    antes: false,
+    startingSmallBlind: /** @type {BlindLevel} */ (BLIND_LEVELS[0]).small,
     targetAverageGrowth: MTT_BLIND_GROWTH,
   });
 }
@@ -206,7 +199,6 @@ export function estimateTournamentDurationMinutes(
     playerCount,
     initialStack: INITIAL_STACK,
     rebuysEnabled,
-    speed,
   });
   return (
     finishingLevel * preset.levelDurationMinutes +

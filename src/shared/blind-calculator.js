@@ -2,20 +2,14 @@
  * Generates gradual tournament blind structures from the expected chip pool.
  *
  * The model follows common PokerChipForum guidance for home tournaments:
- * - blind growth is geometric, so percentage increases stay broadly consistent;
- * - the requested duration is the estimated finish point, not the last level;
- * - rebuys and add-ons contribute to the expected chip pool;
- * - the finish is estimated when about 20 big blinds remain in play;
- * - optional antes start after four levels and reduce the finishing blinds.
+ * blind growth is geometric, so percentage increases stay broadly consistent,
+ * and the finish is estimated when about 20 big blinds remain in play.
  *
  * @typedef {number} Cents
  */
 
 const RUNOUT_LEVELS = 3;
-const ANTE_FREE_LEVELS = 4;
 const BIG_BLINDS_IN_PLAY_AT_FINISH = 20;
-const EXPECTED_PLAYERS_AT_FINISH = 6;
-const ANTE_SMALL_BLIND_RATIO = 1 / 4;
 
 /**
  * Conventional blind values within each power of ten. Quarter values keep
@@ -26,28 +20,10 @@ const NICE_MANTISSAS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 8, 10];
 /**
  * @typedef {object} BlindStructureOptions
  * @property {number} playerCount
- * @property {Cents} startingStack
- * @property {number} [tournamentDurationMinutes]
- * @property {number} levelDurationMinutes
- * @property {Cents} smallestChip
- * @property {Cents} [startingSmallBlind]
- * @property {number} [expectedRebuys]
- * @property {Cents} [rebuyStack]
- * @property {number} [expectedAddOns]
- * @property {Cents} [addOnStack]
- * @property {boolean} [antes]
- * @property {number} [targetAverageGrowth] - Desired average increase per level (for example 0.4 for 40%)
- */
-
-/**
- * @typedef {BlindStructureOptions & {
- *   startingSmallBlind: Cents,
- *   expectedRebuys: number,
- *   rebuyStack: Cents,
- *   expectedAddOns: number,
- *   addOnStack: Cents,
- *   antes: boolean
- * }} ResolvedBlindStructureOptions
+ * @property {Cents} startingStack - Also the stack each rebuy brings
+ * @property {number} expectedRebuys
+ * @property {Cents} startingSmallBlind - Every blind is a multiple of it
+ * @property {number} targetAverageGrowth - Desired average increase per level (for example 0.4 for 40%)
  */
 
 /**
@@ -55,14 +31,11 @@ const NICE_MANTISSAS = [1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4, 5, 6, 8, 10];
  * @property {number} level
  * @property {Cents} small
  * @property {Cents} big
- * @property {Cents} ante
- * @property {number} startsAtMinutes
  */
 
 /**
  * @typedef {object} BlindStructure
- * @property {Cents} totalChips
- * @property {number} targetLevel - Level beginning at or just after the target duration
+ * @property {number} targetLevel - First level whose big blind reaches the finish estimate
  * @property {CalculatedBlindLevel[]} levels
  */
 
@@ -74,57 +47,6 @@ function requirePositiveSafeInteger(name, value) {
   if (!Number.isSafeInteger(value) || value <= 0) {
     throw new RangeError(`${name} must be a positive safe integer`);
   }
-}
-
-/**
- * @param {string} name
- * @param {number} expectedCount
- * @param {Cents} stack
- */
-function requireStackWhenExpected(name, expectedCount, stack) {
-  if (expectedCount > 0) requirePositiveSafeInteger(name, stack);
-}
-
-/**
- * @param {ResolvedBlindStructureOptions} options
- */
-function validateOptions(options) {
-  requirePositiveSafeInteger("playerCount", options.playerCount);
-  requirePositiveSafeInteger("startingStack", options.startingStack);
-  requirePositiveSafeInteger("smallestChip", options.smallestChip);
-  requirePositiveSafeInteger("startingSmallBlind", options.startingSmallBlind);
-  requireStackWhenExpected(
-    "rebuyStack",
-    options.expectedRebuys,
-    options.rebuyStack,
-  );
-  requireStackWhenExpected(
-    "addOnStack",
-    options.expectedAddOns,
-    options.addOnStack,
-  );
-
-  if (options.startingSmallBlind % options.smallestChip !== 0) {
-    throw new RangeError(
-      "startingSmallBlind must be divisible by smallestChip",
-    );
-  }
-}
-
-/**
- * @param {BlindStructureOptions} options
- * @returns {ResolvedBlindStructureOptions}
- */
-function withDefaults(options) {
-  return {
-    ...options,
-    startingSmallBlind: options.startingSmallBlind ?? options.smallestChip,
-    expectedRebuys: options.expectedRebuys ?? 0,
-    rebuyStack: options.rebuyStack ?? options.startingStack,
-    expectedAddOns: options.expectedAddOns ?? 0,
-    addOnStack: options.addOnStack ?? options.startingStack,
-    antes: options.antes ?? false,
-  };
 }
 
 /**
@@ -180,79 +102,50 @@ function roundBlind(amount, smallestChip, greaterThan = 0) {
 }
 
 /**
- * @param {ResolvedBlindStructureOptions} options
+ * @param {BlindStructureOptions} options
  * @returns {Cents}
  */
-function calculateTotalChips(options) {
-  const totalChips =
-    options.playerCount * options.startingStack +
-    options.expectedRebuys * options.rebuyStack +
-    options.expectedAddOns * options.addOnStack;
+function calculateTotalChips({ playerCount, startingStack, expectedRebuys }) {
+  requirePositiveSafeInteger("playerCount", playerCount);
+  requirePositiveSafeInteger("startingStack", startingStack);
+  const totalChips = (playerCount + expectedRebuys) * startingStack;
   requirePositiveSafeInteger("totalChips", totalChips);
   return totalChips;
 }
 
 /**
- * @param {boolean} antes
- * @returns {number}
- */
-function calculateFinishPressure(antes) {
-  const antePressure = antes
-    ? EXPECTED_PLAYERS_AT_FINISH * ANTE_SMALL_BLIND_RATIO
-    : 0;
-  const bigBlindPressure = BIG_BLINDS_IN_PLAY_AT_FINISH * 2;
-  return bigBlindPressure + BIG_BLINDS_IN_PLAY_AT_FINISH * antePressure;
-}
-
-/**
- * @param {boolean} antes
- * @param {number} index
- * @param {Cents} small
- * @param {Cents} smallestChip
- * @returns {Cents}
- */
-function calculateAnte(antes, index, small, smallestChip) {
-  if (!antes || index < ANTE_FREE_LEVELS) return 0;
-  return roundBlind(small * ANTE_SMALL_BLIND_RATIO, smallestChip);
-}
-
-/**
  * @param {number} index
  * @param {Cents} previousSmall
- * @param {ResolvedBlindStructureOptions} options
- * @param {number} growthFactor
+ * @param {BlindStructureOptions} options
  * @returns {CalculatedBlindLevel}
  */
-function calculateLevel(index, previousSmall, options, growthFactor) {
-  const rawSmall = options.startingSmallBlind * growthFactor ** index;
+function calculateLevel(
+  index,
+  previousSmall,
+  { startingSmallBlind, targetAverageGrowth },
+) {
+  const rawSmall = startingSmallBlind * (1 + targetAverageGrowth) ** index;
   const small =
     index === 0
-      ? options.startingSmallBlind
-      : roundBlind(rawSmall, options.smallestChip, previousSmall);
+      ? startingSmallBlind
+      : roundBlind(rawSmall, startingSmallBlind, previousSmall);
 
   const big = small * 2;
   requirePositiveSafeInteger("big blind", big);
 
-  return {
-    level: index + 1,
-    small,
-    big,
-    ante: calculateAnte(options.antes, index, small, options.smallestChip),
-    startsAtMinutes: index * options.levelDurationMinutes,
-  };
+  return { level: index + 1, small, big };
 }
 
 /**
  * Builds a structure whose unrounded blinds grow by the requested percentage,
  * stopping at the first conventionally rounded level that reaches the
- * 20-big-blind finish estimate.
- * @param {ResolvedBlindStructureOptions & { targetAverageGrowth: number }} options
- * @param {Cents} totalChips
- * @returns {{ targetLevel: number, levels: CalculatedBlindLevel[] }}
+ * 20-big-blind finish estimate, plus the runout levels.
+ * @param {BlindStructureOptions} options
+ * @returns {BlindStructure}
  */
-function calculateGrowthTargetStructure(options, totalChips) {
-  const growthFactor = 1 + options.targetAverageGrowth;
-  const targetBigBlind = totalChips / BIG_BLINDS_IN_PLAY_AT_FINISH;
+export function calculateBlindStructure(options) {
+  const targetBigBlind =
+    calculateTotalChips(options) / BIG_BLINDS_IN_PLAY_AT_FINISH;
   /** @type {CalculatedBlindLevel[]} */
   const levels = [];
   let targetLevel;
@@ -263,7 +156,7 @@ function calculateGrowthTargetStructure(options, totalChips) {
   ) {
     const index = levels.length;
     const previousSmall = levels[index - 1]?.small ?? 0;
-    const level = calculateLevel(index, previousSmall, options, growthFactor);
+    const level = calculateLevel(index, previousSmall, options);
     levels.push(level);
 
     if (targetLevel === undefined && index > 0 && level.big >= targetBigBlind) {
@@ -271,52 +164,4 @@ function calculateGrowthTargetStructure(options, totalChips) {
     }
   }
   return { targetLevel, levels };
-}
-
-/**
- * @param {BlindStructureOptions} options
- * @returns {BlindStructure}
- */
-export function calculateBlindStructure(options) {
-  const resolvedOptions = withDefaults(options);
-  validateOptions(resolvedOptions);
-  const totalChips = calculateTotalChips(resolvedOptions);
-
-  if (resolvedOptions.targetAverageGrowth !== undefined) {
-    return {
-      totalChips,
-      ...calculateGrowthTargetStructure(
-        /** @type {ResolvedBlindStructureOptions & { targetAverageGrowth: number }} */ (
-          resolvedOptions
-        ),
-        totalChips,
-      ),
-    };
-  }
-
-  const targetIntervals = Math.ceil(
-    /** @type {number} */ (resolvedOptions.tournamentDurationMinutes) /
-      resolvedOptions.levelDurationMinutes,
-  );
-  const targetLevel = targetIntervals + 1;
-  const targetSmallBlind = Math.max(
-    resolvedOptions.startingSmallBlind * 2,
-    totalChips / calculateFinishPressure(resolvedOptions.antes),
-  );
-  const growthFactor =
-    (targetSmallBlind / resolvedOptions.startingSmallBlind) **
-    (1 / targetIntervals);
-
-  /** @type {CalculatedBlindLevel[]} */
-  const levels = [];
-  const levelCount = targetLevel + RUNOUT_LEVELS;
-
-  for (let index = 0; index < levelCount; index += 1) {
-    const previousSmall = levels[index - 1]?.small ?? 0;
-    levels.push(
-      calculateLevel(index, previousSmall, resolvedOptions, growthFactor),
-    );
-  }
-
-  return { totalChips, targetLevel, levels };
 }

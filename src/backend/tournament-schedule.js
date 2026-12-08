@@ -16,15 +16,14 @@ export function calculateTournamentSchedule({
     playerCount,
     initialStack,
     rebuysEnabled,
-    speed,
   });
 
   return {
-    blindLevels: structure.levels.map(({ level, small, big, ante }) => ({
+    blindLevels: structure.levels.map(({ level, small, big }) => ({
       level,
       small,
       big,
-      ante,
+      ante: 0,
     })),
     levelDurationTicks: preset.levelDurationMinutes * 60,
     breakAfterLevels: Tournament.getBreaksForLevelCount(
