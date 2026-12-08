@@ -193,7 +193,9 @@ export function renderAvatarMakerView(app) {
     @avatar-cancel=${() => {
       window.history.back();
     }}
-    @avatar-done=${(event) => {
+    @avatar-done=${(
+      /** @type {CustomEvent<{ avatar: NonNullable<App["_settingsAvatar"]> }>} */ event,
+    ) => {
       applyAvatarDraft(app, event.detail.avatar);
     }}
   ></phg-avatar-maker>`;
@@ -218,8 +220,10 @@ export function renderShellView(app, content, options = {}) {
 
 /**
  * @param {App} app
+ * @param {import('./app-route-state.js').ShellPage} page
  */
 export function renderShellPageView(app, page) {
+  /** @type {Record<typeof page, () => import("lit").TemplateResult>} */
   const pageViews = {
     about: () => renderAboutView(),
     avatar: () => renderAvatarMakerView(app),
@@ -245,10 +249,9 @@ export function renderShellPageView(app, page) {
     release_notes: () => renderReleaseNotesView(),
     tournaments: () => renderTournamentsView(app),
   };
-  const content = (pageViews[page] ?? pageViews.home)();
+  const content = pageViews[page]();
   return renderShellView(app, content, {
-    navigationRenderer: ["avatar", "mtt_lobby"].includes(page)
-      ? () => ""
-      : undefined,
+    navigationRenderer:
+      page === "avatar" || page === "mtt_lobby" ? () => "" : undefined,
   });
 }

@@ -91,7 +91,10 @@ export function createAppEventHandlers(app) {
     },
     /** @param {Event} event */
     updateUser(event) {
-      void app._updateUser(/** @type {CustomEvent<object>} */ (event).detail);
+      void app._updateUser(
+        /** @type {CustomEvent<Parameters<App["_updateUser"]>[0]>} */ (event)
+          .detail,
+      );
     },
     /** @param {Event} event */
     async requestSignIn(event) {

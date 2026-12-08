@@ -31,7 +31,6 @@ import {
   getHistoryApiBase,
   getHistoryPath,
   isHistoryRouteForTableId,
-  isTableLiveRoute,
   parseAppPath,
   syncAppRouteState,
 } from "./app-route-state.js";
@@ -332,6 +331,7 @@ export class App extends LitElement {
     return true;
   }
 
+  /** @param {import('zod').input<typeof import('../backend/game-requests.js').UserUpdateRequest>} updates */
   async _updateUser(updates) {
     try {
       const res = await fetch("/api/users/me", {
@@ -372,6 +372,7 @@ export class App extends LitElement {
     ws.sendToGame(this, message);
   }
 
+  /** @param {Record<string, unknown>} error */
   reportFrontendError(error) {
     ws.reportFrontendError(this, error);
   }
@@ -380,6 +381,7 @@ export class App extends LitElement {
     ws.handleGameNotFound(this);
   }
 
+  /** @param {number} handNumber */
   handleHandSelect(handNumber) {
     if (handNumber === this._historyHandNumber) return;
     const nextPath = this._getHistoryPath(handNumber);
@@ -417,10 +419,12 @@ export class App extends LitElement {
 
   // --- MTT Routing ---
 
+  /** @param {Parameters<typeof mttRouting.syncMttRoute>[1]} liveRoute */
   _syncMttRoute(liveRoute) {
     mttRouting.syncMttRoute(this, liveRoute);
   }
 
+  /** @param {boolean} allowMttLobby */
   _setMttLobbyOverride(allowMttLobby) {
     mttRouting.setMttLobbyOverride(this, allowMttLobby);
   }
@@ -434,10 +438,12 @@ export class App extends LitElement {
     return mttRouting.performMttAction(this, action);
   }
 
+  /** @param {string} name */
   async renameMttTournament(name) {
     return mttRouting.renameMttTournament(this, name);
   }
 
+  /** @param {import('lit').PropertyValues<App>} changedProperties */
   willUpdate(changedProperties) {
     syncProfileDraft(this);
     if (changedProperties.has("path")) {
@@ -500,18 +506,13 @@ export class App extends LitElement {
     this._maybeRedirectMttRoute();
   }
 
-  _renderShellPage(route) {
-    return renderShellPageView(this, route.page);
-  }
-
+  /** @param {import('./app-route-state.js').AppRoute} route */
   _renderRoute(route) {
     if (route.page === "history") {
       return renderHistoryView(this, route.historyRoute);
     }
-    if (route.page === "game" && isTableLiveRoute(route.liveRoute)) {
-      return renderGameView(this, route.liveRoute);
-    }
-    return this._renderShellPage(route);
+    if (route.page === "game") return renderGameView(this, route.liveRoute);
+    return renderShellPageView(this, route.page);
   }
 
   /**

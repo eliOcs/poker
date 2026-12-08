@@ -4,17 +4,25 @@ import {
   matchLiveRoute,
 } from "../shared/routes.js";
 
-/** @typedef {import('./app.js').App} App */
+/**
+ * @typedef {import('./app.js').App} App
+ * @typedef {NonNullable<ReturnType<typeof matchLiveRoute>>} LiveRoute
+ * @typedef {NonNullable<ReturnType<typeof matchHistoryRoute>>} HistoryRoute
+ * @typedef {"about" | "learn" | "learn_preflop" | "play_bots" | "avatar" | "tournaments" | "release_notes" | "home"} StaticPage
+ * @typedef {{ liveRoute?: undefined, resourcePath?: undefined }} NoLiveRoute
+ * @typedef {{ historyRoute?: undefined, playerProfileId?: undefined }} NoPageDetails
+ * @typedef {(
+ *   | (NoPageDetails & { page: "game", liveRoute: Exclude<LiveRoute, { kind: "mtt" }>, resourcePath: string })
+ *   | (NoPageDetails & { page: "mtt_lobby", liveRoute: Extract<LiveRoute, { kind: "mtt" }>, resourcePath: string })
+ *   | (NoLiveRoute & { page: "history", historyRoute: HistoryRoute, playerProfileId?: undefined })
+ *   | (NoLiveRoute & { page: "player_profile", playerProfileId: string, historyRoute?: undefined })
+ *   | (NoLiveRoute & NoPageDetails & { page: StaticPage })
+ * )} AppRoute
+ * @typedef {Exclude<AppRoute["page"], "game" | "history">} ShellPage
+ */
 
-const CONNECTABLE_LIVE_KINDS = new Set([
-  "cash",
-  "sitngo",
-  "bots",
-  "mtt",
-  "mtt_table",
-]);
-const TABLE_LIVE_KINDS = new Set(["cash", "sitngo", "bots", "mtt_table"]);
 const PLAYER_PROFILE_ROUTE = /^\/players\/([a-z0-9]+)$/;
+/** @type {Map<string, StaticPage>} */
 const STATIC_PAGE_BY_PATH = new Map([
   ["/about", "about"],
   ["/learn", "learn"],
@@ -25,67 +33,25 @@ const STATIC_PAGE_BY_PATH = new Map([
   ["/release-notes", "release_notes"],
 ]);
 
-function appRoute(page, overrides = {}) {
-  return {
-    page,
-    ...overrides,
-  };
-}
-
-/**
- * @param {{ kind: string }|undefined} liveRoute
- * @returns {boolean}
- */
-export function isConnectableLiveRoute(liveRoute) {
-  return !!liveRoute && CONNECTABLE_LIVE_KINDS.has(liveRoute.kind);
-}
-
-/**
- * @param {{ kind: string }|undefined} liveRoute
- * @returns {boolean}
- */
-export function isTableLiveRoute(liveRoute) {
-  return !!liveRoute && TABLE_LIVE_KINDS.has(liveRoute.kind);
-}
-
 /**
  * @param {string} path
- * @returns {{
- *   page: string,
- *   liveRoute?: NonNullable<ReturnType<typeof matchLiveRoute>>,
- *   historyRoute?: NonNullable<ReturnType<typeof matchHistoryRoute>>,
- *   playerProfileId?: string,
- *   resourcePath?: string,
- * }}
+ * @returns {AppRoute}
  */
 export function parseAppPath(path) {
   const liveRoute = matchLiveRoute(path);
   if (liveRoute) {
-    return appRoute(liveRoute.kind === "mtt" ? "mtt_lobby" : "game", {
-      liveRoute,
-      resourcePath: path,
-    });
+    return liveRoute.kind === "mtt"
+      ? { page: "mtt_lobby", liveRoute, resourcePath: path }
+      : { page: "game", liveRoute, resourcePath: path };
   }
 
   const historyRoute = matchHistoryRoute(path);
-  if (historyRoute) {
-    const normalizedHistoryRoute = {
-      ...historyRoute,
-      handNumber: historyRoute.handNumber ?? undefined,
-    };
-    return appRoute("history", {
-      historyRoute: normalizedHistoryRoute,
-    });
-  }
+  if (historyRoute) return { page: "history", historyRoute };
 
   const playerProfileId = path.match(PLAYER_PROFILE_ROUTE)?.[1];
-  if (playerProfileId) {
-    return appRoute("player_profile", {
-      playerProfileId,
-    });
-  }
+  if (playerProfileId) return { page: "player_profile", playerProfileId };
 
-  return appRoute(STATIC_PAGE_BY_PATH.get(path) ?? "home");
+  return { page: STATIC_PAGE_BY_PATH.get(path) ?? "home" };
 }
 
 /**
@@ -93,7 +59,7 @@ export function parseAppPath(path) {
  * @param {ReturnType<typeof parseAppPath>} route
  */
 export function syncAppRouteState(app, route) {
-  if (!isConnectableLiveRoute(route.liveRoute)) {
+  if (!route.liveRoute) {
     app.socialAction = undefined;
   }
   syncAppHistoryState(app, route.historyRoute);
@@ -102,7 +68,7 @@ export function syncAppRouteState(app, route) {
 
 /**
  * @param {App} app
- * @param {ReturnType<typeof parseAppPath>["historyRoute"]} historyRoute
+ * @param {HistoryRoute|undefined} historyRoute
  */
 export function syncAppHistoryState(app, historyRoute) {
   if (!historyRoute) {
@@ -117,7 +83,7 @@ export function syncAppHistoryState(app, historyRoute) {
     app._historyHandNumber = undefined;
   }
 
-  const handNumber = historyRoute.handNumber ?? undefined;
+  const handNumber = historyRoute.handNumber;
   if (handNumber !== undefined && handNumber !== app._historyHandNumber) {
     app._historyHandNumber = handNumber;
   }

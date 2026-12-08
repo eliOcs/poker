@@ -7,8 +7,14 @@ import { showToast } from "./app-toasts.js";
  * @typedef {{ path: string, allowMttLobby?: boolean }} AppNavigationDetail
  */
 
-/** @typedef {"settings"|"sign-in"|"sign-up"|"learn-details"} AppModal */
-const APP_MODALS = new Set(["settings", "sign-in", "sign-up", "learn-details"]);
+const APP_MODALS = /** @type {const} */ ([
+  "settings",
+  "sign-in",
+  "sign-up",
+  "learn-details",
+]);
+/** @typedef {(typeof APP_MODALS)[number]} AppModal */
+/** @type {Map<string, number>} */
 const handledNavigationRoutes = new Map();
 
 export function browserNavigation() {
@@ -23,10 +29,12 @@ export function supportsNavigationApi() {
   );
 }
 
+/** @param {URL} url */
 function routeUrl(url) {
   return `${url.pathname}${url.search}${url.hash}`;
 }
 
+/** @param {string} path */
 function normalizeUrl(path) {
   return new URL(path, window.location.origin);
 }
@@ -38,11 +46,10 @@ function normalizeUrl(path) {
 export function getAppModal(url) {
   const parsedUrl = typeof url === "string" ? normalizeUrl(url) : url;
   const value = parsedUrl.searchParams.get("modal");
-  return value && APP_MODALS.has(value)
-    ? /** @type {any} */ (value)
-    : undefined;
+  return APP_MODALS.find((modal) => modal === value);
 }
 
+/** @param {string} route */
 function rememberHandledNavigation(route) {
   handledNavigationRoutes.set(
     route,
@@ -50,6 +57,7 @@ function rememberHandledNavigation(route) {
   );
 }
 
+/** @param {string} route */
 function consumeHandledNavigation(route) {
   const count = handledNavigationRoutes.get(route) ?? 0;
   if (count <= 0) return false;
