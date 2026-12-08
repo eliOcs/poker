@@ -251,7 +251,7 @@ export const ACTION_PANEL_TEST_CASES = {
             bet: 0,
             cards: ["As", "Ks"],
             handRank: "A High",
-            preAction: { type: "checkFold", amount: null },
+            preAction: { type: "checkFold" },
             actions: [
               { action: "preAction", callAmount: 200 },
               { action: "emote" },

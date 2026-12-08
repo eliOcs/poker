@@ -4,17 +4,16 @@ import { snapToStep } from "../shared/snap-to-step.js";
 /** @typedef {import("../shared/snap-to-step.js").StepRange} StepRange */
 
 /**
- * @param {any} panel
+ * @param {object} panel
+ * @param {import("../backend/poker/game.js").Phase} panel.phase
+ * @param {import("../backend/poker/types.js").Cents} panel.bigBlind
+ * @param {import("../backend/poker/types.js").Cents} panel.currentBet
+ * @param {import("../backend/poker/types.js").Cents} panel.myBet
+ * @param {import("../backend/poker/types.js").Cents} panel.totalPot
  * @param {StepRange} range - The amounts the server accepts
- * @param {(value: number) => void} [onChange]
+ * @param {(value: import("../backend/poker/types.js").Cents) => void} onChange
  */
-export function renderBetPresets(
-  panel,
-  range,
-  onChange = (value) => {
-    panel.betAmount = value;
-  },
-) {
+export function renderBetPresets(panel, range, onChange) {
   // Raise amounts are street totals. Call first, then raise by a fraction
   // of all chips in play, including that call and folded players' bets.
   const { min, max } = range;

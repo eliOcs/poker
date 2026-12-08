@@ -1,12 +1,28 @@
 import { html } from "lit";
 
+/**
+ * @typedef {import('../backend/poker/deck.js').Card | typeof import('../backend/poker/deck.js').HIDDEN} ShownCard
+ * @typedef {typeof import('../backend/poker/deck.js').HIDDEN} Hidden
+ * @typedef {import('../backend/poker/player-view.js').ActionShowCard1
+ *   | import('../backend/poker/player-view.js').ActionShowCard2
+ *   | import('../backend/poker/player-view.js').ActionShowBothCards} ShowAction
+ * @typedef {{ action: "muck", cards: [Hidden, Hidden] } | ShowAction} CardAction
+ */
+
+/**
+ * @param {Pick<import('./action-panel.js').ActionPanel, "sendAction">} panel
+ * @param {import('./action-panel-betting.js').ActionMap} actionMap
+ */
 export function renderShowButtons(panel, actionMap) {
-  const cardActions = [
-    { key: "muck", cards: actionMap.muck ? ["??", "??"] : undefined },
-    { key: "showCard1", cards: actionMap.showCard1?.cards },
-    { key: "showCard2", cards: actionMap.showCard2?.cards },
-    { key: "showBothCards", cards: actionMap.showBothCards?.cards },
-  ].filter((entry) => entry.cards?.length);
+  /** @type {CardAction[]} */
+  const muck = actionMap.muck ? [{ action: "muck", cards: ["??", "??"] }] : [];
+  /** @type {CardAction[]} */
+  const shows = [
+    actionMap.showCard1,
+    actionMap.showCard2,
+    actionMap.showBothCards,
+  ].filter((action) => action !== undefined);
+  const cardActions = [...muck, ...shows];
 
   if (cardActions.length === 0) return;
 
@@ -17,16 +33,18 @@ export function renderShowButtons(panel, actionMap) {
           <button
             type="button"
             class="button ${
-              entry.key === "muck" ? "button--success" : "button--action"
+              entry.action === "muck" ? "button--success" : "button--action"
             } button--full-width"
-            data-intent=${entry.key}
-            @click=${() => panel.sendAction({ action: entry.key })}
+            data-intent=${entry.action}
+            @click=${() => {
+              panel.sendAction({ action: entry.action });
+            }}
           >
             <span class="show-action">
-              <span>${entry.key === "muck" ? "Muck" : "Show"}</span>
+              <span>${entry.action === "muck" ? "Muck" : "Show"}</span>
               <span class="show-cards">
                 ${entry.cards.map(
-                  (card) =>
+                  (/** @type {ShownCard} */ card) =>
                     html`<phg-card
                       .card=${card}
                       noAnimation

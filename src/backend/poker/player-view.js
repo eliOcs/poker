@@ -89,19 +89,19 @@ import { BUY_IN_BIG_BLINDS } from "./stakes.js";
 /**
  * @typedef {object} ActionShowCard1
  * @property {'showCard1'} action
- * @property {Card[]} cards
+ * @property {[Card]} cards
  */
 
 /**
  * @typedef {object} ActionShowCard2
  * @property {'showCard2'} action
- * @property {Card[]} cards
+ * @property {[Card]} cards
  */
 
 /**
  * @typedef {object} ActionShowBothCards
  * @property {'showBothCards'} action
- * @property {Card[]} cards
+ * @property {[Card, Card]} cards
  */
 
 /**
@@ -329,12 +329,14 @@ function getShowCardsActions(seat, game) {
     return [];
   }
 
+  // canShowCards admits only a seat holding its two hole cards
+  const [first, second] = /** @type {[Card, Card]} */ (seat.cards);
   /** @type {PlayerAction[]} */
   const actions = [
     { action: "muck" },
-    { action: "showCard1", cards: [/** @type {Card} */ (seat.cards[0])] },
-    { action: "showCard2", cards: [/** @type {Card} */ (seat.cards[1])] },
-    { action: "showBothCards", cards: seat.cards.slice(0, 2) },
+    { action: "showCard1", cards: [first] },
+    { action: "showCard2", cards: [second] },
+    { action: "showBothCards", cards: [first, second] },
   ];
   return actions;
 }

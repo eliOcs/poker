@@ -40,6 +40,7 @@ class CurrencySlider extends LitElement {
     this.displayBigBlind = 0;
   }
 
+  /** @param {number} newValue - Cents, or percentage points for frequencies */
   _emitChange(newValue) {
     const snapped = snapToStep(newValue, this);
     if (snapped !== this.value) {
@@ -52,12 +53,14 @@ class CurrencySlider extends LitElement {
     }
   }
 
+  /** @param {Event & { target: HTMLInputElement }} e */
   _handleNumberInput(e) {
     const amount = parseFloat(e.target.value) || 0;
     const cents = Math.round(amount * (this.displayBigBlind || 100));
     this._emitChange(cents);
   }
 
+  /** @param {Event & { target: HTMLInputElement }} e */
   _handleRangeInput(e) {
     // Range is in cents
     let cents = parseInt(e.target.value) || 0;

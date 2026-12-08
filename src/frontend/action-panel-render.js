@@ -4,7 +4,7 @@ import { snapToStep } from "../shared/snap-to-step.js";
 import { formatCurrency, formatAmount } from "./currency.js";
 import { renderRebuyDecision } from "./action-panel-rebuy.js";
 import { ICONS } from "./icons.js";
-import { formatPosition } from "./action-panel-format.js";
+import { formatPosition } from "./seat-utils.js";
 import { renderShowButtons } from "./action-panel-show.js";
 import {
   renderFixedActions,
@@ -17,14 +17,24 @@ import {
   renderSignInButton,
 } from "./registration-buttons.js";
 
+/**
+ * @typedef {import('./action-panel.js').ActionPanel} ActionPanel
+ * @typedef {import('./action-panel-betting.js').ActionMap} ActionMap
+ * @typedef {import('../backend/poker/player-view.js').PlayerAction} PlayerAction
+ * @typedef {import('../backend/poker/types.js').Cents} Cents
+ */
+
+/**
+ * @param {PlayerAction[]} actions
+ * @returns {ActionMap}
+ */
 function buildActionMap(actions) {
-  const actionMap = {};
-  if (actions) {
-    for (const action of actions) actionMap[action.action] = action;
-  }
-  return actionMap;
+  return /** @type {ActionMap} */ (
+    Object.fromEntries(actions.map((action) => [action.action, action]))
+  );
 }
 
+/** @param {ActionPanel} panel */
 function renderWaitingForPlayers(panel) {
   return html`
     <div class="waiting-panel">
@@ -39,7 +49,9 @@ function renderWaitingForPlayers(panel) {
               type="button"
               class="button button--primary"
               data-intent="sit"
-              @click=${() => panel.sendAction({ action: "sit" })}
+              @click=${() => {
+                panel.sendAction({ action: "sit" });
+              }}
             >
               ${panel.buyIn ? `Sit ${formatCurrency(panel.buyIn)}` : "Sit"}
             </button>`
@@ -49,6 +61,7 @@ function renderWaitingForPlayers(panel) {
   `;
 }
 
+/** @param {ActionPanel} panel */
 function renderWatching(panel) {
   return html`
     <div class="waiting-panel">
@@ -85,10 +98,12 @@ function renderWatching(panel) {
   `;
 }
 
+/**
+ * @param {ActionPanel} panel
+ * @param {import('../backend/poker/player-view.js').ActionBuyIn} action
+ */
 function renderBuyIn(panel, action) {
-  const minBB = action.min ?? 20;
-  const maxBB = action.max ?? 100;
-  const bigBlind = action.bigBlind ?? panel.bigBlind;
+  const { min: minBB, max: maxBB, bigBlind } = action;
   const minStack = minBB * bigBlind;
   const maxStack = maxBB * bigBlind;
   const defaultStack = Math.min(80, maxBB) * bigBlind;
@@ -106,18 +121,21 @@ function renderBuyIn(panel, action) {
         .min=${minStack}
         .max=${maxStack}
         .step=${panel.chipDenomination * 10}
-        @value-changed=${(e) => (panel.betAmount = e.detail.value)}
+        @value-changed=${(/** @type {CustomEvent<{ value: Cents }>} */ e) => {
+          panel.betAmount = e.detail.value;
+        }}
       ></phg-currency-slider>
       <div class="action-row">
         <button
           type="button"
           class="button button--secondary button--full-width"
           data-intent="buyIn"
-          @click=${() =>
+          @click=${() => {
             panel.sendAction({
               action: "buyIn",
               amount: bbCount,
-            })}
+            });
+          }}
         >
           <span class="stacked"
             >Buy In ${formatAmount(stack, panel.displayBigBlind)}</span
@@ -128,6 +146,10 @@ function renderBuyIn(panel, action) {
   `;
 }
 
+/**
+ * @param {ActionPanel} panel
+ * @param {ActionMap} actionMap
+ */
 function renderSitInLeave(panel, actionMap) {
   return html`
     <div class="action-row">
@@ -137,7 +159,9 @@ function renderSitInLeave(panel, actionMap) {
               type="button"
               class="button button--muted button--full-width"
               data-intent="leave"
-              @click=${() => panel.sendAction({ action: "leave" })}
+              @click=${() => {
+                panel.sendAction({ action: "leave" });
+              }}
             >
               Leave Table
             </button>`
@@ -149,7 +173,9 @@ function renderSitInLeave(panel, actionMap) {
               type="button"
               class="button button--success button--full-width"
               data-intent="sitIn"
-              @click=${() => panel.sendAction({ action: "sitIn" })}
+              @click=${() => {
+                panel.sendAction({ action: "sitIn" });
+              }}
             >
               Sit In
             </button>`
@@ -159,6 +185,11 @@ function renderSitInLeave(panel, actionMap) {
   `;
 }
 
+/**
+ * @param {ActionPanel} panel
+ * @param {ActionMap} actionMap
+ * @param {import('../backend/poker/player-view.js').ActionBet | import('../backend/poker/player-view.js').ActionRaise} betAction
+ */
 function renderBettingSlider(panel, actionMap, betAction) {
   const { min, max, step } = betAction;
   if (panel.betAmount < min) panel.betAmount = min;
@@ -167,14 +198,18 @@ function renderBettingSlider(panel, actionMap, betAction) {
 
   return html`
     <div class="betting-panel">
-      ${renderBetPresets(panel, betAction)}
+      ${renderBetPresets(panel, betAction, (value) => {
+        panel.betAmount = value;
+      })}
       <phg-currency-slider
         .displayBigBlind=${panel.displayBigBlind}
         .value=${currentValue}
         .min=${min}
         .max=${max}
         .step=${step}
-        @value-changed=${(e) => (panel.betAmount = e.detail.value)}
+        @value-changed=${(/** @type {CustomEvent<{ value: Cents }>} */ e) => {
+          panel.betAmount = e.detail.value;
+        }}
       ></phg-currency-slider>
       ${renderWagerButtons(panel, actionMap, {
         action: betAction.action,
@@ -185,18 +220,22 @@ function renderBettingSlider(panel, actionMap, betAction) {
   `;
 }
 
+/** @param {ActionPanel} panel */
 function renderCallClockButton(panel) {
   return html`<button
     type="button"
     class="button button--warning button--full-width"
     style="--button-icon-size: 24px; --button-content-gap: var(--space-md);"
     data-intent="callClock"
-    @click=${() => panel.sendAction({ action: "callClock" })}
+    @click=${() => {
+      panel.sendAction({ action: "callClock" });
+    }}
   >
     <span class="button__icon">${ICONS.clock}</span>Call the clock
   </button>`;
 }
 
+/** @param {ActionPanel} panel */
 function renderEmoteButton(panel) {
   return html`<button
     type="button"
@@ -213,6 +252,7 @@ function renderEmoteButton(panel) {
   </button>`;
 }
 
+/** @param {ActionPanel} panel */
 function renderChatButton(panel) {
   return html`<button
     type="button"
@@ -229,6 +269,10 @@ function renderChatButton(panel) {
   </button>`;
 }
 
+/**
+ * @param {ActionPanel} panel
+ * @param {ActionMap} actionMap
+ */
 function renderSocialRow(panel, actionMap) {
   const socialButtons = [];
   if (actionMap.emote) socialButtons.push(renderEmoteButton(panel));
@@ -238,6 +282,10 @@ function renderSocialRow(panel, actionMap) {
     : undefined;
 }
 
+/**
+ * @param {ActionPanel} panel
+ * @param {ActionMap} actionMap
+ */
 function renderWaitingActions(panel, actionMap) {
   const callClock = actionMap.callClock
     ? html`<div class="action-row game-action-row">
@@ -253,6 +301,10 @@ function renderWaitingActions(panel, actionMap) {
   )}${decisions}`;
 }
 
+/**
+ * @param {ActionPanel} panel
+ * @param {ActionMap} actionMap
+ */
 function renderStart(panel, actionMap) {
   const showButtons = renderShowButtons(panel, actionMap);
   const socialRow = renderSocialRow(panel, actionMap);
@@ -263,7 +315,9 @@ function renderStart(panel, actionMap) {
         type="button"
         class="button button--primary button--full-width"
         data-intent="start"
-        @click=${() => panel.sendAction({ action: "start" })}
+        @click=${() => {
+          panel.sendAction({ action: "start" });
+        }}
       >
         Start Game
       </button>
@@ -271,6 +325,10 @@ function renderStart(panel, actionMap) {
   `;
 }
 
+/**
+ * @param {ActionPanel} panel
+ * @param {ActionMap} actionMap
+ */
 function renderForActionMap(panel, actionMap) {
   if (actionMap.buyIn) return renderBuyIn(panel, actionMap.buyIn);
   if (actionMap.rebuy) return renderRebuyDecision(panel);
@@ -282,6 +340,7 @@ function renderForActionMap(panel, actionMap) {
   return renderWaitingActions(panel, actionMap);
 }
 
+/** @param {ActionPanel} panel */
 function renderWithoutActions(panel) {
   if (panel.seatIndex === undefined && !panel.canSit)
     return renderWatching(panel);
@@ -290,13 +349,14 @@ function renderWithoutActions(panel) {
   return html`<span class="waiting">Waiting for your turn...</span>`;
 }
 
+/** @param {ActionPanel} panel */
 function renderTournamentResult(panel) {
   if (panel.isWinner) {
     return html`<span class="waiting tournament-result winner"
       >You've won!</span
     >`;
   }
-  if ((panel.bustedPosition ?? undefined) !== undefined) {
+  if (panel.bustedPosition !== undefined) {
     return html`<span class="waiting tournament-result"
       >You finished in ${formatPosition(panel.bustedPosition)} place</span
     >`;
@@ -304,6 +364,7 @@ function renderTournamentResult(panel) {
   return;
 }
 
+/** @param {ActionPanel} panel */
 export function renderActionPanel(panel) {
   const tournamentResult = renderTournamentResult(panel);
   if (tournamentResult) return tournamentResult;
@@ -319,6 +380,6 @@ export function renderActionPanel(panel) {
   }
 
   const feedback = renderWaitingFeedback(panel);
-  if (!panel.actions?.length) return feedback || renderWithoutActions(panel);
+  if (!panel.actions.length) return feedback || renderWithoutActions(panel);
   return html`${feedback}${renderForActionMap(panel, buildActionMap(panel.actions))}`;
 }

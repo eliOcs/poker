@@ -5,7 +5,12 @@ import { armChangedButtons } from "./action-panel-arming.js";
 import "./currency-slider.js";
 import "./card.js";
 
-class ActionPanel extends LitElement {
+/**
+ * @typedef {import('../backend/poker/types.js').Cents} Cents
+ * @typedef {"buyIn" | "betting" | "other"} ActionContext
+ */
+
+export class ActionPanel extends LitElement {
   createRenderRoot() {
     return this;
   }
@@ -40,29 +45,45 @@ class ActionPanel extends LitElement {
 
   constructor() {
     super();
+    /** @type {import('../backend/poker/player-view.js').PlayerAction[]} */
     this.actions = [];
+    /** @type {import('../backend/poker/seat-index.js').SeatIndex|undefined} */
     this.seatIndex = undefined;
+    /** @type {Cents} */
     this.betAmount = 0;
+    /** @type {Cents} */
     this.smallBlind = 1;
+    /** @type {Cents} */
     this.bigBlind = 1;
+    /** @type {Cents} */
     this.displayBigBlind = 0;
     this.seatedCount = 0;
+    /** @type {number|undefined} */
     this.bustedPosition = undefined;
     this.isWinner = false;
     this.canSit = false;
+    /** @type {Cents} */
     this.buyIn = 0;
+    /** @type {Cents} */
     this.totalPot = 0;
+    /** @type {import('../backend/poker/game.js').Phase} */
     this.phase = "preflop";
+    /** @type {import('../backend/poker/pre-action.js').PreAction|undefined} */
     this.preAction = undefined;
+    /** @type {import('../backend/decision-feedback.js').DecisionFeedback|undefined} */
     this.decisionFeedback = undefined;
+    /** @type {Cents} */
     this.currentBet = 0;
+    /** @type {Cents} */
     this.myBet = 0;
+    /** @type {import("./app.js").App["gameConnectionStatus"]} */
     this.connectionStatus = "connected";
     this.actionPending = false;
     this.isGuest = false;
     this.requiresRegistration = false;
     this.registerLabel = "";
     this.tickMs = 1000;
+    /** @type {ActionContext|undefined} */
     this._lastActionType = undefined;
     armChangedButtons(this);
   }
@@ -71,10 +92,12 @@ class ActionPanel extends LitElement {
     return getChipDenomination(this.smallBlind, this.bigBlind);
   }
 
+  /** @param {import('lit').PropertyValues<ActionPanel>} changedProperties */
   updated(changedProperties) {
     if (changedProperties.has("actions")) {
       // Detect action type to reset betAmount when context changes
       const actionTypes = this.actions.map((a) => a.action);
+      /** @type {ActionContext} */
       const currentType = actionTypes.includes("buyIn")
         ? "buyIn"
         : actionTypes.includes("bet") || actionTypes.includes("raise")

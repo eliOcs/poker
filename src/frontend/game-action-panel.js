@@ -4,13 +4,15 @@ import { findOwnSeat } from "./seat-utils.js";
 
 /** @typedef {import("../backend/poker/player-view.js").PlayerView} PlayerView */
 
+/** @param {import('./index.js').Game} host */
 function registerTournament(host) {
   host.dispatchEvent(
     new CustomEvent(host.user?.email ? "mtt-action" : "navigate", {
       detail: host.user?.email
         ? { action: "register" }
         : {
-            path: `${getMttPath(host.tournamentId)}?action=register&modal=sign-up`,
+            // Only MTT tables, which know their tournament, offer registration.
+            path: `${getMttPath(/** @type {string} */ (host.tournamentId))}?action=register&modal=sign-up`,
             allowMttLobby: true,
           },
       bubbles: true,

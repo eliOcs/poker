@@ -235,12 +235,20 @@ describe("Player View", function () {
       g.seats[0].muckDecision = { remainingTicks: 5 };
 
       const view = playerView(g, p1);
-      const p1Actions = view.seats[0].actions;
 
-      assert.ok(p1Actions.some((a) => a.action === "showCard1"));
-      assert.ok(p1Actions.some((a) => a.action === "showCard2"));
-      assert.ok(p1Actions.some((a) => a.action === "showBothCards"));
-      assert.ok(p1Actions.some((a) => a.action === "muck"));
+      assert.deepEqual(
+        view.seats[0].actions.filter((a) =>
+          ["muck", "showCard1", "showCard2", "showBothCards"].includes(
+            a.action,
+          ),
+        ),
+        [
+          { action: "muck" },
+          { action: "showCard1", cards: ["As"] },
+          { action: "showCard2", cards: ["Kh"] },
+          { action: "showBothCards", cards: ["As", "Kh"] },
+        ],
+      );
 
       g.hand.phase = "preflop";
       g.seats[0].totalInvested = 0;

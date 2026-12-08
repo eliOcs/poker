@@ -159,26 +159,6 @@ describe("phg-action-panel", () => {
       expect(buyInButton.textContent).to.include("$2,500");
     });
 
-    it("uses fallback values for buyIn when action properties missing", async () => {
-      element.game = createMockGameWithBuyIn();
-      // Remove optional properties to test fallbacks
-      element.game.seats[0].actions = [{ action: "buyIn" }];
-      await element.updateComplete;
-
-      const actionPanel = element.querySelector("phg-action-panel");
-      await actionPanel.updateComplete;
-
-      const slider = await getCurrencySliderRange(actionPanel);
-      expect(slider).to.exist;
-      // fallback: min=20 BB * 5000 cents = 100000, max=100 BB * 5000 cents = 500000
-      expect(slider.min).to.equal("100000");
-      expect(slider.max).to.equal("500000");
-
-      const buyInButton = findButtonByText(actionPanel, "Buy In");
-      // fallback: default=80 BB * $50 = $4,000
-      expect(buyInButton.textContent).to.include("$4,000");
-    });
-
     it("renders Check button", async () => {
       element.game = createMockGameAtFlop();
       await element.updateComplete;
