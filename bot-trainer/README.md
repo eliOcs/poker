@@ -143,6 +143,7 @@ include `jscpd` duplication checks):
 - **C++**: `clang-format`, `clang-tidy`, strict C++17 warnings (`-Werror`), and
   native tests under AddressSanitizer and UndefinedBehaviorSanitizer.
 - **Coverage**: `pytest --cov` enforces 100% Python line and branch coverage
-  (including subprocesses via `patch = ["subprocess"]`). On CPU-only hosts
-  without CUDA (such as CI), `scripts/validate.sh` excludes only `# cuda-only`
-  blocks while holding 100% coverage on every CPU-reachable path.
+  (including subprocesses via `patch = ["subprocess"]`), and `gcov` enforces
+  100% C++ line and function coverage on `src/deepcfr/native/`. On CPU-only
+  hosts without CUDA (such as CI), `scripts/validate.sh` excludes only
+  `# cuda-only` blocks while holding 100% coverage on every CPU-reachable path.

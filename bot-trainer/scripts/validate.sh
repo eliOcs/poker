@@ -65,3 +65,5 @@ CUDA_VISIBLE_DEVICES="" DEEPCFR_NATIVE_SANITIZE=1 \
   ASAN_OPTIONS=detect_leaks=0 \
   "$venv_bin/pytest" -q -s tests/test_native_parity.py \
     "tests/test_train_resume.py::test_stop_before_first_checkpoint_and_resume_matches_uninterrupted_run[True]"
+
+"$venv_bin/python" scripts/check_cpp_coverage.py tests/test_native_parity.py

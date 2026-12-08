@@ -102,7 +102,7 @@ inline RankGroups group_ranks(const int rc[13]) {
 }
 
 inline int highest_rank_in(int mask) {
-  for (int r = 12; r >= 0; --r) {
+  for (int r = 12; r > 0; --r) {
     if (((mask >> r) & 1) != 0) return r;
   }
   return 0;

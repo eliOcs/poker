@@ -50,11 +50,15 @@ constexpr float PREFLOP_EQUITY_6MAX[169] = {
 };
 
 inline int highest_unseen_card_of_suit(const uint8_t on_board[52], int suit) {
+  int best = suit;
   for (int r = 12; r >= 0; --r) {
     const int cid = (r << 2) | suit;
-    if (on_board[cid] == 0u) return cid;
+    if (on_board[cid] == 0u) {
+      best = cid;
+      break;
+    }
   }
-  std::abort();
+  return best;
 }
 
 inline float log_bb(float v) {

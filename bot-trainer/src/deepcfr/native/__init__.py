@@ -51,23 +51,21 @@ _BUILD = _SANITIZED_BUILD if os.environ.get("DEEPCFR_NATIVE_SANITIZE") == "1" el
 _LIB_PATH = _DIR / _BUILD.lib_name
 _lib: ctypes.CDLL | None = None
 
-_INFER_CB_TYPE = ctypes.CFUNCTYPE(
-    ctypes.c_int32,
-    ctypes.c_int32,
-    ctypes.POINTER(ctypes.c_float),
-    ctypes.POINTER(ctypes.c_uint8),
-    ctypes.POINTER(ctypes.c_float),
-)
+_F32_PTR = ctypes.POINTER(ctypes.c_float)
+_U8_PTR = ctypes.POINTER(ctypes.c_uint8)
+_I32_PTR = ctypes.POINTER(ctypes.c_int32)
+_I64_PTR = ctypes.POINTER(ctypes.c_int64)
+_INFER_CB_TYPE = ctypes.CFUNCTYPE(ctypes.c_int32, ctypes.c_int32, _F32_PTR, _U8_PTR, _F32_PTR)
 _WAVE_CB_TYPE = ctypes.CFUNCTYPE(
     ctypes.c_int32,
     ctypes.c_int64,
-    ctypes.POINTER(ctypes.c_float),
-    ctypes.POINTER(ctypes.c_uint8),
-    ctypes.POINTER(ctypes.c_float),
+    _F32_PTR,
+    _U8_PTR,
+    _F32_PTR,
     ctypes.c_int64,
-    ctypes.POINTER(ctypes.c_float),
-    ctypes.POINTER(ctypes.c_uint8),
-    ctypes.POINTER(ctypes.c_float),
+    _F32_PTR,
+    _U8_PTR,
+    _F32_PTR,
 )
 _SampleTriplet = tuple[np.ndarray, np.ndarray, np.ndarray]
 
@@ -130,26 +128,27 @@ class _TraversalParams(ctypes.Structure):
     )
 
 
+def _resolve_library_path() -> Path:
+    override = os.environ.get("DEEPCFR_NATIVE_LIB")
+    if override:
+        path = Path(override).resolve()
+        if not path.is_file():
+            raise FileNotFoundError(f"DEEPCFR_NATIVE_LIB does not exist: {path}")
+        return path
+    return build_native(force=False)
+
+
 def get_native_lib() -> ctypes.CDLL:
     global _lib
     if _lib is not None:
         return _lib
-    so_path = build_native(force=False)
+    so_path = _resolve_library_path()
     lib = ctypes.CDLL(str(so_path))
 
-    lib.eval_7cards_c.argtypes = [
-        ctypes.POINTER(ctypes.c_int32),
-        ctypes.c_int32,
-        ctypes.POINTER(ctypes.c_int32),
-    ]
+    lib.eval_7cards_c.argtypes = [_I32_PTR, ctypes.c_int32, _I32_PTR]
     lib.eval_7cards_c.restype = None
 
-    lib.hand_strength_pct_c.argtypes = [
-        ctypes.c_int32,
-        ctypes.c_int32,
-        ctypes.POINTER(ctypes.c_int32),
-        ctypes.c_int32,
-    ]
+    lib.hand_strength_pct_c.argtypes = [ctypes.c_int32, ctypes.c_int32, _I32_PTR, ctypes.c_int32]
     lib.hand_strength_pct_c.restype = ctypes.c_float
 
     lib.traversal_params_size_c.argtypes = []
@@ -168,23 +167,24 @@ def get_native_lib() -> ctypes.CDLL:
         ctypes.POINTER(_TraversalParams),
         _INFER_CB_TYPE,
         _WAVE_CB_TYPE,
-        ctypes.POINTER(ctypes.c_int64),
-        ctypes.POINTER(ctypes.c_int64),
-        ctypes.POINTER(ctypes.c_int64),
+        _I64_PTR,
+        _I64_PTR,
+        _I64_PTR,
     ]
     lib.stream_traversals_c.restype = ctypes.c_int32
 
+    f32_pptr, u8_pptr = ctypes.POINTER(_F32_PTR), ctypes.POINTER(_U8_PTR)
     lib.get_batch_result_c.argtypes = [
         ctypes.c_void_p,
-        ctypes.POINTER(ctypes.c_int64),
-        ctypes.POINTER(ctypes.c_int64),
-        ctypes.POINTER(ctypes.POINTER(ctypes.c_float)),
-        ctypes.POINTER(ctypes.POINTER(ctypes.c_uint8)),
-        ctypes.POINTER(ctypes.POINTER(ctypes.c_float)),
-        ctypes.POINTER(ctypes.c_int64),
-        ctypes.POINTER(ctypes.POINTER(ctypes.c_float)),
-        ctypes.POINTER(ctypes.POINTER(ctypes.c_uint8)),
-        ctypes.POINTER(ctypes.POINTER(ctypes.c_float)),
+        _I64_PTR,
+        _I64_PTR,
+        f32_pptr,
+        u8_pptr,
+        f32_pptr,
+        _I64_PTR,
+        f32_pptr,
+        u8_pptr,
+        f32_pptr,
     ]
     lib.get_batch_result_c.restype = None
 
@@ -243,6 +243,14 @@ _MAX_STACK_BB = float(_MAX_INT32 // (16 * BIG_BLIND))
 _STACK_MODE_TO_INT: dict[StackMode, int] = {"fixed": 0, "variable": 1}
 
 
+def _empty_sample_triplet() -> _SampleTriplet:
+    return (
+        np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
+        np.empty((0, NUM_ACTIONS), dtype=np.bool_),
+        np.empty((0, NUM_ACTIONS), dtype=np.float32),
+    )
+
+
 def _view_sample_triplet(
     n: int,
     feats_ptr: CPointer[ctypes.c_float],
@@ -252,11 +260,7 @@ def _view_sample_triplet(
     copy: bool,
 ) -> _SampleTriplet:
     if n <= 0:
-        return (
-            np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
-            np.empty((0, NUM_ACTIONS), dtype=np.bool_),
-            np.empty((0, NUM_ACTIONS), dtype=np.float32),
-        )
+        return _empty_sample_triplet()
     f = np.ctypeslib.as_array(feats_ptr, shape=(n, NLHE_FEATURE_DIM))
     m = np.ctypeslib.as_array(masks_ptr, shape=(n, NUM_ACTIONS)).view(np.bool_)
     v = np.ctypeslib.as_array(vals_ptr, shape=(n, NUM_ACTIONS))
@@ -417,16 +421,8 @@ def _collect_native_traversals(
 
     try:
         n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
-        adv_f, adv_m, adv_r = (
-            ctypes.POINTER(ctypes.c_float)(),
-            ctypes.POINTER(ctypes.c_uint8)(),
-            ctypes.POINTER(ctypes.c_float)(),
-        )
-        strat_f, strat_m, strat_p = (
-            ctypes.POINTER(ctypes.c_float)(),
-            ctypes.POINTER(ctypes.c_uint8)(),
-            ctypes.POINTER(ctypes.c_float)(),
-        )
+        adv_f, adv_m, adv_r = _F32_PTR(), _U8_PTR(), _F32_PTR()
+        strat_f, strat_m, strat_p = _F32_PTR(), _U8_PTR(), _F32_PTR()
         lib.get_batch_result_c(
             handle,
             ctypes.byref(n_nodes),
@@ -447,14 +443,6 @@ def _collect_native_traversals(
         )
     finally:
         lib.free_batch_result_c(handle)
-
-
-def _empty_sample_triplet() -> _SampleTriplet:
-    return (
-        np.empty((0, NLHE_FEATURE_DIM), dtype=np.float32),
-        np.empty((0, NUM_ACTIONS), dtype=np.bool_),
-        np.empty((0, NUM_ACTIONS), dtype=np.float32),
-    )
 
 
 def _invoke_native_traversals(

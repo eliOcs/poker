@@ -20,25 +20,9 @@ enum class Street : uint8_t {
   River = 3,
 };
 
-inline int street_index(Street s) {
-  switch (s) {
-    case Street::Preflop: return 0;
-    case Street::Flop: return 1;
-    case Street::Turn: return 2;
-    case Street::River: return 3;
-  }
-  std::abort();
-}
+inline int street_index(Street s) { return static_cast<int>(s); }
 
-inline Street next_street(Street s) {
-  switch (s) {
-    case Street::Preflop: return Street::Flop;
-    case Street::Flop: return Street::Turn;
-    case Street::Turn: return Street::River;
-    case Street::River: std::abort();
-  }
-  std::abort();
-}
+inline Street next_street(Street s) { return static_cast<Street>(static_cast<uint8_t>(s) + 1); }
 
 constexpr std::array<int, 4> VISIBLE_BOARD_CARDS = {0, 3, 4, 5};
 

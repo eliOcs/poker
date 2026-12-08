@@ -384,6 +384,6 @@ def test_native_loader_rejects_mismatched_params_abi(tmp_path, monkeypatch) -> N
     )
     subprocess.run(["g++", "-shared", "-fPIC", str(stub_cpp), "-o", str(stub_so)], check=True)
     monkeypatch.setattr(native, "_lib", None)
-    monkeypatch.setattr(native, "_LIB_PATH", stub_so)
+    monkeypatch.setenv("DEEPCFR_NATIVE_LIB", str(stub_so))
     with pytest.raises(RuntimeError, match="TraversalParams is 1 bytes"):
         native.get_native_lib()

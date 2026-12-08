@@ -46,7 +46,7 @@ AbstractAction sample_legal_action(const uint8_t mask[NUM_ACTIONS], const float 
   const double total = validate_legal_probs(mask, probs, last_pos);
   const double u = rng.next_f64() * total;
   double cum = 0.0;
-  for (int a = 0; a < NUM_ACTIONS; ++a) {
+  for (int a = 0; a < last_pos; ++a) {
     if ((mask[a] == 0u) || probs[a] <= 0.0f) continue;
     cum += static_cast<double>(probs[a]);
     if (u < cum) return ALL_ABSTRACT_ACTIONS[a];
@@ -155,10 +155,9 @@ inline void spawn_chance_children(int32_t chance_nid, ChanceSplitKind kind, cons
       const BoardRunouts& br = deal.rivers[base_st.board_idx];
       if (b == 0) {
         bnode.state.river = br.primary;
-      } else if (br.alternate) {
-        bnode.state.river = *br.alternate;
       } else {
-        std::abort();
+        if (!br.alternate) std::abort();
+        bnode.state.river = *br.alternate;
       }
     }
     const int32_t bid = static_cast<int32_t>(nodes.size());
@@ -505,7 +504,6 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
 int64_t traversal_params_size_c() { return sizeof(TraversalParams); }
 
 void* run_traversals_c(const TraversalParams* params, InferCallback infer_cb) {
-  if (params == nullptr) return nullptr;
   auto res = std::make_unique<BatchResult>();
   int64_t total_adv = 0;
   int64_t total_strat = 0;
@@ -515,10 +513,6 @@ void* run_traversals_c(const TraversalParams* params, InferCallback infer_cb) {
 
 int32_t stream_traversals_c(const TraversalParams* params, InferCallback infer_cb, WaveCallback wave_cb,
                             int64_t* out_nodes, int64_t* out_adv_n, int64_t* out_strat_n) {
-  if (params == nullptr || wave_cb == nullptr || out_nodes == nullptr || out_adv_n == nullptr ||
-      out_strat_n == nullptr) {
-    return 1;
-  }
   BatchResult wave_res{};
   int64_t total_adv = 0;
   int64_t total_strat = 0;

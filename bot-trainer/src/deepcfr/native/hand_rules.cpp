@@ -181,22 +181,12 @@ int sum_sampled_runouts(const HandState& st, const DealData& deal, const LiveSea
 }
 
 int sum_runouts(const HandState& st, const DealData& deal, const LiveSeats& live, double sum_payoffs[NUM_SEATS]) {
-  switch (st.street) {
-    case Street::Preflop:
-    case Street::Flop: return sum_sampled_runouts(st, deal, live, sum_payoffs);
-    case Street::Turn: return sum_every_river(st, deal, live, sum_payoffs);
-    case Street::River: break;
-  }
-  std::abort();
+  if (st.street == Street::Turn) return sum_every_river(st, deal, live, sum_payoffs);
+  return sum_sampled_runouts(st, deal, live, sum_payoffs);
 }
 
 void finish_allin_raoblackwell(HandState& st, const DealData& deal) {
   const LiveSeats live = live_seats(st);
-  if (live.count <= 1 || st.street == Street::River) {
-    finish_hand(st, deal);
-    return;
-  }
-
   double sum_payoffs[NUM_SEATS] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   const int num_runouts = sum_runouts(st, deal, live, sum_payoffs);
   TerminalPhase term{};
@@ -416,7 +406,6 @@ void apply_abstract_action(HandState& st, const DealData& deal, AbstractAction a
       apply_raise_action(st, s, active, act, amounts, pot_before);
       break;
     }
-    default: std::abort();
   }
 
   if (count_live(st) <= 1) {
