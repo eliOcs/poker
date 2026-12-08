@@ -137,20 +137,43 @@ include_external_packages = false
 [[tool.importlinter.contracts]]
 name = "Deep CFR layered architecture"
 type = "layers"
+containers = ["deepcfr"]
+exhaustive = true
 layers = [
-    "deepcfr.cli",
-    "deepcfr.cli_train",
-    "deepcfr.cli_args",
-    "deepcfr.arena | deepcfr.offtree_eval",
-    "deepcfr.export | deepcfr.serve",
-    "deepcfr.trainer_nlhe | deepcfr.trainer_leduc",
-    "deepcfr.policy | deepcfr.batched_traversal | deepcfr.training_reservoirs | deepcfr.sdcfr_distill",
-    "deepcfr.nlhe_train_config",
-    "deepcfr.train_state | deepcfr.native",
-    "deepcfr.networks | deepcfr.evaluator | deepcfr.preflop_bench",
-    "deepcfr.scripted_opponents",
-    "deepcfr.features | deepcfr.gpu_cfr | deepcfr.reservoir",
-    "deepcfr.games",
+    "cli",
+    "cli_train",
+    "cli_args",
+    "arena | offtree_eval",
+    "export | serve",
+    "trainer_nlhe | trainer_leduc",
+    "policy | batched_traversal | training_reservoirs | sdcfr_distill",
+    "nlhe_train_config",
+    "train_state | native",
+    "networks | evaluator | preflop_bench",
+    "scripted_opponents",
+    "features | gpu_cfr | reservoir",
+    "games",
+]
+
+[[tool.importlinter.contracts]]
+name = "Games package layered architecture"
+type = "layers"
+containers = ["deepcfr.games"]
+exhaustive = true
+layers = [
+    "nlhe6max | preflop_equity",
+    "nlhe6max_state",
+    "abstraction | cards | leduc",
+]
+
+[[tool.importlinter.contracts]]
+name = "GPU-CFR package layered architecture"
+type = "layers"
+containers = ["deepcfr.gpu_cfr"]
+exhaustive = true
+layers = [
+    "exploitability | solver",
+    "compiler",
 ]
 
 [tool.uv.sources]

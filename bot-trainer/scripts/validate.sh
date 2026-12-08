@@ -16,6 +16,7 @@ fi
 "$venv_bin/deptry" src
 "$venv_bin/vulture"
 "$venv_bin/lint-imports"
+"$venv_bin/python" scripts/check_orphans.py
 "$venv_bin/python" scripts/check_file_length.py
 
 "$venv_bin/clang-format" --dry-run --Werror src/deepcfr/native/*.cpp src/deepcfr/native/*.hpp

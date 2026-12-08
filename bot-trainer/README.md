@@ -138,7 +138,8 @@ include `jscpd` duplication checks):
 
 - **Python**: Ruff (formatting, linting, complexity), Basedpyright (type
   checking), Vulture and deptry (dead code and unused dependencies),
-  import-linter (layer boundaries), and file-length limits.
+  import-linter (exhaustive layer boundaries), orphan-module checks, and
+  file-length limits.
 - **C++**: `clang-format`, `clang-tidy`, strict C++17 warnings (`-Werror`), and
   native tests under AddressSanitizer and UndefinedBehaviorSanitizer.
 - **Coverage**: `pytest --cov` enforces 100% Python line and branch coverage
