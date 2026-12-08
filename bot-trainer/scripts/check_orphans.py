@@ -51,7 +51,7 @@ def _enqueue_neighbors(
 
 
 def main() -> int:
-    graph = grimp.build_graph(ROOT_PACKAGE)
+    graph = grimp.build_graph(ROOT_PACKAGE, cache_dir=None)
     imports_by_module = {
         module: graph.find_modules_directly_imported_by(module) for module in graph.modules
     }

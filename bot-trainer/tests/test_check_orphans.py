@@ -51,12 +51,14 @@ def test_find_orphan_modules_rejects_unknown_entry_point() -> None:
 def test_script_exits_zero_for_live_package_and_nonzero_on_orphan(tmp_path: Path) -> None:
     live = subprocess.run(
         [sys.executable, str(SCRIPT_PATH)],
+        cwd=tmp_path,
         capture_output=True,
         text=True,
         check=False,
     )
     assert live.returncode == 0
     assert live.stderr == ""
+    assert not (tmp_path / ".grimp_cache").exists()
 
     pkg = tmp_path / "deepcfr"
     pkg.mkdir()
