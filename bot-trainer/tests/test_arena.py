@@ -135,8 +135,20 @@ def test_arena_protocol_validation_preflop_mapping_and_runaway_guard(
     with pytest.raises(RuntimeError, match="exited before ready"):
         SubprocessEnginePlayer(sys.executable, ["-c", "import sys; sys.exit(1)"])
 
+    bad_ready_pid_file = tmp_path / "bad_ready.pid"
     with pytest.raises(RuntimeError, match="Expected ready message"):
-        SubprocessEnginePlayer(sys.executable, ["-c", "print('{\"ready\": false}', flush=True)"])
+        SubprocessEnginePlayer(
+            sys.executable,
+            [
+                "-c",
+                "import os, pathlib, sys; "
+                "pathlib.Path(sys.argv[1]).write_text(str(os.getpid())); "
+                "print('{\"ready\": false}', flush=True); sys.stdin.readline()",
+                str(bad_ready_pid_file),
+            ],
+        )
+    with pytest.raises(ProcessLookupError):
+        os.kill(int(bad_ready_pid_file.read_text()), 0)
 
     with (
         SubprocessEnginePlayer(

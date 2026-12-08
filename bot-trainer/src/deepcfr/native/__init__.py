@@ -338,7 +338,8 @@ def _infer_callback(
                 )
             np.copyto(probs_out, probs_arr, casting="no")
             return 0
-        except BaseException as exc:
+        # Exceptions cannot unwind across the C++ ctypes callback boundary; callers re-raise.
+        except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
             return 1
 
@@ -364,7 +365,8 @@ def _wave_callback(
                 _view_sample_triplet(int(strat_n), strat_f, strat_m, strat_p, copy=False),
             )
             return 0
-        except BaseException as exc:
+        # Exceptions cannot unwind across the C++ ctypes callback boundary; callers re-raise.
+        except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
             return 1
 

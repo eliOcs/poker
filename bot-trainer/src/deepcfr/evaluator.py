@@ -167,8 +167,7 @@ def _choose_round_actions[ActT](
     chosen: dict[int, ActT] = {}
     for agent, turns in batches:
         acts = agent.act_batch([rnd.active[pos][2] for pos in turns], rng)
-        for pos, act in zip(turns, acts, strict=True):
-            chosen[pos] = act
+        chosen.update(zip(turns, acts, strict=True))
     return [chosen[pos] for pos in range(len(rnd.active))]
 
 

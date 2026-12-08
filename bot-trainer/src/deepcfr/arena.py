@@ -151,18 +151,30 @@ class SubprocessEnginePlayer:
             bufsize=1,
         )
         self._next_id = 0
-        assert self._proc.stdout is not None and self._proc.stdin is not None
-        ready_line = self._proc.stdout.readline()
-        if not ready_line:
-            err = self._proc.stderr.read() if self._proc.stderr else ""
-            raise RuntimeError(f"Bot engine exited before ready: {err}")
-        msg = json.loads(ready_line)
-        if not isinstance(msg, dict) or msg.get("ready") is not True:
-            raise RuntimeError(f"Expected ready message, got: {msg}")
+        assert (
+            self._proc.stdout is not None
+            and self._proc.stdin is not None
+            and self._proc.stderr is not None
+        )
+        try:
+            ready_line = self._proc.stdout.readline()
+            if not ready_line:
+                err = self._proc.stderr.read()
+                raise RuntimeError(f"Bot engine exited before ready: {err}")
+            msg = json.loads(ready_line)
+            if not isinstance(msg, dict) or msg.get("ready") is not True:
+                raise RuntimeError(f"Expected ready message, got: {msg}")
+        except BaseException:
+            self.close()
+            raise
 
     def close(self) -> None:
+        assert (
+            self._proc.stdin is not None
+            and self._proc.stdout is not None
+            and self._proc.stderr is not None
+        )
         if self._proc.poll() is None:
-            assert self._proc.stdin is not None
             with contextlib.suppress(BrokenPipeError):
                 self._proc.stdin.close()
             try:
@@ -170,6 +182,8 @@ class SubprocessEnginePlayer:
             except subprocess.TimeoutExpired:
                 self._proc.kill()
                 self._proc.wait()
+        for pipe in (self._proc.stdin, self._proc.stdout, self._proc.stderr):
+            pipe.close()
 
     def __enter__(self) -> SubprocessEnginePlayer:
         return self

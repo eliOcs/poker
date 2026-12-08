@@ -34,6 +34,7 @@ packages = ["src/deepcfr"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src"]
+filterwarnings = ["error"]
 
 [tool.coverage.run]
 branch = true
@@ -56,7 +57,26 @@ target-version = "py312"
 line-length = 100
 
 [tool.ruff.lint]
-select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4", "C90", "PIE", "PT", "RUF", "ARG"]
+select = [
+    "E",
+    "F",
+    "W",
+    "I",
+    "B",
+    "UP",
+    "SIM",
+    "C4",
+    "C90",
+    "PIE",
+    "PT",
+    "RUF",
+    "ARG",
+    "PGH003",
+    "PGH004",
+    "BLE001",
+    "NPY",
+    "PERF",
+]
 # E501: line length is left to the formatter. PT011: tests assert the exception
 # type, not its wording. PT018: composite asserts read as one behavior. UP013:
 # functional TypedDicts keep vulture from flagging their keys.

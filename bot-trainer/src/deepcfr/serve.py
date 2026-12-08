@@ -285,7 +285,8 @@ def run_serve_loop(
                 ):
                     req_id = raw_id
             resp = decide_request(policy, req)
-        except Exception as exc:
+        # JSON-lines RPC boundary: surface any request error in the protocol response.
+        except Exception as exc:  # noqa: BLE001
             resp = {"id": req_id, "error": str(exc)}
         stdout.write(json.dumps(resp, allow_nan=False) + "\n")
         stdout.flush()
