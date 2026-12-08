@@ -7,6 +7,7 @@
  * @returns {() => void} Toggles the drawer independently of the media query.
  */
 export function configureResponsiveDrawer(host, query) {
+  /** @param {MediaQueryListEvent} event */
   const onMediaChange = (event) => {
     host._drawerOpen = event.matches;
   };

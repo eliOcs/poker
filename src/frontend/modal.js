@@ -1,6 +1,11 @@
 import { html, LitElement } from "lit";
 import { ICONS } from "./icons.js";
 
+/**
+ * @param {string} title
+ * @param {() => void} onClose
+ * @param {unknown} content
+ */
 export function renderModal(title, onClose, content) {
   return html`<phg-modal
     .title=${title}

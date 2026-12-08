@@ -60,7 +60,7 @@ function drawerItemClass(active = false) {
 }
 
 /**
- * @param {(() => any)|undefined|undefined} fn
+ * @param {(() => unknown)|undefined} fn
  * @returns {() => void}
  */
 function handleAction(fn) {
@@ -71,7 +71,7 @@ function handleAction(fn) {
 }
 
 /**
- * @param {any} user
+ * @param {import('../backend/game-routes.js').UserResponse | undefined} user
  * @param {() => void} onOpenSignIn
  * @param {() => void} onOpenSignUp
  * @returns {import("lit").TemplateResult}
@@ -162,7 +162,7 @@ export function renderHistoryItem(historyPath) {
  * @typedef {object} MttNavigationDrawerParams
  * @property {boolean} open
  * @property {() => void} onToggle
- * @property {any} user
+ * @property {import('../backend/game-routes.js').UserResponse | undefined} user
  * @property {boolean} [lobbyActive]
  * @property {(() => void)|undefined} [onOpenLobby]
  * @property {Array<{ label: string, active?: boolean, isCurrentPlayerTable?: boolean, onOpen: () => void }>} [tableItems]

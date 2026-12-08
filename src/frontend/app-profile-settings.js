@@ -34,7 +34,9 @@ export function renderProfileSettingsModal(app) {
     },
     html`<form
       class="settings-content"
-      @submit=${(event) => {
+      @submit=${(
+        /** @type {SubmitEvent & { currentTarget: HTMLFormElement }} */ event,
+      ) => {
         event.preventDefault();
         void saveProfileSettings(app, event.currentTarget);
       }}
@@ -48,7 +50,9 @@ export function renderProfileSettingsModal(app) {
         maxlength="20"
         autofocus
         .value=${app._settingsName}
-        @input=${(event) => {
+        @input=${(
+          /** @type {InputEvent & { currentTarget: HTMLInputElement }} */ event,
+        ) => {
           app._settingsName = event.currentTarget.value;
         }}
       />

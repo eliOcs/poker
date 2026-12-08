@@ -2,7 +2,27 @@ import { html, LitElement } from "lit";
 import { renderAppNavigationDrawer } from "./app-navigation-drawer.js";
 import "./navigation-drawer.js";
 
-class AppShell extends LitElement {
+/** @type {Map<string, import('./app-navigation-drawer.js').DrawerItem>} */
+const DRAWER_ITEM_BY_PATH = new Map([
+  ["/", "play"],
+  ["/mtt", "tournaments"],
+  ["/release-notes", "releaseNotes"],
+  ["/about", "about"],
+]);
+
+/**
+ * @param {string} path
+ * @param {import('../backend/game-routes.js').UserResponse | undefined} user
+ */
+function getActiveDrawerItem(path, user) {
+  if (user?.id && (path === `/players/${user.id}` || path === "/avatar")) {
+    return "account";
+  }
+  if (path === "/learn" || path.startsWith("/learn/")) return "learn";
+  return DRAWER_ITEM_BY_PATH.get(path);
+}
+
+export class AppShell extends LitElement {
   static get properties() {
     return {
       user: { type: Object },
@@ -15,11 +35,17 @@ class AppShell extends LitElement {
 
   constructor() {
     super();
+    /** @type {import('../backend/game-routes.js').UserResponse | undefined} */
     this.user = undefined;
     this.path = "/";
+    /** @type {unknown} */
     this.content = "";
+    /** @type {((shell: AppShell) => unknown) | undefined} */
     this.navigationRenderer = undefined;
     this.drawerOpen = false;
+    /** @type {MediaQueryList | undefined} */
+    this._mql = undefined;
+    /** @param {MediaQueryListEvent} event */
     this._onMediaChange = (event) => {
       this.drawerOpen = event.matches;
     };
@@ -41,6 +67,7 @@ class AppShell extends LitElement {
     this._mql?.removeEventListener("change", this._onMediaChange);
   }
 
+  /** @param {import('lit').PropertyValues<AppShell>} changedProperties */
   willUpdate(changedProperties) {
     if (changedProperties.has("path")) this._closeMobileDrawer();
   }
@@ -69,26 +96,12 @@ class AppShell extends LitElement {
   }
 
   render() {
-    const playActive = this.path === "/";
-    const aboutActive = this.path === "/about";
-    const tournamentsActive = this.path === "/mtt";
-    const learnActive =
-      this.path === "/learn" || this.path.startsWith("/learn/");
-    const releaseNotesActive = this.path === "/release-notes";
-    const accountActive =
-      !!this.user?.id &&
-      (this.path === `/players/${this.user.id}` || this.path === "/avatar");
     const navigation = this.navigationRenderer
       ? this.navigationRenderer(this)
-      : renderAppNavigationDrawer({
-          view: this,
-          playActive,
-          aboutActive,
-          tournamentsActive,
-          learnActive,
-          releaseNotesActive,
-          accountActive,
-        });
+      : renderAppNavigationDrawer(
+          this,
+          getActiveDrawerItem(this.path, this.user),
+        );
 
     return html`<div class="app-shell-layout">
       ${navigation}

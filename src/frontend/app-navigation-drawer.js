@@ -34,43 +34,52 @@ function drawerItemClass(active) {
   return active ? "drawer-item active" : "drawer-item";
 }
 
-export function renderAppNavigationDrawer({
-  view,
-  playActive,
-  aboutActive = false,
-  tournamentsActive = false,
-  learnActive = false,
-  releaseNotesActive = false,
-  accountActive = false,
-}) {
+/**
+ * @typedef {import('./app-shell.js').AppShell} AppShell
+ * @typedef {"play" | "tournaments" | "learn" | "releaseNotes" | "about" | "account"} DrawerItem
+ */
+
+/**
+ * @param {AppShell} view
+ * @param {DrawerItem | undefined} active
+ */
+export function renderAppNavigationDrawer(view, active) {
   const isSignedIn = !!view.user?.email;
   const accountPath = view.user?.id ? `/players/${view.user.id}` : undefined;
   const mainItems = html`
-    <a class=${drawerItemClass(playActive)} href="/">
+    <a class=${drawerItemClass(active === "play")} href="/">
       ${ICONS.quickPlay}
       <span>Quick play</span>
     </a>
-    <a class=${drawerItemClass(tournamentsActive)} href="/mtt">
+    <a class=${drawerItemClass(active === "tournaments")} href="/mtt">
       ${ICONS.tournament}
       <span>Tournaments</span>
     </a>
-    <a class=${drawerItemClass(learnActive)} href="/learn">
+    <a class=${drawerItemClass(active === "learn")} href="/learn">
       ${ICONS.learn}
       <span>Learn</span>
       <span class="drawer-badge">Beta</span>
     </a>
-    <a class=${drawerItemClass(releaseNotesActive)} href="/release-notes">
+    <a
+      class=${drawerItemClass(active === "releaseNotes")}
+      href="/release-notes"
+    >
       ${iconReleaseNotes}
       <span>Release Notes</span>
     </a>
-    <a class=${drawerItemClass(aboutActive)} href="/about">
+    <a class=${drawerItemClass(active === "about")} href="/about">
       ${iconAbout}
       <span>About</span>
     </a>
   `;
   const footerItems = html`
-    ${renderAccountEntry(isSignedIn, accountPath, accountActive, view)}
-    <button type="button" @click=${() => view.openSettings()}>
+    ${renderAccountEntry(isSignedIn, accountPath, active === "account", view)}
+    <button
+      type="button"
+      @click=${() => {
+        view.openSettings();
+      }}
+    >
       ${ICONS.settings}
       <span>Settings</span>
     </button>
@@ -80,10 +89,18 @@ export function renderAppNavigationDrawer({
     ?open=${view.drawerOpen}
     .mainItems=${mainItems}
     .footerItems=${footerItems}
-    @drawer-toggle=${() => view.toggleDrawer()}
+    @drawer-toggle=${() => {
+      view.toggleDrawer();
+    }}
   ></phg-navigation-drawer>`;
 }
 
+/**
+ * @param {boolean} isSignedIn
+ * @param {string | undefined} accountPath
+ * @param {boolean} accountActive
+ * @param {AppShell} view
+ */
 function renderAccountEntry(isSignedIn, accountPath, accountActive, view) {
   if (isSignedIn && accountPath) {
     return html`<a
@@ -98,14 +115,18 @@ function renderAccountEntry(isSignedIn, accountPath, accountActive, view) {
   return html`<button
       type="button"
       class="drawer-item drawer-primary"
-      @click=${() => view.openSignUp()}
+      @click=${() => {
+        view.openSignUp();
+      }}
     >
       ${ICONS.signUp}
       <span>Sign up</span></button
     ><button
       type="button"
       class="drawer-item"
-      @click=${() => view.openSignIn()}
+      @click=${() => {
+        view.openSignIn();
+      }}
     >
       ${ICONS.signIn}
       <span>Sign in</span>

@@ -45,11 +45,16 @@ class AppSignInModal extends LitElement {
     this._nameInvalid = false;
   }
 
+  /**
+   * @param {HTMLFormElement} form
+   * @param {"email" | "name"} name
+   */
   _input(form, name) {
     const control = form.elements.namedItem(name);
     return control instanceof HTMLInputElement ? control : undefined;
   }
 
+  /** @param {HTMLInputElement | undefined} input */
   _validateEmail(input) {
     if (input?.value.trim() && input.checkValidity()) return true;
     this._emailInvalid = true;
@@ -57,6 +62,7 @@ class AppSignInModal extends LitElement {
     return false;
   }
 
+  /** @param {HTMLInputElement | undefined} input */
   _validateName(input) {
     if (input?.value.trim()) return true;
     this._nameInvalid = true;
@@ -64,6 +70,7 @@ class AppSignInModal extends LitElement {
     return false;
   }
 
+  /** @param {HTMLFormElement} form */
   submit(form) {
     const emailInput = this._input(form, "email");
     const email = emailInput?.value.trim() ?? "";
@@ -101,7 +108,9 @@ class AppSignInModal extends LitElement {
         @input=${() => {
           this.clearValidation();
         }}
-        @invalid=${(event) => {
+        @invalid=${(
+          /** @type {Event & { currentTarget: HTMLInputElement }} */ event,
+        ) => {
           event.preventDefault();
           this._nameInvalid = true;
           event.currentTarget.focus();
@@ -117,7 +126,9 @@ class AppSignInModal extends LitElement {
       this.close,
       html`<form
         class="sign-in-content"
-        @submit=${(event) => {
+        @submit=${(
+          /** @type {SubmitEvent & { currentTarget: HTMLFormElement }} */ event,
+        ) => {
           event.preventDefault();
           this.submit(event.currentTarget);
         }}
@@ -144,7 +155,9 @@ class AppSignInModal extends LitElement {
           @input=${() => {
             this.clearValidation();
           }}
-          @invalid=${(event) => {
+          @invalid=${(
+            /** @type {Event & { currentTarget: HTMLInputElement }} */ event,
+          ) => {
             event.preventDefault();
             this._emailInvalid = true;
             event.currentTarget.focus();

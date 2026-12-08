@@ -13,8 +13,10 @@ class NavigationDrawer extends LitElement {
   constructor() {
     super();
     this.open = false;
-    this.mainItems = [];
-    this.footerItems = [];
+    /** @type {import("lit").TemplateResult | string} */
+    this.mainItems = "";
+    /** @type {import("lit").TemplateResult | string} */
+    this.footerItems = "";
   }
 
   createRenderRoot() {

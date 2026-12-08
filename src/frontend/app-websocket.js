@@ -23,6 +23,7 @@ const INITIAL_RECONNECT_DELAY_MS = 1000;
 const MAX_RECONNECT_DELAY_MS = 10_000;
 const UNCORRELATED_ACTIONS = new Set(["chat", "emote", "ping"]);
 
+/** @param {App} app */
 function resetPendingGameAction(app) {
   if (app._pendingGameActionTimeoutId !== undefined) {
     clearTimeout(app._pendingGameActionTimeoutId);
@@ -32,6 +33,11 @@ function resetPendingGameAction(app) {
   app.gameActionPending = false;
 }
 
+/**
+ * @param {App} app
+ * @param {WebSocket} socket
+ * @param {string} actionId
+ */
 function startPendingGameActionTimeout(app, socket, actionId) {
   app._pendingGameActionTimeoutId = setTimeout(() => {
     if (app._socket !== socket || app._pendingGameActionId !== actionId) {
@@ -61,7 +67,11 @@ function resolvePendingGameAction(app, actionId) {
   resetPendingGameAction(app);
 }
 
-function clearSocketHealthCheck(app, socket = app._socket) {
+/**
+ * @param {App} app
+ * @param {WebSocket} socket
+ */
+function clearSocketHealthCheck(app, socket) {
   if (app._socketHealthCheck?.socket !== socket) return;
   clearTimeout(app._socketHealthCheck.timeoutId);
   app._socketHealthCheck = undefined;
@@ -79,6 +89,7 @@ function resolveSocketHealthCheck(app, pingId) {
   clearSocketHealthCheck(app, healthCheck.socket);
 }
 
+/** @param {App} app */
 function clearReconnectTimer(app) {
   if (app._reconnectTimeoutId !== undefined) {
     clearTimeout(app._reconnectTimeoutId);
@@ -86,6 +97,10 @@ function clearReconnectTimer(app) {
   }
 }
 
+/**
+ * @param {App} app
+ * @param {string} path
+ */
 function scheduleReconnect(app, path) {
   clearReconnectTimer(app);
   const delay = Math.min(
@@ -102,6 +117,7 @@ function scheduleReconnect(app, path) {
   }, delay);
 }
 
+/** @param {App} app */
 function closeCurrentSocket(app) {
   if (app._socket) {
     clearSocketHealthCheck(app, app._socket);
@@ -111,6 +127,7 @@ function closeCurrentSocket(app) {
   }
 }
 
+/** @param {App} app */
 function restartConnection(app) {
   if (!app._activeGamePath) return;
   const path = app._activeGamePath;
@@ -123,6 +140,7 @@ function restartConnection(app) {
   connectToGame(app, path);
 }
 
+/** @param {App} app */
 function runSocketHealthCheck(app) {
   if (
     !app._socket ||
