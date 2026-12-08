@@ -1,6 +1,11 @@
 import { html } from "lit";
 import { renderModal } from "./modal.js";
 
+import { findOwnSeat } from "./seat-utils.js";
+import * as GameModals from "./game-modal-actions.js";
+
+/** @typedef {import("./index.js").Game} Game */
+
 const EMOJIS = [
   "🤣",
   "😍",
@@ -20,11 +25,14 @@ const EMOJIS = [
   "💩",
 ];
 
+/** @param {Game} game */
 export function renderRankingModal(game) {
   if (!game.showRanking) return "";
   return renderModal(
     "Table Ranking",
-    game.closeRanking,
+    () => {
+      GameModals.closeRanking(game);
+    },
     html`<phg-ranking-panel
       .rankings=${game.game?.rankings ?? []}
       .tournament=${game.game?.tournament}
@@ -33,14 +41,16 @@ export function renderRankingModal(game) {
   );
 }
 
+/** @param {Game} game */
 export function renderHandRankingsModal(game) {
   if (!game.showHandRankings) return "";
-  const ownSeat = game.game?.seats.find(
-    (seat) => !seat.empty && seat.isCurrentPlayer && !seat.folded,
-  );
+  const own = game.game && findOwnSeat(game.game.seats)?.seat;
+  const ownSeat = own && !own.folded ? own : undefined;
   return renderModal(
     "Hand Rankings",
-    () => game.closeHandRankings(),
+    () => {
+      GameModals.closeHandRankings(game);
+    },
     html`<phg-hand-rankings-panel
       .handName=${ownSeat?.handName}
       .odds=${ownSeat?.riverOdds}
@@ -48,11 +58,14 @@ export function renderHandRankingsModal(game) {
   );
 }
 
+/** @param {Game} game */
 export function renderTournamentLevelsModal(game) {
   if (!game.showTournamentLevels) return "";
   return renderModal(
     "Tournament Levels",
-    () => game.closeTournamentLevels(),
+    () => {
+      GameModals.closeTournamentLevels(game);
+    },
     html`<phg-tournament-levels-panel
       .tournament=${game.game?.tournament}
       .lastRebuyLevel=${game.game?.tournament?.lastRebuyLevel}
@@ -60,15 +73,23 @@ export function renderTournamentLevelsModal(game) {
   );
 }
 
+/** @param {Game} game */
 export function renderEmoteModal(game) {
   if (!game.showEmotePicker) return "";
   return renderModal(
     "Emote",
-    game.closeEmotePicker,
+    () => {
+      game.closeEmotePicker();
+    },
     html`<div class="emote-grid">
       ${EMOJIS.map(
         (emoji) =>
-          html`<button type="button" @click=${() => game.sendEmote(emoji)}>
+          html`<button
+            type="button"
+            @click=${() => {
+              game.sendEmote(emoji);
+            }}
+          >
             ${emoji}
           </button>`,
       )}
@@ -76,11 +97,14 @@ export function renderEmoteModal(game) {
   );
 }
 
+/** @param {Game} game */
 export function renderChatModal(game) {
   if (!game.showChat) return "";
   return renderModal(
     "Chat",
-    game.closeChat,
+    () => {
+      game.closeChat();
+    },
     html`<form
       class="chat-input-container"
       @submit=${(event) => {

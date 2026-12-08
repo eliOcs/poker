@@ -6,6 +6,9 @@ import {
   renderMttNavigationDrawer,
 } from "./mtt-navigation-drawer.js";
 import "./navigation-drawer.js";
+import * as GameModals from "./game-modal-actions.js";
+
+/** @typedef {import("./index.js").Game} Game */
 
 const iconRankings = html`<svg viewBox="0 0 24 24">
   <rect x="6" y="3" width="12" height="2" />
@@ -60,6 +63,10 @@ const iconSitOut = html`<svg viewBox="0 0 24 24">
 
 const canShare = typeof navigator.share === "function";
 
+/**
+ * @param {Game} game
+ * @param {() => unknown} action
+ */
 function handleDrawerAction(game, action) {
   return () => {
     game.closeMobileDrawer();
@@ -67,12 +74,15 @@ function handleDrawerAction(game, action) {
   };
 }
 
+/** @param {Game} game */
 function renderSitOutButton(game) {
   const state = game._getSitOutState();
   if (state === "active") {
     return html`<button
       type="button"
-      @click=${handleDrawerAction(game, () => game.toggleSitOut())}
+      @click=${handleDrawerAction(game, () => {
+        game.toggleSitOut();
+      })}
     >
       ${iconSitOut} Sit Out
     </button>`;
@@ -81,17 +91,21 @@ function renderSitOutButton(game) {
     return html`<button
       type="button"
       class="active"
-      @click=${handleDrawerAction(game, () => game.toggleSitOut())}
+      @click=${handleDrawerAction(game, () => {
+        game.toggleSitOut();
+      })}
     >
       ${iconSitOut} Sitting Out
     </button>`;
   }
   if (state === "sittingOut") {
-    const canLeave = !game.game?.tournament || game.game?.handNumber === 0;
+    const canLeave = !game.game?.tournament || game.game.handNumber === 0;
     if (!canLeave) return "";
     return html`<button
       type="button"
-      @click=${handleDrawerAction(game, () => game.leaveTable())}
+      @click=${handleDrawerAction(game, () => {
+        game.leaveTable();
+      })}
     >
       ${iconSitOut} Leave
     </button>`;
@@ -99,43 +113,61 @@ function renderSitOutButton(game) {
   return "";
 }
 
+/** @param {Game} game */
+function getRecordedHistoryPath(game) {
+  return game.gameId && game.hasRecordedHands()
+    ? getHistoryPath(game.gameId)
+    : undefined;
+}
+
+/** @param {Game} game */
 function renderMttDrawer(game) {
   const activeTables =
     game.mttTournament?.tables.filter((table) => !table.closed) ?? [];
-  const hasRecordedHands = game.hasRecordedHands();
-  const historyPath = getHistoryPath(game.gameId);
   return renderMttNavigationDrawer({
     open: game._drawerOpen,
-    onToggle: () => game.toggleDrawer(),
+    onToggle: () => {
+      game.toggleDrawer();
+    },
     user: game.user,
-    onOpenLobby: handleDrawerAction(game, () => game.openTournamentLobby()),
+    onOpenLobby: handleDrawerAction(game, () => {
+      game.openTournamentLobby();
+    }),
     tableItems: activeTables.map((table) => ({
       label: table.tableName,
       active: table.tableId === game.gameId,
       isCurrentPlayerTable:
-        table.tableId === game.mttTournament?.currentPlayer?.tableId,
-      onOpen: handleDrawerAction(game, () =>
-        game.openTournamentTable(table.tableId),
-      ),
+        table.tableId === game.mttTournament?.currentPlayer.tableId,
+      onOpen: handleDrawerAction(game, () => {
+        game.openTournamentTable(table.tableId);
+      }),
     })),
     showHistory: true,
-    historyPath: hasRecordedHands ? historyPath : undefined,
-    onOpenLevels: handleDrawerAction(game, () => game.openTournamentLevels()),
+    historyPath: getRecordedHistoryPath(game),
+    onOpenLevels: handleDrawerAction(game, () => {
+      GameModals.openTournamentLevels(game);
+    }),
     onCopyLink: handleDrawerAction(game, () => game.copyGameLink()),
     copied: game._copied,
     onShare: canShare
       ? handleDrawerAction(game, () => game.shareGameLink())
       : undefined,
     extraMainItems: [renderSitOutButton(game)],
-    onOpenSettings: handleDrawerAction(game, () => game.openSettings()),
-    onOpenSignIn: handleDrawerAction(game, () => game.openSignIn()),
-    onOpenSignUp: handleDrawerAction(game, () => game.openSignUp()),
+    onOpenSettings: handleDrawerAction(game, () => {
+      GameModals.openSettings(game);
+    }),
+    onOpenSignIn: handleDrawerAction(game, () => {
+      GameModals.openSignIn(game);
+    }),
+    onOpenSignUp: handleDrawerAction(game, () => {
+      GameModals.openSignUp(game);
+    }),
   });
 }
 
 /**
  * Rankings and history open once a hand has been played.
- * @param {any} game
+ * @param {Game} game
  */
 function renderRecordItems(game) {
   const hasRecordedHands = game.hasRecordedHands();
@@ -143,16 +175,17 @@ function renderRecordItems(game) {
     <button
       type="button"
       ?disabled=${!hasRecordedHands}
-      @click=${handleDrawerAction(game, () => game.openRanking())}
+      @click=${handleDrawerAction(game, () => {
+        GameModals.openRanking(game);
+      })}
     >
       ${iconRankings} Rankings
     </button>
-    ${renderHistoryItem(
-      hasRecordedHands ? getHistoryPath(game.gameId) : undefined,
-    )}
+    ${renderHistoryItem(getRecordedHistoryPath(game))}
   `;
 }
 
+/** @param {Game} game */
 function renderCashDrawer(game) {
   const mainItems = html`
     ${renderRecordItems(game)}
@@ -160,7 +193,9 @@ function renderCashDrawer(game) {
       game.game?.tournament
         ? html`<button
             type="button"
-            @click=${handleDrawerAction(game, () => game.openTournamentLevels())}
+            @click=${handleDrawerAction(game, () => {
+              GameModals.openTournamentLevels(game);
+            })}
           >
             ${ICONS.levels} Levels
           </button>`
@@ -188,17 +223,17 @@ function renderCashDrawer(game) {
 }
 
 /**
- * @param {any} game
+ * @param {Game} game
  * @param {import("lit").TemplateResult} mainItems
  */
 function renderTableDrawer(game, mainItems) {
-  const isSignedIn = !!game.user?.email;
+  const signedInUser = game.user?.email ? game.user : undefined;
   const footerItems = html`
     ${
-      isSignedIn
+      signedInUser
         ? html`<a
             class="drawer-account"
-            href=${`/players/${game.user.id}`}
+            href=${`/players/${signedInUser.id}`}
             target="_blank"
             rel="noopener noreferrer"
           >
@@ -207,20 +242,26 @@ function renderTableDrawer(game, mainItems) {
         : html`<button
               type="button"
               class="drawer-primary"
-              @click=${handleDrawerAction(game, () => game.openSignUp())}
+              @click=${handleDrawerAction(game, () => {
+                GameModals.openSignUp(game);
+              })}
             >
               ${ICONS.signUp} Sign up</button
             ><button
               type="button"
               class="drawer-entry"
-              @click=${handleDrawerAction(game, () => game.openSignIn())}
+              @click=${handleDrawerAction(game, () => {
+                GameModals.openSignIn(game);
+              })}
             >
               ${ICONS.signIn} Sign in
             </button>`
     }
     <button
       type="button"
-      @click=${handleDrawerAction(game, () => game.openSettings())}
+      @click=${handleDrawerAction(game, () => {
+        GameModals.openSettings(game);
+      })}
     >
       ${ICONS.settings} Settings
     </button>
@@ -230,14 +271,16 @@ function renderTableDrawer(game, mainItems) {
     ?open=${game._drawerOpen}
     .mainItems=${mainItems}
     .footerItems=${footerItems}
-    @drawer-toggle=${() => game.toggleDrawer()}
+    @drawer-toggle=${() => {
+      game.toggleDrawer();
+    }}
   ></phg-navigation-drawer>`;
 }
 
 /**
  * A bot table is private, so it offers no invite links. With no clock there
  * is nothing to sit out from: leaving ends the table.
- * @param {any} game
+ * @param {Game} game
  */
 function renderBotsDrawer(game) {
   return renderTableDrawer(
@@ -254,6 +297,7 @@ function renderBotsDrawer(game) {
   );
 }
 
+/** @param {Game} game */
 export function renderDrawer(game) {
   if (game.gameKind === "mtt") {
     return renderMttDrawer(game);

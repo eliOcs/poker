@@ -8,7 +8,7 @@ import "./card.js";
 import "./board.js";
 import "./seat.js";
 import { visualSeat } from "./table-layout.js";
-import { findOwnSeatIndex, getDealTurns } from "./seat-utils.js";
+import { findOwnSeat, getDealTurns } from "./seat-utils.js";
 import "./action-panel.js";
 import "./modal.js";
 import "./ranking-panel.js";
@@ -26,7 +26,7 @@ import {
   renderEmoteModal,
   renderChatModal,
 } from "./game-modals.js";
-import { gameModalActions } from "./game-modal-actions.js";
+import * as GameModals from "./game-modal-actions.js";
 import { renderInfoBar } from "./game-info-bar.js";
 import { renderActionPanel } from "./game-action-panel.js";
 
@@ -35,6 +35,17 @@ import { renderActionPanel } from "./game-action-panel.js";
 /** @typedef {import("../backend/ws-json.js").SocialMessage} SocialMessage */
 /** @typedef {import("../backend/client-message.js").ClientMessageInput} ClientMessageInput */
 /** @typedef {import("../shared/routes.js").LiveTableKind} GameKind */
+/** @typedef {import("../backend/poker/player-view.js").PlayerView} PlayerView */
+/** @typedef {import("../backend/poker/player-view.js").ViewHand} ViewHand */
+/** @typedef {import("lit").PropertyValues<Game>} PropertyValues */
+
+/** @param {PlayerView["seats"]} seats */
+function findWinningCards(seats) {
+  for (const seat of seats) {
+    if (!seat.empty && seat.winningCards) return seat.winningCards;
+  }
+  return undefined;
+}
 
 export class Game extends LitElement {
   createRenderRoot() {
@@ -67,14 +78,20 @@ export class Game extends LitElement {
 
   constructor() {
     super();
+    /** @type {string | undefined} */
     this.gameId = undefined;
     /** @type {GameKind} */
     this.gameKind = "cash";
+    /** @type {string | undefined} */
     this.tournamentId = undefined;
+    /** @type {import("../backend/mtt.js").ManagedTournamentView | undefined} */
     this.mttTournament = undefined;
+    /** @type {number | undefined} */
     this.tournamentFinishPosition = undefined;
+    /** @type {import("./app.js").App["gameConnectionStatus"]} */
     this.connectionStatus = "connected";
     this.actionPending = false;
+    /** @type {PlayerView | undefined} */
     this.game = undefined;
     /** @type {SocialMessage | undefined} */
     this.socialAction = undefined;
@@ -188,19 +205,20 @@ export class Game extends LitElement {
     this.showChat = false;
   }
 
+  _ownSeat() {
+    return this.game && findOwnSeat(this.game.seats)?.seat;
+  }
+
   _getSitOutState() {
-    if (!this.game) return;
-    const { seatIndex } = this.getMySeatInfo();
-    if (seatIndex === undefined) return;
-    const seat = this.game.seats[seatIndex];
+    const seat = this._ownSeat();
+    if (!seat) return;
     if (seat.sittingOut) return "sittingOut";
     if (seat.pendingSitOut) return "pendingSitOut";
     return "active";
   }
 
   leaveTable() {
-    const { seatIndex } = this.getMySeatInfo();
-    if (seatIndex === undefined) return;
+    if (!this._ownSeat()) return;
     this.send({ action: "leave" });
   }
 
@@ -217,16 +235,14 @@ export class Game extends LitElement {
   }
 
   toggleSitOut() {
-    const { seatIndex } = this.getMySeatInfo();
-    if (seatIndex === undefined) return;
-    const seat = this.game.seats[seatIndex];
+    const seat = this._ownSeat();
+    if (!this.game || !seat) return;
 
     if (seat.pendingSitOut) {
       this.send({ action: "cancelSitOut" });
     } else {
       this.send({ action: "sitOut" });
-      const phase = this.game.hand?.phase;
-      if (phase && phase !== "waiting" && !seat.folded) {
+      if (this.game.hand.phase !== "waiting" && !seat.folded) {
         this.dispatchEvent(
           new CustomEvent("toast", {
             detail: { message: "You will sit out after this hand" },
@@ -253,51 +269,44 @@ export class Game extends LitElement {
     dispatchNavigate(this, getTablePath("mtt", tableId, this.tournamentId));
   }
 
-  openTournamentLevels() {
-    gameModalActions.openTournamentLevels.call(this);
-  }
-
-  getMySeatInfo() {
-    const seatIndex = findOwnSeatIndex(this.game.seats);
-    if (seatIndex === undefined) {
+  /** @param {PlayerView} game */
+  getMySeatInfo(game) {
+    const own = findOwnSeat(game.seats);
+    if (!own) {
       return {
-        seatIndex,
+        seatIndex: undefined,
         actions: [],
         bustedPosition: this.tournamentFinishPosition,
         isWinner: false,
       };
     }
-    const seat = this.game.seats[seatIndex];
-    const isWinner = this.game.tournament?.winner === seatIndex;
     return {
-      seatIndex,
-      actions: seat.actions ?? [],
-      bustedPosition: seat.bustedPosition,
-      isWinner,
+      seatIndex: own.index,
+      actions: own.seat.actions,
+      bustedPosition: own.seat.bustedPosition,
+      isWinner: game.tournament?.winner === own.index,
     };
   }
 
-  isPlayerSeated() {
-    return this.game.seats.some((s) => s.isCurrentPlayer && !s.empty);
-  }
-
+  /**
+   * @param {ViewHand | undefined} prev
+   * @param {ViewHand} curr
+   */
   _checkTurnAlerts(prev, curr) {
-    if (curr.actingSeat !== prev.actingSeat) {
+    if (curr.actingSeat !== prev?.actingSeat) {
       Audio.playTurnSound();
       Audio.playTurnVibration();
     }
-    if (
-      (prev.clockRemaining ?? undefined) === undefined &&
-      (curr.clockRemaining ?? undefined) !== undefined
-    )
+    if (prev?.clockRemaining === undefined && curr.clockRemaining !== undefined)
       Audio.playClockSound();
   }
 
+  /** @param {PropertyValues} changedProperties */
   willUpdate(changedProperties) {
     if (!changedProperties.has("game") || !this.game) return;
-    if (this.game.hand?.collectingBets) {
+    if (this.game.hand.collectingBets) {
       const bets = this.game.seats
-        .map((s, i) => ({ index: i, bet: s.empty ? 0 : (s.bet ?? 0) }))
+        .map((s, i) => ({ index: i, bet: s.empty ? 0 : s.bet }))
         .filter((b) => b.bet > 0);
       if (bets.length > 0) {
         this._pendingCollection = snapshotBetPositions(this, bets);
@@ -341,13 +350,13 @@ export class Game extends LitElement {
     }
   }
 
+  /** @param {PropertyValues} changedProperties */
   _handleGameUpdate(changedProperties) {
     if (!changedProperties.has("game") || !this.game) return;
-    const { seatIndex } = this.getMySeatInfo();
-    const prev = changedProperties.get("game")?.hand ?? {};
-    const curr = this.game.hand ?? {};
-    if (seatIndex !== undefined && curr.actingSeat === seatIndex) {
-      this._checkTurnAlerts(prev, curr);
+    const own = findOwnSeat(this.game.seats);
+    const curr = this.game.hand;
+    if (own && curr.actingSeat === own.index) {
+      this._checkTurnAlerts(changedProperties.get("game")?.hand, curr);
     }
     this._flushPendingCollection();
   }
@@ -358,15 +367,10 @@ export class Game extends LitElement {
     this._handleGameUpdate(changedProperties);
   }
 
-  getWinningCards() {
-    return this.game.seats.find((s) => !s.empty && s.winningCards)
-      ?.winningCards;
-  }
-
   get displayBigBlind() {
     return getDisplayBigBlind(
       this.user?.settings,
-      this.game?.blinds?.big,
+      this.game?.blinds.big,
       this.gameKind === "bots",
     );
   }
@@ -383,17 +387,17 @@ export class Game extends LitElement {
   }
 
   render() {
-    if (!this.game) return this.renderLoading();
+    const game = this.game;
+    if (!game) return this.renderLoading();
 
-    const { seatIndex, actions, bustedPosition, isWinner } =
-      this.getMySeatInfo();
-    const isSeated = this.isPlayerSeated();
+    const seatInfo = this.getMySeatInfo(game);
+    const isSeated = seatInfo.seatIndex !== undefined;
     const canSit =
       this.gameKind !== "mtt" &&
       this.gameKind !== "bots" &&
       !isSeated &&
-      this.game.seats.some((s) => s.empty);
-    const dealTurns = getDealTurns(this.game.seats, this.game.button);
+      game.seats.some((s) => s.empty);
+    const dealTurns = getDealTurns(game.seats, game.button);
 
     return html`
       ${renderDrawer(this)}
@@ -402,39 +406,39 @@ export class Game extends LitElement {
           <div id="container" class="table-surface">
             <phg-board
               .displayBigBlind=${this.displayBigBlind}
-              .board=${this.game.board}
-              .hand=${this.game.hand}
-              .countdown=${this.game.countdown}
-              .handNumber=${this.game.handNumber}
-              .winnerMessage=${this.game.winnerMessage}
-              .winningCards=${this.getWinningCards()}
-              .tournament=${this.game.tournament}
-              .seats=${this.game.seats}
+              .board=${game.board}
+              .hand=${game.hand}
+              .countdown=${game.countdown}
+              .handNumber=${game.handNumber}
+              .winnerMessage=${game.winnerMessage}
+              .winningCards=${findWinningCards(game.seats)}
+              .tournament=${game.tournament}
+              .seats=${game.seats}
               @show-hand-rankings=${() => {
-                gameModalActions.openHandRankings.call(this);
+                GameModals.openHandRankings(this);
               }}
             ></phg-board>
-            <div id="seats" data-table-size="${this.game.seats.length}">
-              ${this.game.seats.map((seat, i) =>
+            <div id="seats" data-table-size="${game.seats.length}">
+              ${game.seats.map((seat, i) =>
                 seat.empty && isSeated
                   ? ""
                   : html`<phg-seat
                       data-seat="${i}"
-                      data-slot="${visualSeat(i, this.game.seats)}"
-                      data-table-size="${this.game.seats.length}"
+                      data-slot="${visualSeat(i, game.seats)}"
+                      data-table-size="${game.seats.length}"
                       .seat=${seat}
                       .displayBigBlind=${this.displayBigBlind}
                       .seatNumber=${i}
                       .deal=${dealTurns[i]}
-                      .isButton=${this.game.button === i}
-                      .hideBet=${!!this.game.hand?.collectingBets}
+                      .isButton=${game.button === i}
+                      .hideBet=${game.hand.collectingBets}
                       .clockRemaining=${
-                        seat.isActing
-                          ? this.game.hand?.clockRemaining
+                        !seat.empty && seat.isActing
+                          ? game.hand.clockRemaining
                           : undefined
                       }
                       @seat-settings=${() => {
-                        gameModalActions.openSettings.call(this);
+                        GameModals.openSettings(this);
                       }}
                       @toggle-show-card=${(
                         /** @type {CustomEvent<{ index: 0 | 1 }>} */ event,
@@ -450,16 +454,9 @@ export class Game extends LitElement {
             </div>
           </div>
         </phg-table-layout>
-        ${renderActionPanel(
-          this,
-          actions,
-          seatIndex,
-          canSit,
-          bustedPosition,
-          isWinner,
-        )}
-        ${renderInfoBar(this.game, this.gameKind, () => {
-          this.openTournamentLevels();
+        ${renderActionPanel(this, game, seatInfo, canSit)}
+        ${renderInfoBar(game, this.gameKind, () => {
+          GameModals.openTournamentLevels(this);
         })}
         ${renderRankingModal(this)} ${renderHandRankingsModal(this)}
         ${renderTournamentLevelsModal(this)} ${renderEmoteModal(this)}
@@ -468,7 +465,5 @@ export class Game extends LitElement {
     `;
   }
 }
-
-Object.assign(Game.prototype, gameModalActions);
 
 customElements.define("phg-game", Game);

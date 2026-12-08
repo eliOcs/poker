@@ -107,6 +107,7 @@ describe("tournament levels modal", () => {
         },
       ],
       currentPlayer: { tableId: "table1" },
+      actions: { canRegister: false },
     };
     await game.updateComplete;
 

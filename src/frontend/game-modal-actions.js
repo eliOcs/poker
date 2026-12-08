@@ -1,39 +1,48 @@
-export const gameModalActions = {
-  openSettings() {
-    this.dispatchEvent(new CustomEvent("open-settings", { bubbles: true }));
-  },
+/** @typedef {import('./index.js').Game} Game */
 
-  openSignIn() {
-    this.dispatchEvent(new CustomEvent("open-sign-in", { bubbles: true }));
-  },
+/** @param {Game} game */
+export function openSettings(game) {
+  game.dispatchEvent(new CustomEvent("open-settings", { bubbles: true }));
+}
 
-  openSignUp() {
-    this.dispatchEvent(new CustomEvent("open-sign-up", { bubbles: true }));
-  },
+/** @param {Game} game */
+export function openSignIn(game) {
+  game.dispatchEvent(new CustomEvent("open-sign-in", { bubbles: true }));
+}
 
-  openRanking() {
-    if (!this.hasRecordedHands()) return;
-    this.showRanking = true;
-  },
+/** @param {Game} game */
+export function openSignUp(game) {
+  game.dispatchEvent(new CustomEvent("open-sign-up", { bubbles: true }));
+}
 
-  closeRanking() {
-    this.showRanking = false;
-  },
+/** @param {Game} game */
+export function openRanking(game) {
+  if (!game.hasRecordedHands()) return;
+  game.showRanking = true;
+}
 
-  openHandRankings() {
-    this.showHandRankings = true;
-  },
+/** @param {Game} game */
+export function closeRanking(game) {
+  game.showRanking = false;
+}
 
-  closeHandRankings() {
-    this.showHandRankings = false;
-  },
+/** @param {Game} game */
+export function openHandRankings(game) {
+  game.showHandRankings = true;
+}
 
-  openTournamentLevels() {
-    if (!this.game?.tournament) return;
-    this.showTournamentLevels = true;
-  },
+/** @param {Game} game */
+export function closeHandRankings(game) {
+  game.showHandRankings = false;
+}
 
-  closeTournamentLevels() {
-    this.showTournamentLevels = false;
-  },
-};
+/** @param {Game} game */
+export function openTournamentLevels(game) {
+  if (!game.game?.tournament) return;
+  game.showTournamentLevels = true;
+}
+
+/** @param {Game} game */
+export function closeTournamentLevels(game) {
+  game.showTournamentLevels = false;
+}

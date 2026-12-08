@@ -322,6 +322,7 @@ describe("phg-game", () => {
         currentPlayer: {
           tableId: "table2",
         },
+        actions: { canRegister: false },
       };
       await element.updateComplete;
 

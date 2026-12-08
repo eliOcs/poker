@@ -58,6 +58,21 @@ export function findOwnSeatIndex(seats) {
 }
 
 /**
+ * The viewer's own seat, which only the viewer's view marks as theirs.
+ * @param {import('../backend/poker/player-view.js').ViewSeat[]} seats
+ * @returns {{ index: import('../backend/poker/seat-index.js').SeatIndex, seat: import('../backend/poker/player-view.js').OwnViewSeat } | undefined}
+ */
+export function findOwnSeat(seats) {
+  const index = findOwnSeatIndex(seats);
+  if (index === undefined) return undefined;
+  const seat =
+    /** @type {import('../backend/poker/player-view.js').OwnViewSeat} */ (
+      seats[index]
+    );
+  return { index, seat };
+}
+
+/**
  * @param {import('../backend/poker/player-view.js').ViewSeat[]} seats
  * @returns {boolean}
  */
@@ -74,7 +89,7 @@ export function holdsActiveSeat(seats) {
 /**
  * Each seat's turn in a round of the deal, which goes one card at a time
  * around the table starting left of the button.
- * @param {{ cards?: string[] }[]} seats
+ * @param {import('../backend/poker/player-view.js').ViewSeat[]} seats
  * @param {number} button
  * @returns {{ turn: number | undefined, players: number }[]} turn is undefined for a seat dealt out
  */
@@ -84,7 +99,8 @@ export function getDealTurns(seats, button) {
   let players = 0;
   for (let step = 1; step <= seats.length; step++) {
     const index = (button + step) % seats.length;
-    if (seats[index]?.cards?.length) turns[index] = players++;
+    const seat = seats[index];
+    if (seat && !seat.empty && seat.cards.length > 0) turns[index] = players++;
   }
   return turns.map((turn) => ({ turn, players }));
 }

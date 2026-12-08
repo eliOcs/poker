@@ -200,6 +200,7 @@ import { BUY_IN_BIG_BLINDS } from "./stakes.js";
 
 /**
  * @typedef {ViewSeatOccupiedBase & (OwnSeatDetails | { isCurrentPlayer: false })} ViewSeatOccupied
+ * @typedef {ViewSeatOccupiedBase & OwnSeatDetails} OwnViewSeat
  */
 
 /**
@@ -214,7 +215,7 @@ import { BUY_IN_BIG_BLINDS } from "./stakes.js";
 
 /**
  * @typedef {object} ViewHand
- * @property {string} phase
+ * @property {import('./game.js').Phase} phase
  * @property {Cents} collectedPot - Chips collected from betting rounds and antes
  * @property {Cents} totalPot - Collected chips plus all current-round bets
  * @property {Cents} currentBet

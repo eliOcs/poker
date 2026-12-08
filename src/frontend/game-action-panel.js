@@ -1,5 +1,8 @@
 import { html } from "lit";
 import { getMttPath } from "../shared/routes.js";
+import { findOwnSeat } from "./seat-utils.js";
+
+/** @typedef {import("../backend/poker/player-view.js").PlayerView} PlayerView */
 
 function registerTournament(host) {
   host.dispatchEvent(
@@ -29,60 +32,47 @@ function isGuest(host) {
  */
 function getRegisterLabel(host) {
   const tournament = host.gameKind === "mtt" ? host.mttTournament : undefined;
-  if (!tournament?.actions?.canRegister) return "";
+  if (!tournament?.actions.canRegister) return "";
   return tournament.status === "running" ? "Late Register" : "Register";
 }
 
 /**
- * @param {import('../backend/poker/player-view.js').PlayerView} game - The game state object
- * @param {number | undefined} seatIndex
+ * @param {PlayerView} game
  */
-function getPreActionProps(game, seatIndex) {
-  const viewSeat = seatIndex === undefined ? undefined : game.seats[seatIndex];
-  const seat = viewSeat && !viewSeat.empty ? viewSeat : undefined;
-  const ownSeat = seat?.isCurrentPlayer ? seat : undefined;
-  const hand = game.hand;
+function getPreActionProps(game) {
+  const ownSeat = findOwnSeat(game.seats)?.seat;
   return {
-    phase: hand.phase,
+    phase: game.hand.phase,
     preAction: ownSeat?.preAction,
     decisionFeedback: ownSeat?.decisionFeedback,
-    currentBet: hand.currentBet,
-    myBet: seat?.bet ?? 0,
+    currentBet: game.hand.currentBet,
+    myBet: ownSeat?.bet ?? 0,
   };
 }
 
 /**
  * @param {import('./index.js').Game} host - The Game component instance
- * @param {Array} actions
- * @param {number | undefined} seatIndex - The viewer's seat, if seated
+ * @param {PlayerView} game
+ * @param {ReturnType<import('./index.js').Game["getMySeatInfo"]>} seatInfo
  * @param {boolean} canSit
- * @param {number|undefined} bustedPosition
- * @param {boolean} isWinner
  * @returns {import("lit").TemplateResult}
  */
-export function renderActionPanel(
-  host,
-  actions,
-  seatIndex,
-  canSit,
-  bustedPosition,
-  isWinner,
-) {
-  const pre = getPreActionProps(host.game, seatIndex);
+export function renderActionPanel(host, game, seatInfo, canSit) {
+  const pre = getPreActionProps(game);
   return html`<phg-action-panel
-    .actions=${host.connectionStatus === "connected" ? actions : []}
-    .seatIndex=${seatIndex}
-    .smallBlind=${host.game.blinds?.small ?? 1}
-    .bigBlind=${host.game.blinds?.big ?? 1}
+    .actions=${host.connectionStatus === "connected" ? seatInfo.actions : []}
+    .seatIndex=${seatInfo.seatIndex}
+    .smallBlind=${game.blinds.small}
+    .bigBlind=${game.blinds.big}
     .displayBigBlind=${host.displayBigBlind}
-    .totalPot=${host.game.hand?.totalPot ?? 0}
-    .tickMs=${host.game.tickMs}
+    .totalPot=${game.hand.totalPot}
+    .tickMs=${game.tickMs}
     .phase=${pre.phase}
-    .seatedCount=${host.game.seats.filter((s) => !s.empty).length}
+    .seatedCount=${game.seats.filter((s) => !s.empty).length}
     .canSit=${canSit}
-    .buyIn=${host.game.tournament?.buyIn ?? 0}
-    .bustedPosition=${bustedPosition}
-    .isWinner=${isWinner}
+    .buyIn=${game.tournament?.buyIn ?? 0}
+    .bustedPosition=${seatInfo.bustedPosition}
+    .isWinner=${seatInfo.isWinner}
     .preAction=${pre.preAction}
     .decisionFeedback=${pre.decisionFeedback}
     .currentBet=${pre.currentBet}
