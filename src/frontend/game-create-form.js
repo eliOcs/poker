@@ -63,6 +63,7 @@ export function renderPresetSelect({
   `;
 }
 
+/** @param {number} minutes */
 function formatDuration(minutes) {
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;
@@ -71,6 +72,11 @@ function formatDuration(minutes) {
   return `~${hours}h ${remainingMinutes}m`;
 }
 
+/**
+ * @param {boolean} rebuysEnabled
+ * @param {string} tooltipId
+ * @param {number[]} playerCounts
+ */
 function renderSpeedTooltip(rebuysEnabled, tooltipId, playerCounts) {
   return renderTooltip({
     id: tooltipId,

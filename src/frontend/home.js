@@ -40,6 +40,7 @@ class Home extends LitElement {
   constructor() {
     super();
     this.creating = false;
+    /** @type {"cash" | "sitngo"} */
     this.selectedGameType = "cash";
     this.selectedStakes = DEFAULT_STAKES;
     this.selectedBuyIn = DEFAULT_BUYIN;
@@ -47,28 +48,34 @@ class Home extends LitElement {
     this.selectedTableSize = DEFAULT_TABLE_SIZE;
   }
 
+  /** @param {Event} e */
   handleGameTypeChange(e) {
     const target = /** @type {HTMLInputElement} */ (e.target);
-    this.selectedGameType = target.value;
+    // The radios offer only cash and Sit & Go
+    this.selectedGameType = /** @type {"cash" | "sitngo"} */ (target.value);
     this.selectedTableSize = DEFAULT_TABLE_SIZE;
   }
 
+  /** @param {Event} e */
   handleStakesChange(e) {
     const target = /** @type {HTMLSelectElement} */ (e.target);
     const index = parseInt(target.value, 10);
     this.selectedStakes = STAKES_PRESETS[index] ?? this.selectedStakes;
   }
 
+  /** @param {Event} e */
   handleBuyInChange(e) {
     const target = /** @type {HTMLSelectElement} */ (e.target);
     const index = parseInt(target.value, 10);
     this.selectedBuyIn = BUYIN_PRESETS[index] ?? this.selectedBuyIn;
   }
 
+  /** @param {Event} e */
   handleTableSizeChange(e) {
     this.selectedTableSize = getSelectedTableSize(e);
   }
 
+  /** @param {Event} e */
   handleSpeedChange(e) {
     this.selectedSpeed = getSelectedTournamentSpeed(e);
   }

@@ -35,6 +35,7 @@ class Tournaments extends LitElement {
   constructor() {
     super();
     this.creating = false;
+    /** @type {import('../backend/game-routes.js').UserResponse|undefined} */
     this.user = undefined;
     this.selectedBuyIn = DEFAULT_BUYIN;
     this.selectedTableSize = DEFAULT_TABLE_SIZE;
@@ -53,16 +54,19 @@ class Tournaments extends LitElement {
     );
   }
 
+  /** @param {Event} e */
   handleBuyInChange(e) {
     const target = /** @type {HTMLSelectElement} */ (e.target);
     const index = parseInt(target.value, 10);
     this.selectedBuyIn = BUYIN_PRESETS[index] ?? this.selectedBuyIn;
   }
 
+  /** @param {Event} e */
   handleTableSizeChange(e) {
     this.selectedTableSize = getSelectedTableSize(e);
   }
 
+  /** @param {Event} e */
   handleSpeedChange(e) {
     this.selectedSpeed = getSelectedTournamentSpeed(e);
   }
