@@ -88,13 +88,13 @@ describe("app-websocket reconnection and missing games", () => {
   }
 
   beforeEach(() => {
-    window.navigation?.addEventListener("navigate", interceptTestNavigation);
+    window.navigation.addEventListener("navigate", interceptTestNavigation);
     MockWebSocket.instances = [];
     globalThis.WebSocket = MockWebSocket;
   });
 
   afterEach(() => {
-    window.navigation?.removeEventListener("navigate", interceptTestNavigation);
+    window.navigation.removeEventListener("navigate", interceptTestNavigation);
     history.replaceState({}, "", originalLocation);
     globalThis.WebSocket = OriginalWebSocket;
   });

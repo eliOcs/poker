@@ -17,15 +17,6 @@ const APP_MODALS = /** @type {const} */ ([
 /** @type {Map<string, number>} */
 const handledNavigationRoutes = new Map();
 
-/**
- * The Navigation API, in the browsers that have it. The DOM types declare it
- * on every window.
- * @returns {Navigation | undefined}
- */
-export function browserNavigation() {
-  return window.navigation;
-}
-
 /** @param {URL} url */
 function routeUrl(url) {
   return `${url.pathname}${url.search}${url.hash}`;
@@ -69,16 +60,14 @@ function consumeHandledNavigation(route) {
 
 /**
  * @param {App} app
- * @param {URL|string} url
- * @param {AppNavigationState|null|undefined} [state]
+ * @param {URL} url
+ * @param {AppNavigationState} state
  */
-export function applyAppRoute(app, url, state = {}) {
-  const nextUrl = typeof url === "string" ? normalizeUrl(url) : url;
-  const navigationState = state ?? {};
-  app._setMttLobbyOverride(Boolean(navigationState.allowMttLobby));
-  app.path = nextUrl.pathname;
-  app._modal = getAppModal(nextUrl);
-  app._modalHistoryEntry = navigationState.modalEntry === true;
+function applyAppRoute(app, url, state) {
+  app._setMttLobbyOverride(state.allowMttLobby === true);
+  app.path = url.pathname;
+  app._modal = getAppModal(url);
+  app._modalHistoryEntry = state.modalEntry === true;
 }
 
 /**
@@ -93,37 +82,14 @@ export function navigateApp(app, path, options = {}) {
     modalEntry: options.modalEntry === true,
   };
 
-  const navigation = browserNavigation();
-  if (navigation) {
-    const route = routeUrl(url);
-    rememberHandledNavigation(route);
-    try {
-      const navigationResult = navigation.navigate(route, {
-        history: options.replace ? "replace" : "push",
-        state,
-      });
-      void navigationResult.finished
-        ?.catch(() => {})
-        .finally(() => {
-          consumeHandledNavigation(route);
-        });
-    } catch {
+  const route = routeUrl(url);
+  rememberHandledNavigation(route);
+  void navigation
+    .navigate(route, { history: options.replace ? "replace" : "push", state })
+    .finished?.catch(() => {})
+    .finally(() => {
       consumeHandledNavigation(route);
-      if (options.replace) {
-        history.replaceState(state, "", route);
-      } else {
-        history.pushState(state, "", route);
-      }
-    }
-    applyAppRoute(app, url, state);
-    return;
-  }
-
-  if (options.replace) {
-    history.replaceState(state, "", routeUrl(url));
-  } else {
-    history.pushState(state, "", routeUrl(url));
-  }
+    });
   applyAppRoute(app, url, state);
 }
 

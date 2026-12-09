@@ -4,8 +4,6 @@ import {
 } from "./error-reporting.js";
 import { requestSignIn } from "./app-auth.js";
 import {
-  applyAppRoute,
-  browserNavigation,
   handleAppLinkClick,
   interceptNavigation,
   navigateApp,
@@ -31,11 +29,6 @@ function getCurrentReturnPath() {
  */
 export function createAppEventHandlers(app) {
   return {
-    /** @param {Event} event */
-    popState(event) {
-      const state = /** @type {PopStateEvent} */ (event).state;
-      applyAppRoute(app, window.location.href, state);
-    },
     /** @param {Event} event */
     navigation(event) {
       interceptNavigation(app, /** @type {NavigateEvent} */ (event));
@@ -153,11 +146,8 @@ export function createAppEventHandlers(app) {
  */
 function getAppListeners(app) {
   const handlers = app._eventHandlers;
-  const navigation = browserNavigation();
   return [
-    navigation
-      ? [navigation, "navigate", handlers.navigation]
-      : [window, "popstate", handlers.popState],
+    [navigation, "navigate", handlers.navigation],
     [window, "error", handlers.windowError],
     [window, "unhandledrejection", handlers.unhandledRejection],
     [window, "pageshow", handlers.pageShow],

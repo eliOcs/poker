@@ -67,7 +67,7 @@ describe("app-websocket", () => {
   }
 
   beforeEach(() => {
-    window.navigation?.addEventListener("navigate", interceptTestNavigation);
+    window.navigation.addEventListener("navigate", interceptTestNavigation);
     MockWebSocket.instances = [];
     globalThis.WebSocket = MockWebSocket;
     visibility = "visible";
@@ -82,7 +82,7 @@ describe("app-websocket", () => {
   });
 
   afterEach(() => {
-    window.navigation?.removeEventListener("navigate", interceptTestNavigation);
+    window.navigation.removeEventListener("navigate", interceptTestNavigation);
     history.replaceState({}, "", originalLocation);
     globalThis.WebSocket = OriginalWebSocket;
     if (originalVisibility) {
