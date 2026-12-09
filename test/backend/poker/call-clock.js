@@ -106,7 +106,7 @@ describe("call the clock", () => {
       Betting.startBettingRound(game, "preflop");
 
       const nonActingSeat = spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
-      game.seats[nonActingSeat].folded = true;
+      game.seats[nonActingSeat].betting = "folded";
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
 
       assert.throws(() => Actions.callClock(game, { seat: nonActingSeat }), {
@@ -256,7 +256,7 @@ describe("call the clock", () => {
         spectatorView(game).hand.actingSeat === 0 ? player2 : player1;
       const nonActingSeatIndex =
         spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
-      game.seats[nonActingSeatIndex].folded = true;
+      game.seats[nonActingSeatIndex].betting = "folded";
       game.actionClock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;
 
       const view = playerView(game, nonActingPlayer);

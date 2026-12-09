@@ -10,19 +10,16 @@ describe("pots", () => {
         {
           ...Seat.occupied({ id: "p1" }, 0),
           totalInvested: 100,
-          folded: false,
         },
         Seat.empty(),
         {
           ...Seat.occupied({ id: "p2" }, 0),
           totalInvested: 100,
-          folded: false,
         },
         Seat.empty(),
         {
           ...Seat.occupied({ id: "p3" }, 0),
           totalInvested: 100,
-          folded: false,
         },
         Seat.empty(),
       ];
@@ -39,20 +36,17 @@ describe("pots", () => {
         {
           ...Seat.occupied({ id: "p1" }, 0),
           totalInvested: 500,
-          folded: false,
-          allIn: true,
+          betting: "all-in",
         },
         Seat.empty(),
         {
           ...Seat.occupied({ id: "p2" }, 500),
           totalInvested: 1000,
-          folded: false,
         },
         Seat.empty(),
         {
           ...Seat.occupied({ id: "p3" }, 500),
           totalInvested: 1000,
-          folded: false,
         },
         Seat.empty(),
       ];
@@ -73,21 +67,18 @@ describe("pots", () => {
         {
           ...Seat.occupied({ id: "p1" }, 0),
           totalInvested: 200,
-          folded: false,
-          allIn: true,
+          betting: "all-in",
         },
         Seat.empty(),
         {
           ...Seat.occupied({ id: "p2" }, 0),
           totalInvested: 500,
-          folded: false,
-          allIn: true,
+          betting: "all-in",
         },
         Seat.empty(),
         {
           ...Seat.occupied({ id: "p3" }, 500),
           totalInvested: 1000,
-          folded: false,
         },
         Seat.empty(),
       ];
@@ -108,18 +99,20 @@ describe("pots", () => {
 
     it("should exclude folded players from eligibility", () => {
       const seats = [
-        { ...Seat.occupied({ id: "p1" }, 0), totalInvested: 100, folded: true },
+        {
+          ...Seat.occupied({ id: "p1" }, 0),
+          totalInvested: 100,
+          betting: "folded",
+        },
         Seat.empty(),
         {
           ...Seat.occupied({ id: "p2" }, 0),
           totalInvested: 100,
-          folded: false,
         },
         Seat.empty(),
         {
           ...Seat.occupied({ id: "p3" }, 0),
           totalInvested: 100,
-          folded: false,
         },
         Seat.empty(),
       ];

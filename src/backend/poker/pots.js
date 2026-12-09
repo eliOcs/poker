@@ -37,7 +37,7 @@ export function calculatePots(seats) {
             {
               seatIndex,
               amount: seat.totalInvested,
-              folded: seat.folded,
+              folded: seat.betting === "folded",
             },
           ]
         : [],

@@ -117,7 +117,7 @@ describe("websocket-handler", () => {
 
       // Player 2 folds
       game.hand.turn = { seat: 2, open: true };
-      game.seats[2].folded = true;
+      game.seats[2].betting = "folded";
 
       // Now player 1 goes all-in
       game.hand.turn = { seat: 0, open: true };
@@ -351,7 +351,7 @@ describe("websocket-handler", () => {
       game.seats[0] = {
         ...Seat.occupied(player, 1000),
         cards: ["As", "Kh"],
-        folded: true,
+        betting: "folded",
         disclosure: { kind: "deciding", remainingTicks: 5 },
       };
       game.seats[1] = Seat.occupied(opponent, 1000);
@@ -463,7 +463,7 @@ describe("websocket-handler", () => {
       const opponent = { id: "p2", name: "Bob" };
       game.seats[0] = {
         ...Seat.occupied(player, 1000),
-        folded: true,
+        betting: "folded",
       };
       game.seats[1] = Seat.occupied(opponent, 1000);
       game.hand = {

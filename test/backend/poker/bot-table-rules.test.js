@@ -98,7 +98,7 @@ describe("bot table rules", () => {
     const game = createBotTable(LEARNER);
     const learner = occupiedSeat(game, seatIndex(0));
     learner.cards = ["As", "Ks"];
-    learner.folded = true;
+    learner.betting = "folded";
 
     const seat = playerView(game, LEARNER).seats[0];
 

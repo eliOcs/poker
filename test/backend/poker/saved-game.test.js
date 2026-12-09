@@ -175,13 +175,19 @@ describe("saved games", () => {
     ],
   ];
 
-  it("restores a table saved before seats recorded who sees their cards", async () => {
+  it("restores a table saved before seats kept their betting and who sees their cards", async () => {
     const game = sitAndGo();
     saveGame(game);
     const saved = JSON.parse(await readFile(savedFile(game.id), "utf8"));
     const alice = saved.game.seats[0];
     delete alice.disclosure;
-    Object.assign(alice, { cardsRevealed: false, shownCards: [false, false] });
+    delete alice.betting;
+    Object.assign(alice, {
+      folded: false,
+      allIn: false,
+      cardsRevealed: false,
+      shownCards: [false, false],
+    });
     await writeFile(savedFile(game.id), JSON.stringify(saved));
 
     const restored = loadSavedGame(game.id);

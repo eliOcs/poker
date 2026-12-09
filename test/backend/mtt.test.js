@@ -437,7 +437,7 @@ describe("mtt-manager", () => {
       );
     elioSeat.cards = ["As", "Kh"];
     elioSeat.totalInvested = 50;
-    elioSeat.folded = true;
+    elioSeat.betting = "folded";
     elioSeat.disclosure = { kind: "deciding", remainingTicks: 5 };
     cleiSeat.cards = ["Qd", "Jd"];
     cleiSeat.totalInvested = 50;

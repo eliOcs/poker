@@ -230,7 +230,7 @@ describe("Player View", function () {
         lastRaiseSize: 0,
       };
       g.seats[0].cards = ["As", "Kh"];
-      g.seats[0].folded = true;
+      g.seats[0].betting = "folded";
       g.seats[0].totalInvested = 100;
       g.seats[0].disclosure = { kind: "deciding", remainingTicks: 5 };
 
@@ -271,7 +271,7 @@ describe("Player View", function () {
       g.hand.phase = "flop";
       g.hand.turn = { seat: 1, open: true };
       g.seats[0].cards = ["As", "Kh"];
-      g.seats[0].folded = true;
+      g.seats[0].betting = "folded";
 
       const actions = playerView(g, p1).seats[0].actions;
 
@@ -319,7 +319,7 @@ describe("Player View", function () {
         lastRaiseSize: 0,
       };
       g.seats[0].cards = ["As", "Kh"];
-      g.seats[0].folded = false;
+      g.seats[0].betting = "open";
       g.seats[0].totalInvested = 100;
       g.seats[0].disclosure = { kind: "deciding", remainingTicks: 5 };
 

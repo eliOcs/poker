@@ -17,6 +17,10 @@
  */
 
 /**
+ * @typedef {"open" | "folded" | "all-in"} Betting
+ */
+
+/**
  * @typedef {[boolean, boolean]} CardSelection
  * @typedef {[true, false] | [false, true] | [true, true]} ShownCards
  */
@@ -47,8 +51,7 @@
  * @property {Cents} totalBuyIn - Chips brought to a cash or bot table this session, net of what a bot table's reset takes off (for ranking); tournaments rank by entries instead
  * @property {number} handsPlayed - Number of hands played this session (for ranking)
  * @property {Card[]} cards - Hole cards
- * @property {boolean} folded - Has folded this hand
- * @property {boolean} allIn - Is all-in
+ * @property {Betting} betting - Whether the player can still bet this hand, folded or is all-in
  * @property {boolean} sittingOut - Is sitting out (not participating)
  * @property {boolean} pendingSitOut - Will sit out after current hand ends
  * @property {boolean} missedBigBlind - Has missed big blind while sitting out (must post on return)
@@ -91,8 +94,7 @@ export function occupied(player, stack = 0, sittingOut = false) {
     totalBuyIn: 0,
     handsPlayed: 0,
     cards: [],
-    folded: false,
-    allIn: false,
+    betting: "open",
     sittingOut,
     pendingSitOut: false,
     missedBigBlind: false,
@@ -116,8 +118,7 @@ export function addBuyIn(seat, chipAmount) {
  */
 export function clearHand(seat) {
   seat.cards = [];
-  seat.folded = false;
-  seat.allIn = false;
+  seat.betting = "open";
   delete seat.lastAction;
   delete seat.handResult;
   delete seat.winningCards;
@@ -203,7 +204,7 @@ export function showsAnyCard(selection) {
  * @returns {seat is OccupiedSeat}
  */
 export function isActive(seat) {
-  return !seat.empty && !seat.folded && !seat.sittingOut;
+  return !seat.empty && seat.betting !== "folded" && !seat.sittingOut;
 }
 
 /**
@@ -214,7 +215,9 @@ export function isActive(seat) {
  */
 export function isInHand(seat) {
   return (
-    !seat.empty && !seat.folded && (!seat.sittingOut || seat.cards.length > 0)
+    !seat.empty &&
+    seat.betting !== "folded" &&
+    (!seat.sittingOut || seat.cards.length > 0)
   );
 }
 
@@ -224,7 +227,7 @@ export function isInHand(seat) {
  * @returns {seat is OccupiedSeat}
  */
 export function canAct(seat) {
-  return isInHand(seat) && !seat.allIn;
+  return isInHand(seat) && seat.betting !== "all-in";
 }
 
 /**
@@ -232,7 +235,9 @@ export function canAct(seat) {
  * @returns {seat is OccupiedSeat}
  */
 export function isInBlindOrder(seat) {
-  return !seat.empty && !seat.folded && (seat.stack > 0 || seat.bet > 0);
+  return (
+    !seat.empty && seat.betting !== "folded" && (seat.stack > 0 || seat.bet > 0)
+  );
 }
 
 /**

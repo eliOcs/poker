@@ -29,9 +29,9 @@ describe("Player View", function () {
     game.hand.collectedPot = 20000;
     game.seats[0].bet = 5000;
     game.seats[1].bet = 10000;
-    game.seats[1].allIn = true;
+    game.seats[1].betting = "all-in";
     game.seats[2].bet = 3000;
-    game.seats[2].folded = true;
+    game.seats[2].betting = "folded";
 
     const before = playerView(game, player).hand;
     assert.equal(before.collectedPot, 20000);
@@ -245,7 +245,7 @@ describe("Player View", function () {
       };
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
-      g.seats[1].folded = true;
+      g.seats[1].betting = "folded";
       // Winner has handResult but cards not revealed (won by fold)
       g.seats[0].handResult = 100;
       g.seats[0].disclosure = { kind: "hidden" };
@@ -271,7 +271,7 @@ describe("Player View", function () {
       };
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
-      g.seats[1].folded = true;
+      g.seats[1].betting = "folded";
       g.seats[1].disclosure = {
         kind: "shown",
         show: [true, false],
@@ -436,7 +436,7 @@ describe("Player View", function () {
         currentBet: 0,
       };
       g.seats[0].cards = ["As", "Ah"];
-      g.seats[0].folded = true;
+      g.seats[0].betting = "folded";
       g.board = {
         cards: ["Kd", "Qc", "Jh", "Ts", "9c"],
       };

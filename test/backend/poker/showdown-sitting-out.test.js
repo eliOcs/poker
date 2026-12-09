@@ -11,19 +11,19 @@ describe("showdown with a sitting-out player", () => {
       ...Seat.occupied({ id: "p1" }, 0),
       cards: ["Kc", "Kd"],
       totalInvested: 3000,
-      allIn: true,
+      betting: "all-in",
     };
     game.seats[2] = {
       ...Seat.occupied({ id: "p2" }, 0),
       cards: ["2c", "3d"],
       totalInvested: 2600,
-      allIn: true,
+      betting: "all-in",
     };
     game.seats[4] = {
       ...Seat.occupied({ id: "p3" }, 0, true),
       cards: ["As", "Ah"],
       totalInvested: 5000,
-      allIn: true,
+      betting: "all-in",
     };
     game.board.cards = ["7c", "8d", "9h", "4h", "Jh"];
 

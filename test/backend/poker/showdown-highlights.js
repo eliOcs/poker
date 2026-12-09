@@ -17,7 +17,7 @@ describe("showdown winning-card highlights", () => {
         ...Seat.occupied({ id: "p1" }, 0),
         cards: ["Jc", "Th"],
         totalInvested: 21,
-        folded: true,
+        betting: "folded",
       },
       {
         ...Seat.occupied({ id: "p2" }, 0),
@@ -27,7 +27,7 @@ describe("showdown winning-card highlights", () => {
       {
         ...Seat.occupied({ id: "p3" }, 0),
         cards: ["Qs", "Ad"],
-        folded: true,
+        betting: "folded",
       },
       {
         ...Seat.occupied({ id: "p4" }, 0),
@@ -38,7 +38,7 @@ describe("showdown winning-card highlights", () => {
         ...Seat.occupied({ id: "p5" }, 0),
         cards: ["8d", "6d"],
         totalInvested: 71,
-        folded: true,
+        betting: "folded",
       },
     ];
     game.board.cards = ["Ah", "5s", "Kd", "Jh", "9c"];

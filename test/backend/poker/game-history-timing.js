@@ -73,7 +73,7 @@ describe("game history timing", () => {
       currentBet: 0,
       lastRaiseSize: 0,
     };
-    game.seats[2].folded = true;
+    game.seats[2].betting = "folded";
 
     const finalized = Game.processGameFlow(game);
 

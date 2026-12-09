@@ -342,7 +342,7 @@ describe("betting actions", () => {
     it("should reject showing cards while still active in hand", () => {
       game.hand.phase = "flop";
       game.hand.turn = { seat: 4, open: true };
-      game.seats[2].folded = false;
+      game.seats[2].betting = "open";
       game.seats[2].cards = ["As", "Kh"];
 
       assert.throws(
@@ -405,7 +405,7 @@ describe("betting actions", () => {
 
     it("should skip folded players", () => {
       game.hand.turn = { seat: 2, open: true };
-      game.seats[4].folded = true;
+      game.seats[4].betting = "folded";
       game.hand.currentBet = 0;
 
       Actions.check(game, { seat: 2 });
@@ -414,7 +414,7 @@ describe("betting actions", () => {
 
     it("should skip all-in players", () => {
       game.hand.turn = { seat: 2, open: true };
-      game.seats[4].allIn = true;
+      game.seats[4].betting = "all-in";
       game.hand.currentBet = 0;
 
       Actions.check(game, { seat: 2 });

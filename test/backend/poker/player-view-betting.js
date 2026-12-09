@@ -37,7 +37,7 @@ describe("Player View - Betting Actions", function () {
       g.seats[0].bet = 0;
       g.seats[1].stack = 0; // Opponent is all-in
       g.seats[1].bet = 500;
-      g.seats[1].allIn = true;
+      g.seats[1].betting = "all-in";
 
       const view = playerView(g, p1);
       const p1Actions = view.seats[0].actions;
@@ -79,7 +79,7 @@ describe("Player View - Betting Actions", function () {
       g.seats[0].bet = 0;
       g.seats[1].stack = 0; // Opponent is all-in from previous round
       g.seats[1].bet = 0;
-      g.seats[1].allIn = true;
+      g.seats[1].betting = "all-in";
 
       const view = playerView(g, p1);
       const p1Actions = view.seats[0].actions;
@@ -119,7 +119,7 @@ describe("Player View - Betting Actions", function () {
       g.seats[0].bet = 0;
       g.seats[1].stack = 0; // Opponent is all-in
       g.seats[1].bet = 500;
-      g.seats[1].allIn = true;
+      g.seats[1].betting = "all-in";
 
       const view = playerView(g, p1);
       const p1Actions = view.seats[0].actions;
@@ -159,10 +159,10 @@ describe("Player View - Betting Actions", function () {
       g.seats[0].bet = 0;
       g.seats[1].stack = 0; // Opponent 1 is all-in
       g.seats[1].bet = 500;
-      g.seats[1].allIn = true;
+      g.seats[1].betting = "all-in";
       g.seats[2].stack = 1500; // Opponent 2 has chips
       g.seats[2].bet = 500;
-      g.seats[2].allIn = false;
+      g.seats[2].betting = "open";
 
       const view = playerView(g, p1);
       const p1Actions = view.seats[0].actions;

@@ -42,7 +42,7 @@ export function recordBettingAction(
   betBefore,
   currentBetBefore,
 ) {
-  const isAllIn = seatAfter.allIn;
+  const isAllIn = seatAfter.betting === "all-in";
 
   if (action === "fold" || action === "check") {
     HandHistory.recordAction(game.id, playerId, action);

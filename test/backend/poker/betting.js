@@ -25,7 +25,7 @@ describe("betting", () => {
     });
 
     it("should not count folded players", () => {
-      game.seats[0].folded = true;
+      game.seats[0].betting = "folded";
       assert.equal(Betting.countPlayersInHand(game), 2);
     });
 
@@ -41,12 +41,12 @@ describe("betting", () => {
     });
 
     it("should not count all-in players", () => {
-      game.seats[0].allIn = true;
+      game.seats[0].betting = "all-in";
       assert.equal(Betting.countPlayersWhoCanAct(game), 2);
     });
 
     it("should not count folded players", () => {
-      game.seats[0].folded = true;
+      game.seats[0].betting = "folded";
       assert.equal(Betting.countPlayersWhoCanAct(game), 2);
     });
   });
@@ -235,8 +235,8 @@ describe("betting", () => {
     });
 
     it("should leave nobody to act when starting round with all players all-in", () => {
-      game.seats[0].allIn = true;
-      game.seats[2].allIn = true;
+      game.seats[0].betting = "all-in";
+      game.seats[2].betting = "all-in";
 
       Betting.startBettingRound(game, "flop");
 
@@ -248,7 +248,7 @@ describe("betting", () => {
       // Player 1 has gone all-in with 500 bet
       game.seats[0].stack = 0;
       game.seats[0].bet = 500;
-      game.seats[0].allIn = true;
+      game.seats[0].betting = "all-in";
       game.hand.currentBet = 500;
 
       // Player 2 needs to act
@@ -267,15 +267,15 @@ describe("betting", () => {
     });
 
     it("should count 0 players who can act when both all-in", () => {
-      game.seats[0].allIn = true;
-      game.seats[2].allIn = true;
+      game.seats[0].betting = "all-in";
+      game.seats[2].betting = "all-in";
 
       assert.equal(Betting.countPlayersWhoCanAct(game), 0);
     });
 
     it("should still count active players when all-in", () => {
-      game.seats[0].allIn = true;
-      game.seats[2].allIn = true;
+      game.seats[0].betting = "all-in";
+      game.seats[2].betting = "all-in";
 
       // All-in players are still active (not folded)
       assert.equal(Betting.countPlayersInHand(game), 2);
@@ -285,7 +285,7 @@ describe("betting", () => {
       // Scenario: heads-up, player at seat 0 went all-in and was called
       // Player at seat 2 has chips remaining but opponent can't respond to any bet
       game.seats[0].stack = 0;
-      game.seats[0].allIn = true;
+      game.seats[0].betting = "all-in";
       game.seats[2].stack = 500; // Has chips remaining
 
       // Start flop betting round

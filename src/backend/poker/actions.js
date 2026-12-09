@@ -154,7 +154,7 @@ export function sit(game, { seat: requestedSeat, player }) {
   if (game.tournament?.active) {
     seatObj.stack = game.tournament.initialStack;
     seatObj.sittingOut = false;
-    seatObj.folded = game.hand.phase !== "waiting";
+    seatObj.betting = game.hand.phase === "waiting" ? "open" : "folded";
   }
 }
 
@@ -180,7 +180,7 @@ export function buyIn(game, { seat, amount }) {
   Seat.addBuyIn(occupiedSeat, game.blinds.big * amount);
   occupiedSeat.sittingOut = false;
   if (handInProgress) {
-    occupiedSeat.folded = true;
+    occupiedSeat.betting = "folded";
   }
 }
 
@@ -252,7 +252,7 @@ export function bet(game, { seat, amount }) {
   game.hand.lastRaiseSize = amount;
 
   if (seatObj.stack === 0) {
-    seatObj.allIn = true;
+    seatObj.betting = "all-in";
     seatObj.lastAction = "all-in";
   } else {
     seatObj.lastAction = "bet";
@@ -280,7 +280,7 @@ export function call(game, { seat }) {
   seatObj.bet += toCall;
 
   if (seatObj.stack === 0) {
-    seatObj.allIn = true;
+    seatObj.betting = "all-in";
     seatObj.lastAction = "all-in";
   } else {
     seatObj.lastAction = "call";
@@ -316,7 +316,7 @@ export function raise(game, { seat, amount }) {
   game.hand.lastRaiseSize = raiseSize;
 
   if (seatObj.stack === 0) {
-    seatObj.allIn = true;
+    seatObj.betting = "all-in";
     seatObj.lastAction = "all-in";
   } else {
     seatObj.lastAction = "raise";
@@ -342,7 +342,7 @@ export function offersCardChoice(game) {
 export function fold(game, { seat }) {
   const seatObj = getActingSeat(game, seat);
 
-  seatObj.folded = true;
+  seatObj.betting = "folded";
   seatObj.lastAction = "fold";
   if (offersCardChoice(game) && Seat.hasInvestedInPot(seatObj)) {
     seatObj.disclosure = {
@@ -447,7 +447,7 @@ function assertCanChooseCards(seatObj, phase) {
 
   if (
     !Seat.isOpenCardChoice(seatObj.disclosure) ||
-    (!seatObj.folded && phase !== "waiting")
+    (seatObj.betting !== "folded" && phase !== "waiting")
   ) {
     throw new Error("can only show cards after folding or hand ends");
   }
@@ -466,7 +466,7 @@ export function muck(game, { seat }) {
   const seatObj = Seat.occupiedAt(game.seats, seat);
   if (
     !Seat.isOpenCardChoice(seatObj.disclosure) ||
-    (!seatObj.folded && game.hand.phase !== "waiting")
+    (seatObj.betting !== "folded" && game.hand.phase !== "waiting")
   ) {
     throw new Error("can only muck during the show-or-muck decision window");
   }
@@ -520,7 +520,7 @@ export function allIn(game, { seat }) {
 
   seatObj.stack = 0;
   seatObj.bet = newBet;
-  seatObj.allIn = true;
+  seatObj.betting = "all-in";
   seatObj.lastAction = "all-in";
 
   // Only update the current bet if this is a raise
@@ -677,7 +677,7 @@ export function sitOut(game, { seat }) {
     throw new Error("already pending sit out");
   }
 
-  if (game.hand.phase === "waiting" || seatObj.folded) {
+  if (game.hand.phase === "waiting" || seatObj.betting === "folded") {
     seatObj.sittingOut = true;
   } else {
     seatObj.pendingSitOut = true;
@@ -744,7 +744,7 @@ export function sitIn(game, { seat }) {
   // isn't included in the current hand's betting rounds (they have no cards).
   // They'll be properly dealt into the next hand after resetForNewHand.
   if (phase !== "waiting") {
-    seatObj.folded = true;
+    seatObj.betting = "folded";
   }
 }
 

@@ -42,7 +42,7 @@ describe("pre-action", () => {
       setupPreflop(game);
       const seat = game.seats[2];
       assert.ok(seat && !seat.empty);
-      seat.folded = true;
+      seat.betting = "folded";
 
       assert.strictEqual(offered(game, 2), undefined);
     });

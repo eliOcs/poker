@@ -51,7 +51,7 @@ function postBlind(seat, blind) {
   const amount = Math.min(blind, seat.stack);
   seat.bet = amount;
   seat.stack -= amount;
-  if (seat.stack === 0) seat.allIn = true;
+  if (seat.stack === 0) seat.betting = "all-in";
 }
 
 /**

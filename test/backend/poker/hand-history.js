@@ -46,19 +46,19 @@ describe("hand-history", () => {
       HandHistory.recordDealtCards(game.id, "player3", game.seats[2].cards);
 
       // Preflop: Alice folds, Bob and Charlie continue
-      game.seats[0].folded = true;
+      game.seats[0].betting = "folded";
       HandHistory.recordAction(game.id, "player1", "fold");
 
       // Skip to turn with Bob having a short stack
       game.hand.phase = "turn";
       game.seats[1].stack = 1000; // Bob has 1000 left
       game.seats[1].bet = 0;
-      game.seats[1].allIn = false;
+      game.seats[1].betting = "open";
       game.seats[1].totalInvested = 2000;
 
       game.seats[2].stack = 15000;
       game.seats[2].bet = 0;
-      game.seats[2].allIn = false;
+      game.seats[2].betting = "open";
       game.seats[2].totalInvested = 2000;
 
       // Deal flop and turn
@@ -79,7 +79,7 @@ describe("hand-history", () => {
       // Bob goes all-in (calls for less)
       game.seats[1].bet = 1000;
       game.seats[1].stack = 0;
-      game.seats[1].allIn = true;
+      game.seats[1].betting = "all-in";
       game.seats[1].totalInvested += 1000;
       HandHistory.recordAction(game.id, "player2", "call", 1000, true);
 
@@ -129,7 +129,7 @@ describe("hand-history", () => {
       HandHistory.recordBlind(game.id, "player1", "bb", 100);
 
       // Skip preflop betting, Alice folds
-      game.seats[0].folded = true;
+      game.seats[0].betting = "folded";
       game.seats[0].totalInvested = 100;
       HandHistory.recordAction(game.id, "player1", "fold");
 
@@ -148,9 +148,9 @@ describe("hand-history", () => {
       HandHistory.recordStreet(game.id, "turn", [game.board.cards[3]]);
 
       // All-in on turn
-      game.seats[1].allIn = true;
+      game.seats[1].betting = "all-in";
       game.seats[1].totalInvested += 1000;
-      game.seats[2].allIn = true;
+      game.seats[2].betting = "all-in";
       game.seats[2].totalInvested += 1000;
       HandHistory.recordAction(game.id, "player3", "bet", 1000, true);
       HandHistory.recordAction(game.id, "player2", "call", 1000, true);
@@ -233,7 +233,7 @@ describe("hand-history", () => {
       HandHistory.recordBlind(tournamentGame.id, "p1", "bb", 5000);
 
       // Player 2 folds
-      tournamentGame.seats[1].folded = true;
+      tournamentGame.seats[1].betting = "folded";
       HandHistory.recordAction(tournamentGame.id, "p2", "fold");
 
       const potResults = [

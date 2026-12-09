@@ -291,7 +291,7 @@ function shouldRevealAllCards(seat, seatIndex, playerSeatIndex, game) {
  * @returns {boolean}
  */
 function isTabled(seat, phase) {
-  const atShowdown = !seat.folded && phase === "showdown";
+  const atShowdown = seat.betting !== "folded" && phase === "showdown";
   const { disclosure } = seat;
   switch (disclosure.kind) {
     case "mucked":
@@ -346,7 +346,7 @@ function getOpponentCards(seat) {
     case "hidden":
     case "held":
     case "revealed":
-      return seat.folded ? [] : backs;
+      return seat.betting === "folded" ? [] : backs;
   }
 }
 
@@ -386,7 +386,7 @@ function canShowCards(seat, phase) {
   ) {
     return false;
   }
-  return seat.folded || phase === "waiting";
+  return seat.betting === "folded" || phase === "waiting";
 }
 
 /**
@@ -521,9 +521,9 @@ function canAnyOpponentRespond(game, seatIndex) {
     (seat, index) =>
       index !== seatIndex &&
       !seat.empty &&
-      !seat.folded &&
+      seat.betting !== "folded" &&
       seat.stack > 0 &&
-      !seat.allIn,
+      seat.betting !== "all-in",
   );
 }
 
@@ -833,7 +833,8 @@ function getCardChoice({ disclosure }) {
  */
 function learnerRiverOdds(seat, game) {
   const [first, second] = seat.cards;
-  if (game.kind !== "bots" || seat.folded || !first || !second) return;
+  if (game.kind !== "bots" || seat.betting === "folded" || !first || !second)
+    return;
   return riverOdds([first, second], game.board.cards);
 }
 
@@ -857,7 +858,7 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
 
   // Calculate hand rank only for visible cards of non-folded players
   const hand =
-    revealAllCards && !seat.folded
+    revealAllCards && seat.betting !== "folded"
       ? HandRankings.evaluateVisible(seat.cards, game.board.cards)
       : undefined;
 
@@ -867,8 +868,8 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
     player: seat.player,
     stack: seat.stack,
     bet: seat.bet,
-    folded: seat.folded,
-    allIn: seat.allIn,
+    folded: seat.betting === "folded",
+    allIn: seat.betting === "all-in",
     sittingOut: seat.sittingOut,
     disconnected: seat.disconnected,
     cards: getCardsForView(seat, revealAllCards, isOwnSeat),

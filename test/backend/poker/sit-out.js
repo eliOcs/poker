@@ -58,7 +58,7 @@ describe("sit out", () => {
 
     it("should allow sit out when folded during active hand", () => {
       game.hand.phase = "preflop";
-      game.seats[0].folded = true;
+      game.seats[0].betting = "folded";
       Actions.sitOut(game, { seat: 0 });
       assert.equal(seatView(game, 0).sittingOut, true);
     });
@@ -335,7 +335,7 @@ describe("sit out", () => {
     });
 
     it("should return false for folded players", () => {
-      game.seats[0].folded = true;
+      game.seats[0].betting = "folded";
       assert.equal(Seat.isActive(game.seats[0]), false);
     });
 

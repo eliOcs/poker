@@ -67,11 +67,10 @@ describe("hand flow", () => {
     });
 
     it("should reset seat states", () => {
-      game.seats[0].folded = true;
       game.seats[0].bet = 100;
-      game.seats[0].cards = [{ rank: "ace", suit: "spades" }];
+      game.seats[0].cards = ["As", "Kd"];
       game.seats[0].totalInvested = 200;
-      game.seats[0].allIn = true;
+      game.seats[0].betting = "all-in";
 
       Actions.startHand(game);
 

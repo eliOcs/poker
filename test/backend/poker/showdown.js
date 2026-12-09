@@ -65,7 +65,7 @@ describe("showdown", () => {
       game.seats[0] = {
         ...Seat.occupied({ id: "p1" }, 1000),
         cards: ["As", "Ks"],
-        folded: true,
+        betting: "folded",
       };
       game.seats[2] = {
         ...Seat.occupied({ id: "p2" }, 1000),
@@ -189,7 +189,7 @@ describe("showdown", () => {
         ...Seat.occupied({ id: "p1" }, 0),
         cards: ["As", "Ah"],
         totalInvested: 50, // Short stack
-        allIn: true,
+        betting: "all-in",
       };
       game.seats[2] = {
         ...Seat.occupied({ id: "p2" }, 0),
@@ -289,7 +289,7 @@ describe("showdown", () => {
         ...Seat.occupied({ id: "p3" }, 0),
         cards: ["4d", "5d"],
         totalInvested: 51,
-        folded: true, // Folded, so not eligible but contributed
+        betting: "folded", // Folded, so not eligible but contributed
       };
       // Board has a straight - both active players play the board
       game.board.cards = ["Ah", "Kd", "Qc", "Jh", "Ts"];
@@ -310,7 +310,7 @@ describe("showdown", () => {
       game.seats[0] = {
         ...Seat.occupied({ id: "p1" }, 0),
         bet: 50,
-        folded: true,
+        betting: "folded",
       };
       game.seats[2] = {
         ...Seat.occupied({ id: "p2" }, 100),
@@ -330,7 +330,7 @@ describe("showdown", () => {
         ...Seat.occupied({ id: "p1" }, 0),
         bet: 50,
         totalInvested: 0, // Will become 50 after bet collection
-        folded: true,
+        betting: "folded",
         lastAction: "fold",
       };
       game.seats[2] = {
@@ -353,7 +353,7 @@ describe("showdown", () => {
       game.seats[0] = {
         ...Seat.occupied({ id: "p1" }, 0),
         bet: 50,
-        folded: true,
+        betting: "folded",
         lastAction: "fold",
       };
       game.seats[2] = {
@@ -373,7 +373,7 @@ describe("showdown", () => {
       game.seats[0] = {
         ...Seat.occupied({ id: "p1" }, 0),
         bet: 50,
-        folded: true,
+        betting: "folded",
       };
       game.seats[2] = {
         ...Seat.occupied({ id: "p2" }, 100),
@@ -402,7 +402,7 @@ describe("showdown", () => {
         ...Seat.occupied({ id: "p1" }, 0),
         cards: ["Ah", "Kh"],
         bet: 50,
-        folded: true,
+        betting: "folded",
       };
       game.seats[2] = {
         ...Seat.occupied({ id: "p2" }, 100),
@@ -487,7 +487,7 @@ describe("showdown", () => {
       game.seats[1] = {
         ...Seat.occupied({ id: "p3" }, 500),
         cards: ["Kc", "Qc"],
-        folded: true,
+        betting: "folded",
       };
       game.board.cards = ["Ac", "Ad", "Kh", "Qh", "Jh"];
       game.hand.phase = "river";

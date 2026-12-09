@@ -31,8 +31,8 @@ import * as Betting from "./betting.js";
  */
 export function canSetPreAction(game, seat, seatIndex) {
   return (
-    !seat.folded &&
-    !seat.allIn &&
+    seat.betting !== "folded" &&
+    seat.betting !== "all-in" &&
     !seat.sittingOut &&
     !Betting.hasOpenTurn(game, seatIndex) &&
     Betting.isBettingPhase(game.hand.phase)
