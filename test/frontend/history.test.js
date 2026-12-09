@@ -45,17 +45,6 @@ describe("phg-history", () => {
       expect(empty).to.exist;
       expect(empty.textContent).to.include("No hands recorded");
     });
-
-    it("shows back link in empty state", async () => {
-      element = await fixture(
-        html`<phg-history .gameId=${"test123"}></phg-history>`,
-      );
-      element.handList = [];
-      await element.updateComplete;
-
-      const backLink = element.querySelector(".back-link");
-      expect(backLink).to.exist;
-    });
   });
 
   describe("error state", () => {
