@@ -496,40 +496,45 @@ describe("phg-app", () => {
       expect(payload.connectionStatus).to.equal("connected");
     });
 
-    it("reports unhandled rejections", async () => {
-      /** @type {Array<{url: string, options: RequestInit|undefined}>} */
-      const requests = [];
-      globalThis.fetch = async (url, options) => {
-        requests.push({ url, options });
-        if (url === "/api/users/me") {
-          return {
-            ok: true,
-            json: async () => createMockUser({ id: "u1", name: "Test" }),
-          };
-        }
-        if (url === "/api/client-errors") {
-          return { ok: true, json: async () => ({}) };
-        }
-        return { ok: false };
-      };
+    for (const [kind, reason, message] of [
+      ["an error", new Error("async boom"), "async boom"],
+      ["a string", "timed out", "timed out"],
+      ["nothing", undefined, "Unhandled promise rejection"],
+    ]) {
+      it(`reports unhandled rejections with ${kind}`, async () => {
+        /** @type {Array<{url: string, options: RequestInit|undefined}>} */
+        const requests = [];
+        globalThis.fetch = async (url, options) => {
+          requests.push({ url, options });
+          if (url === "/api/users/me") {
+            return {
+              ok: true,
+              json: async () => createMockUser({ id: "u1", name: "Test" }),
+            };
+          }
+          if (url === "/api/client-errors") {
+            return { ok: true, json: async () => ({}) };
+          }
+          return { ok: false };
+        };
 
-      await fixture(html`<phg-app></phg-app>`);
-      window.dispatchEvent(
-        new PromiseRejectionEvent("unhandledrejection", {
-          promise: Promise.resolve(),
-          reason: new Error("async boom"),
-        }),
-      );
-      await Promise.resolve();
+        await fixture(html`<phg-app></phg-app>`);
+        window.dispatchEvent(
+          new PromiseRejectionEvent("unhandledrejection", {
+            promise: Promise.resolve(),
+            reason,
+          }),
+        );
+        await Promise.resolve();
 
-      const report = requests.find(
-        (request) => request.url === "/api/client-errors",
-      );
-      expect(report).to.exist;
-      const payload = JSON.parse(String(report.options?.body));
-      expect(payload.type).to.equal("unhandledrejection");
-      expect(payload.message).to.equal("async boom");
-      expect(payload.source).to.equal("window.unhandledrejection");
-    });
+        const report = requests.find(
+          (request) => request.url === "/api/client-errors",
+        );
+        const payload = JSON.parse(String(report.options?.body));
+        expect(payload.type).to.equal("unhandledrejection");
+        expect(payload.message).to.equal(message);
+        expect(payload.source).to.equal("window.unhandledrejection");
+      });
+    }
   });
 });
