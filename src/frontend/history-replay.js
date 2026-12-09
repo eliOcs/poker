@@ -34,14 +34,13 @@ function scheduleReplayAdvance(history) {
   }, 1000);
 }
 
-/** @param {LoadedHistory} history */
-export function advancePlayback(history) {
+/**
+ * Stopping playback clears its timer, so the timer runs only while playing
+ * short of the last step.
+ * @param {LoadedHistory} history
+ */
+function advancePlayback(history) {
   const lastIndex = history.replay.steps.length - 1;
-  if (!history.isPlaying || history.replayIndex >= lastIndex) {
-    stopPlayback(history);
-    return;
-  }
-
   history.replayIndex += 1;
   if (history.replayIndex >= lastIndex) {
     stopPlayback(history);

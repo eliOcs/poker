@@ -7,7 +7,7 @@ import {
   mockOhhHandView,
   mockOhhHandWithShowdownView,
 } from "./setup.js";
-import { advancePlayback } from "../../src/frontend/history-replay.js";
+import { createFakeClock } from "./fake-clock.js";
 
 /** @param {HTMLElement} element */
 function togglePlayback(element) {
@@ -91,39 +91,65 @@ describe("phg-history hand replay", () => {
   });
 
   it("advances after one second and can pause and resume in place", async () => {
-    togglePlayback(element);
-    await new Promise((resolve) => setTimeout(resolve, 1050));
-    await element.updateComplete;
+    const clock = createFakeClock();
+    const previous = () =>
+      element.querySelector('[aria-label="Previous replay step"]');
+    try {
+      togglePlayback(element);
+      clock.advance(999);
+      await element.updateComplete;
+      expect(previous().disabled).to.be.true;
 
-    expect(element.replayIndex).to.equal(1);
-    togglePlayback(element);
-    expect(element.isPlaying).to.be.false;
-    expect(element.replayIndex).to.equal(1);
+      clock.advance(1);
+      await element.updateComplete;
+      expect(previous().disabled).to.be.false;
+      expect(element.replayIndex).to.equal(1);
 
-    togglePlayback(element);
-    expect(element.isPlaying).to.be.true;
-    expect(element.replayIndex).to.equal(1);
-    togglePlayback(element);
+      togglePlayback(element);
+      clock.advance(5000);
+      expect(element.isPlaying).to.be.false;
+      expect(element.replayIndex).to.equal(1);
+
+      togglePlayback(element);
+      expect(element.isPlaying).to.be.true;
+      expect(element.replayIndex).to.equal(1);
+      togglePlayback(element);
+    } finally {
+      clock.restore();
+    }
   });
 
   it("pauses playback before a manual step", async () => {
-    togglePlayback(element);
-    advancePlayback(element);
-    expect(element.replayIndex).to.equal(1);
+    const clock = createFakeClock();
+    try {
+      togglePlayback(element);
+      clock.advance(1000);
+      expect(element.replayIndex).to.equal(1);
 
-    await stepReplay(element, "Previous");
-    expect(element.isPlaying).to.be.false;
-    expect(element.replayIndex).to.equal(0);
+      await stepReplay(element, "Previous");
+      clock.advance(5000);
+
+      expect(element.isPlaying).to.be.false;
+      expect(element.replayIndex).to.equal(0);
+    } finally {
+      clock.restore();
+    }
   });
 
-  it("stops automatically on the terminal snapshot", () => {
-    element.replayIndex = element.replay.steps.length - 2;
-    element.isPlaying = true;
-    advancePlayback(element);
+  it("stops automatically on the terminal snapshot", async () => {
+    const clock = createFakeClock();
+    try {
+      togglePlayback(element);
+      clock.advance(1000 * (element.replay.steps.length - 1));
+      await element.updateComplete;
 
-    expect(element.replayIndex).to.equal(element.replay.steps.length - 1);
-    expect(element.isPlaying).to.be.false;
-    expect(element.replayTimer).to.be.undefined;
+      expect(element.replayIndex).to.equal(element.replay.steps.length - 1);
+      expect(element.querySelector('[aria-label="Play replay"]')).not.to.equal(
+        null,
+      );
+    } finally {
+      clock.restore();
+    }
   });
 
   it("resets to the new hand's terminal snapshot and cancels playback", async () => {
