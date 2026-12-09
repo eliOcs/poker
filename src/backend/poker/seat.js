@@ -13,6 +13,10 @@
  */
 
 /**
+ * @typedef {'check' | 'call' | 'bet' | 'raise' | 'fold' | 'all-in'} LastAction
+ */
+
+/**
  * @typedef {object} PendingMuckDecision
  * @property {number} remainingTicks - Ticks remaining to show or muck
  */
@@ -38,7 +42,7 @@
  * @property {boolean} pendingSitOut - Will sit out after current hand ends
  * @property {boolean} missedBigBlind - Has missed big blind while sitting out (must post on return)
  * @property {boolean} disconnected - Whether player's WebSocket is disconnected
- * @property {string} [lastAction] - Last action taken (check, call, bet, raise, fold, allIn)
+ * @property {LastAction} [lastAction] - Last action taken this betting round
  * @property {Cents} [handResult] - Result of the hand (positive for win, negative for loss)
  * @property {Card[]} [winningCards] - The 5 cards forming the winning hand (only for winners)
  * @property {boolean} cardsRevealed - Whether cards were revealed at showdown

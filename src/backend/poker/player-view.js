@@ -180,7 +180,7 @@ import { seatIndex as toSeatIndex } from "./seat-index.js";
  * @property {(Card|HiddenCard)[]} cards
  * @property {PlayerAction[]} actions
  * @property {boolean} isActing
- * @property {string} [lastAction]
+ * @property {import('./seat.js').LastAction} [lastAction]
  * @property {Cents} [handResult]
  * @property {string} [handRank]
  * @property {import('./hand-rankings.js').HandName} [handName] - Hand category of handRank

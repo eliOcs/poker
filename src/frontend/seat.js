@@ -32,7 +32,7 @@ import "./avatar.js";
  * @property {boolean} sittingOut
  * @property {boolean} disconnected
  * @property {boolean} isActing
- * @property {string} [lastAction]
+ * @property {import('../backend/poker/seat.js').LastAction | import('../backend/poker/hand-history/view.js').HistoryLastAction} [lastAction]
  * @property {Cents} [handResult]
  * @property {boolean} [isWinner]
  * @property {string} [handRank]
