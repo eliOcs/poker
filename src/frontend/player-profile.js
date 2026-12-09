@@ -1,7 +1,6 @@
 import { dispatchNavigate } from "./dispatch-navigate.js";
 import { html, LitElement } from "lit";
 import { formatCurrency } from "./currency.js";
-import { formatPlayerLabel } from "./player-label.js";
 import { getHistoryPath, getMttPath } from "../shared/routes.js";
 import "./avatar.js";
 
@@ -64,13 +63,10 @@ class PlayerProfile extends LitElement {
                 <phg-avatar
                   .playerId=${profile.id}
                   .revision=${profile.avatarRevision}
-                  .label=${`${formatPlayerLabel(
-                    profile.name,
-                    profile.id,
-                  )} avatar`}
+                  .label=${`${profile.name} avatar`}
                 ></phg-avatar>
                 <div class="identity">
-                  <h1>${formatPlayerLabel(profile.name, profile.id)}</h1>
+                  <h1>${profile.name}</h1>
                   <div class="player-id">Player ID: ${profile.id}</div>
                   <div class="meta">Joined ${formatDate(profile.joinedAt)}</div>
                 </div>
@@ -246,14 +242,10 @@ function formatRelativeDate(value) {
     ["minute", minute],
   ];
   const formatter = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
-
-  for (const [unit, size] of units) {
-    if (Math.abs(diffMs) >= size || unit === "minute") {
-      return formatter.format(Math.round(diffMs / size), unit);
-    }
-  }
-
-  return "just now";
+  const [unit, size] = units.find(
+    ([, unitSize]) => Math.abs(diffMs) >= unitSize,
+  ) ?? ["minute", minute];
+  return formatter.format(Math.round(diffMs / size), unit);
 }
 
 /**

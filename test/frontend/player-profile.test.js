@@ -1,4 +1,5 @@
 import { fixture, expect, html, oneEvent, waitUntil } from "@open-wc/testing";
+import { sendKeys } from "@web/test-runner-commands";
 import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
 import "../../src/frontend/player-profile.js";
 
@@ -154,6 +155,71 @@ describe("phg-player-profile", () => {
 
       expect(row.textContent).to.include(label);
       expect((await navigation).detail).to.deep.equal({ path });
+    });
+  }
+
+  for (const [key, opened] of [
+    ["Enter", ["/history/cash456/44"]],
+    ["Space", ["/history/cash456/44"]],
+    ["ArrowDown", []],
+  ]) {
+    it(`${opened.length ? "opens" : "keeps"} a recent game with ${key} on its focused row`, async () => {
+      const element = await fixture(html`
+        <phg-player-profile
+          .profile=${{
+            id: "player1",
+            name: "Alice",
+            online: true,
+            joinedAt: "2025-11-14T20:15:00.000Z",
+            totalNetWinnings: 0,
+            totalHands: 1,
+            recentGames: [
+              {
+                gameId: "cash456",
+                tableId: "cash456",
+                gameType: "cash",
+                netWinnings: 0,
+                handsPlayed: 1,
+                lastPlayedAt: "2026-03-06T21:08:00.000Z",
+                lastHandNumber: 44,
+              },
+            ],
+          }}
+        ></phg-player-profile>
+      `);
+      const paths = [];
+      element.addEventListener("navigate", (event) =>
+        paths.push(event.detail.path),
+      );
+      element.querySelector("tbody tr").focus();
+
+      await sendKeys({ press: key });
+
+      expect(paths).to.deep.equal(opened);
+    });
+  }
+
+  for (const [ago, shown] of [
+    [20 * 1000, "Last played this minute"],
+    [3 * 60 * 60 * 1000, "Last played 3 hours ago"],
+  ]) {
+    it(`shows "${shown}" for an offline player`, async () => {
+      const element = await fixture(html`
+        <phg-player-profile
+          .profile=${{
+            id: "player1",
+            name: "Alice",
+            online: false,
+            lastSeenAt: new Date(Date.now() - ago).toISOString(),
+            joinedAt: "2025-11-14T20:15:00.000Z",
+            totalNetWinnings: 0,
+            totalHands: 0,
+            recentGames: [],
+          }}
+        ></phg-player-profile>
+      `);
+
+      expect(element.textContent).to.include(shown);
     });
   }
 });
