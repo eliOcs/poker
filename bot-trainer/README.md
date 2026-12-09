@@ -143,7 +143,7 @@ include `jscpd` duplication checks and Prettier formatting on Markdown docs):
 - **C++**: `clang-format`, `clang-tidy`, strict C++17 warnings (`-Werror`), and
   native tests under AddressSanitizer and UndefinedBehaviorSanitizer.
 - **Shell & Terraform**: `shellcheck` on helper and worker scripts, and
-  `terraform fmt -check` on `terraform/`.
+  `terraform fmt -check` and `terraform validate` on `terraform/`.
 - **Coverage**: `pytest --cov` enforces 100% Python line and branch coverage
   (including subprocesses via `patch = ["subprocess"]`), and `gcov` enforces
   100% C++ line and function coverage on `src/deepcfr/native/`. On CPU-only
