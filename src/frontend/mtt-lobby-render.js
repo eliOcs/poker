@@ -177,10 +177,11 @@ function formatLevel(tournament) {
  * @param {string} tableId
  */
 function getTableName(tournament, tableId) {
-  return (
-    tournament.tables.find((table) => table.tableId === tableId)?.tableName ??
-    tableId
+  // A tournament keeps its closed tables, so every assignment names one.
+  const table = /** @type {ManagedTournamentView["tables"][number]} */ (
+    tournament.tables.find((candidate) => candidate.tableId === tableId)
   );
+  return table.tableName;
 }
 
 /** @param {{ playerId: string, name?: string }} entrant */
@@ -404,12 +405,6 @@ export function renderActions({
  * @param {(path: string) => void} params.onNavigate
  */
 export function renderTables({ tournament, tournamentId, onNavigate }) {
-  if (tournament.tables.length === 0) {
-    return html`<div class="empty">
-      Tables will be generated when the owner starts the tournament.
-    </div>`;
-  }
-
   const currentTableId = tournament.currentPlayer.tableId;
 
   return html`

@@ -1,5 +1,7 @@
 import { fixture, expect, html, oneEvent } from "@open-wc/testing";
 import "../../src/frontend/mtt-lobby.js";
+import { createFakeClock } from "./fake-clock.js";
+import { rendered } from "./rendered.js";
 import { createTournamentView } from "./mtt-lobby-test-helpers.js";
 
 const TOURNAMENT_URL = `${window.location.origin}/mtt/mtt123`;
@@ -37,18 +39,31 @@ describe("phg-mtt-lobby links", () => {
     });
   });
 
-  it("copies this tournament's link", async () => {
+  it("copies this tournament's link and confirms it for two seconds", async () => {
     const copied = [];
     Object.defineProperty(navigator, "clipboard", {
       configurable: true,
       value: { writeText: async (text) => copied.push(text) },
     });
     const element = await renderLobby();
+    const button = findButton(element.querySelector("main"), "Copy Link");
+    const label = () => button.textContent.trim();
+    const clock = createFakeClock();
+    try {
+      button.click();
+      await rendered(element, () => label() === "Copied!");
+      expect(copied).to.deep.equal([TOURNAMENT_URL]);
 
-    findButton(element.querySelector("main"), "Copy Link").click();
-    await element.updateComplete;
+      clock.advance(1999);
+      await element.updateComplete;
+      expect(label()).to.equal("Copied!");
 
-    expect(copied).to.deep.equal([TOURNAMENT_URL]);
+      clock.advance(1);
+      await element.updateComplete;
+      expect(label()).to.equal("Copy Link");
+    } finally {
+      clock.restore();
+    }
   });
 
   it("shares this tournament's link", async () => {

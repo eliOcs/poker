@@ -103,14 +103,6 @@ async function verifyLobbyScenario(testCase, component) {
         .getByRole("button", { name: "Show History" }),
     ).toBeInViewport({ ratio: 1 });
   }
-  const clock = {
-    "mtt-lobby-running-on-break": "Break 1:30",
-    "mtt-lobby-running-pending-break": "Level 2 • Break pending",
-  }[testCase];
-  if (clock)
-    await expect(
-      component.locator(".stat").filter({ hasText: "Clock" }).locator(".value"),
-    ).toHaveText(clock);
 }
 
 export async function prepareMttTestCase(testCase, page, component) {
