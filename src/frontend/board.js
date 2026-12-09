@@ -85,13 +85,15 @@ class Board extends LitElement {
     this._leaving = isHandCleared(before, this) ? before : undefined;
   }
 
-  /** @param {import('../backend/poker/seat-index.js').SeatIndex} winner */
+  /**
+   * The view names the winner by the seat they still occupy.
+   * @param {import('../backend/poker/seat-index.js').SeatIndex} winner
+   */
   getTournamentWinnerName(winner) {
-    const winnerSeat = this.seats?.[winner];
-    if (winnerSeat && !winnerSeat.empty) {
-      return winnerSeat.player.name ?? `Seat ${winner + 1}`;
-    }
-    return `Seat ${winner + 1}`;
+    const winnerSeat = /** @type {import('./seat.js').OccupiedSeatData} */ (
+      this.seats?.[winner]
+    );
+    return winnerSeat.player.name ?? `Seat ${winner + 1}`;
   }
 
   renderTournamentWinner() {
@@ -261,7 +263,8 @@ class Board extends LitElement {
       );
     }
     const showsCards = this.hasTournamentWinner() || this.winnerMessage;
-    if (!showsCards && this.hasCountdown()) return this.renderCountdownView();
+    // The server counts down only before a table's first hand.
+    if (this.hasCountdown()) return this.renderCountdownView();
     if (!showsCards && this.tournament?.onBreak) return this.renderBreakView();
     return this.renderBoardInfo(
       this.board?.cards ?? [],

@@ -23,7 +23,6 @@ describe("tournament levels modal", () => {
         timeToNextLevel: 185,
         onBreak: false,
         pendingBreak: false,
-        winner: null,
         buyIn: 500,
       },
     });

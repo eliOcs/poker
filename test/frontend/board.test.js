@@ -4,6 +4,8 @@ import {
   createMockGameState,
   createMockGameAtFlop,
   createMockGameWithWinner,
+  createMockTournamentGameState,
+  mockOccupiedSeat,
 } from "./setup.js";
 
 describe("phg-board", () => {
@@ -147,6 +149,45 @@ describe("phg-board", () => {
     const pot = board.querySelector(".pot");
     expect(pot).to.be.null;
   });
+
+  /** @param {object} game */
+  async function boardText(game) {
+    element.game = game;
+    await element.updateComplete;
+    const board = element.querySelector("phg-board");
+    await board.updateComplete;
+    return board.textContent.replace(/\s+/g, " ").trim();
+  }
+
+  it("counts down to the next hand", async () => {
+    expect(await boardText(createMockGameState({ countdown: 5 }))).to.equal(
+      "Starting in... 5",
+    );
+  });
+
+  it("shows a tournament break between hands", async () => {
+    const game = createMockTournamentGameState();
+    game.tournament.onBreak = true;
+
+    expect(await boardText(game)).to.equal("On Break");
+  });
+
+  for (const [winner, seat, name] of [
+    [
+      "named",
+      { ...mockOccupiedSeat, player: { id: "p1", name: "Alice" } },
+      "Alice",
+    ],
+    ["unnamed", mockOccupiedSeat, "Seat 1"],
+  ]) {
+    it(`names the ${winner} tournament winner`, async () => {
+      const game = createMockTournamentGameState();
+      game.seats = [seat, ...game.seats.slice(1)];
+      game.tournament.winner = 0;
+
+      expect(await boardText(game)).to.include(`Tournament Winner! ${name}`);
+    });
+  }
 
   describe("winner message", () => {
     it("displays winner name when winnerMessage is set", async () => {
