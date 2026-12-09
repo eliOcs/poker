@@ -53,6 +53,7 @@ const TABS = TAB_PARTS.map((tab) => ({
   ...tab,
   types: AVATAR_TYPES[tab.id],
 }));
+/** @typedef {(typeof TABS)[number]} Tab */
 
 /** @type {Record<keyof typeof PART_COLORS, string>} */
 const PALETTE_LABELS = {
@@ -115,27 +116,21 @@ export class AvatarMaker extends LitElement {
 
   updated() {
     if (this.assetsLoading || this.assetsError) return;
-    const canvas = this.querySelector("canvas");
-    if (!(canvas instanceof HTMLCanvasElement)) {
-      throw new Error("Avatar preview canvas not found");
-    }
-    const context = canvas.getContext("2d");
-    if (!context) throw new Error("Avatar preview canvas context unavailable");
-    drawAvatar(context, this.avatar);
+    // With its styles loaded, the editor renders its preview first.
+    const canvas = /** @type {HTMLCanvasElement} */ (
+      this.querySelector("canvas")
+    );
+    drawAvatar(get2dContext(canvas), this.avatar);
 
-    this.querySelectorAll("canvas[data-part]").forEach((preview) => {
-      if (!(preview instanceof HTMLCanvasElement)) {
-        throw new Error("Avatar style preview canvas not found");
-      }
+    const previews = /** @type {NodeListOf<HTMLCanvasElement>} */ (
+      this.querySelectorAll("canvas[data-part]")
+    );
+    previews.forEach((preview) => {
       const partId = /** @type {import('../shared/avatar.js').AvatarPartId} */ (
         preview.dataset.part
       );
       const type = /** @type {string} */ (preview.dataset.type);
-      const previewContext = preview.getContext("2d");
-      if (!previewContext) {
-        throw new Error("Avatar style preview canvas context unavailable");
-      }
-      drawAvatarPartPreview(previewContext, this.avatar, partId, type);
+      drawAvatarPartPreview(get2dContext(preview), this.avatar, partId, type);
     });
   }
 
@@ -143,8 +138,7 @@ export class AvatarMaker extends LitElement {
     if (this.assetsLoading || this.assetsError) {
       return renderAvatarMakerLoading(this);
     }
-    const tab = TABS.find(({ id }) => id === this.activeTab);
-    if (!tab) throw new Error(`Unknown avatar maker tab: ${this.activeTab}`);
+    const tab = getTab(this.activeTab);
     /** @type {EditablePart} */
     const part = this.avatar[tab.id];
 
@@ -451,23 +445,17 @@ export class AvatarMaker extends LitElement {
   handleTabKeydown(event) {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
     event.preventDefault();
-    const currentIndex = TABS.findIndex(({ id }) => id === this.activeTab);
-    if (currentIndex < 0) {
-      throw new Error(`Unknown avatar maker tab: ${this.activeTab}`);
-    }
-    const nextIndex = getNextTabIndex(event.key, currentIndex);
-    const nextTab = TABS[nextIndex];
-    if (!nextTab)
-      throw new Error(`Avatar maker tab index out of range: ${nextIndex}`);
+    const currentIndex = TABS.indexOf(getTab(this.activeTab));
+    // getNextTabIndex stays within the tabs.
+    const nextTab = /** @type {Tab} */ (
+      TABS[getNextTabIndex(event.key, currentIndex)]
+    );
     this.activeTab = nextTab.id;
     this.updateComplete.then(() => {
-      const tab = /** @type {HTMLElement | null} */ (
+      // Every tab renders its own button.
+      const tab = /** @type {HTMLElement} */ (
         this.querySelector(`#avatar-tab-${this.activeTab}`)
       );
-      if (!tab)
-        throw new Error(
-          `Avatar maker tab element not found: ${this.activeTab}`,
-        );
       tab.focus();
     });
   }
@@ -493,11 +481,21 @@ function getNextTabIndex(key, currentIndex) {
   return (currentIndex + direction + TABS.length) % TABS.length;
 }
 
-/** @param {AvatarPartId} partId */
+/** @param {EditorPartId} partId */
+function getTab(partId) {
+  // Every part the editor shows has a tab.
+  return /** @type {Tab} */ (TABS.find(({ id }) => id === partId));
+}
+
+/** @param {EditorPartId} partId */
 function getTabLabel(partId) {
-  const tab = TABS.find(({ id }) => id === partId);
-  if (!tab) throw new Error(`Unknown avatar maker part: ${partId}`);
-  return tab.label;
+  return getTab(partId).label;
+}
+
+/** @param {HTMLCanvasElement} canvas */
+function get2dContext(canvas) {
+  // The editor draws its canvases only in 2D.
+  return /** @type {CanvasRenderingContext2D} */ (canvas.getContext("2d"));
 }
 
 /**
