@@ -7,7 +7,7 @@ import { bigBlindScenario } from "../frontend/fixtures/learn-big-blind.js";
 import { evaluateLearnStrategy } from "../../src/backend/learn.js";
 import { createLearnReplay } from "../../src/backend/learn-replay.js";
 import { learnSituation } from "../../src/backend/learn-situations.js";
-import { waitForAvatars } from "./visual-assets.js";
+import { waitForAnimations, waitForAvatars } from "./visual-assets.js";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -155,6 +155,7 @@ for (const visual of states) {
     await page.evaluate(() => document.fonts.ready);
     await waitForAvatars(page);
     await revealState(component, visual);
+    await waitForAnimations(page);
     await expect(page).toHaveScreenshot(`learn-${name}.png`);
   });
 }
