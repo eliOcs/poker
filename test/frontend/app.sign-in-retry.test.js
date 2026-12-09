@@ -54,13 +54,18 @@ describe("phg-app sign-in link retry", () => {
     );
   });
 
-  it("stays on the site when a link names a fallback elsewhere", async () => {
-    await openFailedSignInLink(
-      "/auth/email-sign-in/callback?token=used&fallback=%2F%2Fevil.example&email=alice%40example.com",
-    );
+  for (const fallback of [
+    "//evil.example/mtt/mtt123",
+    "https://evil.example/mtt/mtt123",
+  ]) {
+    it(`stays on the site when a link names a fallback at ${fallback}`, async () => {
+      await openFailedSignInLink(
+        `/auth/email-sign-in/callback?token=used&fallback=${encodeURIComponent(fallback)}&email=alice%40example.com`,
+      );
 
-    expect(window.location.origin).to.equal(new URL(originalLocation).origin);
-    expect(window.location.pathname).to.equal("/");
-    expect(window.location.search).to.equal("?modal=sign-in");
-  });
+      expect(window.location.origin).to.equal(new URL(originalLocation).origin);
+      expect(window.location.pathname).to.equal("/");
+      expect(window.location.search).to.equal("?modal=sign-in");
+    });
+  }
 });

@@ -299,45 +299,65 @@ describe("profile response failures", () => {
     history.replaceState({}, "", "/");
   });
 
-  it("keeps the settings draft after an HTTP error and allows retrying", async () => {
-    history.replaceState({}, "", "/?modal=settings");
-    let failUpdate = true;
-    globalThis.fetch = async (url, options = {}) => {
-      if (url !== "/api/users/me") return new Response();
-      if (options.method === "PUT") {
-        return failUpdate
-          ? new Response(null, { status: 500 })
-          : Response.json(createMockUser({ name: "Draft name" }));
-      }
-      return Response.json(createMockUser({ name: "Alice" }));
-    };
+  for (const [failure, failedUpdate] of [
+    ["an HTTP error", async () => new Response(null, { status: 500 })],
+    [
+      "a network error",
+      async () => {
+        throw new TypeError("Failed to fetch");
+      },
+    ],
+  ]) {
+    it(`keeps the settings draft after ${failure} and allows retrying`, async () => {
+      history.replaceState({}, "", "/?modal=settings");
+      let failUpdate = true;
+      /** @type {string[]} */
+      const savedNames = [];
+      globalThis.fetch = async (url, options = {}) => {
+        if (url !== "/api/users/me") return new Response();
+        if (options.method === "PUT") {
+          if (failUpdate) return failedUpdate();
+          const { name } = JSON.parse(String(options.body));
+          savedNames.push(name);
+          return Response.json(createMockUser({ name }));
+        }
+        return Response.json(createMockUser({ name: "Alice" }));
+      };
+      const settings = () =>
+        element.querySelector('phg-modal dialog[aria-label="Settings"]');
+      const save = () =>
+        [...settings().querySelectorAll("button")]
+          .find((button) => button.textContent.trim() === "Save")
+          .click();
+      const alerts = () =>
+        [...element.querySelectorAll("phg-toasts [role=alert]")].map((toast) =>
+          toast.textContent.trim(),
+        );
 
-    const element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(
-      () => element.querySelector('input[name="name"]')?.value === "Alice",
-    );
-    const input = element.querySelector('input[name="name"]');
-    input.value = "Draft name";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    element.querySelector("form.settings-content").requestSubmit();
+      const element = await fixture(html`<phg-app></phg-app>`);
+      await waitUntil(
+        () => element.querySelector('input[name="name"]')?.value === "Alice",
+      );
+      const input = element.querySelector('input[name="name"]');
+      input.value = "Draft name";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      save();
 
-    await waitUntil(() =>
-      element
-        .querySelector("phg-toasts")
-        ?.textContent.includes("Unable to save settings"),
-    );
-    expect(element.querySelector('input[name="name"]').value).to.equal(
-      "Draft name",
-    );
-    expect(element.querySelector("phg-toasts .toast--error")).to.exist;
+      await waitUntil(() => alerts().length > 0);
+      expect(alerts()).to.deep.equal(["Unable to save settings"]);
+      expect(element.querySelector('input[name="name"]').value).to.equal(
+        "Draft name",
+      );
 
-    failUpdate = false;
-    element.querySelector("form.settings-content").requestSubmit();
-    await waitUntil(() =>
-      element
-        .querySelector("phg-toasts")
-        ?.textContent.includes("Settings saved"),
-    );
-    expect(element.querySelector("form.settings-content")).to.equal(null);
-  });
+      failUpdate = false;
+      save();
+      await waitUntil(() =>
+        element
+          .querySelector("phg-toasts")
+          ?.textContent.includes("Settings saved"),
+      );
+      expect(savedNames).to.deep.equal(["Draft name"]);
+      expect(settings()).to.equal(null);
+    });
+  }
 });

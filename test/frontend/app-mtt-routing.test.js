@@ -104,6 +104,35 @@ describe("app-mtt-routing", () => {
     expect(app.path).to.equal("/mtt/mtt123");
   });
 
+  it("loads the lobby afresh when coming back from another page", async () => {
+    globalThis.fetch = async (url) =>
+      url === "/api/users/me"
+        ? { ok: true, json: async () => createMockUser() }
+        : { ok: false };
+    const app = await fixture(html`<phg-app></phg-app>`);
+    app.path = "/mtt/mtt123";
+    await waitUntil(() => MockWebSocket.instances.length === 1);
+    MockWebSocket.instances[0].simulateMessage({
+      type: "tournamentState",
+      tournament: createMockTournamentView(),
+    });
+    const lobbyText = () => app.querySelector("phg-mtt-lobby")?.textContent;
+    await waitUntil(() => lobbyText()?.includes("Friday Deepstack"));
+
+    app.path = "/about";
+    await app.updateComplete;
+    app.path = "/mtt/mtt123";
+
+    await waitUntil(() => lobbyText()?.includes("Loading tournament lobby…"));
+    expect(lobbyText()).to.not.include("Friday Deepstack");
+    await waitUntil(() => MockWebSocket.instances.length === 2);
+    MockWebSocket.instances[1].simulateMessage({
+      type: "tournamentState",
+      tournament: createMockTournamentView({ name: "Saturday game" }),
+    });
+    await waitUntil(() => lobbyText()?.includes("Saturday game"));
+  });
+
   it("renames the tournament from the lobby's editable title", async () => {
     /** @type {{ url: string, method?: string, body?: string }[]} */
     const requests = [];
