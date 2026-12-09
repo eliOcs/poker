@@ -14,14 +14,8 @@ export function setVibrationEnabled(enabled) {
 }
 
 function getContext() {
-  if (audioContext) return audioContext;
-  try {
-    audioContext = new AudioContext();
-    return audioContext;
-  } catch (e) {
-    console.warn("Web Audio API not supported:", e);
-    return;
-  }
+  audioContext ??= new AudioContext();
+  return audioContext;
 }
 
 /**
@@ -51,7 +45,7 @@ function playBeep(ctx, frequency, startTime, duration, gain = 0.15) {
 
 export function playTurnSound() {
   const ctx = getContext();
-  if (!ctx || ctx.state === "suspended") return;
+  if (ctx.state === "suspended") return;
 
   const now = ctx.currentTime;
   // Two-tone ping: A5 (880Hz) → C6 (1047Hz)
@@ -62,16 +56,13 @@ export function playTurnSound() {
 export function playTurnVibration() {
   if (!vibrationEnabled) return;
 
-  try {
-    navigator.vibrate(120);
-  } catch {
-    // Ignore vibration API failures on unsupported or restricted devices.
-  }
+  // Safari has no vibration API.
+  if ("vibrate" in navigator) navigator.vibrate(120);
 }
 
 export function playClockSound() {
   const ctx = getContext();
-  if (!ctx || ctx.state === "suspended") return;
+  if (ctx.state === "suspended") return;
 
   const now = ctx.currentTime;
   // Three rapid beeps at E6 (1319Hz) for urgency
@@ -82,7 +73,7 @@ export function playClockSound() {
 
 export function resume() {
   const ctx = getContext();
-  if (ctx?.state === "suspended") {
+  if (ctx.state === "suspended") {
     ctx.resume();
   }
 }
