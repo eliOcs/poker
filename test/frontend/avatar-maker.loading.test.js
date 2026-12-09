@@ -1,4 +1,4 @@
-import { expect, fixture, html, waitUntil } from "@open-wc/testing";
+import { expect, fixture, html, oneEvent, waitUntil } from "@open-wc/testing";
 import "../../src/frontend/avatar-maker.js";
 
 const alertText = (maker) =>
@@ -23,6 +23,18 @@ describe("avatar maker style loading", () => {
 
   afterEach(() => {
     window.Image = RealImage;
+  });
+
+  it("can be cancelled while its styles fail to load", async () => {
+    const maker = await fixture(html`<phg-avatar-maker></phg-avatar-maker>`);
+    await waitUntil(() => alertText(maker), "reports the failure");
+    const cancelled = oneEvent(maker, "avatar-cancel");
+
+    [...maker.querySelectorAll("button")]
+      .find((button) => button.textContent.trim() === "Cancel")
+      .click();
+
+    await cancelled;
   });
 
   it("offers a retry when its styles fail to load, then shows them", async () => {
