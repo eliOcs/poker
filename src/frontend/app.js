@@ -76,7 +76,6 @@ export class App extends LitElement {
       _mttTournamentId: { state: true },
       _mttView: { state: true },
       _mttLoading: { state: true },
-      _mttError: { state: true },
       _mttActionPending: { state: true },
       _playerProfileId: { state: true },
       _modal: { state: true },
@@ -131,7 +130,6 @@ export class App extends LitElement {
     /** @type {import('../backend/mtt.js').ManagedTournamentView | undefined} */
     this._mttView = undefined;
     this._mttLoading = false;
-    this._mttError = "";
     this._mttActionPending = false;
     this._allowMttLobby = false;
     /** @type {string | undefined} */

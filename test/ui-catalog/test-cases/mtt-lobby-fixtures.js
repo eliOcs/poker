@@ -14,7 +14,6 @@ export function mttLobbyView({
   tournament = null,
   user = SIGNED_IN_USER,
   loading = false,
-  error = "",
   actionPending = false,
 } = {}) {
   return renderShellPageView(
@@ -24,7 +23,6 @@ export function mttLobbyView({
       _mttTournamentId: "t1abc123",
       _mttView: tournament,
       _mttLoading: loading,
-      _mttError: error,
       _mttActionPending: actionPending,
     },
     "mtt_lobby",

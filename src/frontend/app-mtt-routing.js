@@ -32,7 +32,6 @@ export function syncMttRoute(app, liveRoute) {
   app._mttTournamentId = tournamentId;
   app._mttView = undefined;
   app._mttLoading = tournamentId !== undefined;
-  app._mttError = "";
   app._mttActionPending = false;
 }
 
@@ -167,7 +166,6 @@ export async function performMttAction(app, action) {
     }
     const tournament = /** @type {ManagedTournamentView} */ (await res.json());
     app._mttView = tournament;
-    app._mttError = "";
     if (isQueuedRegistration(action, tournament)) {
       showToast(app, {
         message: "Registered. Waiting for a table.",
@@ -204,7 +202,6 @@ export async function renameMttTournament(app, name) {
       );
     }
     app._mttView = /** @type {ManagedTournamentView} */ (await res.json());
-    app._mttError = "";
   } catch (err) {
     const error = /** @type {Error} */ (err);
     showToast(app, { message: error.message, variant: "error" });

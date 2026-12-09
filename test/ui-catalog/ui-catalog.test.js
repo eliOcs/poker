@@ -105,7 +105,6 @@ const TEST_CASES = [
 
   // MTT lobby states
   "mtt-lobby-loading",
-  "mtt-lobby-error",
   "mtt-lobby-registration-can-register",
   "mtt-lobby-registration-duration-tooltip",
   "mtt-lobby-registration-registered",

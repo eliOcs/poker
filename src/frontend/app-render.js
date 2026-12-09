@@ -173,7 +173,6 @@ export function renderMttLobbyView(app) {
     .tournament=${app._mttView}
     .user=${app.user}
     .loading=${app._mttLoading}
-    .error=${app._mttError}
     .actionPending=${app._mttActionPending}
   ></phg-mtt-lobby>`;
 }

@@ -225,7 +225,6 @@ function handleTournamentState(app, tournament) {
   const previousTableId = app._mttView?.currentPlayer.tableId;
   app._mttView = tournament;
   app._mttLoading = false;
-  app._mttError = "";
   followMissedReseat(app, tournament, previousTableId);
   app._maybeRedirectMttRoute();
 }

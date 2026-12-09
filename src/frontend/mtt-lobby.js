@@ -32,7 +32,6 @@ class MttLobby extends LitElement {
       tournament: { type: Object },
       user: { type: Object },
       loading: { type: Boolean },
-      error: { type: String },
       actionPending: { type: Boolean, attribute: "action-pending" },
       _copied: { type: Boolean, state: true },
       _drawerOpen: { type: Boolean, state: true },
@@ -48,7 +47,6 @@ class MttLobby extends LitElement {
     /** @type {import('../backend/game-routes.js').UserResponse|undefined} */
     this.user = undefined;
     this.loading = false;
-    this.error = "";
     this.actionPending = false;
     this._copied = false;
     this._drawerOpen = false;
@@ -229,11 +227,6 @@ class MttLobby extends LitElement {
     if (this.loading) {
       return html`<section class="panel">
         <div class="loading">Loading tournament lobby…</div>
-      </section>`;
-    }
-    if (this.error) {
-      return html`<section class="panel">
-        <div class="error">${this.error}</div>
       </section>`;
     }
     return "";

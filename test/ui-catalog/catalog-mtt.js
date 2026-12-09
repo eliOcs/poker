@@ -116,7 +116,7 @@ async function verifyLobbyScenario(testCase, component) {
 export async function prepareMttTestCase(testCase, page, component) {
   if (!testCase.startsWith("mtt-lobby-")) return;
   await verifyLobbyLayout(testCase, page, component);
-  if (["mtt-lobby-loading", "mtt-lobby-error"].includes(testCase)) return;
+  if (testCase === "mtt-lobby-loading") return;
 
   // Keep one initial mobile view; scenario captures reveal the internal scroll area.
   if (
