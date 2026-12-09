@@ -34,9 +34,7 @@ describe("phg-app", () => {
         ok: true,
         json: async () => createMockUser({ id: "u1", name: "Test" }),
       });
-      await waitUntil(() => MockWebSocket.instances.length === 1, {
-        timeout: 2000,
-      });
+      await waitUntil(() => MockWebSocket.instances.length === 1);
 
       expect(MockWebSocket.instances[0].url).to.include("/cash/testgame");
 
@@ -63,9 +61,7 @@ describe("phg-app", () => {
 
       const element = await fixture(html`<phg-app></phg-app>`);
 
-      await waitUntil(() => element.path === "/cash/testgame", {
-        timeout: 2000,
-      });
+      await waitUntil(() => element.path === "/cash/testgame");
 
       expect(MockWebSocket.instances).to.have.length(1);
       expect(MockWebSocket.instances[0].url).to.include("/cash/testgame");
@@ -135,9 +131,7 @@ describe("phg-app", () => {
 
       releaseNotesLink.click();
 
-      await waitUntil(() => element.path === "/release-notes", {
-        timeout: 2000,
-      });
+      await waitUntil(() => element.path === "/release-notes");
 
       expect(window.location.pathname).to.equal("/release-notes");
       expect(element?.querySelector("phg-release-notes")).to.exist;
@@ -169,15 +163,11 @@ describe("phg-app", () => {
 
       link.click();
 
-      await waitUntil(() => element.path === "/history/testgame/2", {
-        timeout: 2000,
-      });
+      await waitUntil(() => element.path === "/history/testgame/2");
 
       history.back();
 
-      await waitUntil(() => window.location.pathname === "/replace-start", {
-        timeout: 2000,
-      });
+      await waitUntil(() => window.location.pathname === "/replace-start");
     });
 
     it("renders the MTT lobby on tournament routes", async () => {
@@ -196,20 +186,14 @@ describe("phg-app", () => {
 
       const element = await fixture(html`<phg-app></phg-app>`);
       element.path = "/mtt/mtt123";
-      await waitUntil(() => MockWebSocket.instances.length === 1, {
-        timeout: 2000,
-      });
-      await waitUntil(() => element._mttTournamentId === "mtt123", {
-        timeout: 2000,
-      });
+      await waitUntil(() => MockWebSocket.instances.length === 1);
+      await waitUntil(() => element._mttTournamentId === "mtt123");
       const ws = MockWebSocket.instances.at(-1);
       ws.simulateMessage({
         type: "tournamentState",
         tournament: createMockTournamentView(),
       });
-      await waitUntil(() => element?.querySelector("phg-mtt-lobby"), {
-        timeout: 2000,
-      });
+      await waitUntil(() => element?.querySelector("phg-mtt-lobby"));
 
       expect(element?.querySelector("phg-mtt-lobby")).to.exist;
       expect(ws.url).to.include("/mtt/mtt123");
@@ -231,9 +215,7 @@ describe("phg-app", () => {
 
       const element = await fixture(html`<phg-app></phg-app>`);
       element.path = "/mtt/mtt123/tables/table1";
-      await waitUntil(() => element._mttTournamentId === "mtt123", {
-        timeout: 2000,
-      });
+      await waitUntil(() => element._mttTournamentId === "mtt123");
       element._mttView = createMockTournamentView({
         status: "running",
         startedAt: "2026-03-14T10:05:00.000Z",
@@ -322,9 +304,7 @@ describe("phg-app", () => {
       });
       document.dispatchEvent(new Event("visibilitychange"));
 
-      await waitUntil(() => MockWebSocket.instances.length >= 2, {
-        timeout: 3000,
-      });
+      await waitUntil(() => MockWebSocket.instances.length >= 2);
 
       expect(MockWebSocket.instances.length).to.be.at.least(2);
       expect(MockWebSocket.instances.at(-1).url).to.include("testgame");
@@ -345,9 +325,7 @@ describe("phg-app", () => {
 
     it("redirects back into the current game when navigating to the landing page", async () => {
       element.path = "/";
-      await waitUntil(() => element.path === "/cash/testgame", {
-        timeout: 2000,
-      });
+      await waitUntil(() => element.path === "/cash/testgame");
 
       expect(element.path).to.equal("/cash/testgame");
       expect(element._activeGamePath).to.equal("/cash/testgame");
@@ -367,9 +345,7 @@ describe("phg-app", () => {
 
       const app = await fixture(html`<phg-app></phg-app>`);
       app.path = "/mtt/mtt123";
-      await waitUntil(() => MockWebSocket.instances.length === 1, {
-        timeout: 2000,
-      });
+      await waitUntil(() => MockWebSocket.instances.length === 1);
 
       const lobbySocket = MockWebSocket.instances[0];
       lobbySocket.simulateMessage({
@@ -399,12 +375,8 @@ describe("phg-app", () => {
         }),
       });
 
-      await waitUntil(() => app.path === "/mtt/mtt123/tables/table9", {
-        timeout: 2000,
-      });
-      await waitUntil(() => MockWebSocket.instances.length === 2, {
-        timeout: 2000,
-      });
+      await waitUntil(() => app.path === "/mtt/mtt123/tables/table9");
+      await waitUntil(() => MockWebSocket.instances.length === 2);
 
       lobbySocket.simulateClose(1000);
       await new Promise((resolve) => setTimeout(resolve, 1200));

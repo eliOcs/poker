@@ -22,7 +22,7 @@ async function openFailedSignInLink(callbackUrl) {
     return { ok: false, json: async () => ({}) };
   };
   const element = await fixture(html`<phg-app></phg-app>`);
-  await waitUntil(() => element.toasts.length > 0, { timeout: 2000 });
+  await waitUntil(() => element.toasts.length > 0);
   return element;
 }
 

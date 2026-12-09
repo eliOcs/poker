@@ -37,14 +37,12 @@ describe("phg-app history data fetching", () => {
     };
 
     const element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(() => fetchedUrls.length >= 1, { timeout: 2000 });
+    await waitUntil(() => fetchedUrls.length >= 1);
 
     element.path = "/history/testgame123";
     await element.updateComplete;
 
-    await waitUntil(() => element.historyHandList !== null, {
-      timeout: 2000,
-    });
+    await waitUntil(() => element.historyHandList !== null);
 
     expect(element.historyHandList).to.deep.equal([]);
 
@@ -56,9 +54,8 @@ describe("phg-app history data fetching", () => {
     element.path = "/history/testgame123";
     await element.updateComplete;
 
-    await waitUntil(
-      () => fetchedUrls.some((u) => u.includes("/api/history/testgame123/3")),
-      { timeout: 2000 },
+    await waitUntil(() =>
+      fetchedUrls.some((u) => u.includes("/api/history/testgame123/3")),
     );
 
     expect(element.historyHandList.length).to.be.greaterThan(0);
@@ -71,13 +68,12 @@ describe("phg-app history data fetching", () => {
     });
 
     const element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(() => fetchedUrls.length >= 1, { timeout: 2000 });
+    await waitUntil(() => fetchedUrls.length >= 1);
 
     element.path = "/history/testgame123";
 
-    await waitUntil(
-      () => fetchedUrls.some((u) => u.includes("/api/history/testgame123/3")),
-      { timeout: 2000 },
+    await waitUntil(() =>
+      fetchedUrls.some((u) => u.includes("/api/history/testgame123/3")),
     );
 
     expect(fetchedUrls).to.include("/api/history/testgame123");
@@ -92,7 +88,6 @@ describe("phg-app history data fetching", () => {
     await waitUntil(
       () =>
         fetchedUrls.filter((u) => u === "/api/history/testgame123").length >= 2,
-      { timeout: 2000 },
     );
 
     expect(fetchedUrls.length).to.be.greaterThan(afterFirstFetch);
@@ -105,7 +100,6 @@ describe("phg-app history data fetching", () => {
     element.path = "/history/testgame123/1";
     await waitUntil(
       () => element.querySelector("phg-history")?.replay?.steps?.length > 1,
-      { timeout: 2000 },
     );
 
     const historyView = element.querySelector("phg-history");
@@ -140,14 +134,12 @@ describe("phg-app history data fetching", () => {
     };
 
     const element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(() => fetchedUrls.length >= 1, { timeout: 2000 });
+    await waitUntil(() => fetchedUrls.length >= 1);
 
     element.path = "/history/testgame123";
     await element.updateComplete;
 
-    await waitUntil(() => element.historyHandList !== null, {
-      timeout: 2000,
-    });
+    await waitUntil(() => element.historyHandList !== null);
 
     expect(element.historyHandList).to.deep.equal([]);
 
@@ -162,7 +154,6 @@ describe("phg-app history data fetching", () => {
     await waitUntil(
       () =>
         element.historyHandList !== null && element.historyHandList.length > 0,
-      { timeout: 2000 },
     );
 
     expect(element.historyHandList.length).to.be.greaterThan(0);
@@ -193,21 +184,19 @@ describe("phg-app history data fetching", () => {
     });
 
     const element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(() => fetchedUrls.length >= 1, { timeout: 2000 });
+    await waitUntil(() => fetchedUrls.length >= 1);
 
     element.path = "/history/testgame123";
 
-    await waitUntil(
-      () => fetchedUrls.some((u) => u.includes("/api/history/testgame123/3")),
-      { timeout: 2000 },
+    await waitUntil(() =>
+      fetchedUrls.some((u) => u.includes("/api/history/testgame123/3")),
     );
 
     element.path = "/history/testgame123/2";
     await element.updateComplete;
 
-    await waitUntil(
-      () => fetchedUrls.some((u) => u.includes("/api/history/testgame123/2")),
-      { timeout: 2000 },
+    await waitUntil(() =>
+      fetchedUrls.some((u) => u.includes("/api/history/testgame123/2")),
     );
 
     const listFetches = fetchedUrls.filter(
@@ -246,19 +235,16 @@ describe("phg-app history data fetching", () => {
     };
 
     const element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(() => fetchedUrls.length >= 1, { timeout: 2000 });
+    await waitUntil(() => fetchedUrls.length >= 1);
 
     element.path = "/cash/testgame123";
-    await waitUntil(() => MockWebSocket.instances.length > 0, {
-      timeout: 2000,
-    });
+    await waitUntil(() => MockWebSocket.instances.length > 0);
 
     element.path = "/history/testgame123/2";
     await element.updateComplete;
 
-    await waitUntil(
-      () => fetchedUrls.some((u) => u.includes("/api/history/testgame123/2")),
-      { timeout: 2000 },
+    await waitUntil(() =>
+      fetchedUrls.some((u) => u.includes("/api/history/testgame123/2")),
     );
 
     const initialListFetches = fetchedUrls.filter(
@@ -285,7 +271,6 @@ describe("phg-app history data fetching", () => {
       () =>
         fetchedUrls.filter((u) => u === "/api/history/testgame123").length >
         initialListFetches,
-      { timeout: 2000 },
     );
 
     expect(element.path).to.equal("/history/testgame123/2");

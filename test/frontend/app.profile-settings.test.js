@@ -68,14 +68,10 @@ describe("phg-app profile settings", () => {
     history.replaceState({}, "", "/players/user1");
     const element = await fixture(html`<phg-app></phg-app>`);
 
-    await waitUntil(() => element.querySelector("phg-player-profile"), {
-      timeout: 2000,
-    });
+    await waitUntil(() => element.querySelector("phg-player-profile"));
 
     const profile = element.querySelector("phg-player-profile");
-    await waitUntil(() => profile.profile?.id === "user1", {
-      timeout: 2000,
-    });
+    await waitUntil(() => profile.profile?.id === "user1");
     await profile.updateComplete;
     const shell = element.querySelector("phg-app-shell");
     shell.drawerOpen = true;
@@ -120,15 +116,12 @@ describe("phg-app profile settings", () => {
       () =>
         element.querySelector("#profile-settings-name-input")?.value ===
         "Linked user",
-      { timeout: 2000 },
     );
 
     Array.from(element.querySelectorAll(".settings-content button"))
       .find((button) => button.textContent.trim() === "Cancel")
       .click();
-    await waitUntil(() => !element.querySelector("phg-modal"), {
-      timeout: 2000,
-    });
+    await waitUntil(() => !element.querySelector("phg-modal"));
 
     expect(window.location.pathname).to.equal("/about");
     const searchParams = new URL(window.location.href).searchParams;
@@ -143,7 +136,7 @@ describe("phg-app profile settings", () => {
     expect(changeAvatarLink).to.exist;
     changeAvatarLink.click();
 
-    await waitUntil(() => element.path === "/avatar", { timeout: 2000 });
+    await waitUntil(() => element.path === "/avatar");
     expect(element.querySelector("phg-avatar-maker")).to.exist;
     expect(element.querySelector("phg-modal")).to.not.exist;
   });
@@ -155,13 +148,12 @@ describe("phg-app profile settings", () => {
     nameInput.dispatchEvent(new Event("input", { bubbles: true }));
     element.querySelector('.volume-slider input[value="0.25"]').click();
     element.querySelector('a[href="/avatar"]').click();
-    await waitUntil(() => element.path === "/avatar", { timeout: 2000 });
+    await waitUntil(() => element.path === "/avatar");
 
     history.back();
     await waitUntil(
       () =>
         element.path === "/players/user1" && element.querySelector("phg-modal"),
-      { timeout: 2000 },
     );
 
     expect(element.querySelector("phg-modal")).to.exist;

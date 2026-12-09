@@ -37,9 +37,7 @@ describe("phg-app away from the table", () => {
         : { ok: false };
     history.replaceState({}, "", "/cash/testgame");
     element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(() => MockWebSocket.instances.length > 0, {
-      timeout: 2000,
-    });
+    await waitUntil(() => MockWebSocket.instances.length > 0);
     socket = MockWebSocket.instances.at(-1);
   });
 
@@ -122,9 +120,7 @@ describe("phg-app away from the table", () => {
     await showView(viewWithActingSeat(0));
 
     element.querySelector("phg-toasts a").click();
-    await waitUntil(() => element.path === "/cash/testgame", {
-      timeout: 2000,
-    });
+    await waitUntil(() => element.path === "/cash/testgame");
     await element.updateComplete;
 
     expect(element.querySelector("phg-toasts .toast")).to.not.exist;

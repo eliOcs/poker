@@ -11,7 +11,7 @@ const lastToast = (element) => element.toasts.at(-1);
  * @param {string} message
  */
 const waitForToast = (element, message) =>
-  waitUntil(() => lastToast(element)?.message === message, { timeout: 2000 });
+  waitUntil(() => lastToast(element)?.message === message);
 
 describe("phg-app sign in", () => {
   const originalLocation = window.location.href;
@@ -100,9 +100,7 @@ describe("phg-app sign in", () => {
     };
 
     const element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(() => element.user?.name === "Guest Name", {
-      timeout: 2000,
-    });
+    await waitUntil(() => element.user?.name === "Guest Name");
     const returnPath = `${window.location.pathname}${window.location.search}${window.location.hash}`;
     element.dispatchEvent(new CustomEvent("open-sign-up"));
     await element.updateComplete;
@@ -268,7 +266,7 @@ describe("phg-app sign in", () => {
 
       const element = await fixture(html`<phg-app></phg-app>`);
 
-      await waitUntil(() => registerRequested, { timeout: 2000 });
+      await waitUntil(() => registerRequested);
 
       expect(element._mttView.currentPlayer.status).to.equal(
         tournament.currentPlayer.status,
@@ -380,9 +378,7 @@ describe("phg-app sign in", () => {
     element.path = "/players/player2";
     await element.updateComplete;
 
-    await waitUntil(() => element.querySelector("phg-player-profile"), {
-      timeout: 2000,
-    });
+    await waitUntil(() => element.querySelector("phg-player-profile"));
     const profile = element.querySelector("phg-player-profile");
     profile.dispatchEvent(
       new CustomEvent("open-sign-in", {
@@ -413,9 +409,7 @@ describe("phg-app sign in", () => {
     };
 
     const element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(() => element.querySelector("phg-home"), {
-      timeout: 2000,
-    });
+    await waitUntil(() => element.querySelector("phg-home"));
 
     const home = element.querySelector("phg-home");
     home.dispatchEvent(
@@ -476,9 +470,7 @@ describe("phg-app sign in", () => {
     };
 
     const element = await fixture(html`<phg-app></phg-app>`);
-    await waitUntil(() => element.user?.name === "Guest", {
-      timeout: 2000,
-    });
+    await waitUntil(() => element.user?.name === "Guest");
 
     element.path = "/mtt";
     await element.updateComplete;
@@ -490,7 +482,7 @@ describe("phg-app sign in", () => {
       ?.querySelector("phg-tournaments")
       ?.querySelector("button.button")
       ?.click();
-    await waitUntil(() => element._modal === "sign-up", { timeout: 2000 });
+    await waitUntil(() => element._modal === "sign-up");
 
     expect(element?.querySelector("phg-app-sign-in-modal")?.mode).to.equal(
       "sign-up",

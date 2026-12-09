@@ -16,6 +16,13 @@ const noNull = {
     "Prefer undefined for absent values. Use null only when an external API, DOM API, database, or file format requires it.",
 };
 
+const waitUntilOptionsAsMessage = {
+  selector:
+    'CallExpression[callee.name="waitUntil"] > ObjectExpression.arguments:nth-child(2)',
+  message:
+    "waitUntil(predicate, message, options) takes options third; as the second argument they are ignored.",
+};
+
 const noClasses = {
   selector: ":matches(ClassDeclaration, ClassExpression)",
   message: "Model state as plain objects and behavior as functions over them.",
@@ -100,6 +107,9 @@ export default [
         ...globals.mocha,
         process: "readonly",
       },
+    },
+    rules: {
+      "no-restricted-syntax": ["error", waitUntilOptionsAsMessage],
     },
   },
   {

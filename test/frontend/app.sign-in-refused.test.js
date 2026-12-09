@@ -50,22 +50,16 @@ describe("phg-app refused sign in", () => {
 
     const element = await fixture(html`<phg-app></phg-app>`);
 
-    await waitUntil(
-      () =>
-        element
-          .querySelector("phg-toasts .toast")
-          ?.textContent.includes(refusal),
-      { timeout: 2000 },
+    await waitUntil(() =>
+      element.querySelector("phg-toasts .toast")?.textContent.includes(refusal),
     );
 
     expect(window.location.pathname).to.equal("/cash/sharedtable");
     expect(window.location.search).to.equal("");
-    await waitUntil(
-      () =>
-        MockWebSocket.instances.some((socket) =>
-          String(socket.url).includes("sharedtable"),
-        ),
-      { timeout: 2000 },
+    await waitUntil(() =>
+      MockWebSocket.instances.some((socket) =>
+        String(socket.url).includes("sharedtable"),
+      ),
     );
   });
 });
