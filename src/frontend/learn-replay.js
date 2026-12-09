@@ -13,15 +13,17 @@ export function startLearnReplay(learn) {
   stopLearnReplay(learn);
   if (!learn.scenario?.replay.length) return;
   learn.replayIndex = 0;
-  scheduleAdvance(learn);
+  scheduleAdvance(learn, 0);
 }
 
-/** @param {import('./learn.js').Learn} learn */
-function scheduleAdvance(learn) {
+/**
+ * @param {import('./learn.js').Learn} learn
+ * @param {number} index The step on show.
+ */
+function scheduleAdvance(learn, index) {
   learn.replayTimer = setTimeout(() => {
-    if (learn.replayIndex === undefined) return;
-    learn.replayIndex++;
-    if (learn.replayStep) scheduleAdvance(learn);
+    learn.replayIndex = index + 1;
+    if (learn.replayStep) scheduleAdvance(learn, index + 1);
     else stopLearnReplay(learn);
   }, 900);
 }
