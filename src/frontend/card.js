@@ -42,30 +42,10 @@ const RANK_DISPLAY = {
  */
 function splitFace(face) {
   if (face === "*") return ["", "*"];
-  const rank = face.slice(0, -1);
-  const suit = face.slice(-1);
-  if (isRank(rank)) {
-    if (suit === "*") return [rank, suit];
-    if (isSuit(suit)) return [rank, suit];
-  }
-  if (rank === "*" && isSuit(suit)) return [rank, suit];
-  throw new Error(`invalid card face ${face}`);
-}
-
-/**
- * @param {string} rank
- * @returns {rank is Rank}
- */
-function isRank(rank) {
-  return Object.hasOwn(RANK_DISPLAY, rank);
-}
-
-/**
- * @param {string} suit
- * @returns {suit is Suit}
- */
-function isSuit(suit) {
-  return Object.hasOwn(SUIT_SYMBOLS, suit);
+  return /** @type {[Rank, Suit] | [Rank, "*"] | ["*", Suit]} */ ([
+    face.slice(0, -1),
+    face.slice(-1),
+  ]);
 }
 
 const WILDCARD = html`<span class="wildcard">*</span>`;
@@ -198,19 +178,17 @@ class Card extends LitElement {
   }
 
   render() {
-    if (!this.card) {
-      return html`<span class="card placeholder"></span>`;
-    }
-
+    // Every owner binds a card before the first render.
+    const card = /** @type {CardFace} */ (this.card);
     if (this.noAnimation) {
-      return this._renderStatic(this.card);
+      return this._renderStatic(card);
     }
 
-    const isHidden = this.card === "??";
+    const isHidden = card === "??";
     const isFlipped = !isHidden;
     const wrapperClasses = `card-wrapper${isFlipped ? " flipped" : ""}${this._flipping ? " flipping" : ""}${this._dealing ? " dealing" : ""}`;
 
-    const face = isHidden && this._flipping ? this._faceCard : this.card;
+    const face = isHidden && this._flipping ? this._faceCard : card;
     const { frontClasses, frontContent } = this._renderFront(face);
 
     return html`

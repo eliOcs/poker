@@ -150,16 +150,6 @@
     animation: deal-in 0.3s ease-out var(--deal-delay, 0s) backwards;
   }
 
-  .card.placeholder {
-    position: static;
-    width: var(--card-width);
-    height: var(--card-height);
-    background-color: var(--color-bg-light);
-    border-color: var(--color-bg-disabled);
-    border-style: dashed;
-    box-sizing: border-box;
-  }
-
   .card.winning {
     border-color: var(--color-primary);
   }
