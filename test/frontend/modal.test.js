@@ -97,21 +97,32 @@ describe("phg-modal", () => {
       expect(closeEvent).to.exist;
     });
 
-    it("emits close event when backdrop clicked", async () => {
-      let closeEvent = null;
-      await fixture(
-        html`<phg-modal
-          title="Test"
-          @close=${(e) => {
-            closeEvent = e;
-          }}
-        ></phg-modal>`,
-      );
+    for (const side of ["left", "right", "above", "below"]) {
+      it(`emits close event when the backdrop ${side} the dialog is clicked`, async () => {
+        let closes = 0;
+        const element = await fixture(
+          html`<phg-modal
+            title="Test"
+            @close=${() => {
+              closes += 1;
+            }}
+          ></phg-modal>`,
+        );
+        const box = element.querySelector("dialog").getBoundingClientRect();
+        const middleX = Math.round(box.left + box.width / 2);
+        const middleY = Math.round(box.top + box.height / 2);
+        const position = {
+          left: [Math.round(box.left) - 4, middleY],
+          right: [Math.round(box.right) + 4, middleY],
+          above: [middleX, Math.round(box.top) - 4],
+          below: [middleX, Math.round(box.bottom) + 4],
+        }[side];
 
-      await sendMouse({ type: "click", position: [2, 2] });
+        await sendMouse({ type: "click", position });
 
-      expect(closeEvent).to.exist;
-    });
+        expect(closes).to.equal(1);
+      });
+    }
 
     it("stays open when a drag inside the dialog ends on the backdrop", async () => {
       let closeEvent = null;
