@@ -31,7 +31,6 @@ class MttLobby extends LitElement {
       tournamentId: { type: String, attribute: "tournament-id" },
       tournament: { type: Object },
       user: { type: Object },
-      loading: { type: Boolean },
       actionPending: { type: Boolean, attribute: "action-pending" },
       _copied: { type: Boolean, state: true },
       _drawerOpen: { type: Boolean, state: true },
@@ -46,7 +45,6 @@ class MttLobby extends LitElement {
     this.tournament = undefined;
     /** @type {import('../backend/game-routes.js').UserResponse|undefined} */
     this.user = undefined;
-    this.loading = false;
     this.actionPending = false;
     this._copied = false;
     this._drawerOpen = false;
@@ -223,15 +221,6 @@ class MttLobby extends LitElement {
     });
   }
 
-  _renderPending() {
-    if (this.loading) {
-      return html`<section class="panel">
-        <div class="loading">Loading tournament lobby…</div>
-      </section>`;
-    }
-    return "";
-  }
-
   render() {
     const { tournament, tournamentId } = this;
     if (tournamentId === undefined) return html``;
@@ -285,7 +274,13 @@ class MttLobby extends LitElement {
       })}
       <main class="main">
         <div class="content">
-          ${tournament ? "" : this._renderPending()}
+          ${
+            tournament
+              ? ""
+              : html`<section class="panel">
+                  <div class="loading">Loading tournament lobby…</div>
+                </section>`
+          }
           ${
             tournament
               ? html`

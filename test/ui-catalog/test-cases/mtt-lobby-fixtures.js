@@ -13,7 +13,6 @@ export const SIGNED_IN_USER = {
 export function mttLobbyView({
   tournament = null,
   user = SIGNED_IN_USER,
-  loading = false,
   actionPending = false,
 } = {}) {
   return renderShellPageView(
@@ -22,7 +21,6 @@ export function mttLobbyView({
       user,
       _mttTournamentId: "t1abc123",
       _mttView: tournament,
-      _mttLoading: loading,
       _mttActionPending: actionPending,
     },
     "mtt_lobby",

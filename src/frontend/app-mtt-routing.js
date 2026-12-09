@@ -31,7 +31,6 @@ export function syncMttRoute(app, liveRoute) {
 
   app._mttTournamentId = tournamentId;
   app._mttView = undefined;
-  app._mttLoading = tournamentId !== undefined;
   app._mttActionPending = false;
 }
 

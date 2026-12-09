@@ -224,7 +224,6 @@ function alertTurnAwayFromTable(app, game) {
 function handleTournamentState(app, tournament) {
   const previousTableId = app._mttView?.currentPlayer.tableId;
   app._mttView = tournament;
-  app._mttLoading = false;
   followMissedReseat(app, tournament, previousTableId);
   app._maybeRedirectMttRoute();
 }

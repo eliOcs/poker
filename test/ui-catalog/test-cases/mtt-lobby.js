@@ -17,7 +17,7 @@ const ENTRANTS_3 = [
 
 export const MTT_LOBBY_TEST_CASES = {
   ...LATE_REGISTRATION_MTT_LOBBY_TEST_CASES,
-  "mtt-lobby-loading": () => mttLobbyView({ loading: true }),
+  "mtt-lobby-loading": () => mttLobbyView(),
 
   // === REGISTRATION PHASE ===
 
