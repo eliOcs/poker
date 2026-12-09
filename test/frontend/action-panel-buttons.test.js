@@ -46,6 +46,13 @@ describe("action panel buttons", () => {
       { action: "leave" },
     ],
     [
+      "busted with a rebuy",
+      [{ action: "rebuy" }, { action: "leave" }],
+      {},
+      "Rebuy",
+      { action: "rebuy" },
+    ],
+    [
       "waiting on a slow player",
       [{ action: "callClock" }],
       {},

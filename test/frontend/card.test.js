@@ -235,6 +235,34 @@ describe("phg-card", () => {
       .to.be.false;
     expect(card.querySelector(".card.front .rank")).to.be.null;
   });
+
+  it("does not replay the deal when a dealt card turns face up", async () => {
+    const card = document.createElement("phg-card");
+    card.card = "??";
+    element.replaceChildren(card);
+    await card.updateComplete;
+    const cssAnimations = () =>
+      card
+        .getAnimations({ subtree: true })
+        .filter((animation) => animation instanceof CSSAnimation);
+    const dealt = cssAnimations();
+    expect(dealt).to.have.length(1);
+    // Background test pages do not dispatch animation events.
+    for (const animation of dealt) {
+      animation.finish();
+      animation.effect.target.dispatchEvent(
+        new AnimationEvent("animationend", {
+          animationName: animation.animationName,
+        }),
+      );
+    }
+    await card.updateComplete;
+
+    card.card = "As";
+    await card.updateComplete;
+
+    expect(cssAnimations()).to.have.length(0);
+  });
 });
 
 describe("phg-card wildcards", () => {
