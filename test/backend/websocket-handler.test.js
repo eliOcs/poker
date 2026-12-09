@@ -352,7 +352,7 @@ describe("websocket-handler", () => {
         ...Seat.occupied(player, 1000),
         cards: ["As", "Kh"],
         folded: true,
-        muckDecision: { remainingTicks: 5 },
+        disclosure: { kind: "deciding", remainingTicks: 5 },
       };
       game.seats[1] = Seat.occupied(opponent, 1000);
       game.hand.phase = "waiting";

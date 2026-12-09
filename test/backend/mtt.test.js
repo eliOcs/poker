@@ -438,10 +438,10 @@ describe("mtt-manager", () => {
     elioSeat.cards = ["As", "Kh"];
     elioSeat.totalInvested = 50;
     elioSeat.folded = true;
-    elioSeat.muckDecision = { remainingTicks: 5 };
+    elioSeat.disclosure = { kind: "deciding", remainingTicks: 5 };
     cleiSeat.cards = ["Qd", "Jd"];
     cleiSeat.totalInvested = 50;
-    cleiSeat.muckDecision = { remainingTicks: 5 };
+    cleiSeat.disclosure = { kind: "deciding", remainingTicks: 5 };
     table.handNumber = 18;
 
     HandHistory.clearRecorder(table.id);

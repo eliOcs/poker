@@ -31,6 +31,8 @@ export {
  * @typedef {import('./seat.js').Seat} SeatType
  * @typedef {import('./seat.js').OccupiedSeat} OccupiedSeat
  * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
+ * @typedef {import('./seat.js').CardSelection} CardSelection
+ * @typedef {import('./seat.js').ShownCards} ShownCards
  */
 
 /**
@@ -343,8 +345,10 @@ export function fold(game, { seat }) {
   seatObj.folded = true;
   seatObj.lastAction = "fold";
   if (offersCardChoice(game) && Seat.hasInvestedInPot(seatObj)) {
-    seatObj.muckDecision = { remainingTicks: MUCK_TIMEOUT_TICKS };
-    seatObj.pendingShow = [false, false];
+    seatObj.disclosure = {
+      kind: "choosing",
+      remainingTicks: MUCK_TIMEOUT_TICKS,
+    };
   }
 
   Betting.advanceAction(game);
@@ -356,16 +360,14 @@ export function fold(game, { seat }) {
  * players left in it: the choice is held, open to change, until the hand ends.
  * @param {Game} game
  * @param {SeatIndex} seat
- * @param {[true, false] | [false, true] | [true, true]} selection which hole cards to show
+ * @param {ShownCards} selection which hole cards to show
  * @returns {import('./deck.js').Card[]} cards revealed now; empty when held back
  */
 function showHoleCards(game, seat, selection) {
   const seatObj = Seat.occupiedAt(game.seats, seat);
-  assertCanRevealHoleCards(seatObj, game.hand.phase);
-  delete seatObj.muckDecision;
-
-  if (seatObj.pendingShow) {
-    seatObj.pendingShow = selection;
+  assertCanChooseCards(seatObj, game.hand.phase);
+  if (seatObj.disclosure.kind === "choosing") {
+    seatObj.disclosure = { kind: "held", show: selection };
     return [];
   }
   return revealHoleCards(seatObj, selection);
@@ -379,13 +381,16 @@ function showHoleCards(game, seat, selection) {
  */
 export function toggleShowCard(game, { seat, card }) {
   const seatObj = Seat.occupiedAt(game.seats, seat);
-  const pendingShow = seatObj.pendingShow;
-  if (!pendingShow) {
+  const { disclosure } = seatObj;
+  if (disclosure.kind !== "choosing" && disclosure.kind !== "held") {
     throw new Error("can only choose cards to show after folding mid-hand");
   }
 
-  pendingShow[card] = !pendingShow[card];
-  delete seatObj.muckDecision;
+  /** @type {CardSelection} */
+  const show =
+    disclosure.kind === "held" ? [...disclosure.show] : [false, false];
+  show[card] = !show[card];
+  seatObj.disclosure = { kind: "held", show };
 }
 
 /**
@@ -398,16 +403,18 @@ export function toggleShowCard(game, { seat, card }) {
 export function resolvePendingShows(game) {
   const results = [];
   for (const seat of game.seats) {
-    if (seat.empty || !seat.pendingShow) continue;
-    const selection = seat.pendingShow;
-    delete seat.pendingShow;
-
-    if (selection[0] || selection[1]) {
-      delete seat.muckDecision;
-      const cards = revealHoleCards(seat, selection);
+    if (seat.empty) continue;
+    const { disclosure } = seat;
+    if (disclosure.kind === "choosing") {
+      seat.disclosure = { ...disclosure, kind: "deciding" };
+    } else if (
+      disclosure.kind === "held" &&
+      Seat.showsAnyCard(disclosure.show)
+    ) {
+      const cards = revealHoleCards(seat, disclosure.show);
       results.push({ seat, shows: true, cards });
-    } else if (!seat.muckDecision) {
-      seat.mucked = true;
+    } else if (disclosure.kind === "held") {
+      seat.disclosure = { kind: "mucked" };
       results.push({ seat, shows: false, cards: seat.cards });
     }
   }
@@ -416,13 +423,15 @@ export function resolvePendingShows(game) {
 
 /**
  * @param {OccupiedSeat} seatObj
- * @param {[boolean, boolean]} selection
+ * @param {ShownCards} selection
  * @returns {import('./deck.js').Card[]} the revealed cards
  */
 function revealHoleCards(seatObj, selection) {
-  seatObj.shownCards = selection;
-  seatObj.cardsRevealed = selection[0] && selection[1];
-  seatObj.shownCardsTicks = SHOW_CARDS_TICKS;
+  seatObj.disclosure = {
+    kind: "shown",
+    show: selection,
+    remainingTicks: SHOW_CARDS_TICKS,
+  };
   return seatObj.cards.filter((_, index) => selection[index]);
 }
 
@@ -430,12 +439,16 @@ function revealHoleCards(seatObj, selection) {
  * @param {OccupiedSeat} seatObj
  * @param {string|undefined} phase
  */
-function assertCanRevealHoleCards(seatObj, phase) {
-  if (seatObj.cardsRevealed || seatObj.shownCards.some(Boolean)) {
+function assertCanChooseCards(seatObj, phase) {
+  const { kind } = seatObj.disclosure;
+  if (kind === "revealed" || kind === "shown") {
     throw new Error("show cards choice already made");
   }
 
-  if (!seatObj.muckDecision || (!seatObj.folded && phase !== "waiting")) {
+  if (
+    !Seat.isOpenCardChoice(seatObj.disclosure) ||
+    (!seatObj.folded && phase !== "waiting")
+  ) {
     throw new Error("can only show cards after folding or hand ends");
   }
 
@@ -452,19 +465,16 @@ function assertCanRevealHoleCards(seatObj, phase) {
 export function muck(game, { seat }) {
   const seatObj = Seat.occupiedAt(game.seats, seat);
   if (
-    !seatObj.muckDecision ||
+    !Seat.isOpenCardChoice(seatObj.disclosure) ||
     (!seatObj.folded && game.hand.phase !== "waiting")
   ) {
     throw new Error("can only muck during the show-or-muck decision window");
   }
 
-  delete seatObj.muckDecision;
-  if (seatObj.pendingShow) {
-    // Held until the hand ends, like a show, so it can still change.
-    seatObj.pendingShow = [false, false];
-  } else {
-    seatObj.mucked = true;
-  }
+  seatObj.disclosure =
+    seatObj.disclosure.kind === "choosing"
+      ? { kind: "held", show: [false, false] }
+      : { kind: "mucked" };
 }
 
 /**

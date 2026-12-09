@@ -1,5 +1,6 @@
 import * as Betting from "./betting.js";
 import { seatEntries } from "./seat-index.js";
+import * as Seat from "./seat.js";
 /**
  * Game tick module - handles all time-based game logic
  * Designed to be called every second by the server's tick timer
@@ -180,15 +181,18 @@ function handleRunoutTick(game, result) {
  */
 function handleMuckDecisions(game, result) {
   for (const [seatIndex, seat] of seatEntries(game.seats)) {
-    if (seat.empty || !seat.muckDecision) continue;
+    if (seat.empty) continue;
+    const { disclosure } = seat;
+    if (!Seat.isOpenCardChoice(disclosure)) continue;
 
-    seat.muckDecision.remainingTicks -= 1;
+    disclosure.remainingTicks -= 1;
     result.shouldBroadcast = true;
-    if (seat.muckDecision.remainingTicks <= 0) {
-      delete seat.muckDecision;
+    if (disclosure.remainingTicks > 0) continue;
+    if (disclosure.kind === "choosing") {
       // A held choice stays open until the hand ends; only the menu closes.
-      if (seat.pendingShow) continue;
-      seat.mucked = true;
+      seat.disclosure = { kind: "held", show: [false, false] };
+    } else {
+      seat.disclosure = { kind: "mucked" };
       (result.autoMuckSeats ??= []).push(seatIndex);
     }
   }
@@ -201,10 +205,13 @@ function handleMuckDecisions(game, result) {
  */
 function handleShownCards(game, result) {
   for (const seat of game.seats) {
-    if (seat.empty || !seat.shownCardsTicks) continue;
-
-    seat.shownCardsTicks -= 1;
-    if (seat.shownCardsTicks === 0) {
+    if (seat.empty) continue;
+    const { disclosure } = seat;
+    if (disclosure.kind !== "shown" || disclosure.remainingTicks === 0) {
+      continue;
+    }
+    disclosure.remainingTicks -= 1;
+    if (disclosure.remainingTicks === 0) {
       result.shouldBroadcast = true;
     }
   }
@@ -246,7 +253,7 @@ export function shouldTickBeRunning(game) {
   const hasCardDecisionTimer = game.seats.some(
     (seat) =>
       !seat.empty &&
-      (seat.muckDecision !== undefined || Boolean(seat.shownCardsTicks)),
+      (Seat.isOpenCardChoice(seat.disclosure) || Seat.isShowingCards(seat)),
   );
   return (
     hasCountdown ||

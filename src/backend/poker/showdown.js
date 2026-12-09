@@ -223,7 +223,7 @@ export function* showdown(game) {
 
   // Mark cards as revealed for all active players
   for (const seat of game.seats) {
-    if (Seat.isInHand(seat)) seat.cardsRevealed = true;
+    if (Seat.isInHand(seat)) seat.disclosure = { kind: "revealed" };
   }
 
   yield;
@@ -265,7 +265,10 @@ export function awardToLastPlayer(game) {
   // Award to winner
   const winnerSeat = Seat.occupiedAt(game.seats, winner);
   winnerSeat.stack += totalPot;
-  winnerSeat.muckDecision = { remainingTicks: MUCK_TIMEOUT_TICKS };
+  winnerSeat.disclosure = {
+    kind: "deciding",
+    remainingTicks: MUCK_TIMEOUT_TICKS,
+  };
   game.hand.collectedPot = 0;
 
   // Set hand results and clear lastAction

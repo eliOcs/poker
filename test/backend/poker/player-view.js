@@ -190,8 +190,8 @@ describe("Player View", function () {
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
       // Both players revealed cards at showdown
-      g.seats[0].cardsRevealed = true;
-      g.seats[1].cardsRevealed = true;
+      g.seats[0].disclosure = { kind: "revealed" };
+      g.seats[1].disclosure = { kind: "revealed" };
 
       const view = playerView(g, p1);
 
@@ -218,8 +218,8 @@ describe("Player View", function () {
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
       // Opponent folded, cards not revealed
-      g.seats[0].cardsRevealed = false;
-      g.seats[1].cardsRevealed = false;
+      g.seats[0].disclosure = { kind: "hidden" };
+      g.seats[1].disclosure = { kind: "hidden" };
 
       const view = playerView(g, p1);
 
@@ -248,7 +248,7 @@ describe("Player View", function () {
       g.seats[1].folded = true;
       // Winner has handResult but cards not revealed (won by fold)
       g.seats[0].handResult = 100;
-      g.seats[0].cardsRevealed = false;
+      g.seats[0].disclosure = { kind: "hidden" };
 
       const view = playerView(g, p2);
 
@@ -272,7 +272,11 @@ describe("Player View", function () {
       g.seats[0].cards = ["As", "Kh"];
       g.seats[1].cards = ["Qd", "Jc"];
       g.seats[1].folded = true;
-      g.seats[1].shownCards = [true, false];
+      g.seats[1].disclosure = {
+        kind: "shown",
+        show: [true, false],
+        remainingTicks: 5,
+      };
 
       const view = playerView(g, p1);
 

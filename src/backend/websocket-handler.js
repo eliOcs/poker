@@ -254,7 +254,7 @@ function recordCardDecision(game, player, action, seat, actionResult) {
   ) {
     HandHistory.recordShowdown(game.id, player.id, actionResult, true);
   }
-  if (action === "muck" && seat.mucked) {
+  if (action === "muck" && seat.disclosure.kind === "mucked") {
     HandHistory.recordShowdown(game.id, player.id, seat.cards, false);
   }
 }

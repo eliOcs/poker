@@ -63,8 +63,9 @@ const SavedSeat = z.discriminatedUnion("empty", [
     pendingSitOut: z.boolean(),
     missedBigBlind: z.boolean(),
     disconnected: z.boolean(),
-    cardsRevealed: z.boolean(),
-    shownCards: z.tuple([z.boolean(), z.boolean()]),
+    disclosure: z
+      .object({ kind: z.literal("hidden") })
+      .default({ kind: "hidden" }),
     bustedPosition: z.int().min(1).optional(),
   }),
 ]);

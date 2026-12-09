@@ -17,8 +17,19 @@
  */
 
 /**
- * @typedef {object} PendingMuckDecision
- * @property {number} remainingTicks - Ticks remaining to show or muck
+ * @typedef {[boolean, boolean]} CardSelection
+ * @typedef {[true, false] | [false, true] | [true, true]} ShownCards
+ */
+
+/**
+ * @typedef {{ kind: "hidden" }
+ *   | { kind: "revealed" }
+ *   | { kind: "choosing", remainingTicks: number }
+ *   | { kind: "held", show: CardSelection }
+ *   | { kind: "deciding", remainingTicks: number }
+ *   | { kind: "shown", show: ShownCards, remainingTicks: number }
+ *   | { kind: "mucked" }} Disclosure
+ * @typedef {Extract<Disclosure, { kind: "choosing" | "deciding" }>} OpenCardChoice
  */
 
 /**
@@ -45,12 +56,7 @@
  * @property {LastAction} [lastAction] - Last action taken this betting round
  * @property {Cents} [handResult] - Result of the hand (positive for win, negative for loss)
  * @property {Card[]} [winningCards] - The 5 cards forming the winning hand (only for winners)
- * @property {boolean} cardsRevealed - Whether cards were revealed at showdown
- * @property {[boolean, boolean]} shownCards - Which individual hole cards were voluntarily shown
- * @property {number} [shownCardsTicks] - Ticks left to display voluntarily shown cards; zero hides them
- * @property {PendingMuckDecision} [muckDecision] - Pending show-or-muck choice after folding or winning uncontested
- * @property {[boolean, boolean]} [pendingShow] - After an invested fold, which hole cards to show once the hand ends; open to change until then
- * @property {boolean} [mucked] - Cards were discarded without being shown
+ * @property {Disclosure} disclosure
  * @property {number} [bustedPosition] - Tournament finishing position (e.g., 6 for 6th place)
  * @property {import('./pre-action.js').PreAction} [preAction] - Pre-selected action for when turn arrives
  * @property {import('../decision-feedback.js').DecisionFeedback} [decisionFeedback] - At a bot table, how the learner's last action this hand compares with the engine's strategy
@@ -91,8 +97,7 @@ export function occupied(player, stack = 0, sittingOut = false) {
     pendingSitOut: false,
     missedBigBlind: false,
     disconnected: false,
-    cardsRevealed: false,
-    shownCards: [false, false],
+    disclosure: { kind: "hidden" },
   };
 }
 
@@ -116,12 +121,7 @@ export function clearHand(seat) {
   delete seat.lastAction;
   delete seat.handResult;
   delete seat.winningCards;
-  seat.cardsRevealed = false;
-  seat.shownCards = [false, false];
-  delete seat.shownCardsTicks;
-  delete seat.muckDecision;
-  delete seat.pendingShow;
-  delete seat.mucked;
+  seat.disclosure = { kind: "hidden" };
   delete seat.decisionFeedback;
 }
 
@@ -163,6 +163,38 @@ export function occupiedAt(seats, index) {
   const seat = seats[index];
   if (!seat || seat.empty) throw new Error("seat is empty");
   return seat;
+}
+
+/**
+ * Whether the show-or-muck menu is open to the seat's player.
+ * @param {Disclosure} disclosure
+ * @returns {disclosure is OpenCardChoice}
+ */
+export function isOpenCardChoice(disclosure) {
+  return disclosure.kind === "choosing" || disclosure.kind === "deciding";
+}
+
+/**
+ * Whether cards the seat's player chose to show are still up.
+ * @param {OccupiedSeat} seat
+ */
+export function isShowingCards({ disclosure }) {
+  return disclosure.kind === "shown" && disclosure.remainingTicks > 0;
+}
+
+/**
+ * @param {CardSelection} selection
+ */
+export function showsBothCards(selection) {
+  return selection[0] && selection[1];
+}
+
+/**
+ * @param {CardSelection} selection
+ * @returns {selection is ShownCards}
+ */
+export function showsAnyCard(selection) {
+  return selection[0] || selection[1];
 }
 
 /**

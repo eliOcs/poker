@@ -260,7 +260,7 @@ describe("game-tick", () => {
     describe("post-fold muck countdown", () => {
       it("auto-mucks after exactly five ticks", () => {
         delete game.hand.turn;
-        game.seats[0].muckDecision = { remainingTicks: 5 };
+        game.seats[0].disclosure = { kind: "deciding", remainingTicks: 5 };
 
         for (let tickNumber = 1; tickNumber < 5; tickNumber += 1) {
           const result = tick(game);
@@ -277,7 +277,7 @@ describe("game-tick", () => {
       it("keeps the timer running when muck is the only pending work", () => {
         game.countdown = null;
         delete game.hand.turn;
-        game.seats[0].muckDecision = { remainingTicks: 5 };
+        game.seats[0].disclosure = { kind: "deciding", remainingTicks: 5 };
 
         assert.strictEqual(shouldTickBeRunning(game), true);
       });

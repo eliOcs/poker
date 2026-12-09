@@ -42,7 +42,9 @@ export function finalizePendingHandHistory(game) {
  * @returns {boolean}
  */
 function hasOpenCardChoice(game) {
-  return game.seats.some((seat) => !seat.empty && seat.muckDecision);
+  return game.seats.some(
+    (seat) => !seat.empty && Seat.isOpenCardChoice(seat.disclosure),
+  );
 }
 
 /**
@@ -51,9 +53,8 @@ function hasOpenCardChoice(game) {
  */
 function muckOpenCardChoices(game) {
   for (const seat of game.seats) {
-    if (seat.empty || !seat.muckDecision) continue;
-    delete seat.muckDecision;
-    seat.mucked = true;
+    if (seat.empty || !Seat.isOpenCardChoice(seat.disclosure)) continue;
+    seat.disclosure = { kind: "mucked" };
     HandHistory.recordShowdown(game.id, seat.player.id, seat.cards, false);
   }
 }

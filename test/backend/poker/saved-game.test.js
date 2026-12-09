@@ -175,6 +175,23 @@ describe("saved games", () => {
     ],
   ];
 
+  it("restores a table saved before seats recorded who sees their cards", async () => {
+    const game = sitAndGo();
+    saveGame(game);
+    const saved = JSON.parse(await readFile(savedFile(game.id), "utf8"));
+    const alice = saved.game.seats[0];
+    delete alice.disclosure;
+    Object.assign(alice, { cardsRevealed: false, shownCards: [false, false] });
+    await writeFile(savedFile(game.id), JSON.stringify(saved));
+
+    const restored = loadSavedGame(game.id);
+
+    assert.deepEqual(restored?.seats[0], {
+      ...game.seats[0],
+      disconnected: true,
+    });
+  });
+
   it("restores a table between hands without a turn or runout left in its save", async () => {
     const game = sitAndGo();
     saveGame(game);

@@ -281,12 +281,31 @@ function shouldRevealAllCards(seat, seatIndex, playerSeatIndex, game) {
     return true;
   }
 
-  if (seat.mucked || seat.shownCardsTicks === 0) {
-    return false;
-  }
+  return isTabled(seat, game.hand.phase);
+}
 
-  // Show at showdown or when cards were revealed at showdown
-  return (!seat.folded && game.hand.phase === "showdown") || seat.cardsRevealed;
+/**
+ * Whether players other than the owner see every hole card of the seat.
+ * @param {import('./seat.js').OccupiedSeat} seat
+ * @param {import('./game.js').Phase} phase
+ * @returns {boolean}
+ */
+function isTabled(seat, phase) {
+  const atShowdown = !seat.folded && phase === "showdown";
+  const { disclosure } = seat;
+  switch (disclosure.kind) {
+    case "mucked":
+      return false;
+    case "revealed":
+      return true;
+    case "shown":
+      return Seat.isShowingCards(seat) && Seat.showsBothCards(disclosure.show);
+    case "hidden":
+    case "choosing":
+    case "held":
+    case "deciding":
+      return atShowdown;
+  }
 }
 
 /**
@@ -297,26 +316,38 @@ function shouldRevealAllCards(seat, seatIndex, playerSeatIndex, game) {
  * @returns {(Card|HiddenCard)[]}
  */
 function getCardsForView(seat, revealAllCards, isOwnSeat) {
-  if (!isOwnSeat && (seat.mucked || seat.shownCardsTicks === 0)) {
-    return [];
-  }
-
-  // Show actual cards if fully visible (own cards, showdown, fully revealed)
   if (revealAllCards || isOwnSeat) {
     return seat.cards;
   }
+  return getOpponentCards(seat);
+}
 
-  const shownCards = seat.shownCards;
-  if (shownCards[0] || shownCards[1]) {
-    return seat.cards.map((card, index) => (shownCards[index] ? card : HIDDEN));
+/**
+ * The cards of a seat that is not fully tabled, as other players see them.
+ * @param {import('./seat.js').OccupiedSeat} seat
+ * @returns {(Card|HiddenCard)[]}
+ */
+function getOpponentCards(seat) {
+  const { disclosure } = seat;
+  /** @type {HiddenCard[]} */
+  const backs = seat.cards.map(() => HIDDEN);
+  switch (disclosure.kind) {
+    case "mucked":
+      return [];
+    case "shown": {
+      if (disclosure.remainingTicks === 0) return [];
+      const { show } = disclosure;
+      return seat.cards.map((card, index) => (show[index] ? card : HIDDEN));
+    }
+    // Keep folded opponents' card backs while their decision is pending.
+    case "choosing":
+    case "deciding":
+      return backs;
+    case "hidden":
+    case "held":
+    case "revealed":
+      return seat.folded ? [] : backs;
   }
-
-  // Keep folded opponents' card backs while their decision is pending.
-  if (seat.folded && !seat.muckDecision) {
-    return [];
-  }
-  // Show face-down cards for active opponents
-  return seat.cards.map(() => HIDDEN);
 }
 
 /**
@@ -349,7 +380,7 @@ function getShowCardsActions(seat, game) {
  */
 function canShowCards(seat, phase) {
   if (
-    !seat.muckDecision ||
+    !Seat.isOpenCardChoice(seat.disclosure) ||
     seat.cards.length < 2 ||
     !Seat.hasInvestedInPot(seat)
   ) {
@@ -778,13 +809,21 @@ function getOccupiedSeatActions(game, seat, seatIndex, playerSeatIndex) {
  * @param {import('./seat.js').OccupiedSeat} seat
  * @returns {CardChoiceView|undefined}
  */
-function getCardChoice(seat) {
-  if (seat.pendingShow) return { show: seat.pendingShow, open: true };
-  if (seat.mucked) return { show: [false, false], open: false };
-  if (seat.shownCards[0] || seat.shownCards[1]) {
-    return { show: seat.shownCards, open: false };
+function getCardChoice({ disclosure }) {
+  switch (disclosure.kind) {
+    case "choosing":
+      return { show: [false, false], open: true };
+    case "held":
+      return { show: disclosure.show, open: true };
+    case "mucked":
+      return { show: [false, false], open: false };
+    case "shown":
+      return { show: disclosure.show, open: false };
+    case "hidden":
+    case "revealed":
+    case "deciding":
+      return undefined;
   }
-  return undefined;
 }
 
 /**

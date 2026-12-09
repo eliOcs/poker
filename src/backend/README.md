@@ -112,7 +112,8 @@ loaded from its save, the only record of its seats and stacks: a table with a
 history but no save, or a save it refuses, is logged and stays closed. Loading
 checks the save's format version, raised when old saves no longer fit, then
 parses the table with a schema that leaves out
-what a table between hands never holds. A running Sit & Go's
+what a table between hands never holds. Saves load forward only: a rollback
+past a change to the save format refuses the saves written since. A running Sit & Go's
 profile results rank its players from its save. Signing a guest in moves its seats in the saves too, even in the middle of a hand.
 Finished MTTs are rebuilt from their OTS summary for viewing. A running MTT is
 not restored after a restart.

@@ -159,10 +159,11 @@ describe("card decision visibility", () => {
   }
 
   it("tells only the owner which cards they show, before and after the hand", () => {
-    Actions.fold(game, { seat: 0 });
-    Actions.showCard2(game, { seat: 0 });
-
     const ownChoice = () => playerView(game, owner).seats[0].cardChoice;
+    Actions.fold(game, { seat: 0 });
+    assert.deepEqual(ownChoice(), { show: [false, false], open: true });
+
+    Actions.showCard2(game, { seat: 0 });
     assert.deepEqual(ownChoice(), { show: [false, true], open: true });
     for (const viewer of [opponent, spectator]) {
       assert.equal(playerView(game, viewer).seats[0].cardChoice, undefined);
@@ -206,7 +207,7 @@ describe("card decision visibility", () => {
 
   it("keeps mandatory showdown cards visible", () => {
     game.hand.phase = "waiting";
-    game.seats[0].cardsRevealed = true;
+    game.seats[0].disclosure = { kind: "revealed" };
     for (let i = 0; i < 6; i += 1) tick(game);
     assertCardsVisibleToOthers(holeCards);
   });

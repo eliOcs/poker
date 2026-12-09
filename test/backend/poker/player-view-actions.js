@@ -186,7 +186,7 @@ describe("Player View", function () {
             g.hand.turn = { seat: 0, open: true };
             Actions.fold(g, { seat: 0 });
           } else {
-            g.seats[0].muckDecision = { remainingTicks: 5 };
+            g.seats[0].disclosure = { kind: "deciding", remainingTicks: 5 };
           }
 
           Actions[choice](g, { seat: 0 });
@@ -232,7 +232,7 @@ describe("Player View", function () {
       g.seats[0].cards = ["As", "Kh"];
       g.seats[0].folded = true;
       g.seats[0].totalInvested = 100;
-      g.seats[0].muckDecision = { remainingTicks: 5 };
+      g.seats[0].disclosure = { kind: "deciding", remainingTicks: 5 };
 
       const view = playerView(g, p1);
 
@@ -295,7 +295,7 @@ describe("Player View", function () {
         lastRaiseSize: 0,
       };
       g.seats[0].cards = ["As", "Kh"];
-      g.seats[0].cardsRevealed = true;
+      g.seats[0].disclosure = { kind: "revealed" };
 
       const view = playerView(g, p1);
       const p1Actions = view.seats[0].actions;
@@ -321,7 +321,7 @@ describe("Player View", function () {
       g.seats[0].cards = ["As", "Kh"];
       g.seats[0].folded = false;
       g.seats[0].totalInvested = 100;
-      g.seats[0].muckDecision = { remainingTicks: 5 };
+      g.seats[0].disclosure = { kind: "deciding", remainingTicks: 5 };
 
       const view = playerView(g, p1);
       const p1Actions = view.seats[0].actions;
