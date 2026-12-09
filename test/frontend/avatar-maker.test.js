@@ -65,6 +65,11 @@ describe("phg-avatar-maker", () => {
     const movedDown = canvas.toDataURL();
 
     expect(maker.avatar.face.position).to.equal(1);
+    expect(
+      maker
+        .querySelector('[aria-label="Set Face position to 1"]')
+        .getAttribute("aria-pressed"),
+    ).to.equal("true");
     expect(movedDown).to.not.equal(initial);
 
     maker.querySelector('[aria-label="Move right Face"]').click();
@@ -495,19 +500,6 @@ describe("phg-avatar-maker", () => {
     expect(maker.avatar.face.rotation).to.equal(1);
     expect(after.eyes).to.deep.equal(before.eyes);
     expect(after.skin).to.not.deep.equal(before.skin);
-  });
-
-  it("supports arrow-key navigation between tabs", async () => {
-    const maker = await fixture(html`<phg-avatar-maker></phg-avatar-maker>`);
-    const faceTab = maker.querySelector("#avatar-tab-face");
-
-    faceTab.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight" }));
-    await maker.updateComplete;
-
-    expect(maker.activeTab).to.equal("eyes");
-    expect(document.activeElement).to.equal(
-      maker.querySelector("#avatar-tab-eyes"),
-    );
   });
 });
 

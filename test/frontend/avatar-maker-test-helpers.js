@@ -147,7 +147,9 @@ export function getRandomizedNumericValues(maker, random) {
   const originalRandom = Math.random;
   try {
     Math.random = () => random;
-    maker.randomize();
+    [...maker.querySelectorAll("button")]
+      .find((button) => button.textContent.trim() === "Randomize")
+      .click();
     return [
       ...new Set(
         Object.values(maker.avatar).flatMap((part) =>
