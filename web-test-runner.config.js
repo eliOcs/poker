@@ -50,8 +50,10 @@ export default {
   testsStartTimeout: 30000,
   testsFinishTimeout: 30000,
   coverageConfig: {
+    include: ["src/frontend/**/*.js"],
+    threshold: { statements: 100, branches: 100, functions: 100, lines: 100 },
     report: true,
     reportDir: "coverage/frontend",
-    reporters: ["text", "html", "json-summary"],
+    reporters: ["text-summary", "html", "json-summary"],
   },
 };

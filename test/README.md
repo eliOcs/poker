@@ -51,14 +51,17 @@ Pick the cheapest layer that can observe the behavior.
   `.next()`. Use strict equality (`node:assert/strict`), comparing small
   focused outputs with `deepEqual` and checking only the relevant slice on
   large views.
-- **Backend coverage** must stay at 100% of lines, branches and functions in
-  `src/backend` and `src/shared` (`backend/c8.json`). An uncovered path either
-  needs a test of the behavior it exists for or has none and goes. When a type
-  cannot express what the code guarantees, a cast states it instead of a check
-  no input can reach. `c8 ignore` is a last resort for code that cannot run in a
-  test, with a comment saying why. c8 also records the Node processes a test
-  starts, so the entry points (`index.js`, `deepcfr/serve.js`) are covered by
-  starting them for real; only type-only files are excluded.
+- **Unit coverage** must stay at 100% of lines, branches and functions in
+  `src/backend` and `src/shared` (`backend/c8.json`), and in `src/frontend`
+  (`web-test-runner.config.js`), so `npm test` fails below it. An uncovered
+  path either needs a test of the behavior it exists for or has none and goes.
+  When a type cannot express what the code guarantees, a cast states it
+  instead of a check no input can reach. `c8 ignore` is a last resort for code
+  that cannot run in a test, with a comment saying why. c8 also records the
+  Node processes a test starts, so the entry points (`index.js`,
+  `deepcfr/serve.js`) are covered by starting them for real; only type-only
+  files are excluded. web-test-runner measures only the frontend files tests
+  load; Knip reports any file nothing imports.
 - **Frontend** tests load the real `app.css` (see `web-test-runner.config.js`),
   so layout-dependent behavior matches production. Query components through
   rendered output and accessible roles, labels, or text rather than private `_`
