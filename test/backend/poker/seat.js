@@ -9,7 +9,7 @@ import { seatIndex } from "../../../src/backend/poker/seat-index.js";
 import { seatView } from "./test-helpers.js";
 
 describe("sit", function () {
-  it("player occupies seat inmediately when no hand is ongoing", function () {
+  it("player occupies seat immediately when no hand is ongoing", function () {
     const g = Game.create();
     const p = Player.fromUser(User.create());
     sit(g, { seat: 0, player: p });
@@ -62,8 +62,6 @@ describe("sit", function () {
       /no empty seats/,
     );
   });
-
-  it("player occupies seat before next hand starts");
 
   it("allows sitting in tournament during level 1", function () {
     const g = Game.createTournament();
