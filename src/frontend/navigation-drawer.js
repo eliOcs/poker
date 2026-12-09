@@ -30,7 +30,13 @@ class NavigationDrawer extends LitElement {
   render() {
     return html`
       <div class="drawer-backdrop" @click=${this.toggle}></div>
-      <button type="button" class="drawer-toggle" @click=${this.toggle}>
+      <button
+        type="button"
+        class="drawer-toggle"
+        aria-label="Menu"
+        aria-expanded=${this.open ? "true" : "false"}
+        @click=${this.toggle}
+      >
         ${this.open ? ICONS.close : ICONS.menu}
       </button>
       <div class="drawer-panel">

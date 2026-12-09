@@ -220,7 +220,6 @@ export class Game extends LitElement {
   }
 
   leaveTable() {
-    if (!this._ownSeat()) return;
     this.send({ action: "leave" });
   }
 
