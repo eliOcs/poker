@@ -151,6 +151,22 @@ describe("sit out", () => {
       assert.equal(seatView(game, 0).stack, stackBefore);
     });
 
+    it("charges no big blind later to a player who sat back in during a hand", () => {
+      const game = createGameWithPlayers();
+      Actions.sitOut(game, { seat: 4 });
+      Actions.startHand(game);
+      Actions.sitIn(game, { seat: 4 });
+      Actions.endHand(game);
+      Actions.startHand(game);
+      Actions.endHand(game);
+      const stack = seatView(game, 4).stack;
+
+      Actions.sitOut(game, { seat: 4 });
+      Actions.sitIn(game, { seat: 4 });
+
+      assert.equal(seatView(game, 4).stack, stack);
+    });
+
     it("should throw if not sitting out", () => {
       game.seats[0].sittingOut = false;
       assert.throws(() => Actions.sitIn(game, { seat: 0 }), /not sitting out/);
