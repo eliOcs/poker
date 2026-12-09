@@ -1,4 +1,4 @@
-import { fixture, expect, html, waitUntil } from "@open-wc/testing";
+import { fixture, expect, html, oneEvent, waitUntil } from "@open-wc/testing";
 import { OriginalFetch, MockWebSocket, createMockGameState } from "./setup.js";
 import {
   createMockTournamentView,
@@ -135,6 +135,26 @@ describe("phg-app", () => {
 
       expect(window.location.pathname).to.equal("/release-notes");
       expect(element?.querySelector("phg-release-notes")).to.exist;
+    });
+
+    it("leaves links within the page to the browser", async () => {
+      globalThis.fetch = async (url) =>
+        url === "/api/users/me"
+          ? { ok: true, json: async () => createMockUser() }
+          : { ok: false };
+      history.replaceState({}, "", "/about");
+      const element = await fixture(html`<phg-app></phg-app>`);
+      const link = document.createElement("a");
+      link.href = "#rules";
+      element.append(link);
+      // Only a fragment navigation the browser performs fires hashchange.
+      const hashChanged = oneEvent(window, "hashchange");
+
+      link.click();
+
+      await hashChanged;
+      expect(window.location.hash).to.equal("#rules");
+      expect(element.path).to.equal("/about");
     });
 
     it("uses replace history for app links marked as replace", async () => {
