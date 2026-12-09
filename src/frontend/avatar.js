@@ -61,7 +61,8 @@ class Avatar extends LitElement {
       if (!isCurrentLoad(this, request)) return;
       drawLoadedAvatar(this, avatar, request);
     } catch (error) {
-      if (isCurrentLoad(this, request)) reportAvatarError(this, error);
+      // The page reports this as an unhandled rejection.
+      if (isCurrentLoad(this, request)) throw error;
     }
   }
 
@@ -118,36 +119,18 @@ function isCurrentLoad(avatar, request) {
  * @param {AvatarLoad} request
  */
 function drawLoadedAvatar(avatarElement, avatar, request) {
-  const canvas = avatarElement.querySelector("canvas");
-  if (!(canvas instanceof HTMLCanvasElement)) {
-    throw new Error("Avatar canvas not found");
-  }
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("Avatar canvas context unavailable");
+  // A current load has an avatar or a player revision, so the canvas shows.
+  const canvas = /** @type {HTMLCanvasElement} */ (
+    avatarElement.querySelector("canvas")
+  );
+  // The canvas is drawn only in 2D, so it always has a 2D context.
+  const context = /** @type {CanvasRenderingContext2D} */ (
+    canvas.getContext("2d")
+  );
   drawAvatar(context, avatar);
-  delete canvas.dataset.error;
   canvas.dataset.rendered = "";
   if (request.revision) canvas.dataset.revision = request.revision;
   else delete canvas.dataset.revision;
-}
-
-/**
- * @param {Avatar} avatar
- * @param {unknown} error
- */
-function reportAvatarError(avatar, error) {
-  const canvas = avatar.querySelector("canvas");
-  if (canvas instanceof HTMLCanvasElement) {
-    delete canvas.dataset.rendered;
-    canvas.dataset.error =
-      error instanceof Error ? error.message : "Unable to render avatar";
-  }
-  avatar.dispatchEvent(
-    new CustomEvent("avatar-error", {
-      detail: { error },
-      bubbles: true,
-    }),
-  );
 }
 
 customElements.define("phg-avatar", Avatar);

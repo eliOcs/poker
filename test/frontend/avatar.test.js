@@ -4,6 +4,17 @@ import { getAvatarSpritePaths } from "../../src/frontend/avatar-sprite-loader.js
 import { loadPlayerAvatar } from "../../src/frontend/avatar-loader.js";
 import "../../src/frontend/avatar.js";
 
+/** @param {(typeof import("../../src/shared/avatar.js").BACKGROUND_COLORS)[number]} color */
+const withBackground = (color) => ({
+  ...DEFAULT_AVATAR,
+  background: { color },
+});
+
+/** @param {HTMLCanvasElement} canvas */
+const cornerColor = (canvas) => [
+  ...canvas.getContext("2d").getImageData(0, 0, 1, 1).data,
+];
+
 describe("phg-avatar", () => {
   const originalFetch = globalThis.fetch;
 
@@ -45,6 +56,47 @@ describe("phg-avatar", () => {
     expect(requestCount).to.equal(1);
   });
 
+  it("asks for an avatar again after a failed load", async () => {
+    const responses = [
+      { ok: false },
+      {
+        ok: true,
+        json: async () => ({ revision: "r1", avatar: DEFAULT_AVATAR }),
+      },
+    ];
+    globalThis.fetch = async () => responses.shift();
+
+    let failure;
+    try {
+      await loadPlayerAvatar("retryplayer", "r1");
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure.message).to.equal("Unable to load player avatar");
+    expect(await loadPlayerAvatar("retryplayer", "r1")).to.deep.equal(
+      DEFAULT_AVATAR,
+    );
+  });
+
+  it("rejects an avatar whose revision changed while it loaded", async () => {
+    globalThis.fetch = async () => ({
+      ok: true,
+      json: async () => ({ revision: "r2", avatar: DEFAULT_AVATAR }),
+    });
+
+    let failure;
+    try {
+      await loadPlayerAvatar("changedplayer", "r1");
+    } catch (error) {
+      failure = error;
+    }
+
+    expect(failure.message).to.equal(
+      "Player avatar revision changed while loading",
+    );
+  });
+
   it("loads and draws a configured player avatar", async () => {
     globalThis.fetch = async (url) => {
       if (url !== "/api/players/player2/avatar") return originalFetch(url);
@@ -52,7 +104,7 @@ describe("phg-avatar", () => {
         ok: true,
         json: async () => ({
           revision: "revision-2",
-          avatar: DEFAULT_AVATAR,
+          avatar: withBackground("#8abeb7"),
         }),
       };
     };
@@ -63,18 +115,65 @@ describe("phg-avatar", () => {
 
     await waitUntil(() => canvas.dataset.revision === "revision-2");
 
-    expect(canvas.dataset.error).to.be.undefined;
+    expect(cornerColor(canvas)).to.deep.equal([0x8a, 0xbe, 0xb7, 255]);
   });
 
   it("draws a local avatar configuration", async () => {
     const element = await fixture(
-      html`<phg-avatar .avatar=${DEFAULT_AVATAR}></phg-avatar>`,
+      html`<phg-avatar .avatar=${withBackground("#b294bb")}></phg-avatar>`,
     );
     const canvas = element.querySelector("canvas");
 
     await waitUntil(() => canvas.hasAttribute("data-rendered"));
 
-    expect(canvas.dataset.error).to.be.undefined;
+    expect(cornerColor(canvas)).to.deep.equal([0xb2, 0x94, 0xbb, 255]);
+  });
+
+  it("reports only the failure of the revision it still shows", async () => {
+    let failSuperseded;
+    globalThis.fetch = async (url) => {
+      if (url.endsWith("supersededplayer/avatar")) {
+        return new Promise((resolve) => {
+          failSuperseded = () =>
+            resolve({
+              ok: true,
+              json: async () => ({ revision: "r0", avatar: DEFAULT_AVATAR }),
+            });
+        });
+      }
+      if (url.endsWith("failingplayer/avatar")) return { ok: false };
+      return {
+        ok: true,
+        json: async () => ({ revision: "r2", avatar: DEFAULT_AVATAR }),
+      };
+    };
+    const reported = [];
+    const record = (event) => {
+      event.preventDefault();
+      reported.push(event.reason.message);
+    };
+    window.addEventListener("unhandledrejection", record);
+    try {
+      const element = await fixture(
+        html`<phg-avatar
+          playerId="supersededplayer"
+          revision="r1"
+        ></phg-avatar>`,
+      );
+      Object.assign(element, { playerId: "currentplayer", revision: "r2" });
+      await waitUntil(
+        () => element.querySelector("canvas").dataset.revision === "r2",
+      );
+      failSuperseded();
+      await loadPlayerAvatar("supersededplayer", "r1").catch(() => {});
+
+      Object.assign(element, { playerId: "failingplayer", revision: "r3" });
+      await waitUntil(() => reported.length > 0);
+
+      expect(reported).to.deep.equal(["Unable to load player avatar"]);
+    } finally {
+      window.removeEventListener("unhandledrejection", record);
+    }
   });
 
   it("redraws an avatar restored after removal without fetching it again", async () => {
