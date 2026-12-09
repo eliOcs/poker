@@ -99,6 +99,15 @@ describe("phg-history gestures", () => {
     });
   }
 
+  it("opens the next hand with the right arrow key", async () => {
+    const element = await renderHand();
+    const selected = recordHandSelections(element);
+
+    await sendKeys({ press: "ArrowRight" });
+
+    expect(selected).to.deep.equal([3]);
+  });
+
   it("goes back on Escape", async () => {
     const element = await renderHand();
     const back = recordGoingBack(element);
