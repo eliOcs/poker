@@ -99,6 +99,36 @@ describe("phg-action-panel", () => {
         expect(actionPanel.textContent).not.to.include("Waiting for your turn");
       });
 
+      for (const [spot, strategy, shown] of [
+        [
+          "unopened",
+          [
+            { action: "check", frequency: 0.6 },
+            { action: "bet", to: 10000, frequency: 0.4 },
+          ],
+          "Check 60% Bet $100 40%",
+        ],
+        [
+          "facing a bet",
+          [
+            { action: "call", frequency: 0.7 },
+            { action: "raise", to: 30000, frequency: 0.3 },
+          ],
+          "Call 70% Raise to $300 30%",
+        ],
+      ]) {
+        it(`names the solver's sized choices when ${spot}`, async () => {
+          const actionPanel = await renderOwnSeat({
+            decisionFeedback: { grade: "optimal", strategy, chosen: 0 },
+          });
+
+          const solver = actionPanel.querySelector('[aria-label="Solver"]');
+          expect(solver.textContent.replace(/\s+/g, " ").trim()).to.equal(
+            `Solver ${shown}`,
+          );
+        });
+      }
+
       it("drops the grade once it is the player's turn again", async () => {
         const actionPanel = await renderOwnSeat({
           decisionFeedback,
