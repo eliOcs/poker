@@ -209,21 +209,18 @@ export class History extends LitElement {
     window.addEventListener("blur", this.boundStopTimelineResize);
   }
 
-  /** @param {PointerEvent} event */
+  /**
+   * Listens only between a resize's start, which records where it began, and
+   * its stop.
+   * @param {PointerEvent} event
+   */
   handleTimelineResize(event) {
-    if (
-      this.timelineResizeStartHeight === undefined ||
-      this.timelineResizeStartY === undefined
-    ) {
-      return;
-    }
-
     const main = this.renderRoot.querySelector(".main");
     if (!main) return;
 
-    const height =
-      this.timelineResizeStartHeight -
-      (event.clientY - this.timelineResizeStartY);
+    const startHeight = /** @type {number} */ (this.timelineResizeStartHeight);
+    const startY = /** @type {number} */ (this.timelineResizeStartY);
+    const height = startHeight - (event.clientY - startY);
     this.timelineHeight = clampTimelineHeight(
       height,
       main.getBoundingClientRect().height,
