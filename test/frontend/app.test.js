@@ -336,9 +336,11 @@ describe("phg-app", () => {
       const first = MockWebSocket.instances.at(-1);
       first.simulateClose(1001);
 
-      await waitUntil(() => MockWebSocket.instances.length >= 2, {
-        timeout: 3000,
-      });
+      await waitUntil(
+        () => MockWebSocket.instances.length >= 2,
+        "reconnects after the first backoff",
+        { timeout: 3000 },
+      );
 
       expect(MockWebSocket.instances.length).to.equal(2);
       expect(MockWebSocket.instances[1].url).to.include("testgame");

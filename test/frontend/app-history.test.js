@@ -168,6 +168,22 @@ describe("phg-app history data fetching", () => {
     expect(element.historyHandList.length).to.be.greaterThan(0);
   });
 
+  it("steps to the previous hand with the arrow key in place of the current one", async () => {
+    history.replaceState({}, "", "/history/testgame123/3");
+    globalThis.fetch = createMockFetch();
+    const element = await fixture(html`<phg-app></phg-app>`);
+    const shownHand = () =>
+      element.querySelector("phg-history .nav-number")?.textContent;
+    await waitUntil(() => shownHand() === "#3");
+    const entriesBefore = navigation.entries().length;
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowLeft" }));
+
+    await waitUntil(() => shownHand() === "#2");
+    expect(window.location.pathname).to.equal("/history/testgame123/2");
+    expect(navigation.entries().length).to.equal(entriesBefore);
+  });
+
   it("does not refetch list when navigating between hands", async () => {
     history.replaceState({}, "", "/");
 

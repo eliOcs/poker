@@ -104,6 +104,48 @@ describe("app-mtt-routing", () => {
     expect(app.path).to.equal("/mtt/mtt123");
   });
 
+  it("renames the tournament from the lobby's editable title", async () => {
+    /** @type {{ url: string, method?: string, body?: string }[]} */
+    const requests = [];
+    globalThis.fetch = async (url, options) => {
+      if (url === "/api/users/me") {
+        return { ok: true, json: async () => createMockUser() };
+      }
+      requests.push({ url, method: options?.method, body: options?.body });
+      return {
+        ok: true,
+        json: async () => createMockTournamentView({ name: "Saturday game" }),
+      };
+    };
+    const app = await fixture(html`<phg-app></phg-app>`);
+    app.path = "/mtt/mtt123";
+    await waitUntil(() => MockWebSocket.instances.length > 0);
+    MockWebSocket.instances.at(-1).simulateMessage({
+      type: "tournamentState",
+      tournament: createMockTournamentView(),
+    });
+    const lobby = () => app.querySelector("phg-mtt-lobby");
+    await waitUntil(() => lobby()?.textContent.includes("Friday Deepstack"));
+
+    lobby()
+      .querySelector("phg-edit-label")
+      .dispatchEvent(
+        new CustomEvent("value-changed", {
+          detail: { value: "Saturday game" },
+          bubbles: true,
+        }),
+      );
+
+    await waitUntil(() => lobby().textContent.includes("Saturday game"));
+    expect(requests).to.deep.equal([
+      {
+        url: "/api/mtt/mtt123",
+        method: "PUT",
+        body: JSON.stringify({ name: "Saturday game" }),
+      },
+    ]);
+  });
+
   for (const [request, send] of [
     ["a tournament action", (app) => app.performMttAction("register")],
     ["a rename", (app) => app.renameMttTournament("Saturday game")],

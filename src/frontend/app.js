@@ -29,7 +29,6 @@ import {
 import { renderAuthStatus } from "./app-auth-status.js";
 import {
   getHistoryApiBase,
-  getHistoryPath,
   isHistoryRouteForTableId,
   parseAppPath,
   syncAppRouteState,
@@ -40,6 +39,7 @@ import { syncProfileDraft } from "./app-profile-actions.js";
 import { getAppModal, navigateApp } from "./app-navigation.js";
 import { showToast } from "./app-toasts.js";
 import { holdsActiveSeat } from "./seat-utils.js";
+import { getHistoryPath } from "../shared/routes.js";
 
 /**
  * @typedef {import('../backend/game-routes.js').UserResponse} UserResponse
@@ -381,15 +381,13 @@ export class App extends LitElement {
     ws.reportFrontendError(this, error);
   }
 
-  handleGameNotFound() {
-    ws.handleGameNotFound(this);
-  }
-
-  /** @param {number} handNumber */
+  /**
+   * The history page, shown only on a history route, selects its hands.
+   * @param {number} handNumber
+   */
   handleHandSelect(handNumber) {
-    if (handNumber === this._historyHandNumber) return;
-    const nextPath = this._getHistoryPath(handNumber);
-    navigateApp(this, nextPath, { replace: true });
+    const tableId = /** @type {string} */ (this._historyTableId);
+    navigateApp(this, getHistoryPath(tableId, handNumber), { replace: true });
   }
 
   _clearHistoryState() {
@@ -397,28 +395,10 @@ export class App extends LitElement {
     this._historyHandNumber = undefined;
   }
 
-  _hasHistoryRoute() {
-    return !!this._historyTableId;
-  }
-
   _historyApiBase() {
-    return this._hasHistoryRoute() ? this._getHistoryApiBase() : undefined;
-  }
-
-  _requireHistoryTableId() {
-    if (!this._historyTableId) {
-      throw new Error("Expected active history route state");
-    }
-    return this._historyTableId;
-  }
-
-  _getHistoryApiBase() {
-    return getHistoryApiBase(this._requireHistoryTableId());
-  }
-
-  /** @param {number} [handNumber] */
-  _getHistoryPath(handNumber) {
-    return getHistoryPath(this._requireHistoryTableId(), handNumber);
+    return this._historyTableId === undefined
+      ? undefined
+      : getHistoryApiBase(this._historyTableId);
   }
 
   // --- MTT Routing ---
@@ -467,15 +447,16 @@ export class App extends LitElement {
   }
 
   _redirectToLatestHandIfNeeded() {
-    if (!this._hasHistoryRoute()) return;
+    const tableId = this._historyTableId;
+    if (tableId === undefined) return;
     if (this._historyListTask.status !== TaskStatus.COMPLETE) return;
     const latest = this._historyListTask.value?.hands.at(-1);
     if (
       this._historyHandNumber === undefined &&
       latest &&
-      this.path === this._getHistoryPath()
+      this.path === getHistoryPath(tableId)
     ) {
-      const nextPath = this._getHistoryPath(latest.hand_number);
+      const nextPath = getHistoryPath(tableId, latest.hand_number);
       navigateApp(this, nextPath, { replace: true });
     }
   }
@@ -554,7 +535,9 @@ export class App extends LitElement {
 
     ws.manageConnection(
       this,
-      this.user ? this._getConnectionPath(this.path) : undefined,
+      this.isConnected && this.user
+        ? this._getConnectionPath(this.path)
+        : undefined,
     );
 
     const page = this._isSignInCallbackRoute()

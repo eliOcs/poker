@@ -1,8 +1,4 @@
-import {
-  getHistoryPath as getSharedHistoryPath,
-  matchHistoryRoute,
-  matchLiveRoute,
-} from "../shared/routes.js";
+import { matchHistoryRoute, matchLiveRoute } from "../shared/routes.js";
 
 /**
  * @typedef {import('./app.js').App} App
@@ -95,15 +91,6 @@ export function syncAppHistoryState(app, historyRoute) {
  */
 export function getHistoryApiBase(historyTableId) {
   return `/api/history/${historyTableId}`;
-}
-
-/**
- * @param {string} historyTableId
- * @param {number|undefined} handNumber
- * @returns {string}
- */
-export function getHistoryPath(historyTableId, handNumber) {
-  return getSharedHistoryPath(historyTableId, handNumber);
 }
 
 /**

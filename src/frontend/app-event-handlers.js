@@ -82,13 +82,6 @@ export function createAppEventHandlers(app) {
       );
     },
     /** @param {Event} event */
-    updateUser(event) {
-      void app._updateUser(
-        /** @type {CustomEvent<Parameters<App["_updateUser"]>[0]>} */ (event)
-          .detail,
-      );
-    },
-    /** @param {Event} event */
     async requestSignIn(event) {
       const detail =
         /** @type {CustomEvent<{ email: string, name?: string }>} */ (event)
@@ -158,7 +151,6 @@ function getAppListeners(app) {
     [app, "toast", handlers.toast],
     [app, "hand-select", handlers.handSelect],
     [app, "game-action", handlers.gameAction],
-    [app, "update-user", handlers.updateUser],
     [app, "request-sign-in", handlers.requestSignIn],
     [app, "open-settings", handlers.openSettings],
     [app, "open-sign-in", handlers.openSignIn],
