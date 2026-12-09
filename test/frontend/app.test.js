@@ -71,42 +71,26 @@ describe("phg-app", () => {
       expect(MockWebSocket.instances[0].url).to.include("/cash/testgame");
     });
 
-    it("renders release notes on the app route", async () => {
-      globalThis.fetch = async (url) => {
-        if (url.match(/\/api\/users\/me$/)) {
-          return {
-            ok: true,
-            json: async () => createMockUser({ id: "u1", name: "Test" }),
-          };
-        }
-        return { ok: false };
-      };
+    for (const [path, page] of [
+      ["/release-notes", "phg-release-notes"],
+      ["/about", "phg-about"],
+      ["/mtt", "phg-tournaments"],
+      ["/learn", "phg-learn-modes"],
+      ["/learn/bots", "phg-play-bots"],
+    ]) {
+      it(`renders ${page} inside the app shell at ${path}`, async () => {
+        globalThis.fetch = async (url) =>
+          url === "/api/users/me"
+            ? { ok: true, json: async () => createMockUser() }
+            : { ok: false };
 
-      const element = await fixture(html`<phg-app></phg-app>`);
-      element.path = "/release-notes";
-      await element.updateComplete;
+        const element = await fixture(html`<phg-app></phg-app>`);
+        element.path = path;
+        await element.updateComplete;
 
-      const releaseNotes = element?.querySelector("phg-release-notes");
-      expect(releaseNotes).to.exist;
-    });
-
-    it("renders the about page on the app route", async () => {
-      globalThis.fetch = async (url) => {
-        if (url.match(/\/api\/users\/me$/)) {
-          return {
-            ok: true,
-            json: async () => createMockUser({ id: "u1", name: "Test" }),
-          };
-        }
-        return { ok: false };
-      };
-
-      const element = await fixture(html`<phg-app></phg-app>`);
-      element.path = "/about";
-      await element.updateComplete;
-
-      expect(element?.querySelector("phg-about")).to.exist;
-    });
+        expect(element.querySelector(`phg-app-shell ${page}`)).to.exist;
+      });
+    }
 
     it("renders the avatar maker on its app route", async () => {
       globalThis.fetch = async (url) => {
@@ -126,25 +110,6 @@ describe("phg-app", () => {
       expect(element?.querySelector("phg-avatar-maker")).to.exist;
       expect(element?.querySelector("phg-app-shell")).to.exist;
       expect(element?.querySelector("phg-navigation-drawer")).to.not.exist;
-    });
-
-    it("renders tournaments on the app route", async () => {
-      globalThis.fetch = async (url) => {
-        if (url.match(/\/api\/users\/me$/)) {
-          return {
-            ok: true,
-            json: async () => createMockUser({ id: "u1", name: "Test" }),
-          };
-        }
-        return { ok: false };
-      };
-
-      const element = await fixture(html`<phg-app></phg-app>`);
-      element.path = "/mtt";
-      await element.updateComplete;
-
-      const tournaments = element?.querySelector("phg-tournaments");
-      expect(tournaments).to.exist;
     });
 
     it("handles normal app links without a document reload", async () => {

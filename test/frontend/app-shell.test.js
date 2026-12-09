@@ -257,6 +257,33 @@ describe("phg-app-shell", () => {
 
       expect(drawer.hasAttribute("open")).to.equal(false);
     });
+
+    it("opens the drawer when the window widens", async () => {
+      // A hidden page skips rendering updates, which fire media query changes.
+      const widthQuery = Object.assign(new EventTarget(), { matches: false });
+      const originalMatchMedia = window.matchMedia;
+      window.matchMedia = () => widthQuery;
+      try {
+        const element = await fixture(
+          html`<phg-app-shell path="/"></phg-app-shell>`,
+        );
+        const drawer = element.querySelector("phg-navigation-drawer");
+        expect(drawer.hasAttribute("open")).to.equal(false);
+
+        widthQuery.dispatchEvent(
+          new MediaQueryListEvent("change", {
+            matches: true,
+            media: "(min-width: 800px)",
+          }),
+        );
+        await element.updateComplete;
+        await drawer.updateComplete;
+
+        expect(drawer.hasAttribute("open")).to.equal(true);
+      } finally {
+        window.matchMedia = originalMatchMedia;
+      }
+    });
   });
 
   it("keeps the drawer open after navigating on a wide screen", async () => {
