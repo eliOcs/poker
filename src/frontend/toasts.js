@@ -40,7 +40,6 @@ class Toasts extends LitElement {
     const previous = /** @type {Toast[] | undefined} */ (
       changedProperties.get("toasts")
     );
-    if (!changedProperties.has("toasts")) return;
     if (this.toasts.length === 0) {
       if (this.matches(":popover-open")) this.hidePopover();
       return;
