@@ -55,13 +55,6 @@ class Tournaments extends LitElement {
   }
 
   /** @param {Event} e */
-  handleBuyInChange(e) {
-    const target = /** @type {HTMLSelectElement} */ (e.target);
-    const index = parseInt(target.value, 10);
-    this.selectedBuyIn = BUYIN_PRESETS[index] ?? this.selectedBuyIn;
-  }
-
-  /** @param {Event} e */
   handleTableSizeChange(e) {
     this.selectedTableSize = getSelectedTableSize(e);
   }
@@ -102,7 +95,9 @@ class Tournaments extends LitElement {
           label: "Buy-In",
           options: BUYIN_PRESETS,
           selectedIndex: buyInIndex,
-          onChange: this.handleBuyInChange,
+          onChange: (buyIn) => {
+            this.selectedBuyIn = buyIn;
+          },
         })}
         ${renderTableSizeSelect({
           selectedTableSize: this.selectedTableSize,

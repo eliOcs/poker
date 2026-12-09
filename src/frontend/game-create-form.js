@@ -34,11 +34,12 @@ export function renderCreatePage(intro, content) {
 }
 
 /**
+ * @template {{ label: string }} Preset
  * @param {object} params
  * @param {string} params.label
- * @param {Array<{ label: string }>} params.options
+ * @param {readonly Preset[]} params.options
  * @param {number} params.selectedIndex
- * @param {(event: Event) => void} params.onChange
+ * @param {(preset: Preset) => void} params.onChange
  * @returns {import("lit").TemplateResult}
  */
 export function renderPresetSelect({
@@ -50,7 +51,14 @@ export function renderPresetSelect({
   return html`
     <div class="stakes-selector">
       <span class="stakes-label">${label}</span>
-      <select @change=${onChange}>
+      <select
+        aria-label=${label}
+        @change=${(/** @type {Event} */ event) => {
+          const select = /** @type {HTMLSelectElement} */ (event.target);
+          // The select offers only these options, indexed by value.
+          onChange(/** @type {Preset} */ (options[Number(select.value)]));
+        }}
+      >
         ${options.map(
           (option, index) => html`
             <option value=${index} ?selected=${index === selectedIndex}>

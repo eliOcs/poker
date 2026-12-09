@@ -57,20 +57,6 @@ class Home extends LitElement {
   }
 
   /** @param {Event} e */
-  handleStakesChange(e) {
-    const target = /** @type {HTMLSelectElement} */ (e.target);
-    const index = parseInt(target.value, 10);
-    this.selectedStakes = STAKES_PRESETS[index] ?? this.selectedStakes;
-  }
-
-  /** @param {Event} e */
-  handleBuyInChange(e) {
-    const target = /** @type {HTMLSelectElement} */ (e.target);
-    const index = parseInt(target.value, 10);
-    this.selectedBuyIn = BUYIN_PRESETS[index] ?? this.selectedBuyIn;
-  }
-
-  /** @param {Event} e */
   handleTableSizeChange(e) {
     this.selectedTableSize = getSelectedTableSize(e);
   }
@@ -146,13 +132,17 @@ class Home extends LitElement {
                 label: "Stakes",
                 options: STAKES_PRESETS,
                 selectedIndex,
-                onChange: this.handleStakesChange,
+                onChange: (stakes) => {
+                  this.selectedStakes = stakes;
+                },
               })
             : renderPresetSelect({
                 label: "Buy-In",
                 options: BUYIN_PRESETS,
                 selectedIndex: buyInIndex,
-                onChange: this.handleBuyInChange,
+                onChange: (buyIn) => {
+                  this.selectedBuyIn = buyIn;
+                },
               })
         }
         ${
