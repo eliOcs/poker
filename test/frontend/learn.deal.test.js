@@ -43,6 +43,7 @@ function rendered(el, predicate) {
       subtree: true,
       childList: true,
       characterData: true,
+      attributes: true,
     });
     check();
   });
@@ -96,6 +97,26 @@ describe("Learn dealing a hand", () => {
     expect(panel(el).querySelector("h2").textContent).to.equal(
       "How would you play this hand?",
     );
+  });
+
+  it("does not play a hand that arrives after the lesson was removed", async () => {
+    let lesson;
+    window.fetch = async () => ({
+      ok: true,
+      json: async () => {
+        lesson.remove();
+        return replayedScenario;
+      },
+    });
+    lesson = document.createElement("phg-learn");
+    document.body.append(lesson);
+
+    await rendered(
+      lesson,
+      () => panel(lesson)?.getAttribute("aria-busy") === "false",
+    );
+
+    expect(panel(lesson).textContent).not.to.include("Playing to your turn");
   });
 
   it("skips the replay to the decision", async () => {
