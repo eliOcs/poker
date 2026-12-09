@@ -47,9 +47,10 @@ const previewCanvas = previewContext.canvas;
 function createSpriteContext(settings) {
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = PIXEL_SIZE;
-  const context = canvas.getContext("2d", settings);
-  if (!context) throw new Error("Avatar sprite canvas context unavailable");
-  return context;
+  // A new canvas always has a 2D context to give.
+  return /** @type {CanvasRenderingContext2D} */ (
+    canvas.getContext("2d", settings)
+  );
 }
 
 /**
