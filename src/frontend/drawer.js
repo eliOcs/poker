@@ -61,7 +61,9 @@ const iconSitOut = html`<svg viewBox="0 0 24 24">
   <rect x="18" y="17" width="2" height="3" />
 </svg>`;
 
-const canShare = typeof navigator.share === "function";
+function canShare() {
+  return typeof navigator.share === "function";
+}
 
 /**
  * @param {Game} game
@@ -149,7 +151,7 @@ function renderMttDrawer(game) {
     }),
     onCopyLink: handleDrawerAction(game, () => game.copyGameLink()),
     copied: game._copied,
-    onShare: canShare
+    onShare: canShare()
       ? handleDrawerAction(game, () => game.shareGameLink())
       : undefined,
     extraMainItems: [renderSitOutButton(game)],
@@ -209,7 +211,7 @@ function renderCashDrawer(game) {
       ${iconCopyLink} ${game._copied ? "Copied!" : "Copy Link"}
     </button>
     ${
-      canShare
+      canShare()
         ? html`<button
             type="button"
             @click=${handleDrawerAction(game, () => game.shareGameLink())}

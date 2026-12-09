@@ -1,5 +1,6 @@
 import { fixture, html, expect, waitUntil } from "@open-wc/testing";
 import { createFakeClock } from "./fake-clock.js";
+import { rendered } from "./rendered.js";
 import { learnScenario, followupScenario } from "./fixtures/learn.js";
 import "../../src/frontend/learn.js";
 
@@ -24,30 +25,6 @@ const replayedScenario = {
 /** @param {Element} el */
 const panel = (el) =>
   /** @type {HTMLElement} */ (el.querySelector('[aria-label="Your strategy"]'));
-
-/**
- * Resolves once the element renders a state, without timers the fake clock
- * would hold back.
- * @param {Element} el
- * @param {() => unknown} predicate
- */
-function rendered(el, predicate) {
-  return new Promise((resolve) => {
-    const observer = new MutationObserver(check);
-    function check() {
-      if (!predicate()) return;
-      observer.disconnect();
-      resolve(undefined);
-    }
-    observer.observe(el, {
-      subtree: true,
-      childList: true,
-      characterData: true,
-      attributes: true,
-    });
-    check();
-  });
-}
 
 /**
  * @param {Element} el
