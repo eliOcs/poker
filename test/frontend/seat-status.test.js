@@ -90,6 +90,29 @@ describe("phg-seat status", () => {
     expect(handResult.classList.contains("lost")).to.be.true;
   });
 
+  it("shows a hand that broke even as $0, neither won nor lost", async () => {
+    element.game = createMockGameState({
+      seats: [
+        { ...mockOccupiedSeat, handResult: 0 },
+        { ...mockOccupiedSeat, isCurrentPlayer: false, handResult: 10000 },
+        { ...mockOccupiedSeat, isCurrentPlayer: false, handResult: -10000 },
+        { ...mockEmptySeat, actions: [{ action: "sit", seat: 3 }] },
+      ],
+    });
+    await element.updateComplete;
+    const seats = [...element.querySelectorAll("phg-seat")];
+    await Promise.all(seats.map((seat) => seat.updateComplete));
+
+    const colorOf = (text) =>
+      getComputedStyle(
+        [...element.querySelectorAll("phg-seat div")].find(
+          (node) => node.textContent.trim() === text,
+        ),
+      ).color;
+
+    expect(colorOf("$0")).not.to.be.oneOf([colorOf("+$100"), colorOf("-$100")]);
+  });
+
   it("displays handResult instead of lastAction when set", async () => {
     element.game = createMockGameState({
       seats: [

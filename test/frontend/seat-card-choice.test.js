@@ -1,4 +1,5 @@
 import { fixture, expect, html } from "@open-wc/testing";
+import { sendKeys } from "@web/test-runner-commands";
 import {
   MockWebSocket,
   createMockGameState,
@@ -59,6 +60,20 @@ describe("phg-seat card choice", () => {
     cards[1].click();
     expect(sent).to.deep.equal({ action: "toggleShowCard", card: 1 });
     expect(settingsRequested).to.be.false;
+
+    for (const key of ["Enter", "Space"]) {
+      sent = undefined;
+      seat
+        .querySelector(
+          '[role="button"][aria-label="Show left card when the hand ends"]',
+        )
+        .focus();
+      await sendKeys({ press: key });
+      expect(sent, key).to.deep.equal({ action: "toggleShowCard", card: 0 });
+    }
+    sent = undefined;
+    await sendKeys({ press: "Tab" });
+    expect(sent).to.be.undefined;
 
     // Once settled, the cards still show the choice but no longer toggle.
     element.game = createMockGameState({

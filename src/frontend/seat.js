@@ -246,9 +246,6 @@ class Seat extends LitElement {
   /** @param {OccupiedSeatData} s */
   _getStatusLabel(s) {
     if (s.disconnected) return { label: "DISCONNECTED", isStatus: true };
-    if (s.bustedPosition !== undefined) {
-      return { label: formatPosition(s.bustedPosition), isStatus: true };
-    }
     if (s.sittingOut) return { label: "SITTING OUT", isStatus: true };
     if (s.folded) return { label: "FOLDED", isStatus: true };
     if (s.allIn) return { label: "ALL-IN", isStatus: true };

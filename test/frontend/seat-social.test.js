@@ -1,5 +1,6 @@
 import { fixture, expect, html } from "@open-wc/testing";
 import { mockOccupiedSeat } from "./setup.js";
+import { createFakeClock } from "./fake-clock.js";
 
 describe("seat social animations and tab visibility", () => {
   let seat;
@@ -58,6 +59,24 @@ describe("seat social animations and tab visibility", () => {
     expect(seat.querySelector(".emote-bubble")).to.not.exist;
     expect(seat.querySelector(".chat-bubble")).to.not.exist;
   }
+
+  it("shows a chat for three seconds", async () => {
+    const clock = createFakeClock();
+    try {
+      seat.showChat("gg");
+      await renderFrame();
+      clock.advance(2999);
+      await seat.updateComplete;
+      expect(seat.textContent).to.include("gg");
+
+      clock.advance(1);
+      await seat.updateComplete;
+
+      expect(seat.textContent).not.to.include("gg");
+    } finally {
+      clock.restore();
+    }
+  });
 
   it("discards hidden-tab messages and renders fresh messages after returning", async () => {
     setVisibility("hidden");
