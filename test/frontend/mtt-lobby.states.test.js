@@ -114,6 +114,26 @@ describe("phg-mtt-lobby states", () => {
       });
     }
 
+    it("opens when the window widens and closes when it narrows", async () => {
+      const media = Object.assign(new EventTarget(), { matches: false });
+      const originalMatchMedia = window.matchMedia;
+      window.matchMedia = () => media;
+      try {
+        const element = await renderLobby(createTournamentView());
+        const drawer = element.querySelector("phg-navigation-drawer");
+
+        for (const matches of [true, false]) {
+          media.dispatchEvent(Object.assign(new Event("change"), { matches }));
+          await element.updateComplete;
+          await drawer.updateComplete;
+
+          expect(drawer.hasAttribute("open")).to.equal(matches);
+        }
+      } finally {
+        window.matchMedia = originalMatchMedia;
+      }
+    });
+
     it("opens and closes from its toggle", async () => {
       const element = await renderLobby(createTournamentView());
       const drawer = element.querySelector("phg-navigation-drawer");
