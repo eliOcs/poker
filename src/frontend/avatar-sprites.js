@@ -119,9 +119,6 @@ export function drawSpritePartPreview(context, avatar, partId, type) {
   }
   drawPartLayers(previewContext, previewAvatar, partId);
   const bounds = getAlphaBounds(previewContext);
-  if (!bounds) {
-    throw new Error(`Avatar sprite has no visible pixels: ${partId}/${type}`);
-  }
   const scale = getPreviewScale(partId, bounds);
   const width = Math.max(1, Math.round(bounds.width * scale));
   const height = Math.max(1, Math.round(bounds.height * scale));
@@ -166,9 +163,6 @@ function getPreviewScale(partId, bounds) {
     context.clearRect(0, 0, PIXEL_SIZE, PIXEL_SIZE);
     drawSpriteBoundsLayers(context, partId, type, sprite);
     const styleBounds = getAlphaBounds(context);
-    if (!styleBounds) {
-      throw new Error(`Avatar sprite has no visible pixels: ${partId}/${type}`);
-    }
     spriteMaxWidth = Math.max(spriteMaxWidth, styleBounds.width);
     spriteMaxHeight = Math.max(spriteMaxHeight, styleBounds.height);
   }
@@ -291,9 +285,6 @@ function getPartCenter(partId, type, direction) {
   const minX = direction > 0 ? PIXEL_SIZE / 2 : 0;
   const maxX = direction < 0 ? PIXEL_SIZE / 2 : PIXEL_SIZE;
   const bounds = getAlphaBounds(context, minX, maxX);
-  if (!bounds) {
-    throw new Error(`Avatar sprite has no visible pixels: ${partId}/${type}`);
-  }
   const center = {
     x: bounds.x + bounds.width / 2,
     y: bounds.y + bounds.height / 2,

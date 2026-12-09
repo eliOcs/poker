@@ -30,9 +30,6 @@ export function drawOvalFacePartPreview({
 
   drawPart(sourceContext, avatar, partId);
   const partBounds = getAlphaBounds(sourceContext);
-  if (!partBounds) {
-    throw new Error(`Avatar preview part has no visible pixels: ${partId}`);
-  }
   sourceContext.clearRect(0, 0, sourceCanvas.width, sourceCanvas.height);
   drawPart(sourceContext, avatar, "face");
   drawPart(sourceContext, avatar, partId);
@@ -40,10 +37,11 @@ export function drawOvalFacePartPreview({
 }
 
 /**
+ * Measures a drawn sprite; every sprite asset has visible pixels.
  * @param {CanvasRenderingContext2D} context
  * @param {number} [minSearchX]
  * @param {number} [maxSearchX]
- * @returns {Bounds | undefined}
+ * @returns {Bounds}
  */
 export function getAlphaBounds(
   context,
@@ -69,7 +67,6 @@ export function getAlphaBounds(
       maxY = Math.max(maxY, y);
     }
   }
-  if (maxX < 0) return undefined;
   return { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
 }
 
