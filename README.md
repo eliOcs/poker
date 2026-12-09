@@ -130,7 +130,7 @@ npm start               # dev server with --watch
 npm test                # backend + frontend unit tests
 npm run test:e2e        # Playwright end-to-end tests, except the stress tests
 npm run test:e2e:stress # the slow stress tests only
-npm run fix             # Prettier + ESLint/Stylelint autofix
+npm run fix             # Prettier, ESLint/Stylelint, and Terraform autofix
 npm run fix:bot         # Ruff, clang-format, Terraform, and Prettier autofix for bot-trainer
 npm run validate        # path-scoped checks below; also the pre-commit hook
 npm run validate:bot    # bot-trainer Python/C++ checks + duplication
@@ -139,16 +139,18 @@ npm run validate:all    # both web and bot-trainer checks unconditionally
 
 `npm run validate` scopes checks to the changed project (web app, `bot-trainer`,
 or both on a clean tree or shared-contract change). Web checks need Docker
-running. The checks run before every commit, not just in CI, so a problem
-never reaches master. A limit enforced on every commit cannot erode while it
-waits to be "fixed later", and whatever a tool checks, review no longer has
-to. A full run should take at most five minutes: the checks aim for as much
+running and Terraform installed. The checks run before every commit, not just
+in CI, so a problem never reaches master. A limit enforced on every commit
+cannot erode while it waits to be "fixed later", and whatever a tool checks,
+review no longer has to. A full run should take at most five minutes: the checks aim for as much
 confidence as fits in that budget. Together they enforce:
 
 - **slice size**, so each commit stays small enough to review in one sitting;
-- **formatting** (Prettier for JS/CSS), so diffs show only behavior;
-- **linting and types** (ESLint, Stylelint, TypeScript), rejecting whole classes
-  of bugs statically (principles 6 and 7) and keeping refactors safe;
+- **formatting** (Prettier for JS/CSS, `terraform fmt`), so diffs show only
+  behavior;
+- **linting and types** (ESLint, Stylelint, TypeScript, `terraform validate`),
+  rejecting whole classes of bugs statically (principles 6 and 7) and keeping
+  refactors safe;
 - **function complexity and file length**, keeping code reviewable by humans
   and forcing named extractions where intent belongs (principle 10);
 - **dead code and duplication** (Knip, jscpd), removing behavior that no longer

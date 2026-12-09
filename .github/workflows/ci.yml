@@ -70,6 +70,14 @@ jobs:
       - name: Check dependency rules
         run: npm run deps:check
 
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
+      - name: Check Terraform
+        run: npm run terraform:check
+
       - name: Run unit tests
         run: npm run test
 

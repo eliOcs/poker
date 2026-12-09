@@ -13,7 +13,7 @@
     "deps:check": "dependency-cruiser --config .dependency-cruiser.cjs src/ test/",
     "duplicates": "jscpd src test --min-tokens 100 --threshold 5 --max-size 100kb",
     "duplicates:bot": "jscpd bot-trainer/src bot-trainer/tests --min-tokens 100 --threshold 5 --max-size 100kb",
-    "fix": "npm run format:fix && npm run lint:fix",
+    "fix": "npm run format:fix && npm run lint:fix && terraform -chdir=terraform fmt",
     "fix:bot": "bash bot-trainer/scripts/fix.sh && prettier --ignore-path .gitignore --write 'bot-trainer/**/*.md'",
     "format": "prettier --check .",
     "format:bot": "prettier --ignore-path .gitignore --check 'bot-trainer/**/*.md'",
@@ -29,6 +29,7 @@
     "slice-size": "bash scripts/check-slice-size.sh",
     "start": "node --env-file=.env --watch src/backend",
     "start:ui-catalog": "node --watch test/ui-catalog/server.js",
+    "terraform:check": "terraform -chdir=terraform fmt -check -diff && terraform -chdir=terraform init -backend=false -input=false > /dev/null && terraform -chdir=terraform validate",
     "test": "npm run test:backend && npm run test:frontend",
     "test:backend": "DATA_DIR=$(mktemp -d) c8 --config test/backend/c8.json --reporter text-summary node --import zod/compile --test 'test/backend/**/*.js' 'test/shared/**/*.test.js' 'test/.kamal/**/*.test.js'",
     "test:backend:coverage": "DATA_DIR=$(mktemp -d) c8 --config test/backend/c8.json --reporter text --reporter html --reporter json-summary node --import zod/compile --test 'test/backend/**/*.js' 'test/shared/**/*.test.js' 'test/.kamal/**/*.test.js'",
@@ -50,7 +51,7 @@
     "validate": "node scripts/validate.js",
     "validate:all": "npm run slice-size && npm run validate:web && npm run validate:bot && npm run review",
     "validate:bot": "bash bot-trainer/scripts/validate.sh && npm run duplicates:bot && npm run format:bot",
-    "validate:web": "npm run format && npm run lint && npm run typecheck && npm run knip && npm run duplicates && npm run deps:check && npm run test && npm run test:e2e && npm run test:ui-catalog:docker"
+    "validate:web": "npm run format && npm run lint && npm run typecheck && npm run knip && npm run duplicates && npm run deps:check && npm run terraform:check && npm run test && npm run test:e2e && npm run test:ui-catalog:docker"
   },
   "devDependencies": {
     "@eslint/compat": "2.1.1",
