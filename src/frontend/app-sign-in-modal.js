@@ -55,14 +55,6 @@ class AppSignInModal extends LitElement {
   }
 
   /** @param {HTMLInputElement | undefined} input */
-  _validateEmail(input) {
-    if (input?.value.trim() && input.checkValidity()) return true;
-    this._emailInvalid = true;
-    input?.focus();
-    return false;
-  }
-
-  /** @param {HTMLInputElement | undefined} input */
   _validateName(input) {
     if (input?.value.trim()) return true;
     this._nameInvalid = true;
@@ -79,7 +71,6 @@ class AppSignInModal extends LitElement {
 
     this.clearValidation();
     if (this.mode === "sign-up" && !this._validateName(nameInput)) return;
-    if (!this._validateEmail(emailInput)) return;
 
     this.dispatchEvent(
       new CustomEvent("request-sign-in", {

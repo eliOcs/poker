@@ -129,6 +129,106 @@ describe("phg-app profile settings", () => {
     expect(searchParams.has("modal")).to.be.false;
   });
 
+  /**
+   * @param {HTMLElement} element
+   * @param {string} label
+   */
+  function clickSettingsButton(element, label) {
+    [
+      ...element.querySelectorAll(
+        'phg-modal dialog[aria-label="Settings"] button',
+      ),
+    ]
+      .find(
+        (button) =>
+          button.textContent.trim() === label ||
+          button.getAttribute("aria-label") === label,
+      )
+      .click();
+  }
+
+  for (const [choice, expectedAvatar] of [
+    ["Done", DEFAULT_AVATAR],
+    ["Cancel", null],
+  ]) {
+    it(`returns to the settings draft from the avatar maker with ${choice}`, async () => {
+      let savedSettings;
+      const element = await openOwnProfileSettings("Test", true, (body) => {
+        savedSettings = body.settings;
+      });
+      element.querySelector('a[href="/avatar"]').click();
+      /** @param {string} label */
+      const makerButton = (label) =>
+        [...element.querySelectorAll("phg-avatar-maker button")].find(
+          (button) => button.textContent.trim() === label,
+        );
+      await waitUntil(() => makerButton("Done"), "loads the avatar maker");
+
+      makerButton(choice).click();
+      await waitUntil(
+        () => element.querySelector('dialog[aria-label="Settings"]'),
+        "reopens settings",
+      );
+      clickSettingsButton(element, "Save");
+
+      await waitUntil(() => savedSettings, "saves the settings");
+      expect(savedSettings.avatar).to.deep.equal(expectedAvatar);
+    });
+  }
+
+  it("saves the chosen way to show table amounts", async () => {
+    let savedSettings;
+    const element = await openOwnProfileSettings("Test", true, (body) => {
+      savedSettings = body.settings;
+    });
+
+    element.querySelector('input[name="amountDisplay"][value="bb"]').click();
+    clickSettingsButton(element, "Save");
+
+    await waitUntil(() => savedSettings, "saves the settings");
+    expect(savedSettings.amountDisplay).to.equal("bb");
+  });
+
+  it("closes settings without saving the draft", async () => {
+    let saved = false;
+    const element = await openOwnProfileSettings("Test", true, () => {
+      saved = true;
+    });
+    const nameInput = element.querySelector("#profile-settings-name-input");
+    nameInput.value = "Draft name";
+    nameInput.dispatchEvent(new Event("input", { bubbles: true }));
+
+    clickSettingsButton(element, "Close");
+
+    await waitUntil(
+      () => !element.querySelector('dialog[aria-label="Settings"]'),
+      "closes settings",
+    );
+    expect(window.location.search).to.equal("");
+    expect(saved).to.equal(false);
+  });
+
+  it("starts a nameless guest's settings with an empty name", async () => {
+    globalThis.fetch = async () =>
+      Response.json(
+        createMockUser({ name: undefined, settings: { volume: 0.25 } }),
+      );
+    history.replaceState({}, "", "/?modal=settings");
+
+    const element = await fixture(html`<phg-app></phg-app>`);
+
+    await waitUntil(
+      () =>
+        [...element.querySelectorAll("label")].find(
+          (label) => label.textContent.trim() === "25%",
+        )?.control?.checked,
+      "shows the guest's own settings",
+    );
+    expect(
+      element.querySelector("#profile-settings-name-input").value,
+    ).to.equal("");
+  });
+
   it("navigates from settings to the avatar maker page", async () => {
     const element = await openOwnProfileSettings();
     const changeAvatarLink = element.querySelector('a[href="/avatar"]');
