@@ -153,6 +153,19 @@ export function resetForNewHand(seat) {
 }
 
 /**
+ * The seat at an index the caller knows a player holds, such as the acting
+ * seat, a blind or a pot winner.
+ * @param {Seat[]} seats
+ * @param {import('./seat-index.js').SeatIndex} index
+ * @returns {OccupiedSeat}
+ */
+export function occupiedAt(seats, index) {
+  const seat = seats[index];
+  if (!seat || seat.empty) throw new Error("seat is empty");
+  return seat;
+}
+
+/**
  * Checks if a seat is active in the current hand (not folded, not sitting out, has player)
  * @param {Seat} seat
  * @returns {seat is OccupiedSeat}

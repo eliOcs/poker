@@ -1,4 +1,5 @@
 import * as Betting from "./betting.js";
+import { seatEntries } from "./seat-index.js";
 /**
  * Game tick module - handles all time-based game logic
  * Designed to be called every second by the server's tick timer
@@ -22,7 +23,7 @@ import * as TournamentTick from "./tournament-tick.js";
  * @property {boolean} startHand - Whether to start a new hand
  * @property {import("./seat-index.js").SeatIndex} [autoActionSeat] - Seat index to auto-action (check/fold)
  * @property {'clock'} [autoActionReason] - Why auto-action triggered
- * @property {number[]} [autoMuckSeats] - Seats whose show-or-muck decision expired
+ * @property {import("./seat-index.js").SeatIndex[]} [autoMuckSeats] - Seats whose show-or-muck decision expired
  * @property {boolean} tournamentLevelChanged - Whether tournament blind level changed
  * @property {boolean} tournamentBreakStarted - Whether tournament break started
  * @property {boolean} tournamentBreakEnded - Whether tournament break ended
@@ -178,10 +179,7 @@ function handleRunoutTick(game, result) {
  * @param {TickResult} result
  */
 function handleMuckDecisions(game, result) {
-  for (let seatIndex = 0; seatIndex < game.seats.length; seatIndex += 1) {
-    const seat = /** @type {import('./seat.js').Seat} */ (
-      game.seats[seatIndex]
-    );
+  for (const [seatIndex, seat] of seatEntries(game.seats)) {
     if (seat.empty || !seat.muckDecision) continue;
 
     seat.muckDecision.remainingTicks -= 1;

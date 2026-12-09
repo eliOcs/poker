@@ -31,17 +31,17 @@ function getWinnerInfo(game, potResults) {
     potResults[0]
   );
   const isSplit = mainPot.winners.length > 1;
-  const seatIndex = /** @type {number} */ (mainPot.winners[0]);
-  const winnerSeat = /** @type {import('./seat.js').OccupiedSeat} */ (
-    game.seats[seatIndex]
+  const winnerIndex = /** @type {import('./seat-index.js').SeatIndex} */ (
+    mainPot.winners[0]
   );
+  const winnerSeat = Seat.occupiedAt(game.seats, winnerIndex);
   const amount = mainPot.awards.reduce((sum, award) => sum + award.amount, 0);
   const handRank = HandRankings.formatHand(
     /** @type {import('./hand-rankings.js').EvaluatedHand} */ (
       mainPot.winningHand
     ),
   );
-  return { winnerSeat, seatIndex, amount, handRank, isSplit };
+  return { winnerSeat, seatIndex: winnerIndex, amount, handRank, isSplit };
 }
 
 /**
@@ -66,9 +66,7 @@ function logHandEnded(game, winnerName, wonBy, amount) {
  */
 function handleFoldWin(game) {
   const result = Showdown.awardToLastPlayer(game);
-  const winnerSeat = /** @type {import('./seat.js').OccupiedSeat} */ (
-    game.seats[result.winner]
-  );
+  const winnerSeat = Seat.occupiedAt(game.seats, result.winner);
   const winnerName = winnerSeat.player.name ?? `Seat ${result.winner + 1}`;
 
   game.winnerMessage = {
@@ -91,19 +89,19 @@ function handleFoldWin(game) {
 
   finishHand(game);
   if (!Actions.offersCardChoice(game)) {
-    showWinnerCards(game, winnerSeat);
+    showWinnerCards(game, result.winner);
   }
   return autoStartNextHand(game);
 }
 
 /**
  * @param {Game} game
- * @param {import('./seat.js').OccupiedSeat} winnerSeat
+ * @param {import('./seat-index.js').SeatIndex} seat
  */
-function showWinnerCards(game, winnerSeat) {
-  const seat = game.seats.indexOf(winnerSeat);
+function showWinnerCards(game, seat) {
+  const { player } = Seat.occupiedAt(game.seats, seat);
   const cards = Actions.showBothCards(game, { seat });
-  HandHistory.recordShowdown(game.id, winnerSeat.player.id, cards, true);
+  HandHistory.recordShowdown(game.id, player.id, cards, true);
 }
 
 /**

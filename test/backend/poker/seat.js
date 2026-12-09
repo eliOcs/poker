@@ -4,6 +4,8 @@ import * as Game from "../../../src/backend/poker/game.js";
 import * as User from "../../../src/backend/user.js";
 import * as Player from "../../../src/backend/poker/player.js";
 import { sit } from "../../../src/backend/poker/actions.js";
+import * as Seat from "../../../src/backend/poker/seat.js";
+import { seatIndex } from "../../../src/backend/poker/seat-index.js";
 import { seatView } from "./test-helpers.js";
 
 describe("sit", function () {
@@ -76,4 +78,26 @@ describe("sit", function () {
     const p = Player.fromUser(User.create());
     assert.throws(() => sit(g, { seat: 0, player: p }), /registration closed/);
   });
+});
+
+describe("occupiedAt", function () {
+  it("returns the seat a player holds", function () {
+    const g = Game.create();
+    const p = Player.fromUser(User.create());
+    sit(g, { seat: 2, player: p });
+    assert.deepEqual(Seat.occupiedAt(g.seats, seatIndex(2)).player, p);
+  });
+
+  for (const [name, index] of [
+    ["an empty seat", 2],
+    ["a seat past the table's last", 9],
+  ]) {
+    it(`throws rather than read a player from ${name}`, function () {
+      const g = Game.create({ seats: 6 });
+      assert.throws(
+        () => Seat.occupiedAt(g.seats, seatIndex(index)),
+        /seat is empty/,
+      );
+    });
+  }
 });

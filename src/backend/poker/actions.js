@@ -30,6 +30,7 @@ export {
  * @typedef {import('./seat.js').Player} Player
  * @typedef {import('./seat.js').Seat} SeatType
  * @typedef {import('./seat.js').OccupiedSeat} OccupiedSeat
+ * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
  */
 
 /**
@@ -130,7 +131,7 @@ function assertTableEntryOpen(game, mttMessage) {
 /**
  * Sits a player at a seat
  * @param {Game} game
- * @param {{ seat?: number, player: Player }} options
+ * @param {{ seat?: SeatIndex, player: Player }} options
  */
 export function sit(game, { seat: requestedSeat, player }) {
   assertTableEntryOpen(game, "table seating is managed by the tournament");
@@ -145,10 +146,10 @@ export function sit(game, { seat: requestedSeat, player }) {
     throw new Error("seat is already occupied");
   // Cash game players start sitting out until they buy in.
   // Tournament players get their stack immediately and are ready to play.
-  game.seats[seat] = Seat.occupied(player, 0, true);
+  const seatObj = Seat.occupied(player, 0, true);
+  game.seats[seat] = seatObj;
 
   if (game.tournament?.active) {
-    const seatObj = /** @type {OccupiedSeat} */ (game.seats[seat]);
     seatObj.stack = game.tournament.initialStack;
     seatObj.sittingOut = false;
     seatObj.folded = game.hand.phase !== "waiting";
@@ -158,7 +159,7 @@ export function sit(game, { seat: requestedSeat, player }) {
 /**
  * Buys in a player for an amount (adds to existing stack)
  * @param {Game} game
- * @param {{ seat: number, amount: number }} options
+ * @param {{ seat: SeatIndex, amount: number }} options
  */
 export function buyIn(game, { seat, amount }) {
   // No buy-in allowed in tournaments
@@ -166,7 +167,7 @@ export function buyIn(game, { seat, amount }) {
     throw new Error("buy-in not allowed in tournaments");
   }
 
-  const occupiedSeat = getOccupiedSeat(game, seat);
+  const occupiedSeat = Seat.occupiedAt(game.seats, seat);
   if (occupiedSeat.stack > 0) {
     throw new Error("cannot buy in while holding chips");
   }
@@ -181,37 +182,24 @@ export function buyIn(game, { seat, amount }) {
   }
 }
 
-/**
- * @param {Game} game
- * @param {number} seat
- * @returns {OccupiedSeat}
- */
-function getOccupiedSeat(game, seat) {
-  const seatObj = /** @type {SeatType|undefined} */ (game.seats[seat]);
-  if (!seatObj || seatObj.empty) {
-    throw new Error("seat is empty");
-  }
-  return seatObj;
-}
-
 // --- Betting Actions ---
 
 /**
  * @param {Game} game
- * @param {number} seat
+ * @param {SeatIndex} seat
  * @returns {OccupiedSeat}
  */
 function getActingSeat(game, seat) {
   if (seat !== Betting.actingSeatIndex(game)) {
     throw new Error("not your turn");
   }
-  return /** @type {OccupiedSeat} */ (game.seats[seat]);
+  return Seat.occupiedAt(game.seats, seat);
 }
 
 /**
  * Player checks (passes without betting)
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function check(game, { seat }) {
   const seatObj = getActingSeat(game, seat);
@@ -241,7 +229,7 @@ function assertChipAmount(game, amount, min, max) {
 /**
  * Player places a bet
  * @param {Game} game
- * @param {{ seat: number, amount: Cents }} options
+ * @param {{ seat: SeatIndex, amount: Cents }} options
  */
 export function bet(game, { seat, amount }) {
   const seatObj = getActingSeat(game, seat);
@@ -275,7 +263,7 @@ export function bet(game, { seat, amount }) {
 /**
  * Player calls the current bet
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function call(game, { seat }) {
   const seatObj = getActingSeat(game, seat);
@@ -302,7 +290,7 @@ export function call(game, { seat }) {
 /**
  * Player raises the bet
  * @param {Game} game
- * @param {{ seat: number, amount: Cents }} options
+ * @param {{ seat: SeatIndex, amount: Cents }} options
  */
 export function raise(game, { seat, amount }) {
   const seatObj = getActingSeat(game, seat);
@@ -347,7 +335,7 @@ export function offersCardChoice(game) {
 /**
  * Player folds their hand
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function fold(game, { seat }) {
   const seatObj = getActingSeat(game, seat);
@@ -367,12 +355,12 @@ export function fold(game, { seat }) {
  * while the hand is still being played, so the reveal cannot influence the
  * players left in it: the choice is held, open to change, until the hand ends.
  * @param {Game} game
- * @param {number} seat
+ * @param {SeatIndex} seat
  * @param {[true, false] | [false, true] | [true, true]} selection which hole cards to show
  * @returns {import('./deck.js').Card[]} cards revealed now; empty when held back
  */
 function showHoleCards(game, seat, selection) {
-  const seatObj = getOccupiedSeat(game, seat);
+  const seatObj = Seat.occupiedAt(game.seats, seat);
   assertCanRevealHoleCards(seatObj, game.hand.phase);
   delete seatObj.muckDecision;
 
@@ -387,10 +375,10 @@ function showHoleCards(game, seat, selection) {
  * Flips one hole card between shown and mucked in a folded player's held
  * choice. The choice stays open until the hand ends.
  * @param {Game} game
- * @param {{ seat: number, card: 0 | 1 }} options
+ * @param {{ seat: SeatIndex, card: 0 | 1 }} options
  */
 export function toggleShowCard(game, { seat, card }) {
-  const seatObj = getOccupiedSeat(game, seat);
+  const seatObj = Seat.occupiedAt(game.seats, seat);
   const pendingShow = seatObj.pendingShow;
   if (!pendingShow) {
     throw new Error("can only choose cards to show after folding mid-hand");
@@ -459,10 +447,10 @@ function assertCanRevealHoleCards(seatObj, phase) {
 /**
  * Mucks a folded or uncontested winning hand without revealing either card
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function muck(game, { seat }) {
-  const seatObj = getOccupiedSeat(game, seat);
+  const seatObj = Seat.occupiedAt(game.seats, seat);
   if (
     !seatObj.muckDecision ||
     (!seatObj.folded && game.hand.phase !== "waiting")
@@ -482,7 +470,7 @@ export function muck(game, { seat }) {
 /**
  * Player shows hole card #1
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  * @returns {import('./deck.js').Card[]}
  */
 export function showCard1(game, { seat }) {
@@ -492,7 +480,7 @@ export function showCard1(game, { seat }) {
 /**
  * Player shows hole card #2
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  * @returns {import('./deck.js').Card[]}
  */
 export function showCard2(game, { seat }) {
@@ -502,7 +490,7 @@ export function showCard2(game, { seat }) {
 /**
  * Player shows both hole cards
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  * @returns {import('./deck.js').Card[]}
  */
 export function showBothCards(game, { seat }) {
@@ -512,7 +500,7 @@ export function showBothCards(game, { seat }) {
 /**
  * Player goes all-in
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function allIn(game, { seat }) {
   const seatObj = getActingSeat(game, seat);
@@ -670,7 +658,7 @@ function applyPendingSitOuts(game) {
 /**
  * Player sits out (takes a break, won't be dealt into hands)
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function sitOut(game, { seat }) {
   if (game.kind === "bots") {
@@ -698,7 +686,7 @@ export function sitOut(game, { seat }) {
 /**
  * Cancels a pending sit-out request
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function cancelSitOut(game, { seat }) {
   const seatObj = /** @type {SeatType} */ (game.seats[seat]);
@@ -729,7 +717,7 @@ function postMissedBigBlind(game, seat) {
 /**
  * Player sits back in (returns from break, posts big blind)
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function sitIn(game, { seat }) {
   if (
@@ -769,7 +757,7 @@ export function sitIn(game, { seat }) {
 /**
  * Player leaves the table (must be sitting out first)
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function leave(game, { seat }) {
   const refusal = whyNoOneCanLeave(game);
@@ -779,7 +767,7 @@ export function leave(game, { seat }) {
   if (seatObj.empty) {
     throw new Error("seat is empty");
   }
-  if (!(/** @type {OccupiedSeat} */ (seatObj).sittingOut)) {
+  if (!seatObj.sittingOut) {
     throw new Error("must be sitting out to leave");
   }
 
@@ -806,7 +794,7 @@ export function whyNoOneCanLeave(game) {
 /**
  * Calls the clock on the acting player (starts 30 second countdown)
  * @param {Game} game
- * @param {{ seat: number }} options
+ * @param {{ seat: SeatIndex }} options
  */
 export function callClock(game, { seat }) {
   const seatObj = /** @type {SeatType} */ (game.seats[seat]);

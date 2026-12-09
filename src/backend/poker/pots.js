@@ -1,19 +1,21 @@
+import * as Seat from "./seat.js";
+import { seatEntries } from "./seat-index.js";
+
 /**
  * @typedef {import('./types.js').Cents} Cents
  * @typedef {import('./seat.js').Seat} SeatType
- * @typedef {import('./seat.js').OccupiedSeat} OccupiedSeat
  */
 
 /**
  * @typedef {object} Pot
  * @property {Cents} amount - Chips in this pot
- * @property {number[]} eligibleSeats - Seat indices eligible to win this pot
+ * @property {import('./seat-index.js').SeatIndex[]} eligibleSeats - Seats eligible to win this pot
  * @property {boolean} [isUncalled] - Only one player contributed to this pot
  */
 
 /**
  * @typedef {object} Award
- * @property {number} seat - Seat index
+ * @property {import('./seat-index.js').SeatIndex} seat
  * @property {Cents} amount - Amount awarded
  */
 
@@ -28,17 +30,18 @@
  */
 export function calculatePots(seats) {
   // Get all unique contribution levels from players in the hand
-  const contributions = seats
-    .map((seat, index) => ({ seat, index }))
-    .filter(({ seat }) => !seat.empty && seat.totalInvested > 0)
-    .map(({ seat, index }) => {
-      const occupiedSeat = /** @type {OccupiedSeat} */ (seat);
-      return {
-        seatIndex: index,
-        amount: occupiedSeat.totalInvested,
-        folded: occupiedSeat.folded,
-      };
-    })
+  const contributions = [...seatEntries(seats)]
+    .flatMap(([seatIndex, seat]) =>
+      !seat.empty && seat.totalInvested > 0
+        ? [
+            {
+              seatIndex,
+              amount: seat.totalInvested,
+              folded: seat.folded,
+            },
+          ]
+        : [],
+    )
     .sort((a, b) => a.amount - b.amount);
 
   if (contributions.length === 0) {
@@ -85,7 +88,7 @@ export function calculatePots(seats) {
 /**
  * Awards a pot to winner(s), handling splits for ties
  * @param {Pot} pot - The pot to award
- * @param {number[]} winnerSeats - Seat indices of winners (can be multiple for split)
+ * @param {import('./seat-index.js').SeatIndex[]} winnerSeats - Winners' seats (several for a split)
  * @param {SeatType[]} seats - Array of seat objects
  * @returns {Award[]} - Array of { seat, amount } awards
  */
@@ -100,7 +103,7 @@ export function awardPot(pot, winnerSeats, seats) {
   return winners.map((seatIndex, i) => {
     // First winner gets the odd chips
     const award = share + (i === 0 ? remainder : 0);
-    const seat = /** @type {OccupiedSeat} */ (seats[seatIndex]);
+    const seat = Seat.occupiedAt(seats, seatIndex);
     seat.stack += award;
     return { seat: seatIndex, amount: award };
   });

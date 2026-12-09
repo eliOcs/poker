@@ -5,6 +5,7 @@
  */
 
 import { writeTournamentSummary } from "./hand-history/io.js";
+import * as Seat from "./seat.js";
 import { toDollars } from "./hand-history/to-cents.js";
 import * as Tournament from "../../shared/tournament.js";
 import { calculatePrizePool } from "../mtt-rebuy-policy.js";
@@ -175,22 +176,18 @@ export function startTournament(game) {
     eliminations: [],
   };
   recorders.set(game.id, recorder);
-  for (let i = 0; i < game.seats.length; i++) {
-    const seat = /** @type {import('./seat.js').Seat} */ (game.seats[i]);
+  for (const [i, seat] of game.seats.entries()) {
     if (!seat.empty) {
-      const occupiedSeat = /** @type {import('./seat.js').OccupiedSeat} */ (
-        seat
-      );
       recorder.players.push({
-        id: occupiedSeat.player.id,
-        name: occupiedSeat.player.name,
+        id: seat.player.id,
+        name: seat.player.name,
         seatIndex: i,
       });
       // A game brought back from its save already placed its busted players.
-      if (occupiedSeat.bustedPosition !== undefined) {
+      if (seat.bustedPosition !== undefined) {
         recorder.eliminations.push({
-          playerId: occupiedSeat.player.id,
-          position: occupiedSeat.bustedPosition,
+          playerId: seat.player.id,
+          position: seat.bustedPosition,
         });
       }
     }
@@ -235,7 +232,7 @@ function buildEliminatedFinishes(recorder, prizeByPosition) {
  * @returns {OTSFinish}
  */
 function buildWinnerFinish(game, winnerSeatIndex, prizeByPosition) {
-  const winnerSeat = /** @type {OccupiedSeat} */ (game.seats[winnerSeatIndex]);
+  const winnerSeat = Seat.occupiedAt(game.seats, winnerSeatIndex);
   return buildFinish(winnerSeat.player.id, 1, prizeByPosition);
 }
 

@@ -3,7 +3,6 @@ import { calculatePrizesFromPool } from "../../shared/tournament.js";
 /**
  * @typedef {import('./types.js').Cents} Cents
  * @typedef {import('./game.js').Game} Game
- * @typedef {import('./seat.js').OccupiedSeat} OccupiedSeat
  */
 
 /**
@@ -67,30 +66,28 @@ export function computeRankings(game) {
   const rankings = [];
   const bigBlind = game.blinds.big;
 
-  for (let i = 0; i < game.seats.length; i++) {
-    const seat = /** @type {import('./seat.js').Seat} */ (game.seats[i]);
+  for (const [i, seat] of game.seats.entries()) {
     if (seat.empty) continue;
 
-    const occupiedSeat = /** @type {OccupiedSeat} */ (seat);
-    const netWinnings = occupiedSeat.stack - occupiedSeat.totalBuyIn;
+    const netWinnings = seat.stack - seat.totalBuyIn;
 
     // Calculate BB/100: (netWinnings / bigBlind) / (handsPlayed / 100)
     // Only calculate if >= 10 hands played (statistically meaningful)
     let winRate;
-    if (occupiedSeat.handsPlayed >= 10 && bigBlind > 0) {
+    if (seat.handsPlayed >= 10 && bigBlind > 0) {
       const bbWon = netWinnings / bigBlind;
-      winRate = (bbWon / occupiedSeat.handsPlayed) * 100;
+      winRate = (bbWon / seat.handsPlayed) * 100;
     }
 
     rankings.push({
       seatIndex: i,
-      playerId: occupiedSeat.player.id,
-      playerName: occupiedSeat.player.name,
-      stack: occupiedSeat.stack,
-      bustedPosition: occupiedSeat.bustedPosition,
-      totalBuyIn: occupiedSeat.totalBuyIn,
+      playerId: seat.player.id,
+      playerName: seat.player.name,
+      stack: seat.stack,
+      bustedPosition: seat.bustedPosition,
+      totalBuyIn: seat.totalBuyIn,
       netWinnings,
-      handsPlayed: occupiedSeat.handsPlayed,
+      handsPlayed: seat.handsPlayed,
       winRate,
     });
   }

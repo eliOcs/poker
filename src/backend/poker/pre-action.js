@@ -1,3 +1,4 @@
+import * as Seat from "./seat.js";
 import * as Betting from "./betting.js";
 
 /**
@@ -54,7 +55,7 @@ export function clearPreAction(seat) {
  * @returns {{ action: "check" | "fold" | "allIn" | "call", args: { seat: SeatIndex } } | undefined}
  */
 export function resolvePreAction(preAction, game, seatIndex) {
-  const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
+  const seat = Seat.occupiedAt(game.seats, seatIndex);
   const toCall = Betting.getCallAmount(game, seat);
 
   if (preAction.type === "checkFold") {

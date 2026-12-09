@@ -108,12 +108,12 @@ export function isBotTableLearner(game, playerId) {
  * the board, the starting stacks and every action, taken from the hand's
  * history.
  * @param {Game} game
- * @param {number} seatIndex
+ * @param {SeatIndex} seatIndex
  * @returns {EngineRequest}
  */
 export function buildEngineRequest(game, seatIndex) {
   const recorder = HandHistory.getRecorder(game.id);
-  const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
+  const seat = Seat.occupiedAt(game.seats, seatIndex);
   return {
     button: game.button,
     // Every seat of a bot table is dealt in.
@@ -177,12 +177,12 @@ export function sampleStrategy(strategy, r) {
 /**
  * Turns the engine's action into a legal action at this table.
  * @param {Game} game
- * @param {number} seatIndex
+ * @param {SeatIndex} seatIndex
  * @param {EngineAction} choice
  * @returns {BotAction}
  */
 export function toBotAction(game, seatIndex, choice) {
-  const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
+  const seat = Seat.occupiedAt(game.seats, seatIndex);
   const owes = seat.bet < game.hand.currentBet;
   if (choice.type !== "raise") {
     if (!owes) return { action: "check" };
@@ -230,7 +230,7 @@ export function createBotDriver({ engine, games, broadcast }) {
 
   /**
    * @param {Game} game
-   * @param {number} seatIndex
+   * @param {SeatIndex} seatIndex
    * @param {string} key
    */
   async function decide(game, seatIndex, key) {
@@ -268,7 +268,7 @@ export function createBotDriver({ engine, games, broadcast }) {
       return;
     }
     awaiting.delete(game);
-    const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
+    const seat = Seat.occupiedAt(game.seats, seatIndex);
     const owes = seat.bet < game.hand.currentBet;
     const fallback = owes ? "fold" : "check";
     /** @type {BotAction} */
@@ -285,10 +285,10 @@ export function createBotDriver({ engine, games, broadcast }) {
    * Asks the engine what it would play in the learner's spot, to grade the
    * learner's action against once they take it.
    * @param {Game} game
-   * @param {number} seatIndex
+   * @param {SeatIndex} seatIndex
    */
   async function adviseLearner(game, seatIndex) {
-    const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
+    const seat = Seat.occupiedAt(game.seats, seatIndex);
     const request = buildEngineRequest(game, seatIndex);
     /** @type {LearnerDecision} */
     const decision = {
@@ -353,7 +353,7 @@ export function createBotDriver({ engine, games, broadcast }) {
   function getActingSeat(game) {
     const seatIndex = Betting.actingSeatIndex(game);
     if (seatIndex === undefined) return;
-    const seat = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
+    const seat = Seat.occupiedAt(game.seats, seatIndex);
     if (seat.player.bot && Betting.isTurnPending(game)) return;
     return { seat, seatIndex };
   }

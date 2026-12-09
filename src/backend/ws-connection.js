@@ -1,3 +1,4 @@
+import * as Seat from "./poker/seat.js";
 import * as Player from "./poker/player.js";
 import * as PokerGame from "./poker/game.js";
 import playerView from "./poker/player-view.js";
@@ -24,9 +25,7 @@ export function markPlayerConnected(
 ) {
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   if (seatIndex === undefined) return;
-  const occupiedSeat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
-    game.seats[seatIndex]
-  );
+  const occupiedSeat = Seat.occupiedAt(game.seats, seatIndex);
   occupiedSeat.player.name = player.name;
   if (player.avatarRevision) {
     occupiedSeat.player.avatarRevision = player.avatarRevision;
@@ -107,9 +106,7 @@ export function handlePlayerDisconnected(
   );
   if (closedSeatIndex === undefined) return;
 
-  const closedSeat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
-    closedGame.seats[closedSeatIndex]
-  );
+  const closedSeat = Seat.occupiedAt(closedGame.seats, closedSeatIndex);
   closedSeat.disconnected = true;
   PokerGame.ensureGameTick(closedGame, broadcastGameMessage);
   broadcastGameStateMessage(conn.gameId);

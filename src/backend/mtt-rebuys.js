@@ -1,3 +1,4 @@
+import * as Seat from "./poker/seat.js";
 import {
   collectBustedEntrants,
   eliminateBustedEntrants,
@@ -14,7 +15,7 @@ import * as ActionClock from "./poker/action-clock.js";
  *
  * @typedef {object} RebuyDecisionEntry
  * @property {string} playerId
- * @property {number} seatIndex
+ * @property {import('./poker/seat-index.js').SeatIndex} seatIndex
  * @property {RebuyResolution} [resolution]
  *
  * @typedef {object} RebuyDecision
@@ -94,9 +95,7 @@ export function resolveRebuyDecision(tournament, game, playerId, resolution) {
     const entrant = /** @type {import('./mtt.js').TournamentEntrant} */ (
       tournament.entrants.get(playerId)
     );
-    const seat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
-      game.seats[entry.seatIndex]
-    );
+    const seat = Seat.occupiedAt(game.seats, entry.seatIndex);
 
     entrant.rebuysUsed += 1;
     entrant.stack = tournament.initialStack;
@@ -186,9 +185,7 @@ export function finalizeRebuyDecision(tournament, game) {
       entrant: /** @type {import('./mtt.js').TournamentEntrant} */ (
         tournament.entrants.get(entry.playerId)
       ),
-      seat: /** @type {import('./poker/seat.js').OccupiedSeat} */ (
-        game.seats[entry.seatIndex]
-      ),
+      seat: Seat.occupiedAt(game.seats, entry.seatIndex),
       seatIndex: entry.seatIndex,
     }));
 

@@ -63,7 +63,7 @@ import { getUserAvatarRevision } from "./avatar.js";
  * @property {EntrantStatus} status
  * @property {number} stack
  * @property {string} [tableId]
- * @property {number} [seatIndex]
+ * @property {import('./poker/seat-index.js').SeatIndex} [seatIndex]
  * @property {number} [finishPosition]
  * @property {number} handsPlayed
  * @property {number} rebuysUsed

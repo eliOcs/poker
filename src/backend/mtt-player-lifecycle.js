@@ -1,10 +1,11 @@
 import * as Seat from "./poker/seat.js";
+import { seatEntries } from "./poker/seat-index.js";
 
 /**
  * @typedef {import('./poker/game.js').Game} Game
  * @typedef {import('./mtt.js').ManagedTournament} ManagedTournament
  * @typedef {import('./mtt.js').TournamentEntrant} TournamentEntrant
- * @typedef {{ seat: import('./poker/seat.js').OccupiedSeat, entrant: TournamentEntrant, seatIndex: number }} BustedEntrant
+ * @typedef {{ seat: import('./poker/seat.js').OccupiedSeat, entrant: TournamentEntrant, seatIndex: import('./poker/seat-index.js').SeatIndex }} BustedEntrant
  */
 
 /**
@@ -19,24 +20,20 @@ export function collectBustedEntrants(tournament, game) {
   /** @type {BustedEntrant[]} */
   const bustedEntrants = [];
 
-  for (let seatIndex = 0; seatIndex < game.seats.length; seatIndex += 1) {
-    const seat = game.seats[seatIndex];
-    if (!seat || seat.empty) continue;
+  for (const [seatIndex, seat] of seatEntries(game.seats)) {
+    if (seat.empty) continue;
 
-    const occupiedSeat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
-      seat
-    );
     const entrant = /** @type {import('./mtt.js').TournamentEntrant} */ (
-      tournament.entrants.get(occupiedSeat.player.id)
+      tournament.entrants.get(seat.player.id)
     );
 
-    entrant.name = occupiedSeat.player.name ?? entrant.name;
-    entrant.handsPlayed = occupiedSeat.handsPlayed;
+    entrant.name = seat.player.name ?? entrant.name;
+    entrant.handsPlayed = seat.handsPlayed;
 
-    if (occupiedSeat.stack > 0) {
-      delete occupiedSeat.bustedPosition;
+    if (seat.stack > 0) {
+      delete seat.bustedPosition;
       entrant.status = "seated";
-      entrant.stack = occupiedSeat.stack;
+      entrant.stack = seat.stack;
       entrant.tableId = game.id;
       entrant.seatIndex = seatIndex;
       continue;
@@ -44,7 +41,7 @@ export function collectBustedEntrants(tournament, game) {
 
     if (entrant.status === "seated") {
       bustedEntrants.push({
-        seat: occupiedSeat,
+        seat: seat,
         entrant,
         seatIndex,
       });

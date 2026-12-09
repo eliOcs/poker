@@ -129,9 +129,7 @@ export function autoStartNextHand(game) {
     );
     game.tournament.winner = winnerIndex;
     game.running = false;
-    const winnerSeat = /** @type {Seat.OccupiedSeat} */ (
-      game.seats[winnerIndex]
-    );
+    const winnerSeat = Seat.occupiedAt(game.seats, winnerIndex);
     winnerSeat.sittingOut = true;
     winnerSeat.pendingSitOut = false;
     TournamentSummary.finalizeTournament(game, winnerIndex);

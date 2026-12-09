@@ -253,9 +253,7 @@ export function startBettingRound(game, phase) {
  */
 function hasBetToCall(game, seatIndex) {
   if (seatIndex === undefined) return false;
-  const { bet } = /** @type {import('./seat.js').OccupiedSeat} */ (
-    game.seats[seatIndex]
-  );
+  const { bet } = Seat.occupiedAt(game.seats, seatIndex);
   return game.seats.some((other) => !other.empty && other.bet > bet);
 }
 

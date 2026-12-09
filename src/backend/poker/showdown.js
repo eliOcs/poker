@@ -3,7 +3,7 @@ import * as Pots from "./pots.js";
 import * as Seat from "./seat.js";
 import * as Betting from "./betting.js";
 import { MUCK_TIMEOUT_TICKS } from "./game-constants.js";
-import { findSeatIndex } from "./seat-index.js";
+import { findSeatIndex, seatEntries } from "./seat-index.js";
 
 /**
  * @typedef {import('./types.js').Cents} Cents
@@ -19,14 +19,14 @@ import { findSeatIndex } from "./seat-index.js";
 
 /**
  * @typedef {object} HandResult
- * @property {number} seat - Seat index
+ * @property {import('./seat-index.js').SeatIndex} seat
  * @property {EvaluatedHand} hand - Evaluated hand from hand-rankings
  * @property {Card[]} cards - The 5 cards that form this hand
  */
 
 /**
  * @typedef {object} WinnerResult
- * @property {number[]} winners - Seat indices of winners
+ * @property {import('./seat-index.js').SeatIndex[]} winners
  * @property {EvaluatedHand} [winningHand] - The winning hand (for display)
  * @property {Card[]} [winningCards] - The 5 cards that form the winning hand
  */
@@ -34,7 +34,7 @@ import { findSeatIndex } from "./seat-index.js";
 /**
  * @typedef {object} PotResult
  * @property {Cents} potAmount - Amount in this pot
- * @property {number[]} winners - Seat indices of winners
+ * @property {import('./seat-index.js').SeatIndex[]} winners
  * @property {EvaluatedHand} [winningHand] - The winning hand (for display)
  * @property {Card[]} [winningCards] - The 5 cards that form the winning hand
  * @property {Award[]} awards - Array of { seat, amount } for each winner
@@ -69,13 +69,15 @@ export function evaluateHand(seat, boardCards) {
 export function getActiveHands(game) {
   const hands = [];
 
-  for (let i = 0; i < game.seats.length; i++) {
-    const seat = /** @type {SeatType} */ (game.seats[i]);
+  for (const [i, seat] of seatEntries(game.seats)) {
     if (Seat.isInHand(seat)) {
-      const occupiedSeat = /** @type {OccupiedSeat} */ (seat);
-      const result = evaluateHand(occupiedSeat, game.board.cards);
+      const result = evaluateHand(seat, game.board.cards);
       if (result) {
-        hands.push({ seat: i, hand: result.hand, cards: result.cards });
+        hands.push({
+          seat: i,
+          hand: result.hand,
+          cards: result.cards,
+        });
       }
     }
   }
@@ -87,7 +89,7 @@ export function getActiveHands(game) {
  * Determines winners for a specific pot
  * @param {Pot} pot - Pot with eligibleSeats
  * @param {HandResult[]} hands - All evaluated hands
- * @returns {WinnerResult} - { winners: number[], winningHand, winningCards }
+ * @returns {WinnerResult}
  */
 export function determineWinnersForPot(pot, hands) {
   // Filter to only eligible players
@@ -192,21 +194,19 @@ function processResults(results, handsBySeat) {
  * @param {Map<number, import('./deck.js').Card[]>} winningCardsMap
  */
 function setFinalHandResults(game, winnings, winningCardsMap) {
-  for (let i = 0; i < game.seats.length; i++) {
-    const seat = /** @type {SeatType} */ (game.seats[i]);
+  for (const [i, seat] of game.seats.entries()) {
     if (!seat.empty) {
-      const occupiedSeat = /** @type {OccupiedSeat} */ (seat);
       const won = winnings.get(i) ?? 0;
       // Only set handResult for players who participated (invested or won)
-      if (occupiedSeat.totalInvested > 0 || won > 0) {
-        occupiedSeat.handResult = won - occupiedSeat.totalInvested;
+      if (seat.totalInvested > 0 || won > 0) {
+        seat.handResult = won - seat.totalInvested;
       }
-      delete occupiedSeat.lastAction;
+      delete seat.lastAction;
       const winningCards = winningCardsMap.get(i);
       if (winningCards) {
-        occupiedSeat.winningCards = winningCards;
+        seat.winningCards = winningCards;
       } else {
-        delete occupiedSeat.winningCards;
+        delete seat.winningCards;
       }
     }
   }
@@ -263,7 +263,7 @@ export function awardToLastPlayer(game) {
   }
 
   // Award to winner
-  const winnerSeat = /** @type {OccupiedSeat} */ (game.seats[winner]);
+  const winnerSeat = Seat.occupiedAt(game.seats, winner);
   winnerSeat.stack += totalPot;
   winnerSeat.muckDecision = { remainingTicks: MUCK_TIMEOUT_TICKS };
   game.hand.collectedPot = 0;

@@ -10,12 +10,11 @@ import * as Seat from "./seat.js";
  */
 
 /**
- * Creates an iterator over seats matching a predicate
+ * The seats dealt into the hand, starting left of the button
  * @param {Game} game
- * @param {(seat: SeatType) => boolean} predicate
  * @returns {Generator<OccupiedSeat>}
  */
-export function* createSeatIterator(game, predicate) {
+function* seatsDealtIn(game) {
   /**
    * @param {number} index
    * @returns {number}
@@ -27,10 +26,8 @@ export function* createSeatIterator(game, predicate) {
   const start = nextSeat(game.button);
   let current = start;
   do {
-    const currentSeat = /** @type {SeatType} */ (game.seats[current]);
-    if (predicate(currentSeat)) {
-      yield /** @type {OccupiedSeat} */ (currentSeat);
-    }
+    const seat = /** @type {SeatType} */ (game.seats[current]);
+    if (!seat.empty && Seat.isDealtIn(seat)) yield seat;
   } while ((current = nextSeat(current)) !== start);
 }
 
@@ -44,13 +41,10 @@ export function* blinds(game) {
   const sbSeat = Betting.getSmallBlindSeat(game);
   const bbSeat = Betting.getBigBlindSeat(game);
 
-  postBlind(
-    /** @type {OccupiedSeat} */ (game.seats[sbSeat]),
-    game.blinds.small,
-  );
+  postBlind(Seat.occupiedAt(game.seats, sbSeat), game.blinds.small);
   yield;
 
-  postBlind(/** @type {OccupiedSeat} */ (game.seats[bbSeat]), game.blinds.big);
+  postBlind(Seat.occupiedAt(game.seats, bbSeat), game.blinds.big);
   yield;
 }
 
@@ -73,17 +67,11 @@ function postBlind(seat, blind) {
  * @returns {Generator<void>}
  */
 export function* dealPreflop(game) {
-  for (const seat of createSeatIterator(
-    game,
-    (seat) => !seat.empty && Seat.isDealtIn(seat),
-  )) {
+  for (const seat of seatsDealtIn(game)) {
     seat.cards = [Deck.deal(game.deck, nextRandom(game))];
     yield;
   }
-  for (const seat of createSeatIterator(
-    game,
-    (seat) => !seat.empty && Seat.isDealtIn(seat),
-  )) {
+  for (const seat of seatsDealtIn(game)) {
     seat.cards.push(Deck.deal(game.deck, nextRandom(game)));
     yield;
   }

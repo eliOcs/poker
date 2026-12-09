@@ -24,6 +24,17 @@ export function seatIndex(index) {
 export const FIRST_SEAT = seatIndex(0);
 
 /**
+ * @template T
+ * @param {readonly T[]} seats
+ * @returns {Generator<[SeatIndex, T]>}
+ */
+export function* seatEntries(seats) {
+  for (const [index, seat] of seats.entries()) {
+    yield [/** @type {SeatIndex} */ (index), seat];
+  }
+}
+
+/**
  * The seat after `index`, wrapping round the table.
  * @param {readonly unknown[]} seats
  * @param {SeatIndex} index

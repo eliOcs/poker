@@ -1,3 +1,4 @@
+import * as Seat from "./seat.js";
 import * as Actions from "./actions.js";
 import * as Betting from "./betting.js";
 import * as ActionClock from "./action-clock.js";
@@ -19,9 +20,7 @@ export function runAll(gen) {
  * @param {import('./seat-index.js').SeatIndex} seatIndex
  */
 export function actForAbsentPlayer(game, seatIndex) {
-  const seat = /** @type {import('./seat.js').OccupiedSeat} */ (
-    game.seats[seatIndex]
-  );
+  const seat = Seat.occupiedAt(game.seats, seatIndex);
   const action = seat.bet === game.hand.currentBet ? "check" : "fold";
   Actions[action](game, { seat: seatIndex });
   HandHistory.recordAction(game.id, seat.player.id, action);
@@ -36,8 +35,7 @@ export function actForSittingOutPlayers(game) {
   for (
     let actingSeat = Betting.actingSeatIndex(game);
     actingSeat !== undefined &&
-    /** @type {import('./seat.js').OccupiedSeat} */ (game.seats[actingSeat])
-      .sittingOut;
+    Seat.occupiedAt(game.seats, actingSeat).sittingOut;
     actingSeat = Betting.actingSeatIndex(game)
   ) {
     actForAbsentPlayer(game, actingSeat);
@@ -59,29 +57,19 @@ export function executePreActions(game) {
       game.seats[seatIndex]
     );
 
-    if (
-      seat.empty ||
-      !(/** @type {import('./seat.js').OccupiedSeat} */ (seat).preAction)
-    ) {
-      break;
-    }
+    if (seat.empty || !seat.preAction) break;
 
-    const occupiedSeat = /** @type {import('./seat.js').OccupiedSeat} */ (seat);
-    const preAction = /** @type {import('./pre-action.js').PreAction} */ (
-      occupiedSeat.preAction
-    );
-    const betBefore = occupiedSeat.bet;
+    const { preAction } = seat;
+    const betBefore = seat.bet;
     const currentBetBefore = game.hand.currentBet;
     const resolved = PreAction.resolvePreAction(preAction, game, seatIndex);
-    PreAction.clearPreAction(occupiedSeat);
+    PreAction.clearPreAction(seat);
 
     if (!resolved) break;
 
     Actions[resolved.action](game, resolved.args);
 
-    const seatAfter = /** @type {import('./seat.js').OccupiedSeat} */ (
-      game.seats[seatIndex]
-    );
+    const seatAfter = Seat.occupiedAt(game.seats, seatIndex);
     recordBettingAction(
       game,
       seatAfter.player.id,

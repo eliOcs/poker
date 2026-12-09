@@ -1,3 +1,4 @@
+import * as Seat from "./poker/seat.js";
 import * as z from "zod";
 import * as Player from "./poker/player.js";
 import * as PokerGame from "./poker/game.js";
@@ -62,9 +63,7 @@ function handlePreAction(game, user, message, broadcastGameState, gameId) {
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   if (seatIndex === undefined) return;
 
-  const seat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
-    game.seats[seatIndex]
-  );
+  const seat = Seat.occupiedAt(game.seats, seatIndex);
 
   if (message.action === "clearPreAction") {
     delete seat.preAction;

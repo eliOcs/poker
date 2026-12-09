@@ -35,11 +35,15 @@ export function createStartingTables(tournament, createTable, ensureTableTick) {
     const { game } = createTable({ finalTable: tableSizes.length === 1 });
     createdTableIds.push(game.id);
 
-    for (let seatIndex = 0; seatIndex < tableSize; seatIndex += 1) {
+    for (let index = 0; index < tableSize; index += 1) {
       const entrant = /** @type {(typeof entrants)[number]} */ (
         entrants[entrantIndex]
       );
-      seatEntrantAtTable(game, entrant, seatIndex);
+      seatEntrantAtTable(
+        game,
+        entrant,
+        /** @type {import('./poker/seat-index.js').SeatIndex} */ (index),
+      );
       entrantIndex += 1;
     }
     syncWaitingTableState(

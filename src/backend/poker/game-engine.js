@@ -131,18 +131,16 @@ export function startHandAfterCountdown(game, onBroadcast) {
 /**
  * Records a timed-out show-or-muck decision as a muck.
  * @param {Game} game
- * @param {number} seatIndex
+ * @param {import('./seat-index.js').SeatIndex} seatIndex
  */
 function recordAutoMuck(game, seatIndex) {
-  const seat = /** @type {import('./seat.js').OccupiedSeat} */ (
-    game.seats[seatIndex]
-  );
+  const seat = Seat.occupiedAt(game.seats, seatIndex);
   HandHistory.recordShowdown(game.id, seat.player.id, seat.cards, false);
 }
 
 /**
  * @param {Game} game
- * @param {number[]} seatIndexes
+ * @param {import('./seat-index.js').SeatIndex[]} seatIndexes
  */
 function recordAutoMucks(game, seatIndexes) {
   for (const seatIndex of seatIndexes) recordAutoMuck(game, seatIndex);
@@ -281,12 +279,8 @@ export function startHand(game) {
   runAll(Actions.blinds(game));
   HandHistory.startHand(game);
 
-  const sbPlayer = /** @type {import('./seat.js').OccupiedSeat} */ (
-    game.seats[sbSeat]
-  );
-  const bbPlayer = /** @type {import('./seat.js').OccupiedSeat} */ (
-    game.seats[bbSeat]
-  );
+  const sbPlayer = Seat.occupiedAt(game.seats, sbSeat);
+  const bbPlayer = Seat.occupiedAt(game.seats, bbSeat);
   HandHistory.recordBlind(game.id, sbPlayer.player.id, "sb", sbPlayer.bet);
   HandHistory.recordBlind(game.id, bbPlayer.player.id, "bb", bbPlayer.bet);
 

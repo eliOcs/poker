@@ -28,7 +28,6 @@ export { getHandReplay } from "./replay.js";
  * @typedef {import('../../id.js').Id} Id
  * @typedef {import('../game.js').Game} Game
  * @typedef {import('../deck.js').Card} Card
- * @typedef {import('../seat.js').OccupiedSeat} OccupiedSeat
  * @typedef {import('../showdown.js').PotResult} PotResult
  */
 
@@ -461,7 +460,7 @@ export function captureHand(
       : null,
     ...(pot.winningCards ? { winning_cards: pot.winningCards } : {}),
     player_wins: pot.awards.map((award) => {
-      const seat = /** @type {OccupiedSeat} */ (game.seats[award.seat]);
+      const seat = Seat.occupiedAt(game.seats, award.seat);
       return {
         player_id: seat.player.id,
         win_amount: toDollars(award.amount),

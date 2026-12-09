@@ -1,3 +1,4 @@
+import * as Seat from "./poker/seat.js";
 import * as PokerActions from "./poker/actions.js";
 import * as PokerBetting from "./poker/betting.js";
 import * as HandHistory from "./poker/hand-history/index.js";
@@ -182,13 +183,9 @@ export function handlePostAction(action, game) {
 export function getSeatStateBefore(game, player) {
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   const seatBefore =
-    seatIndex !== undefined &&
-    !(
-      /** @type {import('./poker/seat.js').Seat} */ (game.seats[seatIndex])
-        .empty
-    )
-      ? /** @type {OccupiedSeat} */ (game.seats[seatIndex])
-      : undefined;
+    seatIndex === undefined
+      ? undefined
+      : Seat.occupiedAt(game.seats, seatIndex);
   return {
     seatIndex,
     seatBefore,
@@ -223,7 +220,7 @@ export function processPokerAction(game, player, message) {
     seatIndex !== undefined &&
     seatBefore
   ) {
-    const seatAfter = /** @type {OccupiedSeat} */ (game.seats[seatIndex]);
+    const seatAfter = Seat.occupiedAt(game.seats, seatIndex);
     recordBettingAction(
       game,
       player.id,

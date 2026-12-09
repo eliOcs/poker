@@ -1,8 +1,9 @@
 import * as Seat from "./poker/seat.js";
-import { findSeatIndex } from "./poker/seat-index.js";
+import { findSeatIndex, seatEntries } from "./poker/seat-index.js";
 
 /**
  * @typedef {import('./poker/game.js').Game} Game
+ * @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex
  * @typedef {import('./mtt.js').ManagedTournament} ManagedTournament
  * @typedef {import('./mtt.js').TournamentEntrant} TournamentEntrant
  * @typedef {{ playerId: string, tournamentId: string, tableId: string, tableName: string }} PlayerMovedEvent
@@ -18,8 +19,9 @@ export function getEntrantSeatContext(games, entrant) {
   const game = /** @type {Game} */ (
     games.get(/** @type {string} */ (entrant.tableId))
   );
-  const seat = /** @type {import("./poker/seat.js").OccupiedSeat} */ (
-    game.seats[/** @type {number} */ (entrant.seatIndex)]
+  const seat = Seat.occupiedAt(
+    game.seats,
+    /** @type {SeatIndex} */ (entrant.seatIndex),
   );
   return { game, seat };
 }
@@ -79,7 +81,7 @@ export function findAvailableSeat(game) {
 /**
  * @param {Game} game
  * @param {TournamentEntrant} entrant
- * @param {number} seatIndex
+ * @param {SeatIndex} seatIndex
  */
 export function seatEntrantAtTable(game, entrant, seatIndex) {
   const seatedPlayer = Seat.occupied(
@@ -104,10 +106,10 @@ export function seatEntrantAtTable(game, entrant, seatIndex) {
 /**
  * Every player with chips at a tournament table is a seated entrant.
  * @param {Game} game
- * @returns {number[]}
+ * @returns {SeatIndex[]}
  */
 export function getActiveSeatIndexes(game) {
-  return game.seats.flatMap((seat, seatIndex) =>
+  return [...seatEntries(game.seats)].flatMap(([seatIndex, seat]) =>
     !seat.empty && seat.stack > 0 ? [seatIndex] : [],
   );
 }
@@ -115,7 +117,7 @@ export function getActiveSeatIndexes(game) {
 /**
  * @param {Pick<ManagedTournament, "id" | "entrants">} tournament
  * @param {Game} sourceGame
- * @param {number} sourceSeatIndex
+ * @param {SeatIndex} sourceSeatIndex
  * @param {Game} destinationGame
  * @returns {PlayerMovedEvent}
  */
@@ -125,11 +127,9 @@ export function movePlayer(
   sourceSeatIndex,
   destinationGame,
 ) {
-  const sourceSeat = /** @type {import('./poker/seat.js').OccupiedSeat} */ (
-    sourceGame.seats[sourceSeatIndex]
-  );
+  const sourceSeat = Seat.occupiedAt(sourceGame.seats, sourceSeatIndex);
   // Callers move players only to a table with a free seat.
-  const destinationSeatIndex = /** @type {number} */ (
+  const destinationSeatIndex = /** @type {SeatIndex} */ (
     findAvailableSeat(destinationGame)
   );
   const entrant = /** @type {TournamentEntrant} */ (

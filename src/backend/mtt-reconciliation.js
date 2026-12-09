@@ -235,9 +235,10 @@ export function balanceWaitingTables(
     }
 
     // Every player with chips at a tournament table is a seated entrant.
-    const sourceSeatIndex = /** @type {number} */ (
-      Math.max(...getActiveSeatIndexes(fullest.game))
-    );
+    const sourceSeatIndex =
+      /** @type {import('./poker/seat-index.js').SeatIndex} */ (
+        Math.max(...getActiveSeatIndexes(fullest.game))
+      );
 
     playerMoves.push(
       movePlayer(tournament, fullest.game, sourceSeatIndex, emptiest.game),
