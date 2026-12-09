@@ -154,6 +154,33 @@ describe("app-websocket reconnection and missing games", () => {
     expect(first.readyState).to.equal(MockWebSocket.CLOSED);
   });
 
+  for (const [answered, connections] of [
+    [["earlier"], 2],
+    [["earlier", "latest"], 1],
+  ]) {
+    it(`after two overlapping resume checks, answering ${answered.join(" then ")} leaves ${connections} connection(s)`, () => {
+      const clock = createFakeClock();
+      try {
+        const app = createApp();
+        connectToGame(app, app.path);
+        const socket = MockWebSocket.instances[0];
+        resumeConnectionIfNeeded(app);
+        resumeConnectionIfNeeded(app);
+        const [earlier, latest] = socket.sent.map(({ pingId }) => pingId);
+        const pingIds = { earlier, latest };
+
+        for (const check of answered) {
+          socket.simulateMessage({ type: "pong", pingId: pingIds[check] });
+        }
+        clock.advance(1500);
+
+        expect(MockWebSocket.instances).to.have.length(connections);
+      } finally {
+        clock.restore();
+      }
+    });
+  }
+
   it("opens a fresh bot table when the server closes with WS_CLOSE_GAME_NOT_FOUND", () => {
     const app = createApp("/learn/bots/bot123");
     connectToGame(app, app.path);

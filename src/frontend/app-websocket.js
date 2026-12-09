@@ -33,16 +33,9 @@ function resetPendingGameAction(app) {
   app.gameActionPending = false;
 }
 
-/**
- * @param {App} app
- * @param {WebSocket} socket
- * @param {string} actionId
- */
-function startPendingGameActionTimeout(app, socket, actionId) {
+/** @param {App} app */
+function startPendingGameActionTimeout(app) {
   app._pendingGameActionTimeoutId = setTimeout(() => {
-    if (app._socket !== socket || app._pendingGameActionId !== actionId) {
-      return;
-    }
     showToast(app, {
       message: "Reconnecting to sync the game",
       variant: "error",
@@ -83,9 +76,7 @@ function clearSocketHealthCheck(app, socket) {
  */
 function resolveSocketHealthCheck(app, pingId) {
   const healthCheck = app._socketHealthCheck;
-  if (!healthCheck || pingId === undefined || healthCheck.pingId !== pingId) {
-    return;
-  }
+  if (!healthCheck || healthCheck.pingId !== pingId) return;
   clearSocketHealthCheck(app, healthCheck.socket);
 }
 
@@ -140,34 +131,19 @@ function restartConnection(app) {
   connectToGame(app, path);
 }
 
-/** @param {App} app */
-function runSocketHealthCheck(app) {
-  if (
-    !app._socket ||
-    app._socket.readyState !== WebSocket.OPEN ||
-    !app._activeGamePath
-  ) {
-    return;
-  }
-
-  clearSocketHealthCheck(app, app._socket);
-  const socket = app._socket;
-  const path = app._activeGamePath;
+/**
+ * @param {App} app
+ * @param {WebSocket} socket
+ */
+function runSocketHealthCheck(app, socket) {
+  clearSocketHealthCheck(app, socket);
   const pingId = crypto.randomUUID();
   const timeoutId = setTimeout(() => {
-    if (app._socket !== socket || app._activeGamePath !== path) {
-      return;
-    }
     restartConnection(app);
   }, RESUME_SOCKET_HEALTH_TIMEOUT_MS);
 
   app._socketHealthCheck = { socket, timeoutId, pingId };
-  try {
-    socket.send(JSON.stringify({ action: "ping", pingId }));
-  } catch {
-    clearSocketHealthCheck(app, socket);
-    restartConnection(app);
-  }
+  socket.send(JSON.stringify({ action: "ping", pingId }));
 }
 
 /**
@@ -316,10 +292,10 @@ function handleActionError(app, message) {
  * @param {string} path
  */
 export function connectToGame(app, path) {
-  const liveRoute = matchLiveRoute(path);
-  if (!liveRoute) {
-    return;
-  }
+  // Every caller connects to a live table's path.
+  const liveRoute = /** @type {import('./app-route-state.js').LiveRoute} */ (
+    matchLiveRoute(path)
+  );
 
   // Already connected to this game
   if (app._activeGamePath === path && app._socket) {
@@ -437,7 +413,7 @@ export function resumeConnectionIfNeeded(app) {
     return;
   }
   if (app._socket.readyState === WebSocket.OPEN) {
-    runSocketHealthCheck(app);
+    runSocketHealthCheck(app, app._socket);
   }
 }
 
@@ -481,19 +457,11 @@ export function sendToGame(app, message) {
     app._pendingGameActionId = actionId;
     app.gameActionPending = true;
   }
-  const socket = app._socket;
-  try {
-    socket.send(JSON.stringify({ ...message, ...(actionId && { actionId }) }));
-  } catch {
-    showToast(app, {
-      message: "Reconnecting to sync the game",
-      variant: "error",
-    });
-    restartConnection(app);
-    return;
-  }
+  app._socket.send(
+    JSON.stringify({ ...message, ...(actionId && { actionId }) }),
+  );
   if (actionId) {
-    startPendingGameActionTimeout(app, socket, actionId);
+    startPendingGameActionTimeout(app);
   }
 }
 
