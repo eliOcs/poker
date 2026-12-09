@@ -151,7 +151,7 @@ export const SPECIAL_GAME_TEST_CASES = {
             stack: 2600,
             bet: 200,
             cards: ["??", "??"],
-            lastAction: "Bet $200",
+            lastAction: "bet",
           }),
           createPlayer("Charlie", { folded: true, stack: 3200, cards: [] }),
           ...emptySeats(5),
@@ -180,7 +180,7 @@ export const SPECIAL_GAME_TEST_CASES = {
             stack: 4900,
             bet: 100,
             cards: ["As", "Ks"],
-            lastAction: "Call $100",
+            lastAction: "call",
             handRank: "A High",
             actions: [
               { action: "preAction", callAmount: 0 },
@@ -226,7 +226,6 @@ export const SPECIAL_GAME_TEST_CASES = {
             stack: 2975,
             bet: 25,
             cards: ["??", "??"],
-            lastAction: "SB $25",
           }),
           createPlayer("Bob", {
             isActing: true,

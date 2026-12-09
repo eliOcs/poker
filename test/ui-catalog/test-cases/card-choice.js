@@ -38,7 +38,7 @@ export const CARD_CHOICE_TEST_CASES = {
             stack: 2600,
             bet: 200,
             cards: ["??", "??"],
-            lastAction: "Bet $200",
+            lastAction: "bet",
           }),
           createPlayer("Bob", {
             isActing: true,

@@ -24,7 +24,7 @@ function riverPlayer(index, hero, size) {
     stack: 123456 + index * 100,
     bet: isRaiser ? 12575 : 12500,
     cards: isCurrentPlayer ? HOLE_CARDS[index] : opponentCards,
-    lastAction: isRaiser ? "Raise $125.75" : "Call $125",
+    lastAction: isRaiser ? "raise" : "call",
     handRank: isCurrentPlayer
       ? size === 2
         ? "Three Kings"

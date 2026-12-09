@@ -30,7 +30,7 @@ function spectatedMttTable() {
         stack: 2900,
         bet: 100,
         cards: ["??", "??"],
-        lastAction: "Bet $100",
+        lastAction: "bet",
       }),
       createPlayer("Bob", {
         isActing: true,
@@ -88,7 +88,7 @@ export const ACTION_PANEL_TEST_CASES = {
             stack: 1500,
             bet: 2000,
             cards: ["??", "??"],
-            lastAction: "Bet $2000",
+            lastAction: "bet",
           }),
           ...emptySeats(7),
         ],
@@ -123,7 +123,7 @@ export const ACTION_PANEL_TEST_CASES = {
             stack: 2800,
             bet: 1500,
             cards: ["??", "??"],
-            lastAction: "Bet $1500",
+            lastAction: "bet",
           }),
           ...emptySeats(7),
         ],
@@ -148,7 +148,7 @@ export const ACTION_PANEL_TEST_CASES = {
             stack: 4900,
             bet: 100,
             cards: ["As", "Ks"],
-            lastAction: "Call $100",
+            lastAction: "call",
             handRank: "A High",
             actions: [
               { action: "callClock" },
@@ -205,7 +205,7 @@ export const ACTION_PANEL_TEST_CASES = {
           createPlayer("Bob", {
             stack: 2300,
             cards: ["??", "??"],
-            lastAction: "Check",
+            lastAction: "check",
           }),
           ...emptySeats(6),
         ],
@@ -262,7 +262,7 @@ export const ACTION_PANEL_TEST_CASES = {
             stack: 2700,
             bet: 200,
             cards: ["??", "??"],
-            lastAction: "Bet $200",
+            lastAction: "bet",
           }),
           createPlayer("Bob", {
             isActing: true,

@@ -397,7 +397,7 @@ test.describe("table clearance", () => {
               seat.isCurrentPlayer
                 ? {
                     ...seat,
-                    lastAction: remaining ? "Call $125" : null,
+                    lastAction: remaining ? "call" : undefined,
                     handRank: "Full House, Kings over Queens",
                   }
                 : seat,

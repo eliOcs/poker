@@ -142,7 +142,6 @@ describe("phg-card", () => {
           actions: [],
           isCurrentPlayer: true,
           isActing: false,
-          lastAction: null,
           handResult: 100,
           handRank: "Three of a Kind, Aces",
           winningCards,
