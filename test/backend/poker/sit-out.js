@@ -248,6 +248,17 @@ describe("sit out", () => {
 
       assert.equal(spectatorView(game).button, 2);
     });
+
+    it("stays put while every player is sitting out", () => {
+      game.button = 2;
+      for (const seat of game.seats) {
+        if (!seat.empty) seat.sittingOut = true;
+      }
+
+      Actions.moveButton(game);
+
+      assert.equal(spectatorView(game).button, 2);
+    });
   });
 
   describe("dealPreflop", () => {

@@ -53,11 +53,8 @@ export function executePreActions(game) {
     seatIndex !== undefined && !Betting.isTurnPending(game);
     seatIndex = Betting.actingSeatIndex(game)
   ) {
-    const seat = /** @type {import('./seat.js').Seat} */ (
-      game.seats[seatIndex]
-    );
-
-    if (seat.empty || !seat.preAction) break;
+    const seat = Seat.occupiedAt(game.seats, seatIndex);
+    if (!seat.preAction) break;
 
     const { preAction } = seat;
     const betBefore = seat.bet;

@@ -1,7 +1,7 @@
 import * as Seat from "./seat.js";
 import * as Deck from "./deck.js";
 import * as Betting from "./betting.js";
-import { findSeatIndex, seatIndex } from "./seat-index.js";
+import { findSeatIndex, nextSeatIndex } from "./seat-index.js";
 import { invalidateCallPreActions } from "./pre-action.js";
 import { snapToStep } from "../../shared/snap-to-step.js";
 import * as ActionClock from "./action-clock.js";
@@ -627,17 +627,12 @@ export function topUpShortBotTableSeats(game) {
  * @param {Game} game
  */
 export function moveButton(game) {
-  const seats = game.seats;
-  let next = (game.button + 1) % seats.length;
-
-  // Find next occupied seat that isn't sitting out
-  while (next !== game.button) {
-    const seat = /** @type {SeatType} */ (seats[next]);
-    if (!seat.empty && !seat.sittingOut) break;
-    next = (next + 1) % seats.length;
-  }
-
-  game.button = seatIndex(next);
+  game.button =
+    findSeatIndex(
+      game.seats,
+      (seat) => !seat.empty && !seat.sittingOut,
+      nextSeatIndex(game.seats, game.button),
+    ) ?? game.button;
 }
 
 /**
@@ -664,11 +659,7 @@ export function sitOut(game, { seat }) {
   if (game.kind === "bots") {
     throw new Error("bot tables have no clock to sit out from");
   }
-  const seatObj = /** @type {SeatType} */ (game.seats[seat]);
-
-  if (seatObj.empty) {
-    throw new Error("seat is empty");
-  }
+  const seatObj = Seat.occupiedAt(game.seats, seat);
   if (seatObj.sittingOut) {
     throw new Error("already sitting out");
   }
@@ -689,11 +680,7 @@ export function sitOut(game, { seat }) {
  * @param {{ seat: SeatIndex }} options
  */
 export function cancelSitOut(game, { seat }) {
-  const seatObj = /** @type {SeatType} */ (game.seats[seat]);
-
-  if (seatObj.empty) {
-    throw new Error("seat is empty");
-  }
+  const seatObj = Seat.occupiedAt(game.seats, seat);
   if (!seatObj.pendingSitOut) {
     throw new Error("no pending sit out to cancel");
   }
@@ -726,11 +713,7 @@ export function sitIn(game, { seat }) {
   ) {
     throw new Error("tournament is finished");
   }
-  const seatObj = /** @type {SeatType} */ (game.seats[seat]);
-
-  if (seatObj.empty) {
-    throw new Error("seat is empty");
-  }
+  const seatObj = Seat.occupiedAt(game.seats, seat);
   if (!seatObj.sittingOut) {
     throw new Error("not sitting out");
   }
@@ -762,11 +745,7 @@ export function sitIn(game, { seat }) {
 export function leave(game, { seat }) {
   const refusal = whyNoOneCanLeave(game);
   if (refusal !== undefined) throw new Error(refusal);
-  const seatObj = /** @type {SeatType} */ (game.seats[seat]);
-
-  if (seatObj.empty) {
-    throw new Error("seat is empty");
-  }
+  const seatObj = Seat.occupiedAt(game.seats, seat);
   if (!seatObj.sittingOut) {
     throw new Error("must be sitting out to leave");
   }
@@ -797,11 +776,7 @@ export function whyNoOneCanLeave(game) {
  * @param {{ seat: SeatIndex }} options
  */
 export function callClock(game, { seat }) {
-  const seatObj = /** @type {SeatType} */ (game.seats[seat]);
-
-  if (seatObj.empty) {
-    throw new Error("seat is empty");
-  }
+  const seatObj = Seat.occupiedAt(game.seats, seat);
 
   if (!Seat.isActive(seatObj)) {
     throw new Error("must be active in hand to call clock");

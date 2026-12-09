@@ -2,6 +2,7 @@ import * as Deck from "./deck.js";
 import * as Betting from "./betting.js";
 import { nextRandom } from "./rng.js";
 import * as Seat from "./seat.js";
+import { nextSeatIndex } from "./seat-index.js";
 
 /**
  * @typedef {import('./game.js').Game} Game
@@ -15,20 +16,12 @@ import * as Seat from "./seat.js";
  * @returns {Generator<OccupiedSeat>}
  */
 function* seatsDealtIn(game) {
-  /**
-   * @param {number} index
-   * @returns {number}
-   */
-  function nextSeat(index) {
-    return (index + 1) % game.seats.length;
-  }
-
-  const start = nextSeat(game.button);
+  const start = nextSeatIndex(game.seats, game.button);
   let current = start;
   do {
     const seat = /** @type {SeatType} */ (game.seats[current]);
     if (!seat.empty && Seat.isDealtIn(seat)) yield seat;
-  } while ((current = nextSeat(current)) !== start);
+  } while ((current = nextSeatIndex(game.seats, current)) !== start);
 }
 
 /**
