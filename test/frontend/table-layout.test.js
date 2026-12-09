@@ -1,4 +1,4 @@
-import { fixture, expect, html } from "@open-wc/testing";
+import { expect, fixtureSync, html } from "@open-wc/testing";
 import "../../src/frontend/table-layout.js";
 
 describe("phg-table-layout", () => {
@@ -24,8 +24,8 @@ describe("phg-table-layout", () => {
   });
 
   /** @param {number} width @param {number} height */
-  async function layOut(width, height) {
-    const stage = await fixture(html`<phg-table-layout></phg-table-layout>`);
+  function layOut(width, height) {
+    const stage = fixtureSync(html`<phg-table-layout></phg-table-layout>`);
     observers.at(-1).callback([{ contentRect: { width, height } }]);
     return {
       layout: stage.dataset.layout,
@@ -54,8 +54,8 @@ describe("phg-table-layout", () => {
       { layout: "portrait", height: "1131px", scale: 0.909 },
     ],
   ]) {
-    it(`lays out ${stage}`, async () => {
-      const laidOut = await layOut(width, height);
+    it(`lays out ${stage}`, () => {
+      const laidOut = layOut(width, height);
 
       expect(laidOut.layout).to.equal(expected.layout);
       expect(laidOut.height).to.equal(expected.height);

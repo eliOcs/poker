@@ -1,4 +1,4 @@
-import { fixture, expect, html, oneEvent } from "@open-wc/testing";
+import { fixture, expect, html } from "@open-wc/testing";
 import { createMockGameAtFlop } from "./setup.js";
 
 /** @param {Element} chip */
@@ -68,13 +68,11 @@ describe("phg-game collecting bets", () => {
       expect(top, `chip ${index} top`).to.be.closeTo(potCenter[1], 2);
     }
 
-    await Promise.all(
-      slides.map((slide) => {
-        const ended = oneEvent(slide, "finish");
-        slide.finish();
-        return ended;
-      }),
-    );
+    // Background test pages do not dispatch animation events.
+    for (const slide of slides) {
+      slide.finish();
+      slide.dispatchEvent(new AnimationPlaybackEvent("finish"));
+    }
 
     expect(element.querySelectorAll("#container > phg-chips")).to.have.length(
       0,
