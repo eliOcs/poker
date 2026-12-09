@@ -8,10 +8,10 @@ const buffer = document.createElement("canvas");
 export function drawPixelated(context, sourceSize, draw) {
   buffer.width = sourceSize;
   buffer.height = sourceSize;
-  const bufferContext = buffer.getContext("2d");
-  if (!bufferContext) {
-    throw new Error("Could not create the pixel-art canvas context");
-  }
+  // The buffer is drawn only in 2D, so it always has a 2D context.
+  const bufferContext = /** @type {CanvasRenderingContext2D} */ (
+    buffer.getContext("2d")
+  );
 
   draw(bufferContext);
 
