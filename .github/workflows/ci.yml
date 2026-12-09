@@ -93,6 +93,11 @@ jobs:
       - name: Install Python dependencies
         run: uv sync --directory bot-trainer --frozen --extra dev
 
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_wrapper: false
+
       - name: Validate bot-trainer
         run: bash bot-trainer/scripts/validate.sh
 
