@@ -4,6 +4,7 @@
  */
 
 import { startBreak, tickClock, ticksToNextLevel } from "./tournament-clock.js";
+import { ticksToSeconds } from "../../shared/duration.js";
 
 /**
  * @typedef {import('./game.js').Game} Game
@@ -108,12 +109,12 @@ export function startPendingBreak(game) {
 /**
  * Get seconds remaining until next level or break end
  * @param {Game} game
- * @returns {number|undefined}
+ * @returns {import('../../shared/duration.js').Seconds|undefined}
  */
 export function getTimeToNextLevel(game) {
   if (!game.tournament) return;
 
-  return ticksToNextLevel(game.tournament);
+  return ticksToSeconds(ticksToNextLevel(game.tournament));
 }
 
 /**

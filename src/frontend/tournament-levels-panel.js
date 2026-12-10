@@ -1,5 +1,6 @@
 import { html, LitElement } from "lit";
 import { formatCurrency } from "./currency.js";
+import { ticksToMinutes } from "../shared/duration.js";
 
 /**
  * The schedule both the lobby's and the table's tournament views carry.
@@ -7,13 +8,12 @@ import { formatCurrency } from "./currency.js";
  *   "level" | "onBreak" | "blindLevels" | "levelDurationTicks" | "breakAfterLevels" | "breakDurationTicks"
  * >} LevelSchedule
  * @typedef {{ kind: "level" } & import('../shared/tournament.js').BlindLevel} LevelRow
- * @typedef {{ kind: "break", id: string, afterLevel: number, duration: number }} BreakRow
+ * @typedef {{ kind: "break", id: string, afterLevel: number, duration: import('../shared/duration.js').Ticks }} BreakRow
  */
 
-/** @param {number} seconds */
-function formatDuration(seconds) {
-  const minutes = Math.round(seconds / 60);
-  return `${minutes} min`;
+/** @param {import('../shared/duration.js').Ticks} duration */
+function formatDuration(duration) {
+  return `${Math.round(ticksToMinutes(duration))} min`;
 }
 
 /**

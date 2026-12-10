@@ -8,6 +8,7 @@ import { writeTournamentSummary } from "./hand-history/io.js";
 import * as Seat from "./seat.js";
 import { toDollars } from "./hand-history/to-cents.js";
 import * as Tournament from "../../shared/tournament.js";
+import { ticksToSeconds } from "../../shared/duration.js";
 import { calculatePrizePool } from "../mtt-rebuy-policy.js";
 
 /**
@@ -68,7 +69,7 @@ import { calculatePrizePool } from "../mtt-rebuy-policy.js";
  * @property {number} initial_stack
  * @property {"STT"|"MTT"} type
  * @property {string[]} flags
- * @property {{ type: string, round_time: number }} speed
+ * @property {{ type: string, round_time: import('../../shared/duration.js').Seconds }} speed
  * @property {number} prize_pool
  * @property {number} player_count
  * @property {OTSFinish[]} tournament_finishes_and_winnings
@@ -89,7 +90,7 @@ import { calculatePrizePool } from "../mtt-rebuy-policy.js";
  * @property {string[]} flags
  * @property {number} playerCount
  * @property {OTSFinish[]} finishes
- * @property {number} roundTimeTicks
+ * @property {import('../../shared/duration.js').Ticks} roundTimeTicks
  * @property {import('../../shared/tournament.js').MttSpeed} speed
  * @property {{ cost: Cents, entries: OTSRebuy[] }} [rebuys]
  */
@@ -145,7 +146,7 @@ function buildSummary(input) {
     flags: input.flags,
     speed: {
       type: input.speed,
-      round_time: input.roundTimeTicks,
+      round_time: ticksToSeconds(input.roundTimeTicks),
     },
     prize_pool: toDollars(input.prizePool),
     player_count: input.playerCount,

@@ -1,5 +1,6 @@
 import * as Id from "./id.js";
 import * as Tournament from "../shared/tournament.js";
+import { ticks } from "../shared/duration.js";
 import { DEFAULT_TOURNAMENT_NAME } from "./mtt-metadata.js";
 import { DEFAULT_MAX_REBUYS } from "./mtt-rebuy-policy.js";
 import { validateMttConfiguration } from "./mtt-schedule.js";
@@ -40,7 +41,7 @@ export function createManagedTournament({
     entryPeriodLevels: validateEntryPeriodLevels(entryPeriodLevels),
     entryPeriodOpen: false,
     level: 1,
-    levelTicks: 0,
+    levelTicks: ticks(0),
     breakPhase: { kind: "none" },
     pendingRebalance: false,
     ...Tournament.createDefaultTournamentSchedule(configuration.speed),

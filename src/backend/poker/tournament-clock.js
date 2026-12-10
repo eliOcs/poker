@@ -3,21 +3,25 @@
  * Used by both sit-n-go (tournament-tick.js) and MTT (mtt.js).
  */
 
+import { ticks } from "../../shared/duration.js";
+
+/** @typedef {import('../../shared/duration.js').Ticks} Ticks */
+
 /**
  * @typedef {object} ClockState
  * @property {number} level
- * @property {number} levelTicks
+ * @property {Ticks} levelTicks
  * @property {BreakPhase} breakPhase
  * @property {import('../../shared/tournament.js').BlindLevel[]} blindLevels
- * @property {number} levelDurationTicks
+ * @property {Ticks} levelDurationTicks
  * @property {number[]} breakAfterLevels
- * @property {number} breakDurationTicks
+ * @property {Ticks} breakDurationTicks
  */
 
 /**
  * @typedef {{ kind: "none" }
  *   | { kind: "pending" }
- *   | { kind: "on", elapsedTicks: number }} BreakPhase
+ *   | { kind: "on", elapsedTicks: Ticks }} BreakPhase
  */
 
 /** @param {{ breakPhase: BreakPhase }} clock */
@@ -27,17 +31,18 @@ export function isOnBreak({ breakPhase }) {
 
 /** @param {{ breakPhase: BreakPhase }} clock */
 export function startBreak(clock) {
-  clock.breakPhase = { kind: "on", elapsedTicks: 0 };
+  clock.breakPhase = { kind: "on", elapsedTicks: ticks(0) };
 }
 
 /**
- * @param {{ breakPhase: BreakPhase, breakDurationTicks: number, levelDurationTicks: number, levelTicks: number }} clock
+ * @param {{ breakPhase: BreakPhase, breakDurationTicks: Ticks, levelDurationTicks: Ticks, levelTicks: Ticks }} clock
+ * @returns {Ticks}
  */
 export function ticksToNextLevel(clock) {
   const { breakPhase } = clock;
   return breakPhase.kind === "on"
-    ? clock.breakDurationTicks - breakPhase.elapsedTicks
-    : clock.levelDurationTicks - clock.levelTicks;
+    ? ticks(clock.breakDurationTicks - breakPhase.elapsedTicks)
+    : ticks(clock.levelDurationTicks - clock.levelTicks);
 }
 
 /**
@@ -71,12 +76,12 @@ function advanceLevel(clock) {
 
 /**
  * @param {ClockState} clock
- * @param {{ kind: "on", elapsedTicks: number }} breakPhase
+ * @param {{ kind: "on", elapsedTicks: Ticks }} breakPhase
  * @returns {ClockTickResult}
  */
 function tickBreak(clock, breakPhase) {
   const result = emptyResult();
-  breakPhase.elapsedTicks += 1;
+  breakPhase.elapsedTicks++;
   if (breakPhase.elapsedTicks >= clock.breakDurationTicks) {
     clock.breakPhase = { kind: "none" };
     advanceLevel(clock);
@@ -102,13 +107,13 @@ function tickLevel(clock, canStartBreak) {
     return result;
   }
 
-  clock.levelTicks += 1;
+  clock.levelTicks++;
 
   if (clock.levelTicks < clock.levelDurationTicks) {
     return result;
   }
 
-  clock.levelTicks = 0;
+  clock.levelTicks = ticks(0);
   result.completedLevel = clock.level;
 
   if (!clock.breakAfterLevels.includes(clock.level)) {

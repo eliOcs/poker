@@ -3,6 +3,7 @@ import HandRankings from "../hand-rankings.js";
 import { writeHandToFile } from "./io.js";
 import { toDollars } from "./to-cents.js";
 import * as Tournament from "../../../shared/tournament.js";
+import { ticksToSeconds } from "../../../shared/duration.js";
 import { FIRST_SEAT, seatIndex } from "../seat-index.js";
 import * as Seat from "../seat.js";
 
@@ -65,7 +66,7 @@ export { getHandReplay } from "./replay.js";
  * @property {number} initial_stack
  * @property {"STT"|"MTT"} type
  * @property {string[]} flags
- * @property {{ type: string, round_time: number }} speed
+ * @property {{ type: string, round_time: import('../../../shared/duration.js').Seconds }} speed
  */
 
 /**
@@ -98,8 +99,8 @@ export { getHandReplay } from "./replay.js";
  * @property {number} initialStack
  * @property {number} level
  * @property {Cents} buyIn
- * @property {number} durationMinutes
- * @property {number} levelDurationTicks
+ * @property {import('../../../shared/duration.js').Minutes} durationMinutes
+ * @property {import('../../../shared/duration.js').Ticks} levelDurationTicks
  * @property {import('../../../shared/tournament.js').TournamentSpeed} speed
  */
 
@@ -433,7 +434,7 @@ function buildTournamentInfo(tournament) {
     flags: tournament.kind === "mtt" ? [] : ["SNG"],
     speed: {
       type: Tournament.getTournamentSpeedPreset(tournament.speed).label,
-      round_time: tournament.levelDurationTicks,
+      round_time: ticksToSeconds(tournament.levelDurationTicks),
     },
   };
 }

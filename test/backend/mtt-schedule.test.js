@@ -70,10 +70,9 @@ describe("mtt schedule", () => {
       () => estimateScheduleBreakDurationMinutes(260, Number.NaN),
       /positive finite numbers/,
     );
-    assert.equal(recoverMttSpeed("TuRbO", 20), "turbo");
+    assert.equal(recoverMttSpeed("TuRbO", 1200), "turbo");
     assert.equal(recoverMttSpeed("unknown", 900), "semi-turbo");
-    assert.equal(recoverMttSpeed("unknown", 10), "turbo");
-    assert.equal(recoverMttSpeed(undefined, undefined), "normal");
+    assert.equal(recoverMttSpeed("unknown", 7), "normal");
   });
 
   it("estimates the generated schedule finish including breaks", () => {

@@ -24,7 +24,7 @@ function formatBlinds(blinds) {
 }
 
 /**
- * @param {number} seconds
+ * @param {import('../shared/duration.js').Seconds} seconds
  * @returns {string}
  */
 function formatTime(seconds) {

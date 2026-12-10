@@ -7,6 +7,7 @@ import {
   getTimeToNextLevel,
 } from "./mtt-table-state.js";
 import { isEntryPeriodOpen } from "./mtt-entry-policy.js";
+import { ticksToSeconds } from "../shared/duration.js";
 
 /**
  * @typedef {import('./poker/game.js').Game} Game
@@ -165,7 +166,7 @@ export function buildTournamentView(tournament, games, playerId) {
     tableSize: tournament.tableSize,
     speed: tournament.speed,
     level: tournament.level,
-    timeToNextLevel: getTimeToNextLevel(tournament),
+    timeToNextLevel: ticksToSeconds(getTimeToNextLevel(tournament)),
     onBreak: tournament.breakPhase.kind === "on",
     pendingBreak: tournament.breakPhase.kind === "pending",
     ...Tournament.copyTournamentSchedule(tournament),

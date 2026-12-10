@@ -5,6 +5,7 @@ import * as Seat from "./seat.js";
 import { FIRST_SEAT, findSeatIndex } from "./seat-index.js";
 import { initialRandomState } from "./rng.js";
 import * as Tournament from "../../shared/tournament.js";
+import { ticks } from "../../shared/duration.js";
 import { calculateTournamentSchedule } from "../tournament-schedule.js";
 export {
   gameStateSnapshot,
@@ -23,6 +24,8 @@ export { processGameFlow } from "./game-flow.js";
 
 /**
  * @typedef {import('./types.js').Cents} Cents
+ * @typedef {import('../../shared/duration.js').Ticks} Ticks
+ * @typedef {import('../../shared/duration.js').Minutes} Minutes
  * @typedef {import('./deck.js').Card} Card
  * @typedef {import('./seat.js').Seat} Seat
  * @typedef {import('./seat.js').Player} PlayerType
@@ -84,17 +87,17 @@ export { processGameFlow } from "./game-flow.js";
  * @property {import('../id.js').Id} competitionId - Sit & Go id or parent MTT id
  * @property {string} name - Human-readable tournament name
  * @property {number} level - Current blind level (1-12)
- * @property {number} levelTicks - Ticks elapsed in current level
+ * @property {Ticks} levelTicks - Ticks elapsed in current level
  * @property {import('./tournament-clock.js').BreakPhase} breakPhase
  * @property {string|undefined} startTime - Tournament start time (ISO string)
  * @property {number} initialStack - Starting stack for each player
  * @property {import('./seat-index.js').SeatIndex|undefined} winner - Seat of the tournament winner (undefined if ongoing)
  * @property {Cents} buyIn - Buy-in amount in cents
  * @property {import('../../shared/tournament.js').BlindLevel[]} blindLevels
- * @property {number} levelDurationTicks
+ * @property {Ticks} levelDurationTicks
  * @property {number[]} breakAfterLevels
- * @property {number} breakDurationTicks
- * @property {number} durationMinutes
+ * @property {Ticks} breakDurationTicks
+ * @property {Minutes} durationMinutes
  * @property {import('../../shared/tournament.js').TournamentSpeed} speed
  */
 
@@ -278,7 +281,7 @@ export function createTournament({
     competitionId: game.id,
     name: "Sit & Go",
     level: 1,
-    levelTicks: 0,
+    levelTicks: ticks(0),
     breakPhase: { kind: "none" },
     startTime: undefined,
     initialStack: Tournament.INITIAL_STACK,
@@ -335,7 +338,7 @@ export function createMttTable({
     competitionId: tournamentId,
     name: tournamentName,
     level,
-    levelTicks: 0,
+    levelTicks: ticks(0),
     breakPhase: { kind: "none" },
     startTime,
     initialStack: Tournament.INITIAL_STACK,

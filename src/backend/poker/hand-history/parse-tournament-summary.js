@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { DollarsAsCents, parseFileValue, UtcTimestamp } from "./ohh-values.js";
+import { seconds } from "../../../shared/duration.js";
 
 /**
  * @typedef {import('../tournament-summary.js').OTSRebuy} OTSRebuy
@@ -40,7 +41,7 @@ const OTSSummary = z.object({
   flags: z.array(z.string()),
   speed: z.object({
     type: z.string().min(1),
-    round_time: z.number().positive(),
+    round_time: z.number().positive().transform(seconds),
   }),
   prize_pool: DollarsAsCents,
   player_count: z.int().min(1),

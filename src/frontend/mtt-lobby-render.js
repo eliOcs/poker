@@ -33,7 +33,7 @@ function ordinal(n) {
   return n + (s[(v - 20) % 10] ?? s[v] ?? "th");
 }
 
-/** @param {number} seconds */
+/** @param {import('../shared/duration.js').Seconds} seconds */
 export function formatTimer(seconds) {
   const safeSeconds = Math.max(0, seconds);
   const mins = Math.floor(safeSeconds / 60);
@@ -82,7 +82,7 @@ function formatMttSpeed(speed) {
   return getTournamentSpeedPreset(speed).label;
 }
 
-/** @param {number} minutes */
+/** @param {import('../shared/duration.js').Minutes} minutes */
 function formatMinutes(minutes) {
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;

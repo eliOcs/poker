@@ -15,6 +15,7 @@ import {
   toSeatNumber,
 } from "../seat-index.js";
 import * as Tournament from "../../../shared/tournament.js";
+import { seconds } from "../../../shared/duration.js";
 
 /**
  * @typedef {import("../../id.js").Id} Id
@@ -139,7 +140,7 @@ const TournamentInfo = z.object({
         value,
       ]),
     ),
-    round_time: z.number().positive(),
+    round_time: z.number().positive().transform(seconds),
   }),
 });
 

@@ -1,8 +1,17 @@
 import { calculateBlindStructure } from "./blind-calculator.js";
+import {
+  minutes,
+  minutesToTicks,
+  ticksToMinutes,
+  ticksToSeconds,
+} from "./duration.js";
 
 /**
  * Tournament configuration for Sit & Go tournaments
  * @typedef {import('../backend/poker/types.js').Cents} Cents
+ * @typedef {import('./duration.js').Ticks} Ticks
+ * @typedef {import('./duration.js').Seconds} Seconds
+ * @typedef {import('./duration.js').Minutes} Minutes
  */
 
 /**
@@ -31,11 +40,9 @@ export const BLIND_LEVELS = [
   { level: 12, small: 300000, big: 600000, ante: 0 },
 ];
 
-/** Level duration in ticks (seconds) - 20 minutes */
-export const LEVEL_DURATION_TICKS = 20 * 60;
+export const LEVEL_DURATION_TICKS = minutesToTicks(minutes(20));
 
-/** Break duration in ticks (seconds) - 5 minutes */
-export const BREAK_DURATION_TICKS = 5 * 60;
+export const BREAK_DURATION_TICKS = minutesToTicks(minutes(5));
 
 /** Number of playing levels between breaks */
 export const BREAK_INTERVAL_LEVELS = 4;
@@ -46,9 +53,13 @@ export const BREAK_INTERVAL_LEVELS = 4;
 /** @typedef {(typeof TOURNAMENT_SPEED_PRESETS)[number]} TournamentSpeedPreset */
 
 export const TOURNAMENT_SPEED_PRESETS = /** @type {const} */ ([
-  { label: "Normal", value: "normal", levelDurationMinutes: 20 },
-  { label: "Semi-Turbo", value: "semi-turbo", levelDurationMinutes: 15 },
-  { label: "Turbo", value: "turbo", levelDurationMinutes: 10 },
+  { label: "Normal", value: "normal", levelDurationMinutes: minutes(20) },
+  {
+    label: "Semi-Turbo",
+    value: "semi-turbo",
+    levelDurationMinutes: minutes(15),
+  },
+  { label: "Turbo", value: "turbo", levelDurationMinutes: minutes(10) },
 ]);
 
 /** @type {TournamentSpeed} */
@@ -80,30 +91,22 @@ export function getTournamentSpeedPreset(speed) {
 
 /**
  * Recovers a stable MTT speed from metadata without depending on its casing.
- * Round durations may be expressed in minutes (OHH) or seconds (OTS).
- * @param {unknown} type
- * @param {unknown} roundDuration
+ * @param {string} type
+ * @param {Seconds} roundTime
  * @returns {MttSpeed}
  */
-export function recoverMttSpeed(type, roundDuration) {
-  if (typeof type === "string") {
-    const normalized = type.trim().toLowerCase();
-    const preset = TOURNAMENT_SPEED_PRESETS.find(
+export function recoverMttSpeed(type, roundTime) {
+  const normalized = type.trim().toLowerCase();
+  const preset =
+    TOURNAMENT_SPEED_PRESETS.find(
       ({ value, label }) =>
         value === normalized || label.toLowerCase() === normalized,
+    ) ??
+    TOURNAMENT_SPEED_PRESETS.find(
+      ({ levelDurationMinutes }) =>
+        ticksToSeconds(minutesToTicks(levelDurationMinutes)) === roundTime,
     );
-    if (preset) return preset.value;
-  }
-
-  if (typeof roundDuration === "number" && Number.isFinite(roundDuration)) {
-    const minutes = roundDuration > 60 ? roundDuration / 60 : roundDuration;
-    const preset = TOURNAMENT_SPEED_PRESETS.find(
-      (candidate) => candidate.levelDurationMinutes === minutes,
-    );
-    if (preset) return preset.value;
-  }
-
-  return DEFAULT_TOURNAMENT_SPEED;
+  return preset?.value ?? DEFAULT_TOURNAMENT_SPEED;
 }
 
 /** Break levels, excluding the final level because no play follows it */
@@ -115,10 +118,10 @@ export const BREAK_AFTER_LEVELS = BLIND_LEVELS.filter(
 /**
  * @typedef {object} TournamentSchedule
  * @property {BlindLevel[]} blindLevels
- * @property {number} levelDurationTicks
+ * @property {Ticks} levelDurationTicks
  * @property {number[]} breakAfterLevels
- * @property {number} breakDurationTicks
- * @property {number} durationMinutes
+ * @property {Ticks} breakDurationTicks
+ * @property {Minutes} durationMinutes
  */
 
 /**
@@ -145,14 +148,13 @@ export function copyTournamentSchedule(schedule) {
 export function createDefaultTournamentSchedule(
   speed = DEFAULT_TOURNAMENT_SPEED,
 ) {
-  const levelDurationTicks =
-    getTournamentSpeedPreset(speed).levelDurationMinutes * 60;
+  const { levelDurationMinutes } = getTournamentSpeedPreset(speed);
   return copyTournamentSchedule({
     blindLevels: BLIND_LEVELS,
-    levelDurationTicks,
+    levelDurationTicks: minutesToTicks(levelDurationMinutes),
     breakAfterLevels: BREAK_AFTER_LEVELS,
     breakDurationTicks: BREAK_DURATION_TICKS,
-    durationMinutes: (BLIND_LEVELS.length * levelDurationTicks) / 60,
+    durationMinutes: minutes(BLIND_LEVELS.length * levelDurationMinutes),
   });
 }
 
@@ -187,7 +189,7 @@ export function calculateTournamentStructure({
  * @param {number} playerCount
  * @param {TournamentSpeed} speed
  * @param {{ rebuysEnabled?: boolean }} [options]
- * @returns {number}
+ * @returns {Minutes}
  */
 export function estimateTournamentDurationMinutes(
   playerCount,
@@ -200,9 +202,9 @@ export function estimateTournamentDurationMinutes(
     initialStack: INITIAL_STACK,
     rebuysEnabled,
   });
-  return (
+  return minutes(
     finishingLevel * preset.levelDurationMinutes +
-    estimateBreakDurationMinutes(finishingLevel)
+      estimateBreakDurationMinutes(finishingLevel),
   );
 }
 
@@ -221,24 +223,25 @@ export function getBreaksForLevelCount(levelCount) {
  * Estimates scheduled break time before the finishing level. Breaks after the
  * finishing level, which exist only for runout play, are deliberately omitted.
  * @param {number} finishingLevel
- * @returns {number}
+ * @returns {Minutes}
  */
 export function estimateBreakDurationMinutes(finishingLevel) {
-  return (
-    getBreaksForLevelCount(finishingLevel).length * (BREAK_DURATION_TICKS / 60)
+  return minutes(
+    getBreaksForLevelCount(finishingLevel).length *
+      ticksToMinutes(BREAK_DURATION_TICKS),
   );
 }
 
 /**
- * @param {number} durationMinutes
- * @param {number} levelDurationTicks
- * @returns {number}
+ * @param {Minutes} durationMinutes
+ * @param {Ticks} levelDurationTicks
+ * @returns {Minutes}
  */
 export function estimateScheduleBreakDurationMinutes(
   durationMinutes,
   levelDurationTicks,
 ) {
-  const levelDurationMinutes = levelDurationTicks / 60;
+  const levelDurationMinutes = ticksToMinutes(levelDurationTicks);
   if (
     !Number.isFinite(durationMinutes) ||
     !Number.isFinite(levelDurationMinutes) ||

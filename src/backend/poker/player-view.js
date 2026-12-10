@@ -229,21 +229,24 @@ import { seatIndex as toSeatIndex } from "./seat-index.js";
 
 /**
  * @typedef {import('./game.js').WinnerMessage} WinnerMessage
+ * @typedef {import('../../shared/duration.js').Ticks} Ticks
+ * @typedef {import('../../shared/duration.js').Seconds} Seconds
+ * @typedef {import('../../shared/duration.js').Minutes} Minutes
  */
 
 /**
  * @typedef {object} TournamentView
  * @property {number} level - Current blind level (1-12)
- * @property {number} timeToNextLevel - Seconds until next level or break ends
+ * @property {Seconds} timeToNextLevel - Seconds until next level or break ends
  * @property {boolean} onBreak - Whether currently on break
  * @property {boolean} pendingBreak - Whether break will start after current hand
  * @property {SeatIndex} [winner] - Seat of the tournament winner
  * @property {Cents} buyIn - Buy-in amount in cents
  * @property {import('../../shared/tournament.js').BlindLevel[]} blindLevels - Blind schedule
- * @property {number} levelDurationTicks - Playing level duration
+ * @property {Ticks} levelDurationTicks - Playing level duration
  * @property {number[]} breakAfterLevels - Levels followed by a break
- * @property {number} breakDurationTicks - Break duration
- * @property {number} durationMinutes - Requested approximate duration
+ * @property {Ticks} breakDurationTicks - Break duration
+ * @property {Minutes} durationMinutes - Requested approximate duration
  * @property {import('../../shared/tournament.js').TournamentSpeed} speed
  * @property {number} [lastRebuyLevel] - Last level that accepts rebuys, for MTTs with rebuys
  */
@@ -905,7 +908,7 @@ function createTournamentView(game) {
 
   return {
     level: tournament.level,
-    timeToNextLevel: /** @type {number} */ (
+    timeToNextLevel: /** @type {Seconds} */ (
       TournamentTick.getTimeToNextLevel(game)
     ),
     onBreak: tournament.breakPhase.kind === "on",

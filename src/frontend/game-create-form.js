@@ -71,7 +71,7 @@ export function renderPresetSelect({
   `;
 }
 
-/** @param {number} minutes */
+/** @param {import('../shared/duration.js').Minutes} minutes */
 function formatDuration(minutes) {
   const hours = Math.floor(minutes / 60);
   const remainingMinutes = minutes % 60;

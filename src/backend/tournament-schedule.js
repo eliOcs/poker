@@ -1,4 +1,5 @@
 import * as Tournament from "../shared/tournament.js";
+import { minutes, minutesToTicks } from "../shared/duration.js";
 
 /**
  * Builds a player-responsive tournament schedule for either a Sit & Go or MTT.
@@ -25,11 +26,13 @@ export function calculateTournamentSchedule({
       big,
       ante: 0,
     })),
-    levelDurationTicks: preset.levelDurationMinutes * 60,
+    levelDurationTicks: minutesToTicks(preset.levelDurationMinutes),
     breakAfterLevels: Tournament.getBreaksForLevelCount(
       structure.levels.length,
     ),
     breakDurationTicks: Tournament.BREAK_DURATION_TICKS,
-    durationMinutes: structure.targetLevel * preset.levelDurationMinutes,
+    durationMinutes: minutes(
+      structure.targetLevel * preset.levelDurationMinutes,
+    ),
   };
 }

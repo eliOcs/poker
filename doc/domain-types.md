@@ -34,8 +34,9 @@ impossible to omit the opponent:
 Keep it pragmatic: numeric aliases such as `Cents` document units but do not
 check them. When two meanings share a primitive and mixing them is a real bug,
 brand both, as `SeatIndex` (0-based, `game.seats`) and `SeatNumber` (1-based,
-Open Hand History) do: the checker then rejects one where the other is expected
-and comparisons between them, so every crossing goes through a named conversion.
+Open Hand History) do, and as durations do in `Ticks`, `Seconds` and `Minutes`:
+the checker then rejects one where the other is expected and comparisons
+between them, so every crossing goes through a named conversion.
 A brand still widens to a plain `number`, so it protects only where both sides
 are branded. Rules such as frequency totals and card uniqueness still need
 runtime validation and behavior tests.

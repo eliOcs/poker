@@ -214,7 +214,7 @@ export function getPopulatedOpenTables(tournament, games) {
 
 /**
  * @param {ManagedTournament} tournament
- * @returns {number}
+ * @returns {import('../shared/duration.js').Ticks}
  */
 export function getTimeToNextLevel(tournament) {
   return ticksToNextLevel(tournament);

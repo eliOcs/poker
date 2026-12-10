@@ -12,6 +12,7 @@ import { Card } from "./deck.js";
 import { seatIndex } from "./seat-index.js";
 import { parseFileValue, UtcTimestamp } from "./hand-history/ohh-values.js";
 import * as Tournament from "../../shared/tournament.js";
+import { minutes, ticks } from "../../shared/duration.js";
 import * as Actions from "./actions.js";
 import { clearTable } from "./game-hand-lifecycle.js";
 import * as Seat from "./seat.js";
@@ -30,6 +31,7 @@ const PROCESS_KEYS = new Set(["tickTimer", "turnTimer", "handLog"]);
 
 const cents = z.int().min(0);
 const count = z.int().min(0);
+const tickCount = count.transform(ticks);
 const SeatIndex = z.int().min(0).transform(seatIndex);
 
 /**
@@ -93,11 +95,11 @@ const SavedSeat = z.discriminatedUnion("empty", [
 
 const BreakPhase = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal(["none", "pending"]) }),
-  z.object({ kind: z.literal("on"), elapsedTicks: count }),
+  z.object({ kind: z.literal("on"), elapsedTicks: tickCount }),
 ]);
 
 /**
- * @param {{ onBreak: boolean, pendingBreak: boolean, breakTicks: number }} flags
+ * @param {{ onBreak: boolean, pendingBreak: boolean, breakTicks: import('../../shared/duration.js').Ticks }} flags
  * @returns {import('./tournament-clock.js').BreakPhase}
  */
 function breakPhaseSavedAsFlags({ onBreak, pendingBreak, breakTicks }) {
@@ -113,20 +115,20 @@ const SitAndGoState = z
     competitionId: z.string().min(1),
     name: z.string(),
     level: z.int().min(1),
-    levelTicks: count,
+    levelTicks: tickCount,
     breakPhase: BreakPhase.optional(),
     onBreak: z.boolean().default(false),
     pendingBreak: z.boolean().default(false),
-    breakTicks: count.default(0),
+    breakTicks: tickCount.default(ticks(0)),
     startTime: unset(UtcTimestamp),
     initialStack: cents,
     winner: unset(SeatIndex),
     buyIn: cents,
     blindLevels: z.array(Blinds.extend({ level: z.int().min(1) })).min(1),
-    levelDurationTicks: z.int().positive(),
+    levelDurationTicks: z.int().positive().transform(ticks),
     breakAfterLevels: z.array(z.int().min(1)),
-    breakDurationTicks: count,
-    durationMinutes: z.number().positive(),
+    breakDurationTicks: tickCount,
+    durationMinutes: z.number().positive().transform(minutes),
     speed: z.literal(
       Tournament.TOURNAMENT_SPEED_PRESETS.map(({ value }) => value),
     ),

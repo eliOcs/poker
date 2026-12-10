@@ -53,6 +53,9 @@ import { getUserAvatarRevision } from "./avatar.js";
 /**
  * @typedef {import('./user.js').User} User
  * @typedef {import('./poker/types.js').Cents} Cents
+ * @typedef {import('../shared/duration.js').Ticks} Ticks
+ * @typedef {import('../shared/duration.js').Seconds} Seconds
+ * @typedef {import('../shared/duration.js').Minutes} Minutes
  * @typedef {import('./poker/game.js').Game} Game
  * @typedef {"registration"|"running"|"finished"} TournamentStatus
  * @typedef {"registered"|"seated"|"eliminated"|"winner"} EntrantStatus
@@ -98,14 +101,14 @@ import { getUserAvatarRevision } from "./avatar.js";
  * @property {number} entryPeriodLevels
  * @property {boolean} entryPeriodOpen
  * @property {number} level
- * @property {number} levelTicks
+ * @property {Ticks} levelTicks
  * @property {import('./poker/tournament-clock.js').BreakPhase} breakPhase
  * @property {boolean} pendingRebalance
  * @property {import('../shared/tournament.js').BlindLevel[]} blindLevels
- * @property {number} levelDurationTicks
+ * @property {Ticks} levelDurationTicks
  * @property {number[]} breakAfterLevels
- * @property {number} breakDurationTicks
- * @property {number} durationMinutes
+ * @property {Ticks} breakDurationTicks
+ * @property {Minutes} durationMinutes
  * @property {string} createdAt
  * @property {string} [startedAt]
  * @property {string} [endedAt]
@@ -156,14 +159,14 @@ import { getUserAvatarRevision } from "./avatar.js";
  * @property {number} tableSize
  * @property {import('../shared/tournament.js').MttSpeed} speed
  * @property {number} level
- * @property {number} timeToNextLevel
+ * @property {Seconds} timeToNextLevel
  * @property {boolean} onBreak
  * @property {boolean} pendingBreak
  * @property {import('../shared/tournament.js').BlindLevel[]} blindLevels
- * @property {number} levelDurationTicks
+ * @property {Ticks} levelDurationTicks
  * @property {number[]} breakAfterLevels
- * @property {number} breakDurationTicks
- * @property {number} durationMinutes
+ * @property {Ticks} breakDurationTicks
+ * @property {Minutes} durationMinutes
  * @property {string} createdAt
  * @property {string} [startedAt]
  * @property {string} [endedAt]

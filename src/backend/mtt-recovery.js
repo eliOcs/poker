@@ -5,6 +5,7 @@ import {
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "./mtt-entry-policy.js";
 import * as Store from "./store.js";
 import * as Tournament from "../shared/tournament.js";
+import { ticks } from "../shared/duration.js";
 import { calculateMttSchedule } from "./mtt-schedule.js";
 
 /**
@@ -225,7 +226,7 @@ export function recoverFinishedMttFromSummary(tournamentId) {
     entryPeriodLevels: DEFAULT_ENTRY_PERIOD_LEVELS,
     entryPeriodOpen: false,
     level: 1,
-    levelTicks: 0,
+    levelTicks: ticks(0),
     breakPhase: { kind: "none" },
     pendingRebalance: false,
     ...schedule,
