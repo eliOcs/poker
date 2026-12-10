@@ -5,6 +5,7 @@ import { rm } from "node:fs/promises";
 import * as Store from "../../src/backend/store.js";
 import { createMttManager } from "../../src/backend/mtt.js";
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "../../src/backend/mtt-entry-policy.js";
+import { DEFAULT_MAX_REBUYS } from "../../src/backend/mtt-rebuy-policy.js";
 import {
   writeHandToFile,
   writeTournamentSummary,
@@ -219,7 +220,7 @@ describe("mtt recovery", () => {
     manager.close();
   });
 
-  it("recovers rebuy usage, accounting, and the enlarged chip total", async () => {
+  it("rebuilds a re-entry tournament with the default re-entry limit, its re-entries and chips", async () => {
     await writeTournamentTable("mtt-rebuys", "table456", ["p1", "p2", "p3"]);
     await writeTournamentSummary("mtt-rebuys", {
       spec_version: "1.1.5",
@@ -235,19 +236,19 @@ describe("mtt recovery", () => {
       type: "MTT",
       flags: ["Re-Entry"],
       speed: { type: "unknown", round_time: 900 },
-      prize_pool: 30,
+      prize_pool: 25,
       player_count: 3,
       rebuy_cost: 5,
       tournament_rebuys: [
         { player_name: "p1", rebuys: 1 },
-        { player_name: "p3", rebuys: 2 },
+        { player_name: "p3", rebuys: 1 },
       ],
       tournament_finishes_and_winnings: [
         {
           player_name: "p1",
           finish_position: 1,
           still_playing: false,
-          prize: 30,
+          prize: 25,
         },
         {
           player_name: "p2",
@@ -267,13 +268,13 @@ describe("mtt recovery", () => {
     const manager = createMttManager({ games: new Map() });
     const view = manager.getTournamentView("mtt-rebuys", "p1");
 
-    assert.equal(view.maxRebuys, 2);
+    assert.equal(view.maxRebuys, DEFAULT_MAX_REBUYS);
     assert.equal(view.speed, "semi-turbo");
-    assert.equal(entrantView(manager, "mtt-rebuys", "p1").stack, 3_000_000);
-    assert.equal(view.prizePool, 3_000);
-    assert.equal(view.standings[0].netWinnings, 2_000);
+    assert.equal(entrantView(manager, "mtt-rebuys", "p1").stack, 2_500_000);
+    assert.equal(view.prizePool, 2_500);
+    assert.equal(view.standings[0].netWinnings, 1_500);
     assert.equal(view.standings[1].netWinnings, -500);
-    assert.equal(view.standings[2].netWinnings, -1_500);
+    assert.equal(view.standings[2].netWinnings, -1_000);
 
     manager.close();
   });

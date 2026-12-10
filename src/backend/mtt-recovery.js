@@ -3,6 +3,7 @@ import {
   readTournamentSummarySync,
 } from "./poker/hand-history/io.js";
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "./mtt-entry-policy.js";
+import { DEFAULT_MAX_REBUYS } from "./mtt-rebuy-policy.js";
 import * as Store from "./store.js";
 import * as Tournament from "../shared/tournament.js";
 import { ticks } from "../shared/duration.js";
@@ -96,13 +97,13 @@ function recoverSpeed(summary) {
 }
 
 /**
+ * Players cannot choose how many re-entries a tournament allows, so one that
+ * allowed any allowed the default.
  * @param {ParsedTournamentSummary} summary
- * @param {Map<string, number>} rebuysByPlayer
  * @returns {number}
  */
-function recoverMaxRebuys(summary, rebuysByPlayer) {
-  if (!summary.flags.includes("Re-Entry")) return 0;
-  return Math.max(1, ...rebuysByPlayer.values());
+function recoverMaxRebuys(summary) {
+  return summary.flags.includes("Re-Entry") ? DEFAULT_MAX_REBUYS : 0;
 }
 
 /**
@@ -204,7 +205,7 @@ export function recoverFinishedMttFromSummary(tournamentId) {
     tournamentId,
     rebuysByPlayer,
   );
-  const maxRebuys = recoverMaxRebuys(summary, rebuysByPlayer);
+  const maxRebuys = recoverMaxRebuys(summary);
   const speed = recoverSpeed(summary);
   const initialStack = summary.initial_stack;
   const schedule = calculateMttSchedule({
