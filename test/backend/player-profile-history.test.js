@@ -360,7 +360,7 @@ describe("player-profile history", function () {
       fee_amount: 1,
       initial_stack: 50,
       type: "MTT",
-      flags: ["MTT", "Re-Entry"],
+      flags: ["Re-Entry"],
       speed: { type: "normal", round_time: 900 },
       prize_pool: 10,
       player_count: 2,

@@ -166,6 +166,8 @@ describe("tournament-summary", () => {
       assert.ok(data.ots, "should have ots wrapper");
       assert.equal(data.ots.spec_version, "1.1.5");
       assert.equal(data.ots.site_name, "Pluton Poker");
+      assert.equal(data.ots.network_name, "Pluton Poker");
+      assert.equal(data.ots.internal_version, "1.1.5");
       assert.equal(data.ots.tournament_number, game.id);
       assert.equal(data.ots.tournament_name, "Sit & Go");
       assert.equal(data.ots.player_count, 3);

@@ -190,7 +190,7 @@ describe("mtt-manager table collapse", () => {
       assert.equal(summary.tournament_number, tournamentId);
       assert.equal(summary.tournament_name, "Multi-Table Tournament");
       assert.equal(summary.type, "MTT");
-      assert.deepEqual(summary.flags, ["MTT"]);
+      assert.deepEqual(summary.flags, []);
       assert.equal(summary.buyin_amount, 500);
       assert.equal(summary.prize_pool, 1000);
       assert.deepEqual(summary.tournament_finishes_and_winnings, [

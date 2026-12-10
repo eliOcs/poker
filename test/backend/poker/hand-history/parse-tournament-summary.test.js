@@ -5,8 +5,8 @@ import { finishedSummary } from "../../finished-summary.js";
 
 const [winner, runnerUp] =
   finishedSummary("t1").tournament_finishes_and_winnings;
-const MTT = { type: "MTT", flags: ["MTT"] };
-const REENTRY = { type: "MTT", flags: ["MTT", "Re-Entry"], rebuy_cost: 5 };
+const MTT = { type: "MTT", flags: [] };
+const REENTRY = { type: "MTT", flags: ["Re-Entry"], rebuy_cost: 5 };
 
 /** @param {Record<string, unknown>} change */
 function parseChanged(change) {

@@ -101,7 +101,7 @@ async function viewFinished(tournamentId) {
   await writeTournamentSummary(tournamentId, {
     ...finishedSummary(tournamentId),
     type: "MTT",
-    flags: ["MTT"],
+    flags: [],
   });
   const manager = createMttManager({ games: new Map() });
   try {
@@ -155,7 +155,7 @@ describe("mtt recovery", () => {
       fee_amount: 0,
       initial_stack: 5000,
       type: "MTT",
-      flags: ["MTT"],
+      flags: [],
       speed: { type: "sEmI-tUrBo", round_time: 15 },
       prize_pool: 10,
       player_count: 2,
@@ -232,7 +232,7 @@ describe("mtt recovery", () => {
       fee_amount: 0,
       initial_stack: 5000,
       type: "MTT",
-      flags: ["MTT", "Re-Entry"],
+      flags: ["Re-Entry"],
       speed: { type: "unknown", round_time: 900 },
       prize_pool: 30,
       player_count: 3,

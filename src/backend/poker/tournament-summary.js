@@ -1,6 +1,6 @@
 /**
  * Tournament Summary (OTS format) generation
- * Follows the Open Tournament Summary specification v1.1.3
+ * Follows the Open Tournament Summary specification v1.1.5
  * https://ts-specs.handhistory.org/
  */
 
@@ -56,6 +56,8 @@ import { calculatePrizePool } from "../mtt-rebuy-policy.js";
  * @typedef {object} OTSSummary
  * @property {string} spec_version
  * @property {string} site_name
+ * @property {string} network_name
+ * @property {string} internal_version
  * @property {string} tournament_number
  * @property {string} tournament_name
  * @property {string} start_date_utc
@@ -129,6 +131,8 @@ function buildSummary(input) {
   const summary = {
     spec_version: "1.1.5",
     site_name: "Pluton Poker",
+    network_name: "Pluton Poker",
+    internal_version: "1.1.5",
     tournament_number: input.tournamentNumber,
     tournament_name: input.tournamentName,
     start_date_utc: input.startDateUtc,
@@ -319,7 +323,7 @@ function buildManagedTournamentSummary(tournament) {
     prizePool,
     initialStack: tournament.initialStack,
     type: "MTT",
-    flags: rebuysEnabled ? ["MTT", "Re-Entry"] : ["MTT"],
+    flags: rebuysEnabled ? ["Re-Entry"] : [],
     roundTimeTicks: tournament.levelDurationTicks,
     speed: tournament.speed,
     playerCount,
