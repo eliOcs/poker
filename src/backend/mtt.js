@@ -1,16 +1,13 @@
-import * as PokerGame from "./poker/game.js";
 import { TIMER_INTERVAL } from "./poker/game-constants.js";
 import { startBreak, tickClock } from "./poker/tournament-clock.js";
 import { normalizeTournamentName } from "./mtt-metadata.js";
 import {
-  applyTournamentStateToTable,
   isHandSettled,
   isTableReadyForNextHand,
   syncWaitingTableState,
   getOpenTables,
   getPopulatedOpenTables,
   clearTableWinner,
-  resetClosedTable,
   canStartPendingBreak,
   canCoordinateTournament,
 } from "./mtt-table-state.js";
@@ -18,18 +15,14 @@ import { finishTournament } from "./mtt-finish.js";
 import { recoverFinishedMttFromSummary } from "./mtt-recovery.js";
 import { buildTournamentView } from "./mtt-view.js";
 import {
-  getActiveSeatIndexes,
   getEntrantSeat,
   getEntrantSeatContext,
   getSeatedContenders,
   getWaitingEntrants,
-  movePlayer,
 } from "./mtt-seating.js";
 import { rebalanceTournament } from "./mtt-reconciliation.js";
-import {
-  allocateManagedTableIdentity,
-  renameManagedFinalTable,
-} from "./mtt-table-names.js";
+import { renameManagedFinalTable } from "./mtt-table-names.js";
+import { createManagedTable, mergeIntoFinalTable } from "./mtt-tables.js";
 import { addTournamentEntrant, showEntrantAs } from "./mtt-registration.js";
 import { createStartingTables } from "./mtt-start.js";
 import { recalculateMttSchedule } from "./mtt-schedule.js";
@@ -307,84 +300,6 @@ export function createMttManager({
 
   /**
    * @param {ManagedTournament} tournament
-   * @param {{ finalTable: boolean }} options
-   * @returns {{ table: ManagedTable, game: Game }}
-   */
-  function createManagedTable(tournament, options) {
-    const { tableName, createdOrder } = allocateManagedTableIdentity(
-      tournament,
-      options,
-    );
-    const game = PokerGame.createMttTable({
-      seats: tournament.tableSize,
-      buyIn: tournament.buyIn,
-      tournamentId: tournament.id,
-      tournamentName: tournament.name,
-      tableName,
-      startTime: tournament.startedAt,
-      level: tournament.level,
-      speed: tournament.speed,
-      schedule: tournament,
-    });
-
-    applyTournamentStateToTable(tournament, game);
-    const table = {
-      tableId: game.id,
-      tableName,
-      createdOrder,
-      // Tables are only created once the tournament has started.
-      createdAt: /** @type {string} */ (tournament.startedAt),
-    };
-    tournament.tables.push(table);
-    games.set(game.id, game);
-    return { table, game };
-  }
-
-  /**
-   * @param {ManagedTournament} tournament
-   * @param {Array<{ table: ManagedTable, game: Game, activePlayers: number }>} populatedTables
-   * @param {Array<{ table: ManagedTable, game: Game, activePlayers: number }>} openTables
-   * @param {Set<string>} changedTables
-   * @param {import('./mtt-seating.js').PlayerMovedEvent[]} playerMoves
-   */
-  function mergeIntoFinalTable(
-    tournament,
-    populatedTables,
-    openTables,
-    changedTables,
-    playerMoves,
-  ) {
-    const { game: finalGame } = createManagedTable(tournament, {
-      finalTable: true,
-    });
-    changedTables.add(finalGame.id);
-
-    const tablesInMoveOrder = [...populatedTables].sort(
-      (a, b) => a.table.createdOrder - b.table.createdOrder,
-    );
-
-    for (const entry of tablesInMoveOrder) {
-      const activeSeatIndexes = getActiveSeatIndexes(entry.game).sort(
-        (a, b) => a - b,
-      );
-      for (const seatIndex of activeSeatIndexes) {
-        playerMoves.push(
-          movePlayer(tournament, entry.game, seatIndex, finalGame),
-        );
-      }
-    }
-
-    for (const entry of openTables) {
-      changedTables.add(entry.game.id);
-      entry.table.closedAt = now();
-      clearTableWinner(entry.game);
-      resetClosedTable(entry.game);
-      applyTournamentStateToTable(tournament, entry.game);
-    }
-  }
-
-  /**
-   * @param {ManagedTournament} tournament
    * @param {Iterable<string>} tableIds
    */
   function syncTables(tournament, tableIds) {
@@ -463,18 +378,18 @@ export function createMttManager({
       now,
       {
         createRegularTable: () =>
-          createManagedTable(tournament, { finalTable: false }),
+          createManagedTable(tournament, games, { finalTable: false }),
         renameFinalTable: ({ table, game }) => {
           renameManagedFinalTable(tournament, table, game);
         },
         mergeIntoFinalTable: (populatedTables, openTables, changedTables) => {
-          mergeIntoFinalTable(
-            tournament,
+          mergeIntoFinalTable(tournament, games, {
             populatedTables,
             openTables,
             changedTables,
             playerMoves,
-          );
+            now,
+          });
         },
       },
       playerMoves,
@@ -700,7 +615,7 @@ export function createMttManager({
       tournament.startedAt = now();
       const createdTableIds = createStartingTables(
         tournament,
-        (options) => createManagedTable(tournament, options),
+        (options) => createManagedTable(tournament, games, options),
         ensureTableTick,
       );
       startTicking(tournament);
