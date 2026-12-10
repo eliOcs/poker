@@ -157,7 +157,7 @@ describe("mtt recovery", () => {
       initial_stack: 5000,
       type: "MTT",
       flags: [],
-      speed: { type: "sEmI-tUrBo", round_time: 15 },
+      speed: { type: "sEmI-tUrBo", round_time: 900 },
       prize_pool: 10,
       player_count: 2,
       tournament_finishes_and_winnings: [
