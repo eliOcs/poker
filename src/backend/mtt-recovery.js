@@ -24,6 +24,7 @@ import { calculateMttSchedule } from "./mtt-schedule.js";
  * @property {number} tableSize
  * @property {number} handNumber
  * @property {string} lastPlayedAt
+ * @property {import('./poker/types.js').Cents} lastBigBlind
  */
 
 /**
@@ -53,6 +54,7 @@ function recoverTable(tableId) {
     tableSize: lastHand.table_size,
     handNumber: lastHand.handNumber,
     lastPlayedAt: start_date_utc,
+    lastBigBlind: lastHand.big_blind_amount,
   };
 }
 
@@ -121,6 +123,25 @@ function findPlayerLatestTable(tournamentId, playerId, tableById) {
   );
   const { tableId } = /** @type {Store.PlayerTableLink} */ (latestLink);
   return /** @type {RecoveredTable} */ (tableById.get(tableId));
+}
+
+/**
+ * The level the tournament's last hand was played at: the last one whose big
+ * blind it reached.
+ * @param {RecoveredTable[]} tables - at least one
+ * @param {import('../shared/tournament.js').BlindLevel[]} blindLevels
+ * @returns {number}
+ */
+function recoverFinalLevel(tables, blindLevels) {
+  const [lastTable] = /** @type {[RecoveredTable]} */ (
+    tables.toSorted((a, b) => b.lastPlayedAt.localeCompare(a.lastPlayedAt))
+  );
+  // Every schedule opens with the same blinds, so the first level is reached.
+  const finalLevel =
+    /** @type {import('../shared/tournament.js').BlindLevel} */ (
+      blindLevels.findLast(({ big }) => big <= lastTable.lastBigBlind)
+    );
+  return finalLevel.level;
 }
 
 /**
@@ -226,7 +247,7 @@ export function recoverFinishedMttFromSummary(tournamentId) {
     maxRebuys,
     entryPeriodLevels: DEFAULT_ENTRY_PERIOD_LEVELS,
     entryPeriodOpen: false,
-    level: 1,
+    level: recoverFinalLevel(tables, schedule.blindLevels),
     levelTicks: ticks(0),
     breakPhase: { kind: "none" },
     pendingRebalance: false,

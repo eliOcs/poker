@@ -16,11 +16,19 @@ import { finishedSummary } from "./finished-summary.js";
 
 let testDataDir;
 
-/** @param {string[]} playerIds */
-function blindsThenFolds([small, big, ...others]) {
+/**
+ * @param {string[]} playerIds
+ * @param {{ small: number, big: number }} blinds
+ */
+function blindsThenFolds([small, big, ...others], blinds) {
   return [
-    { action_number: 1, player_id: small, action: "Post SB", amount: 0.25 },
-    { action_number: 2, player_id: big, action: "Post BB", amount: 0.5 },
+    {
+      action_number: 1,
+      player_id: small,
+      action: "Post SB",
+      amount: blinds.small,
+    },
+    { action_number: 2, player_id: big, action: "Post BB", amount: blinds.big },
     ...[...others, small].map((playerId, index) => ({
       action_number: index + 3,
       player_id: playerId,
@@ -34,12 +42,14 @@ function blindsThenFolds([small, big, ...others]) {
  * @param {string} tableId
  * @param {string[]} playerIds
  * @param {Record<string, unknown>} [change]
+ * @param {{ small: number, big: number }} [blinds] - in dollars
  */
 async function writeTournamentTable(
   tournamentId,
   tableId,
   playerIds,
   change = {},
+  blinds = { small: 25, big: 50 },
 ) {
   const hand = {
     spec_version: "1.4.7",
@@ -51,22 +61,28 @@ async function writeTournamentTable(
     table_name: "Final Table",
     table_size: 6,
     dealer_seat: 1,
-    small_blind_amount: 0.25,
-    big_blind_amount: 0.5,
+    small_blind_amount: blinds.small,
+    big_blind_amount: blinds.big,
     ante_amount: 0,
     players: playerIds.map((id, index) => ({
       id,
       seat: index + 1,
       name: id,
-      starting_stack: 50,
+      starting_stack: 5000,
     })),
-    rounds: [{ id: 1, street: "Preflop", actions: blindsThenFolds(playerIds) }],
+    rounds: [
+      { id: 1, street: "Preflop", actions: blindsThenFolds(playerIds, blinds) },
+    ],
     pots: [
       {
         number: 0,
-        amount: 0.75,
+        amount: blinds.small + blinds.big,
         player_wins: [
-          { player_id: playerIds[1], win_amount: 0.75, contributed_rake: 0 },
+          {
+            player_id: playerIds[1],
+            win_amount: blinds.small + blinds.big,
+            contributed_rake: 0,
+          },
         ],
       },
     ],
@@ -277,6 +293,23 @@ describe("mtt recovery", () => {
     assert.equal(view.standings[2].netWinnings, -1_000);
 
     manager.close();
+  });
+
+  it("rebuilds the level of the tournament's last hand", async () => {
+    await writeTournamentTable("mtt-level", "early", ["p1", "p2"], {
+      start_date_utc: "2026-04-01T12:20:00.000Z",
+    });
+    await writeTournamentTable(
+      "mtt-level",
+      "final",
+      ["p1", "p2"],
+      {},
+      { small: 75, big: 150 },
+    );
+
+    const view = await viewFinished("mtt-level");
+
+    assert.equal(view.level, 3);
   });
 
   it("refuses to rebuild a tournament whose table numbers its hands wrongly", async () => {
