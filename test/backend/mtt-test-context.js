@@ -134,24 +134,36 @@ export function createMttContext() {
       ctx.tournamentBroadcasts = [];
       ctx.playerMoves = [];
       ctx.tickCount = 0;
-      ctx.manager = createMttManager({
-        games: ctx.games,
-        broadcastTableState: (tableId) => ctx.tableBroadcasts.push(tableId),
-        broadcastTournamentState: (tournamentId, playerMoves = []) => {
-          ctx.tournamentBroadcasts.push(tournamentId);
-          ctx.playerMoves.push(...playerMoves);
-        },
-        ensureTableTick: () => {},
-        now: () =>
-          `2026-03-14T00:00:${String(ctx.tickCount++).padStart(2, "0")}.000Z`,
-        setIntervalFn: () => ({ unref() {} }),
-        clearIntervalFn: () => {},
-      });
+      ctx.manager = createManager();
+    },
+    /**
+     * Starts a new manager as a server that crashed would, from what the
+     * tournaments saved as they changed.
+     */
+    restart() {
+      ctx.games = new Map();
+      ctx.manager = createManager();
     },
     teardown() {
       ctx.manager.close();
       Store.close();
     },
   };
+
+  function createManager() {
+    return createMttManager({
+      games: ctx.games,
+      broadcastTableState: (tableId) => ctx.tableBroadcasts.push(tableId),
+      broadcastTournamentState: (tournamentId, playerMoves = []) => {
+        ctx.tournamentBroadcasts.push(tournamentId);
+        ctx.playerMoves.push(...playerMoves);
+      },
+      ensureTableTick: () => {},
+      now: () =>
+        `2026-03-14T00:00:${String(ctx.tickCount++).padStart(2, "0")}.000Z`,
+      setIntervalFn: () => ({ unref() {} }),
+      clearIntervalFn: () => {},
+    });
+  }
   return ctx;
 }

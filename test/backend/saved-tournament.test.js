@@ -4,7 +4,6 @@ import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Store from "../../src/backend/store.js";
-import { createMttManager } from "../../src/backend/mtt.js";
 import { getAvatarRevision } from "../../src/backend/avatar.js";
 import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
 import { createMttContext, createUser } from "./mtt-test-context.js";
@@ -26,20 +25,6 @@ describe("saved tournament", () => {
     restoreDataDir();
     await rm(dataDir, { recursive: true, force: true });
   });
-
-  /** The manager a restarted server makes, which holds nothing yet. */
-  function restart() {
-    const manager = createMttManager({
-      games: new Map(),
-      setIntervalFn: /** @type {typeof setInterval} */ (
-        /** @type {unknown} */ (() => ({ unref() {} }))
-      ),
-      clearIntervalFn: () => {},
-    });
-    ctx.manager.close();
-    ctx.manager = manager;
-    return manager;
-  }
 
   function createTournament() {
     return ctx.manager.createTournament({
@@ -70,14 +55,14 @@ describe("saved tournament", () => {
     for (const change of changes) {
       change();
       const before = lobby(tournamentId);
-      restart();
+      ctx.restart();
       assert.deepEqual(lobby(tournamentId), before);
     }
   });
 
   it("takes registrations and starts a tournament brought back from its save", () => {
     const tournamentId = createTournament();
-    restart();
+    ctx.restart();
 
     ctx.manager.registerPlayer(tournamentId, createUser("p2", "Bob"));
     ctx.manager.startTournament(tournamentId, "owner");
@@ -91,7 +76,7 @@ describe("saved tournament", () => {
     ctx.manager.registerPlayer(tournamentId, createUser("p2", "Bob"));
     ctx.manager.startTournament(tournamentId, "owner");
 
-    restart();
+    ctx.restart();
 
     assert.equal(lobby(tournamentId), undefined);
   });
@@ -105,7 +90,7 @@ describe("saved tournament", () => {
     Store.saveUser(createUser("owner", "Olivia"));
     Store.saveUser(createUser("p2", "Robert"));
 
-    restart();
+    ctx.restart();
 
     const view = lobby(tournamentId);
     assert.equal(view?.owner.name, "Olivia");
@@ -128,7 +113,7 @@ describe("saved tournament", () => {
       settings: { volume: 0.75, vibration: true, avatar: DEFAULT_AVATAR },
     });
 
-    restart();
+    ctx.restart();
 
     assert.equal(
       lobby(tournamentId)?.entrants[0]?.avatarRevision,
