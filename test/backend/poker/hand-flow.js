@@ -42,10 +42,7 @@ describe("hand flow", () => {
     });
 
     it("should reset board", () => {
-      game.board.cards = [
-        { rank: "ace", suit: "spades" },
-        { rank: "king", suit: "hearts" },
-      ];
+      game.board.cards = ["As", "Kh"];
 
       Actions.startHand(game);
 
@@ -156,11 +153,7 @@ describe("hand flow", () => {
 
   describe("dealTurn", () => {
     it("should deal one card to board", () => {
-      game.board.cards = [
-        { rank: "ace", suit: "spades" },
-        { rank: "king", suit: "hearts" },
-        { rank: "queen", suit: "diamonds" },
-      ];
+      game.board.cards = ["As", "Kh", "Qd"];
 
       const gen = Actions.dealTurn(game);
       gen.next();
@@ -171,12 +164,7 @@ describe("hand flow", () => {
 
   describe("dealRiver", () => {
     it("should deal one card to board", () => {
-      game.board.cards = [
-        { rank: "ace", suit: "spades" },
-        { rank: "king", suit: "hearts" },
-        { rank: "queen", suit: "diamonds" },
-        { rank: "jack", suit: "clubs" },
-      ];
+      game.board.cards = ["As", "Kh", "Qd", "Jc"];
 
       const gen = Actions.dealRiver(game);
       gen.next();
