@@ -20,6 +20,26 @@ function getNextTableCreatedOrder(tournament) {
 }
 
 /**
+ * Regular tables are numbered as they open, and a final table that keeps its
+ * name opened after all of them.
+ * @param {{ tableName: string }} a
+ * @param {{ tableName: string }} b
+ * @returns {number}
+ */
+export function compareTableOpening(a, b) {
+  return getOpeningRank(a.tableName) - getOpeningRank(b.tableName);
+}
+
+/**
+ * @param {string} tableName
+ * @returns {number}
+ */
+function getOpeningRank(tableName) {
+  const match = REGULAR_TABLE_NAME.exec(tableName);
+  return match ? Number(match[1]) : Number.MAX_SAFE_INTEGER;
+}
+
+/**
  * @param {ManagedTournament} tournament
  * @returns {string}
  */

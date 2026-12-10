@@ -326,6 +326,26 @@ describe("mtt recovery", () => {
     assert.equal(view.level, 3);
   });
 
+  it("lists rebuilt tables in the order they opened", async () => {
+    for (const [tableId, tableName, lastPlayedAt] of [
+      ["c", "Table 10", "2026-04-01T12:10:00.000Z"],
+      ["b", "Final Table", "2026-04-01T12:20:00.000Z"],
+      ["a", "Table 2", "2026-04-01T12:30:00.000Z"],
+    ]) {
+      await writeTournamentTable("mtt-order", tableId, ["p1", "p2"], {
+        table_name: tableName,
+        start_date_utc: lastPlayedAt,
+      });
+    }
+
+    const view = await viewFinished("mtt-order");
+
+    assert.deepEqual(
+      view.tables.map((table) => table.tableName),
+      ["Table 2", "Table 10", "Final Table"],
+    );
+  });
+
   it("refuses to rebuild a tournament whose table numbers its hands wrongly", async () => {
     await writeTournamentTable("mtt-bad", "table789", ["p1", "p2"], {
       game_number: "table789-x",

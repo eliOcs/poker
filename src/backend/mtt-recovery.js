@@ -6,6 +6,7 @@ import { DEFAULT_ENTRY_PERIOD_LEVELS } from "./mtt-entry-policy.js";
 import { DEFAULT_MAX_REBUYS } from "./mtt-rebuy-policy.js";
 import * as Store from "./store.js";
 import { getUserAvatarRevision } from "./avatar.js";
+import { compareTableOpening } from "./mtt-table-names.js";
 import * as Tournament from "../shared/tournament.js";
 import { ticks } from "../shared/duration.js";
 import { calculateMttSchedule } from "./mtt-schedule.js";
@@ -194,21 +195,18 @@ function recoverEntrants(summary, tables, tournamentId, rebuysByPlayer) {
 
 /**
  * @param {RecoveredTable[]} tables
- * @param {string} endedAt
+ * @param {ParsedTournamentSummary} summary
  * @returns {ManagedTable[]}
  */
-function recoverManagedTables(tables, endedAt) {
-  return tables
-    .slice()
-    .sort((a, b) => a.lastPlayedAt.localeCompare(b.lastPlayedAt))
-    .map((table, index) => ({
-      tableId: table.tableId,
-      tableName: table.tableName,
-      createdOrder: index,
-      createdAt: table.lastPlayedAt,
-      closedAt: endedAt,
-      handNumber: table.handNumber,
-    }));
+function recoverManagedTables(tables, summary) {
+  return tables.toSorted(compareTableOpening).map((table, index) => ({
+    tableId: table.tableId,
+    tableName: table.tableName,
+    createdOrder: index,
+    createdAt: summary.start_date_utc,
+    closedAt: summary.end_date_utc,
+    handNumber: table.handNumber,
+  }));
 }
 
 /**
@@ -260,7 +258,7 @@ export function recoverFinishedMttFromSummary(tournamentId) {
     startedAt: summary.start_date_utc,
     endedAt: summary.end_date_utc,
     entrants: new Map(entrants.map((entrant) => [entrant.playerId, entrant])),
-    tables: recoverManagedTables(tables, summary.end_date_utc),
+    tables: recoverManagedTables(tables, summary),
     nextRegistrationOrder: entrants.length,
   };
 }
