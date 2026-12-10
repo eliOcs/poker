@@ -321,14 +321,16 @@ describe("mtt-manager reconciliation", () => {
       if (!seat.empty && seat.player.id === "p2") seat.stack = 0;
     }
 
+    const summaryWriteFailed = () =>
+      errors.mock.calls.some((call) =>
+        String(call.arguments[0]).includes("mtt summary write failed"),
+      );
+
     ctx.manager.handleHandFinalized(table);
-    for (let i = 0; i < 100 && errors.mock.callCount() === 0; i += 1) {
+    for (let i = 0; i < 100 && !summaryWriteFailed(); i += 1) {
       await delay(10);
     }
 
-    assert.match(
-      String(errors.mock.calls[0]?.arguments[0]),
-      /mtt summary write failed/,
-    );
+    assert.ok(summaryWriteFailed());
   });
 });

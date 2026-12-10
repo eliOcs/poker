@@ -30,7 +30,7 @@ import {
   allocateManagedTableIdentity,
   renameManagedFinalTable,
 } from "./mtt-table-names.js";
-import { addTournamentEntrant } from "./mtt-registration.js";
+import { addTournamentEntrant, showEntrantAs } from "./mtt-registration.js";
 import { createStartingTables } from "./mtt-start.js";
 import { recalculateMttSchedule } from "./mtt-schedule.js";
 import { createManagedTournament } from "./mtt-creation.js";
@@ -48,8 +48,12 @@ import {
   callRebuyClock,
   tickRebuyDecisionClocks,
 } from "./mtt-rebuy-clock.js";
-import { getUserAvatarRevision } from "./avatar.js";
 import { createInactiveTournamentEvictor } from "./mtt-eviction.js";
+import {
+  deleteSavedTournament,
+  loadSavedTournament,
+  saveTournament,
+} from "./saved-tournament.js";
 
 /**
  * @typedef {import('./user.js').User} User
@@ -201,11 +205,23 @@ export function createMttManager({
   const evictInactiveTournaments = createInactiveTournamentEvictor();
 
   /**
+   * The tournament, from memory or else from its save, and kept in memory.
+   * @param {string} tournamentId
+   * @returns {ManagedTournament | undefined}
+   */
+  function findTournament(tournamentId) {
+    const tournament =
+      tournaments.get(tournamentId) ?? loadSavedTournament(tournamentId);
+    if (tournament) tournaments.set(tournamentId, tournament);
+    return tournament;
+  }
+
+  /**
    * @param {string} tournamentId
    * @returns {ManagedTournament}
    */
   function requireTournament(tournamentId) {
-    const tournament = tournaments.get(tournamentId);
+    const tournament = findTournament(tournamentId);
     if (!tournament) {
       throw new Error("tournament not found");
     }
@@ -217,7 +233,7 @@ export function createMttManager({
    * @returns {ManagedTournament | undefined}
    */
   function findTournamentViewState(tournamentId) {
-    const tournament = tournaments.get(tournamentId);
+    const tournament = findTournament(tournamentId);
     if (tournament) return tournament;
 
     const recoveredTournament = recoverFinishedMttFromSummary(tournamentId);
@@ -568,6 +584,7 @@ export function createMttManager({
         broadcastAllOpenTables: true,
       });
     } else {
+      saveTournament(tournament);
       broadcastTournamentState(tournament.id);
     }
     return buildTournamentView(tournament, games, user.id);
@@ -604,9 +621,7 @@ export function createMttManager({
      * @param {string} tournamentId
      * @returns {ManagedTournament|undefined}
      */
-    getTournament(tournamentId) {
-      return tournaments.get(tournamentId);
-    },
+    getTournament: findTournament,
 
     registerPlayer,
 
@@ -626,6 +641,7 @@ export function createMttManager({
       }
 
       tournament.name = normalizeTournamentName(name);
+      if (tournament.status === "registration") saveTournament(tournament);
       for (const table of tournament.tables) {
         const game = /** @type {Game} */ (games.get(table.tableId));
         /** @type {NonNullable<Game["tournament"]>} */ (game.tournament).name =
@@ -656,6 +672,7 @@ export function createMttManager({
 
       tournament.entrants.delete(playerId);
       recalculateMttSchedule(tournament);
+      saveTournament(tournament);
       broadcastTournamentState(tournament.id);
       return buildTournamentView(tournament, games, actorId);
     },
@@ -678,6 +695,7 @@ export function createMttManager({
       }
 
       tournament.status = "running";
+      deleteSavedTournament(tournament.id);
       tournament.entryPeriodOpen = tournament.entryPeriodLevels > 0;
       tournament.startedAt = now();
       const createdTableIds = createStartingTables(
@@ -723,10 +741,7 @@ export function createMttManager({
           tournament.ownerName = user.name;
         }
         if (entrant) {
-          entrant.name = user.name;
-          const avatarRevision = getUserAvatarRevision(user);
-          if (avatarRevision) entrant.avatarRevision = avatarRevision;
-          else delete entrant.avatarRevision;
+          showEntrantAs(entrant, user);
           syncEntrantToTable(entrant);
         }
         broadcastTournamentState(tournament.id);

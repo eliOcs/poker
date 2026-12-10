@@ -27,3 +27,14 @@ export function addTournamentEntrant(tournament, user) {
   });
   tournament.nextRegistrationOrder += 1;
 }
+
+/**
+ * @param {import('./mtt.js').TournamentEntrant} entrant
+ * @param {import('./user.js').User} user
+ */
+export function showEntrantAs(entrant, user) {
+  entrant.name = user.name;
+  const avatarRevision = getUserAvatarRevision(user);
+  if (avatarRevision) entrant.avatarRevision = avatarRevision;
+  else delete entrant.avatarRevision;
+}

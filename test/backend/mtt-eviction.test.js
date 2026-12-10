@@ -123,21 +123,29 @@ describe("mtt eviction", () => {
     assert.deepEqual(sweep(START + 3 * ONE_HOUR_MS), [tournamentId]);
   });
 
-  it("keeps the tournaments still in registration or running", () => {
-    const pending = createTournament("first");
-    const running = createTournament("second");
-    ctx.manager.startTournament(running, "second");
+  it("keeps a running tournament", () => {
+    const tournamentId = createTournament("owner");
+    ctx.manager.startTournament(tournamentId, "owner");
 
     sweep(START);
 
     assert.deepEqual(sweep(START + 2 * ONE_HOUR_MS), []);
     assert.equal(
-      ctx.manager.findTournamentView(pending, "first")?.status,
-      "registration",
-    );
-    assert.equal(
-      ctx.manager.findTournamentView(running, "second")?.status,
+      ctx.manager.findTournamentView(tournamentId, "owner")?.status,
       "running",
+    );
+  });
+
+  it("drops a tournament in registration an hour after anyone last watched it, then brings it back from its save", () => {
+    const tournamentId = createTournament("owner");
+    const lobby = ctx.manager.findTournamentView(tournamentId, "owner");
+
+    sweep(START);
+
+    assert.deepEqual(sweep(START + ONE_HOUR_MS), [tournamentId]);
+    assert.deepEqual(
+      ctx.manager.findTournamentView(tournamentId, "owner"),
+      lobby,
     );
   });
 });

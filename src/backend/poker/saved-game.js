@@ -29,9 +29,9 @@ export const SAVED_GAME_VERSION = 1;
 /** Timers and the open hand log belong to the process that made them. */
 const PROCESS_KEYS = new Set(["tickTimer", "turnTimer", "handLog"]);
 
-const cents = z.int().min(0);
-const count = z.int().min(0);
-const tickCount = count.transform(ticks);
+export const cents = z.int().min(0);
+export const count = z.int().min(0);
+export const tickCount = count.transform(ticks);
 const SeatIndex = z.int().min(0).transform(seatIndex);
 
 /**
@@ -93,7 +93,7 @@ const SavedSeat = z.discriminatedUnion("empty", [
     })),
 ]);
 
-const BreakPhase = z.discriminatedUnion("kind", [
+export const BreakPhase = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal(["none", "pending"]) }),
   z.object({ kind: z.literal("on"), elapsedTicks: tickCount }),
 ]);
@@ -107,7 +107,7 @@ function breakPhaseSavedAsFlags({ onBreak, pendingBreak, breakTicks }) {
   return { kind: pendingBreak ? "pending" : "none" };
 }
 
-const Blinds = z.object({ ante: cents, small: cents, big: cents });
+export const Blinds = z.object({ ante: cents, small: cents, big: cents });
 
 const SitAndGoState = z
   .object({
@@ -231,14 +231,13 @@ function snapshotGame(game) {
 }
 
 /**
- * Replaces the table's save with a snapshot. The previous save goes first:
- * should the write fail, the table is lost, and logged as missing when it is
- * next asked for, rather than restored as it was some hands before.
- * @param {Id} gameId
+ * Replaces a save with a snapshot. The previous save goes first: should the
+ * write fail, what it saved is lost, and logged as missing when it is next
+ * asked for, rather than restored as it was some time before.
+ * @param {string} filePath
  * @param {string} snapshot
  */
-function writeSavedGame(gameId, snapshot) {
-  const filePath = savedGamePath(gameId);
+export function replaceSave(filePath, snapshot) {
   rmSync(filePath, { force: true });
   mkdirSync(getDataDir(), { recursive: true });
   writeFileSync(`${filePath}.tmp`, snapshot, "utf8");
@@ -248,7 +247,7 @@ function writeSavedGame(gameId, snapshot) {
 /** @param {Game} game */
 export function saveGame(game) {
   const snapshot = snapshotGame(game);
-  if (snapshot) writeSavedGame(game.id, snapshot);
+  if (snapshot) replaceSave(savedGamePath(game.id), snapshot);
 }
 
 /**
@@ -299,8 +298,8 @@ export function resaveGame(game, change) {
     const saved = readSavedGame(game.id);
     if (!saved) return;
     change(saved);
-    writeSavedGame(
-      game.id,
+    replaceSave(
+      savedGamePath(game.id),
       JSON.stringify({ version: SAVED_GAME_VERSION, game: saved }),
     );
   } catch (err) {

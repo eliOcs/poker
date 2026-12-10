@@ -10,12 +10,12 @@ import * as logger from "./logger.js";
  */
 
 /**
- * A finished tournament is rebuilt from its summary when it is asked for
- * again, so it can leave memory.
+ * A tournament in registration comes back from its save and a finished one
+ * from its summary when asked for again, so only a running one must stay.
  * @param {ManagedTournament} tournament
  */
 function canEvictTournament(tournament) {
-  return tournament.status === "finished";
+  return tournament.status !== "running";
 }
 
 /**

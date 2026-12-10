@@ -86,6 +86,7 @@ Start.
 | `data/<id>.ohh`          | Every hand at a table, appended as it finishes                  | Open format, append-only, one file per table. This is the system of record for play |
 | `data/<id>.ots`          | Tournament summaries                                            | Open format for results                                                             |
 | `data/<id>.game.json`    | A table's state between hands                                   | Restores live games after a restart; never the record of play                       |
+| `data/<id>.mtt.json`     | An MTT still in registration                                    | Restores it after a restart or eviction                                             |
 
 `DATA_DIR` sets the directory; production mounts it from a dedicated EBS volume
 (see [infrastructure](../../doc/infrastructure.md)).
@@ -115,9 +116,12 @@ parses the table with a schema that leaves out
 what a table between hands never holds. Saves load forward only: a rollback
 past a change to the save format refuses the saves written since. A running Sit & Go's
 profile results rank its players from its save. Signing a guest in moves its seats in the saves too, even in the middle of a hand.
-Finished MTTs are rebuilt from their OTS summary for viewing, so once nobody
-has watched one for the inactivity period it leaves memory with its tables
-(`mtt-eviction.js`). A running MTT is not restored after a restart.
+An MTT in registration is saved whole (`saved-tournament.js`) on every change
+to it and loaded from its save when it is next asked for, with its players'
+current names and avatars; its save goes when it starts. Finished MTTs are
+rebuilt from their OTS summary for viewing. Either kind leaves memory, a
+finished one with its tables, once nobody has watched it for the inactivity
+period (`mtt-eviction.js`). A running MTT is not restored after a restart.
 
 ## Tournaments
 
