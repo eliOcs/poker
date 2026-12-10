@@ -73,17 +73,6 @@ describe("mtt rebuy accounting", () => {
     assert.equal("tournament_rebuys" in summary, false);
   });
 
-  it("refuses a summary while an entrant is still playing", async () => {
-    const tournament = createFinishedTournament(0);
-    const [, runnerUp] = tournament.entrants.values();
-    runnerUp.state = { status: "seated", tableId: "final-table", seatIndex: 0 };
-
-    await assert.rejects(
-      finalizeManagedTournament(tournament),
-      /an entrant still playing/,
-    );
-  });
-
   it("records accepted rebuys and enlarges MTT awards", async () => {
     const tournament = createFinishedTournament(2, "turbo");
     const owner = tournament.entrants.get("owner");

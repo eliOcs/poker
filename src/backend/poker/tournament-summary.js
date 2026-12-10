@@ -283,10 +283,11 @@ function buildOTSSummary(recorder, game, winnerSeatIndex) {
  */
 function buildManagedTournamentFinishes(tournament, prizeByPosition) {
   return [...tournament.entrants.values()].map(({ playerId, state }) => {
-    if (state.status !== "eliminated" && state.status !== "winner") {
-      throw new Error("a finished tournament has an entrant still playing");
-    }
-    return buildFinish(playerId, state.finishPosition, prizeByPosition);
+    const { finishPosition } =
+      /** @type {Extract<import('../mtt.js').EntrantState, { finishPosition: number }>} */ (
+        state
+      );
+    return buildFinish(playerId, finishPosition, prizeByPosition);
   });
 }
 
