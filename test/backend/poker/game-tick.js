@@ -314,7 +314,7 @@ describe("game-tick", () => {
 
   describe("runout tick", () => {
     it("deals the next street after the runout delay", () => {
-      game.runout = { active: true, delayTicks: RUNOUT_DELAY_TICKS };
+      game.runout = { delayTicks: RUNOUT_DELAY_TICKS };
       delete game.hand.turn;
 
       for (let tickNumber = 1; tickNumber < RUNOUT_DELAY_TICKS; tickNumber++) {
@@ -325,7 +325,7 @@ describe("game-tick", () => {
     });
 
     it("should trigger dealNextStreet when delay reaches 0", () => {
-      game.runout = { active: true, delayTicks: 1 };
+      game.runout = { delayTicks: 1 };
       delete game.hand.turn;
 
       const result = tick(game);
@@ -335,7 +335,7 @@ describe("game-tick", () => {
     });
 
     it("should not trigger dealNextStreet when delay is above 0", () => {
-      game.runout = { active: true, delayTicks: 2 };
+      game.runout = { delayTicks: 2 };
       delete game.hand.turn;
 
       const result = tick(game);
@@ -344,8 +344,8 @@ describe("game-tick", () => {
       assert.strictEqual(tick(game).dealNextStreet, true);
     });
 
-    it("should not process runout when not active", () => {
-      game.runout = null;
+    it("deals no street without a runout", () => {
+      delete game.runout;
       delete game.hand.turn;
 
       const result = tick(game);
@@ -353,16 +353,16 @@ describe("game-tick", () => {
       assert.strictEqual(result.dealNextStreet, false);
     });
 
-    it("shouldTickBeRunning returns true when runout is active", () => {
-      game.runout = { active: true, delayTicks: 2 };
+    it("shouldTickBeRunning returns true during a runout", () => {
+      game.runout = { delayTicks: 2 };
       game.countdown = null;
       delete game.hand.turn;
 
       assert.strictEqual(shouldTickBeRunning(game), true);
     });
 
-    it("shouldTickBeRunning returns false when runout is inactive", () => {
-      game.runout = { active: false, delayTicks: 2 };
+    it("shouldTickBeRunning returns false without a runout", () => {
+      delete game.runout;
       game.countdown = null;
       delete game.hand.turn;
 

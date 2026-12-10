@@ -213,7 +213,7 @@ export function processGameFlow(game) {
     return;
   }
 
-  game.collectingBets = { active: false, delayTicks: 1 };
+  game.collectingBets = { kind: "queued" };
   return;
 }
 
@@ -232,7 +232,7 @@ export function finishCollectBets(game) {
   }
 
   if (Betting.countPlayersWhoCanAct(game) <= 1) {
-    game.runout = { active: true, delayTicks: RUNOUT_DELAY_TICKS };
+    game.runout = { delayTicks: RUNOUT_DELAY_TICKS };
     return;
   }
 
@@ -258,6 +258,6 @@ export function dealRunoutStreet(game) {
   HandHistory.recordStreet(game.id, handler.next, handler.getCards(game));
   game.hand.phase = handler.next;
 
-  game.runout = { active: true, delayTicks: RUNOUT_DELAY_TICKS };
+  game.runout = { delayTicks: RUNOUT_DELAY_TICKS };
   return;
 }

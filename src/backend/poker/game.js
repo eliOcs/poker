@@ -106,8 +106,12 @@ export { processGameFlow } from "./game-flow.js";
 
 /**
  * @typedef {object} RunoutState
- * @property {boolean} active - Whether runout is in progress
  * @property {number} delayTicks - Ticks remaining before dealing next street
+ */
+
+/**
+ * Bets wait a tick on the seats before players see them swept to the pot.
+ * @typedef {{ kind: "queued" } | { kind: "sweeping", delayTicks: number }} BetCollection
  */
 
 /**
@@ -132,7 +136,7 @@ export { processGameFlow } from "./game-flow.js";
  * @property {TournamentState} [tournament] - Tournament state
  * @property {RunoutState} [runout] - Runout state for all-in scenarios
  * @property {import('./showdown.js').PotResult[]} [pendingHandHistory] - Pot results to finalize after reveal window
- * @property {{ active: boolean, delayTicks: number }} [collectingBets] - Bet collection animation state
+ * @property {BetCollection} [collectingBets]
  * @property {import('../logger.js').Log} [handLog] - Deferred hand-level log record for the current hand
  * @property {import('../mtt-rebuys.js').RebuyDecision} [pendingRebuyDecision] - Concurrent post-hand MTT rebuy decisions
  */

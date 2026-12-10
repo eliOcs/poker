@@ -142,19 +142,17 @@ function handleActingTick(game, result) {
  * @param {TickResult} result
  */
 function handleCollectBetsTick(game, result) {
-  if (!game.collectingBets) return;
+  const collection = game.collectingBets;
+  if (!collection) return;
+  result.shouldBroadcast = true;
 
-  if (!game.collectingBets.active) {
-    // First tick: activate flag so clients see it (bets still on seats)
-    game.collectingBets.active = true;
-    result.shouldBroadcast = true;
+  if (collection.kind === "queued") {
+    game.collectingBets = { kind: "sweeping", delayTicks: 1 };
     return;
   }
 
-  game.collectingBets.delayTicks -= 1;
-  result.shouldBroadcast = true;
-
-  if (game.collectingBets.delayTicks <= 0) {
+  collection.delayTicks -= 1;
+  if (collection.delayTicks <= 0) {
     result.collectBets = true;
   }
 }
@@ -165,7 +163,7 @@ function handleCollectBetsTick(game, result) {
  * @param {TickResult} result
  */
 function handleRunoutTick(game, result) {
-  if (!game.runout?.active) return;
+  if (!game.runout) return;
 
   game.runout.delayTicks -= 1;
   result.shouldBroadcast = true;
@@ -249,7 +247,7 @@ export function shouldTickBeRunning(game) {
   const hasCountdown = typeof game.countdown === "number";
   const hasActingPlayer = Betting.actingSeatIndex(game) !== undefined;
   const isTournamentTicking = TournamentTick.shouldTournamentTick(game);
-  const isRunningOut = game.runout?.active === true;
+  const isRunningOut = game.runout !== undefined;
   const isCollectingBets = Boolean(game.collectingBets);
   const hasCardDecisionTimer = game.seats.some(
     (seat) =>

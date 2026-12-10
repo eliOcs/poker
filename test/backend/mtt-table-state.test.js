@@ -51,10 +51,10 @@ describe("mtt table state", () => {
         game.hand.phase = "flop";
       },
       (game) => {
-        game.collectingBets = { active: true, delayTicks: 1 };
+        game.collectingBets = { kind: "sweeping", delayTicks: 1 };
       },
       (game) => {
-        game.runout = { active: true, delayTicks: 1 };
+        game.runout = { delayTicks: 1 };
       },
     ];
 

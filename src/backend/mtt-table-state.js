@@ -47,7 +47,7 @@ export function isHandSettled(game) {
   return (
     game.hand.phase === "waiting" &&
     game.collectingBets === undefined &&
-    game.runout?.active !== true
+    game.runout === undefined
   );
 }
 
