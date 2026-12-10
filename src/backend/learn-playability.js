@@ -1,3 +1,4 @@
+import { percentage } from "../shared/percentage.js";
 // Modern Poker Theory: Main Variables that Affect Pre-flop Hand Ranges,
 // PDF pages 163–167. These describe observable features, not action EVs.
 const RANKS = "23456789TJQKA";
@@ -19,7 +20,7 @@ const STRAIGHTS = Array.from({ length: 10 }, (_, start) =>
 export function describePlayability(
   hand,
   situation = undefined,
-  expected = [0, 0, 0],
+  expected = [0, 0, 0].map(percentage),
   actions = ["fold", "call", "raise"],
 ) {
   const high = RANKS.indexOf(hand.charAt(0)) + 2;

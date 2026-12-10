@@ -1,3 +1,5 @@
+import { percentage } from "../shared/percentage.js";
+
 /**
  * Condition a strategy on an observed action and the learner's hole cards.
  * Suits are interchangeable preflop, so a canonical representative of the
@@ -29,24 +31,27 @@ export function conditionLearnRange(
       Object.keys(openingRange?.hands ?? range.hands)
     ).map((hand) => {
       const combinations = availableCombinations(hand, blocked);
-      return [
+      /** @type {[import("./learn-types.js").HandClass, import("./learn-types.js").OpponentHand]} */
+      const entry = [
         hand,
         {
-          frequency: range.hands[hand]?.[actionIndex] ?? 0,
+          frequency: range.hands[hand]?.[actionIndex] ?? percentage(0),
           ...(openingRange
             ? {
-                openingFrequency: /** @type {number} */ (
-                  /** @type {number[]} */ (openingRange.hands[hand])[
-                    openingIndex
-                  ]
-                ),
+                openingFrequency:
+                  /** @type {import("./learn-types.js").Percentage} */ (
+                    /** @type {import("./learn-types.js").Frequencies} */ (
+                      openingRange.hands[hand]
+                    )[openingIndex]
+                  ),
               }
             : {}),
           combinations,
           blockedCombinations: availableCombinations(hand, []) - combinations,
-          probability: 0,
+          probability: percentage(0),
         },
       ];
+      return entry;
     }),
   );
   const total = Object.values(hands).reduce(
@@ -60,9 +65,10 @@ export function conditionLearnRange(
     throw new Error("Opponent action has no valid range weight");
   }
   for (const hand of Object.values(hands)) {
-    hand.probability =
+    hand.probability = percentage(
       (hand.combinations * hand.frequency * (hand.openingFrequency ?? 100)) /
-      total;
+        total,
+    );
   }
   return { hands, totalWeight: total / 100 };
 }

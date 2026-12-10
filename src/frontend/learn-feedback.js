@@ -352,7 +352,9 @@ function renderRangeDetails(view, scenario, result) {
           html`<span class="learn-range-total"
             ><span class="pixel-label">${LEARN_ACTIONS[action].label}</span>
             ${renderFrequency(
-              /** @type {number} */ (result.rangeTotals[i]),
+              /** @type {import('../shared/percentage.js').Percentage} */ (
+                result.rangeTotals[i]
+              ),
               LEARN_ACTIONS[action].legend,
             )}</span
           >`,

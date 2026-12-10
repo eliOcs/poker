@@ -31,13 +31,14 @@ export function renderGrade(grade) {
  * @param {Legend} legend
  */
 export function renderFrequency(frequency, legend) {
+  const points = Math.round(frequency);
   return html`<span class="learn-frequency">
     <i
       class=${`legend-${legend}`}
-      style=${`width: ${frequency}%`}
+      style=${`width: ${points}%`}
       aria-hidden="true"
     ></i>
-    <span class="pixel-label">${frequency}%</span>
+    <span class="pixel-label">${points}%</span>
   </span>`;
 }
 

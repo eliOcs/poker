@@ -1,10 +1,12 @@
+import { percentage } from "../shared/percentage.js";
+
 /**
  * Neutral starting mix, independent of the reference answer.
  * @param {number} [count]
  * @returns {import('../backend/learn-types.js').Frequencies}
  */
 export function initialFrequencies(count = 3) {
-  return count === 2 ? [50, 50] : [35, 35, 30];
+  return (count === 2 ? [50, 50] : [35, 35, 30]).map(percentage);
 }
 
 /**
@@ -21,8 +23,8 @@ export function balanceFrequencies(frequencies, action, value) {
   const weights = others.map((i) => /** @type {number} */ (frequencies[i]));
   const weightTotal = weights.reduce((sum, n) => sum + n, 0);
   let unallocated = remainingUnits;
-  const result = frequencies.map(() => 0);
-  result[action] = changed;
+  const result = frequencies.map(() => percentage(0));
+  result[action] = percentage(changed);
   others.forEach((i, index) => {
     const share = weightTotal
       ? /** @type {number} */ (weights[index]) / weightTotal
@@ -31,7 +33,7 @@ export function balanceFrequencies(frequencies, action, value) {
       index === others.length - 1
         ? unallocated
         : Math.round(remainingUnits * share);
-    result[i] = units * 5;
+    result[i] = percentage(units * 5);
     unallocated -= units;
   });
   return result;

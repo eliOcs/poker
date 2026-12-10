@@ -38,9 +38,11 @@ Open Hand History) do, and as durations do in `Ticks`, `Seconds` and `Minutes`:
 the checker then rejects one where the other is expected and comparisons
 between them, so every crossing goes through a named conversion.
 A brand still widens to a plain `number`, so it protects only where both sides
-are branded: lessons' `BigBlinds` keeps cents out of a big-blind amount, but
-nothing stops a big-blind amount where `Cents` is expected. Rules such as frequency totals and card uniqueness still need
-runtime validation and behavior tests.
+are branded: lessons' `BigBlinds` keeps cents out of a big-blind amount and
+`Percentage` keeps the bot engine's fractions out of a percentage, but nothing
+stops either where a plain number or `Cents` is expected. Rules such as
+frequency totals and card uniqueness still need runtime validation and behavior
+tests.
 
 Run `npm run typecheck` after contract changes. `noImplicitAny` leaves no
 parameter untyped, but a helper that declares a plain `number` still widens a

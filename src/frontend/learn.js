@@ -11,6 +11,7 @@ import { renderInfoBar } from "./game-info-bar.js";
 import { renderBetPresets } from "./bet-presets.js";
 import { getChipDenomination } from "../shared/stakes.js";
 import { centsToBigBlinds } from "../shared/big-blinds.js";
+import { percentage } from "../shared/percentage.js";
 import {
   startLearnReplay,
   stopLearnReplay,
@@ -219,7 +220,7 @@ export class Learn extends LitElement {
                 this.frequencies = balanceFrequencies(
                   this.frequencies,
                   i,
-                  event.detail.value,
+                  percentage(event.detail.value),
                 );
               }}
             ></phg-currency-slider>`,

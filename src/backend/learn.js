@@ -1,3 +1,4 @@
+import { percentage } from "../shared/percentage.js";
 import { randomInt } from "node:crypto";
 import * as z from "zod";
 import LEARN_RANGES from "./learn-ranges.json" with { type: "json" };
@@ -41,8 +42,9 @@ const POSITION_LABELS = {
   BB: "BB",
 };
 /**
- * JSON imports widen action literals to string; narrow them at the data boundary.
- * @param {Record<RangeKey, Omit<LearnRange, "actions" | "raiseTo"> & { actions: string[], raiseTo: number }>} data
+ * JSON imports widen action literals to string and amounts to plain numbers;
+ * narrow and brand them at the data boundary.
+ * @param {Record<RangeKey, Omit<LearnRange, "actions" | "raiseTo" | "hands"> & { actions: string[], raiseTo: number, hands: Partial<Record<HandClass, number[]>> }>} data
  * @returns {Record<RangeKey, LearnRange>}
  */
 export function parseLearnRanges(data) {
@@ -59,8 +61,19 @@ export function parseLearnRanges(data) {
             return action;
           throw new Error(`Invalid learning action in ${key}: ${action}`);
         });
+        const hands = Object.fromEntries(
+          Object.entries(range.hands).map(([hand, frequencies]) => [
+            hand,
+            frequencies.map(percentage),
+          ]),
+        );
         /** @type {LearnRange} */
-        const parsed = { ...range, actions, raiseTo: bigBlinds(range.raiseTo) };
+        const parsed = {
+          ...range,
+          actions,
+          raiseTo: bigBlinds(range.raiseTo),
+          hands,
+        };
         return [key, parsed];
       }),
     )
@@ -120,7 +133,7 @@ function rangeTotals(range, situation) {
   const remaining = 100 - percentages.reduce((sum, n) => sum + n.rounded, 0);
   const order = percentages.toSorted((a, b) => b.fraction - a.fraction);
   for (const action of order.slice(0, remaining)) action.rounded++;
-  return percentages.map(({ rounded }) => rounded);
+  return percentages.map(({ rounded }) => percentage(rounded));
 }
 
 /** @returns {import("./learn-types.js").LearnScenario} */
@@ -241,7 +254,9 @@ function parseScenario(id) {
     invalidStrategy();
   }
   const hand = /** @type {HandClass} */ (rawHand);
-  const expected = /** @type {number[]} */ (range.hands[hand]);
+  const expected = /** @type {import('./learn-types.js').Frequencies} */ (
+    range.hands[hand]
+  );
   return { key, situation: learnSituation(key), hand, range, expected };
 }
 

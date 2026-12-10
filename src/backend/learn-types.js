@@ -15,7 +15,7 @@
  * @typedef {`${SituationKey}-${HandClass}`} ScenarioId
  * @typedef {'optimal' | 'close' | 'suboptimal'} StrategyGrade
  * @typedef {import('../shared/big-blinds.js').BigBlinds} BigBlinds
- * @typedef {number} Percentage Percentage points, from 0 to 100.
+ * @typedef {import('../shared/percentage.js').Percentage} Percentage
  * @typedef {Percentage[]} Frequencies Ordered to match the range's actions.
  * @typedef {{title: string, text: string}} LearnNote
  * @typedef {{actions: LearnAction[], hands: Partial<Record<HandClass, Frequencies>>}} StrategyRange

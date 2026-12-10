@@ -1,6 +1,7 @@
 import { html } from "lit";
 import { formatAmount } from "./currency.js";
 import { renderGrade, renderStrategyChart } from "./strategy-chart.js";
+import { fractionToPercentage } from "../shared/percentage.js";
 
 /**
  * @typedef {import('../backend/decision-feedback.js').DecisionFeedback} DecisionFeedback
@@ -67,7 +68,7 @@ function renderDecisionFeedback(feedback, displayBigBlind) {
   if (!feedback) return "";
   const rows = feedback.strategy.map((choice, index) => ({
     label: choiceLabel(choice, displayBigBlind),
-    frequency: Math.round(choice.frequency * 100),
+    frequency: fractionToPercentage(choice.frequency),
     legend: LEGENDS[choice.action],
     chosen: index === feedback.chosen,
   }));
