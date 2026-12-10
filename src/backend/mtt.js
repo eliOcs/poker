@@ -141,10 +141,11 @@ import { getUserAvatarRevision } from "./avatar.js";
  *
  * @typedef {(
  *   | { status: "registration", standings: [] }
- *   | { status: Exclude<TournamentStatus, "registration">, standings: ManagedTournamentStanding[] }
- * )} ManagedTournamentStandingsView
+ *   | { status: "running", standings: ManagedTournamentStanding[], startedAt: string }
+ *   | { status: "finished", standings: ManagedTournamentStanding[], startedAt: string, endedAt: string }
+ * )} ManagedTournamentStatusView
  *
- * @typedef {ManagedTournamentViewDetails & ManagedTournamentStandingsView} ManagedTournamentView
+ * @typedef {ManagedTournamentViewDetails & ManagedTournamentStatusView} ManagedTournamentView
  *
  * @typedef {object} ManagedTournamentViewDetails
  * @property {string} id
@@ -168,8 +169,6 @@ import { getUserAvatarRevision } from "./avatar.js";
  * @property {Ticks} breakDurationTicks
  * @property {Minutes} durationMinutes
  * @property {string} createdAt
- * @property {string} [startedAt]
- * @property {string} [endedAt]
  * @property {ManagedTournamentViewEntrant[]} entrants
  * @property {ManagedTournamentViewTable[]} tables
  * @property {{ isOwner: boolean, status: EntrantStatus|"not_registered", tableId?: string, seatIndex?: number, finishPosition?: number }} currentPlayer

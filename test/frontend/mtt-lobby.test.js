@@ -292,6 +292,24 @@ describe("phg-mtt-lobby", () => {
     expect(element.textContent).not.to.include("Owner:");
   });
 
+  it("shows how long a finished tournament took instead of its estimate", async () => {
+    const view = createTournamentView();
+    view.status = "finished";
+    view.startedAt = "2026-03-14T10:05:00.000Z";
+    view.endedAt = "2026-03-14T11:28:00.000Z";
+
+    const element = await fixture(html`
+      <phg-mtt-lobby tournament-id="mtt123" .tournament=${view}></phg-mtt-lobby>
+    `);
+    const stats = [...element.querySelectorAll(".stat")].map((stat) =>
+      stat.textContent.replace(/\s+/g, " ").trim(),
+    );
+
+    expect(stats).to.include("Duration 1h 23m");
+    expect(stats).to.include("Speed Normal");
+    expect(element.textContent).not.to.include("Estimated duration");
+  });
+
   it("prefixes the owner id in the lobby header when no name is available", async () => {
     const view = createTournamentView();
     view.ownerId = "mp9hladed7d1";

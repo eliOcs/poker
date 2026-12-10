@@ -7,6 +7,7 @@ import {
   getTournamentSpeedPreset,
 } from "../shared/tournament.js";
 import { renderTooltip } from "./tooltip.js";
+import { minutesBetween } from "../shared/duration.js";
 import {
   renderRegisterButton,
   renderSignInButton,
@@ -104,6 +105,49 @@ function formatEstimatedDuration(tournament) {
 }
 
 /** @param {ManagedTournamentView} tournament */
+function renderSpeedStat(tournament) {
+  if (tournament.status === "finished") {
+    return html`<article class="stat">
+      <div class="label">Speed</div>
+      <div class="value">${formatMttSpeed(tournament.speed)}</div>
+    </article>`;
+  }
+  return html`<article class="stat">
+    <div class="label label-with-tooltip">
+      <span>Speed</span>
+      ${renderTooltip({
+        id: "estimated-duration-tooltip",
+        triggerLabel: "Estimated duration",
+        content: html`Estimated duration:
+        ${formatEstimatedDuration(tournament)}.`,
+      })}
+    </div>
+    <div class="value">${formatMttSpeed(tournament.speed)}</div>
+  </article>`;
+}
+
+/**
+ * The running clock, or how long a finished tournament took.
+ * @param {ManagedTournamentView} tournament
+ */
+function renderProgressStat(tournament) {
+  if (tournament.status === "running") {
+    return html`<article class="stat">
+      <div class="label">Clock</div>
+      <div class="value">${formatLevel(tournament)}</div>
+    </article>`;
+  }
+  if (tournament.status === "finished") {
+    const duration = minutesBetween(tournament.startedAt, tournament.endedAt);
+    return html`<article class="stat">
+      <div class="label">Duration</div>
+      <div class="value">${formatMinutes(duration)}</div>
+    </article>`;
+  }
+  return "";
+}
+
+/** @param {ManagedTournamentView} tournament */
 export function renderSummary(tournament) {
   return html`
     <section class="summary">
@@ -127,26 +171,7 @@ export function renderSummary(tournament) {
         <div class="label">Table Size</div>
         <div class="value">${tournament.tableSize}-Max</div>
       </article>
-      <article class="stat">
-        <div class="label label-with-tooltip">
-          <span>Speed</span>
-          ${renderTooltip({
-            id: "estimated-duration-tooltip",
-            triggerLabel: "Estimated duration",
-            content: html`Estimated duration:
-            ${formatEstimatedDuration(tournament)}.`,
-          })}
-        </div>
-        <div class="value">${formatMttSpeed(tournament.speed)}</div>
-      </article>
-      ${
-        tournament.status === "running"
-          ? html`<article class="stat">
-              <div class="label">Clock</div>
-              <div class="value">${formatLevel(tournament)}</div>
-            </article>`
-          : ""
-      }
+      ${renderSpeedStat(tournament)} ${renderProgressStat(tournament)}
       <article class="stat">
         <div class="label">Players</div>
         <div class="value">${tournament.entrants.length} entrants</div>

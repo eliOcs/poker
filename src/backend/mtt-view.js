@@ -39,12 +39,17 @@ function buildEntrants(tournament) {
 
 /**
  * @param {ManagedTournament} tournament
- * @returns {import('./mtt.js').ManagedTournamentStandingsView}
+ * @returns {import('./mtt.js').ManagedTournamentStatusView}
  */
-function buildStandingsView(tournament) {
+function buildStatusView(tournament) {
   const { status } = tournament;
   if (status === "registration") return { status, standings: [] };
-  return { status, standings: buildStandings(tournament) };
+  const standings = buildStandings(tournament);
+  // A tournament past registration has started, and a finished one ended.
+  const startedAt = /** @type {string} */ (tournament.startedAt);
+  if (status === "running") return { status, standings, startedAt };
+  const endedAt = /** @type {string} */ (tournament.endedAt);
+  return { status, standings, startedAt, endedAt };
 }
 
 /**
@@ -153,7 +158,7 @@ export function buildTournamentView(tournament, games, playerId) {
   return {
     id: tournament.id,
     name: tournament.name,
-    ...buildStandingsView(tournament),
+    ...buildStatusView(tournament),
     ownerId: tournament.ownerId,
     owner: {
       id: tournament.ownerId,
@@ -172,8 +177,6 @@ export function buildTournamentView(tournament, games, playerId) {
     pendingBreak: tournament.breakPhase.kind === "pending",
     ...Tournament.copyTournamentSchedule(tournament),
     createdAt: tournament.createdAt,
-    startedAt: tournament.startedAt,
-    endedAt: tournament.endedAt,
     entrants,
     tables,
     currentPlayer: buildCurrentPlayerView(tournament, entrant, playerId),

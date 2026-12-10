@@ -51,6 +51,16 @@ export function ticksToMinutes(duration) {
 }
 
 /**
+ * Whole minutes between two ISO 8601 timestamps.
+ * @param {string} start
+ * @param {string} end
+ * @returns {Minutes}
+ */
+export function minutesBetween(start, end) {
+  return minutes(Math.round((Date.parse(end) - Date.parse(start)) / 60_000));
+}
+
+/**
  * @param {Ticks} duration
  * @returns {Seconds}
  */

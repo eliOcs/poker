@@ -146,6 +146,15 @@ export async function captureMttDetails(testCase, page, component) {
       fullPage: true,
     });
   }
+  if (testCase === "mtt-lobby-finished") {
+    await reveal(component.locator(".summary"));
+    await expect(
+      component.locator(".stat").filter({ hasText: "Duration" }),
+    ).toContainText("1h 30m");
+    await expect(page).toHaveScreenshot(`${testCase}-summary.png`, {
+      fullPage: true,
+    });
+  }
   if (
     testCase === "mtt-lobby-finished-as-winner" &&
     page.viewportSize().width < 600
