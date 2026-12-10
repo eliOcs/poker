@@ -958,7 +958,7 @@ export default function playerView(game, player) {
       actingSeat: Betting.actingSeatIndex(game),
       actingTicks: actionClock.waitTicks,
       clockRemaining: ActionClock.getRemaining(actionClock),
-      collectingBets: game.collectingBets?.kind === "sweeping",
+      collectingBets: game.collectingBets === "sweeping",
     },
     countdown: getVisibleCountdown(game),
     winnerMessage: game.winnerMessage,

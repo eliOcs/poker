@@ -142,17 +142,12 @@ function handleActingTick(game, result) {
  * @param {TickResult} result
  */
 function handleCollectBetsTick(game, result) {
-  const collection = game.collectingBets;
-  if (!collection) return;
+  if (!game.collectingBets) return;
   result.shouldBroadcast = true;
 
-  if (collection.kind === "queued") {
-    game.collectingBets = { kind: "sweeping", delayTicks: 1 };
-    return;
-  }
-
-  collection.delayTicks -= 1;
-  if (collection.delayTicks <= 0) {
+  if (game.collectingBets === "queued") {
+    game.collectingBets = "sweeping";
+  } else {
     result.collectBets = true;
   }
 }

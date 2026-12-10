@@ -213,7 +213,7 @@ export function processGameFlow(game) {
     return;
   }
 
-  game.collectingBets = { kind: "queued" };
+  game.collectingBets = "queued";
   return;
 }
 

@@ -37,7 +37,7 @@ describe("Player View", function () {
     assert.equal(before.collectedPot, 20000);
     assert.equal(before.totalPot, 38000);
 
-    game.collectingBets = { kind: "sweeping", delayTicks: 1 };
+    game.collectingBets = "sweeping";
     const during = playerView(game, player).hand;
     assert.equal(during.collectedPot, 20000);
     assert.equal(during.totalPot, 38000);

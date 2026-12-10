@@ -111,7 +111,7 @@ export { processGameFlow } from "./game-flow.js";
 
 /**
  * Bets wait a tick on the seats before players see them swept to the pot.
- * @typedef {{ kind: "queued" } | { kind: "sweeping", delayTicks: number }} BetCollection
+ * @typedef {"queued" | "sweeping"} BetCollection
  */
 
 /**

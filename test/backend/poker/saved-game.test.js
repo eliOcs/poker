@@ -241,7 +241,7 @@ describe("saved games", () => {
     const saved = JSON.parse(await readFile(savedFile(game.id), "utf8"));
     saved.game.hand.turn = { seat: 0, open: true };
     saved.game.runout = { delayTicks: 1 };
-    saved.game.collectingBets = { kind: "sweeping", delayTicks: 1 };
+    saved.game.collectingBets = "sweeping";
     await writeFile(savedFile(game.id), JSON.stringify(saved));
 
     const restored = loadSavedGame(game.id);
