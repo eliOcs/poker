@@ -1,6 +1,6 @@
 import * as PokerGame from "./poker/game.js";
 import { TIMER_INTERVAL } from "./poker/game-constants.js";
-import { tickClock } from "./poker/tournament-clock.js";
+import { startBreak, tickClock } from "./poker/tournament-clock.js";
 import { normalizeTournamentName } from "./mtt-metadata.js";
 import {
   applyTournamentStateToTable,
@@ -92,10 +92,8 @@ import { getUserAvatarRevision } from "./avatar.js";
  * @property {boolean} entryPeriodOpen
  * @property {number} level
  * @property {number} levelTicks
- * @property {boolean} onBreak
- * @property {boolean} pendingBreak
+ * @property {import('./poker/tournament-clock.js').BreakPhase} breakPhase
  * @property {boolean} pendingRebalance
- * @property {number} breakTicks
  * @property {import('../shared/tournament.js').BlindLevel[]} blindLevels
  * @property {number} levelDurationTicks
  * @property {number[]} breakAfterLevels
@@ -377,9 +375,7 @@ export function createMttManager({
   function maybeStartPendingBreak(tournament, changedTableIds) {
     if (!canStartPendingBreak(tournament, games)) return;
 
-    tournament.pendingBreak = false;
-    tournament.onBreak = true;
-    tournament.breakTicks = 0;
+    startBreak(tournament);
     for (const table of tournament.tables) {
       changedTableIds.add(table.tableId);
     }

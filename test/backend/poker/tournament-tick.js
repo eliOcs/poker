@@ -120,7 +120,7 @@ describe("tournament-tick", () => {
       for (const level of game.tournament.breakAfterLevels.slice(0, 2)) {
         game.tournament.level = level;
         game.tournament.levelTicks = game.tournament.levelDurationTicks - 1;
-        game.tournament.onBreak = false;
+        game.tournament.breakPhase = { kind: "none" };
         game.hand.phase = "waiting";
 
         const result = TournamentTick.tick(game);
@@ -158,8 +158,10 @@ describe("tournament-tick", () => {
 
     it("should advance after a break without completing another playing level", () => {
       game.tournament.level = game.tournament.breakAfterLevels[0];
-      game.tournament.onBreak = true;
-      game.tournament.breakTicks = game.tournament.breakDurationTicks - 1;
+      game.tournament.breakPhase = {
+        kind: "on",
+        elapsedTicks: game.tournament.breakDurationTicks - 1,
+      };
 
       const result = TournamentTick.tick(game);
 
@@ -227,7 +229,7 @@ describe("tournament-tick", () => {
     });
 
     it("should return true during break", () => {
-      game.tournament.onBreak = true;
+      game.tournament.breakPhase = { kind: "on", elapsedTicks: 0 };
       assert.equal(TournamentTick.shouldTournamentTick(game), true);
     });
 
@@ -255,8 +257,7 @@ describe("tournament-tick", () => {
     });
 
     it("should return remaining break ticks when on break", () => {
-      game.tournament.onBreak = true;
-      game.tournament.breakTicks = 50;
+      game.tournament.breakPhase = { kind: "on", elapsedTicks: 50 };
       const expected = Tournament.BREAK_DURATION_TICKS - 50;
 
       assert.equal(TournamentTick.getTimeToNextLevel(game), expected);
@@ -270,7 +271,7 @@ describe("tournament-tick", () => {
 
   describe("startPendingBreak", () => {
     it("should start break when pendingBreak is true", () => {
-      game.tournament.pendingBreak = true;
+      game.tournament.breakPhase = { kind: "pending" };
 
       const result = TournamentTick.startPendingBreak(game);
 
@@ -284,7 +285,7 @@ describe("tournament-tick", () => {
     });
 
     it("should not start break when pendingBreak is false", () => {
-      game.tournament.pendingBreak = false;
+      game.tournament.breakPhase = { kind: "none" };
 
       const result = TournamentTick.startPendingBreak(game);
 

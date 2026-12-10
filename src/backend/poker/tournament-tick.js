@@ -3,7 +3,7 @@
  * Delegates clock progression to the shared tournament-clock module.
  */
 
-import { tickClock } from "./tournament-clock.js";
+import { startBreak, tickClock, ticksToNextLevel } from "./tournament-clock.js";
 
 /**
  * @typedef {import('./game.js').Game} Game
@@ -92,13 +92,14 @@ export function startPendingBreak(game) {
   const result = createEmptyResult();
   const tournament = game.tournament;
 
-  if (!tournament?.pendingBreak || tournament.kind !== "sitngo") {
+  if (
+    tournament?.breakPhase.kind !== "pending" ||
+    tournament.kind !== "sitngo"
+  ) {
     return result;
   }
 
-  tournament.pendingBreak = false;
-  tournament.onBreak = true;
-  tournament.breakTicks = 0;
+  startBreak(tournament);
   result.breakStarted = true;
 
   return result;
@@ -112,11 +113,7 @@ export function startPendingBreak(game) {
 export function getTimeToNextLevel(game) {
   if (!game.tournament) return;
 
-  if (game.tournament.onBreak) {
-    return game.tournament.breakDurationTicks - game.tournament.breakTicks;
-  }
-
-  return game.tournament.levelDurationTicks - game.tournament.levelTicks;
+  return ticksToNextLevel(game.tournament);
 }
 
 /**

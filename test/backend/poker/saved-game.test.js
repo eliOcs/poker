@@ -211,6 +211,30 @@ describe("saved games", () => {
     );
   });
 
+  for (const breakPhase of [
+    { kind: "none" },
+    { kind: "pending" },
+    { kind: "on", elapsedTicks: 3 },
+  ]) {
+    it(`restores a Sit & Go saved with its ${breakPhase.kind} break as flags`, async () => {
+      const game = sitAndGo();
+      game.tournament.breakPhase = breakPhase;
+      saveGame(game);
+      const saved = JSON.parse(await readFile(savedFile(game.id), "utf8"));
+      delete saved.game.tournament.breakPhase;
+      Object.assign(saved.game.tournament, {
+        onBreak: breakPhase.kind === "on",
+        pendingBreak: breakPhase.kind === "pending",
+        breakTicks: breakPhase.elapsedTicks ?? 0,
+      });
+      await writeFile(savedFile(game.id), JSON.stringify(saved));
+
+      const restored = loadSavedGame(game.id);
+
+      assert.deepEqual(restored?.tournament?.breakPhase, breakPhase);
+    });
+  }
+
   it("restores a table between hands without a turn or runout left in its save", async () => {
     const game = sitAndGo();
     saveGame(game);

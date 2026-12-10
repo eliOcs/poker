@@ -5,6 +5,7 @@ import { canDealHand } from "./actions.js";
 import { canSetPreAction } from "./pre-action.js";
 import { findPlayerSeatIndex, hasTableTalk } from "./game.js";
 import * as TournamentTick from "./tournament-tick.js";
+import { isOnBreak } from "./tournament-clock.js";
 import HandRankings from "./hand-rankings.js";
 import { riverOdds } from "./river-odds.js";
 import * as Ranking from "./ranking.js";
@@ -469,7 +470,7 @@ function canStartWaitingHand(game) {
     game.tournament?.kind !== "mtt" &&
     game.countdown === undefined &&
     canDealHand(game) &&
-    !game.tournament?.onBreak
+    !(game.tournament && isOnBreak(game.tournament))
   );
 }
 
@@ -912,8 +913,8 @@ function createTournamentView(game) {
     timeToNextLevel: /** @type {number} */ (
       TournamentTick.getTimeToNextLevel(game)
     ),
-    onBreak: tournament.onBreak,
-    pendingBreak: tournament.pendingBreak,
+    onBreak: tournament.breakPhase.kind === "on",
+    pendingBreak: tournament.breakPhase.kind === "pending",
     winner: tournament.winner,
     buyIn: tournament.buyIn,
     blindLevels: tournament.blindLevels.map((level) => ({ ...level })),

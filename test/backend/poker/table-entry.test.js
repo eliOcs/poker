@@ -62,7 +62,7 @@ describe("start", () => {
 
   it("is refused during a tournament break", () => {
     const game = createSitAndGoWithTwoPlayers();
-    game.tournament.onBreak = true;
+    game.tournament.breakPhase = { kind: "on", elapsedTicks: 0 };
 
     assert.throws(() => Actions.start(game), /cannot start during break/);
   });

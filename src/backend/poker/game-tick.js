@@ -12,6 +12,7 @@ import * as Seat from "./seat.js";
 
 import * as ActionClock from "./action-clock.js";
 import * as TournamentTick from "./tournament-tick.js";
+import { isOnBreak } from "./tournament-clock.js";
 
 /**
  * @typedef {import('./game.js').Game} Game
@@ -111,7 +112,7 @@ function handleTournamentTick(game, result) {
     result.shouldBroadcast = true;
   }
 
-  if (game.tournament.onBreak) {
+  if (isOnBreak(game.tournament)) {
     result.shouldBroadcast = true;
     return true;
   }

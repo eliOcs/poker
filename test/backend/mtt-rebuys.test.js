@@ -144,7 +144,7 @@ describe("mtt rebuy decisions", () => {
       { playerId: firstPlayerId, seatIndex: 1 },
       { playerId: secondPlayerId, seatIndex: 3 },
     ]);
-    tournament.onBreak = true;
+    tournament.breakPhase = { kind: "on", elapsedTicks: 0 };
     assert.equal(
       resolveRebuyDecision(tournament, game, firstPlayerId, "leave"),
       true,

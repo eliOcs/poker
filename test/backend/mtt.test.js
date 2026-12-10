@@ -555,8 +555,10 @@ describe("mtt-manager", () => {
     assert.ok(table);
 
     tournament.level = Tournament.BREAK_AFTER_LEVELS[0];
-    tournament.onBreak = true;
-    tournament.breakTicks = Tournament.BREAK_DURATION_TICKS - 1;
+    tournament.breakPhase = {
+      kind: "on",
+      elapsedTicks: Tournament.BREAK_DURATION_TICKS - 1,
+    };
     table.hand.phase = "waiting";
     delete table.countdown;
 

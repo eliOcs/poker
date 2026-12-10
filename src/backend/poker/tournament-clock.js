@@ -7,14 +7,38 @@
  * @typedef {object} ClockState
  * @property {number} level
  * @property {number} levelTicks
- * @property {number} breakTicks
- * @property {boolean} onBreak
- * @property {boolean} pendingBreak
+ * @property {BreakPhase} breakPhase
  * @property {import('../../shared/tournament.js').BlindLevel[]} blindLevels
  * @property {number} levelDurationTicks
  * @property {number[]} breakAfterLevels
  * @property {number} breakDurationTicks
  */
+
+/**
+ * @typedef {{ kind: "none" }
+ *   | { kind: "pending" }
+ *   | { kind: "on", elapsedTicks: number }} BreakPhase
+ */
+
+/** @param {{ breakPhase: BreakPhase }} clock */
+export function isOnBreak({ breakPhase }) {
+  return breakPhase.kind === "on";
+}
+
+/** @param {{ breakPhase: BreakPhase }} clock */
+export function startBreak(clock) {
+  clock.breakPhase = { kind: "on", elapsedTicks: 0 };
+}
+
+/**
+ * @param {{ breakPhase: BreakPhase, breakDurationTicks: number, levelDurationTicks: number, levelTicks: number }} clock
+ */
+export function ticksToNextLevel(clock) {
+  const { breakPhase } = clock;
+  return breakPhase.kind === "on"
+    ? clock.breakDurationTicks - breakPhase.elapsedTicks
+    : clock.levelDurationTicks - clock.levelTicks;
+}
 
 /**
  * @typedef {object} ClockTickResult
@@ -47,15 +71,14 @@ function advanceLevel(clock) {
 
 /**
  * @param {ClockState} clock
+ * @param {{ kind: "on", elapsedTicks: number }} breakPhase
  * @returns {ClockTickResult}
  */
-function tickBreak(clock) {
+function tickBreak(clock, breakPhase) {
   const result = emptyResult();
-  clock.breakTicks += 1;
-  if (clock.breakTicks >= clock.breakDurationTicks) {
-    clock.onBreak = false;
-    clock.breakTicks = 0;
-    clock.pendingBreak = false;
+  breakPhase.elapsedTicks += 1;
+  if (breakPhase.elapsedTicks >= clock.breakDurationTicks) {
+    clock.breakPhase = { kind: "none" };
     advanceLevel(clock);
     result.breakEnded = true;
     result.levelChanged = true;
@@ -71,11 +94,9 @@ function tickBreak(clock) {
 function tickLevel(clock, canStartBreak) {
   const result = emptyResult();
 
-  if (clock.pendingBreak) {
+  if (clock.breakPhase.kind === "pending") {
     if (canStartBreak) {
-      clock.onBreak = true;
-      clock.breakTicks = 0;
-      clock.pendingBreak = false;
+      startBreak(clock);
       result.breakStarted = true;
     }
     return result;
@@ -97,12 +118,10 @@ function tickLevel(clock, canStartBreak) {
   }
 
   if (canStartBreak) {
-    clock.onBreak = true;
-    clock.breakTicks = 0;
-    clock.pendingBreak = false;
+    startBreak(clock);
     result.breakStarted = true;
   } else {
-    clock.pendingBreak = true;
+    clock.breakPhase = { kind: "pending" };
   }
 
   return result;
@@ -115,8 +134,8 @@ function tickLevel(clock, canStartBreak) {
  * @returns {ClockTickResult}
  */
 export function tickClock(clock, canStartBreak) {
-  if (clock.onBreak) {
-    return tickBreak(clock);
+  if (clock.breakPhase.kind === "on") {
+    return tickBreak(clock, clock.breakPhase);
   }
   return tickLevel(clock, canStartBreak);
 }

@@ -91,6 +91,20 @@ const SavedSeat = z.discriminatedUnion("empty", [
     })),
 ]);
 
+const BreakPhase = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal(["none", "pending"]) }),
+  z.object({ kind: z.literal("on"), elapsedTicks: count }),
+]);
+
+/**
+ * @param {{ onBreak: boolean, pendingBreak: boolean, breakTicks: number }} flags
+ * @returns {import('./tournament-clock.js').BreakPhase}
+ */
+function breakPhaseSavedAsFlags({ onBreak, pendingBreak, breakTicks }) {
+  if (onBreak) return { kind: "on", elapsedTicks: breakTicks };
+  return { kind: pendingBreak ? "pending" : "none" };
+}
+
 const Blinds = z.object({ ante: cents, small: cents, big: cents });
 
 const SitAndGoState = z
@@ -100,9 +114,10 @@ const SitAndGoState = z
     name: z.string(),
     level: z.int().min(1),
     levelTicks: count,
-    onBreak: z.boolean(),
-    pendingBreak: z.boolean(),
-    breakTicks: count,
+    breakPhase: BreakPhase.optional(),
+    onBreak: z.boolean().default(false),
+    pendingBreak: z.boolean().default(false),
+    breakTicks: count.default(0),
     startTime: unset(UtcTimestamp),
     initialStack: cents,
     winner: unset(SeatIndex),
@@ -124,6 +139,14 @@ const SitAndGoState = z
       message: "the blind schedule does not count up to the current level",
       path: ["level"],
     },
+  )
+  .transform(
+    ({ breakPhase, onBreak, pendingBreak, breakTicks, ...tournament }) => ({
+      ...tournament,
+      breakPhase:
+        breakPhase ??
+        breakPhaseSavedAsFlags({ onBreak, pendingBreak, breakTicks }),
+    }),
   );
 
 const gameFields = {

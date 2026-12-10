@@ -8,6 +8,7 @@ import * as ActionClock from "./action-clock.js";
 import * as TournamentSummary from "./tournament-summary.js";
 import { placeBusts } from "./place-busts.js";
 import * as TournamentTick from "./tournament-tick.js";
+import { isOnBreak } from "./tournament-clock.js";
 import {
   BOT_TABLE_STACK_BIG_BLINDS,
   BOT_TABLE_TOP_UP_BELOW_BIG_BLINDS,
@@ -90,7 +91,7 @@ export function start(game) {
     throw new Error("need at least 2 players with chips");
   }
   // Cannot start during tournament break
-  if (game.tournament?.onBreak) {
+  if (game.tournament && isOnBreak(game.tournament)) {
     throw new Error("cannot start during break");
   }
   game.countdown = 5;

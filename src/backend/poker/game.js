@@ -85,9 +85,7 @@ export { processGameFlow } from "./game-flow.js";
  * @property {string} name - Human-readable tournament name
  * @property {number} level - Current blind level (1-12)
  * @property {number} levelTicks - Ticks elapsed in current level
- * @property {boolean} onBreak - Currently in break period
- * @property {boolean} pendingBreak - Break will start after current hand ends
- * @property {number} breakTicks - Ticks elapsed in current break
+ * @property {import('./tournament-clock.js').BreakPhase} breakPhase
  * @property {string|undefined} startTime - Tournament start time (ISO string)
  * @property {number} initialStack - Starting stack for each player
  * @property {import('./seat-index.js').SeatIndex|undefined} winner - Seat of the tournament winner (undefined if ongoing)
@@ -277,9 +275,7 @@ export function createTournament({
     name: "Sit & Go",
     level: 1,
     levelTicks: 0,
-    onBreak: false,
-    pendingBreak: false,
-    breakTicks: 0,
+    breakPhase: { kind: "none" },
     startTime: undefined,
     initialStack: Tournament.INITIAL_STACK,
     winner: undefined,
@@ -336,9 +332,7 @@ export function createMttTable({
     name: tournamentName,
     level,
     levelTicks: 0,
-    onBreak: false,
-    pendingBreak: false,
-    breakTicks: 0,
+    breakPhase: { kind: "none" },
     startTime,
     initialStack: Tournament.INITIAL_STACK,
     winner: undefined,

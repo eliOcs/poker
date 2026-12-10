@@ -112,7 +112,7 @@ describe("game-tick", () => {
       });
 
       it("holds the countdown to the next hand during a break", () => {
-        sitAndGo.tournament.onBreak = true;
+        sitAndGo.tournament.breakPhase = { kind: "on", elapsedTicks: 0 };
         sitAndGo.countdown = 3;
 
         const result = tick(sitAndGo);

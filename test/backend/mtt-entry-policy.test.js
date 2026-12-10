@@ -137,7 +137,10 @@ describe("mtt entry policy", () => {
     assert.equal(levelFourBreak.onBreak, true);
     assert.equal(levelFourBreak.entryPeriodOpen, true);
 
-    tournament.breakTicks = Tournament.BREAK_DURATION_TICKS - 1;
+    tournament.breakPhase = {
+      kind: "on",
+      elapsedTicks: Tournament.BREAK_DURATION_TICKS - 1,
+    };
     ctx.manager.tickTournament(tournamentId);
     const levelFive = tournamentView(ctx.manager, tournament.id);
     assert.equal(levelFive.level, 5);

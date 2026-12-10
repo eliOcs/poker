@@ -2,6 +2,7 @@ import * as PokerGame from "./poker/game.js";
 import * as ActionClock from "./poker/action-clock.js";
 import * as Seat from "./poker/seat.js";
 import * as Tournament from "../shared/tournament.js";
+import { ticksToNextLevel } from "./poker/tournament-clock.js";
 
 /**
  * @typedef {import('./poker/game.js').Game} Game
@@ -27,9 +28,7 @@ export function applyTournamentStateToTable(tournament, game) {
   };
   game.tournament.level = tournament.level;
   game.tournament.levelTicks = tournament.levelTicks;
-  game.tournament.onBreak = tournament.onBreak;
-  game.tournament.pendingBreak = tournament.pendingBreak;
-  game.tournament.breakTicks = tournament.breakTicks;
+  game.tournament.breakPhase = { ...tournament.breakPhase };
   game.tournament.startTime = tournament.startedAt ?? undefined;
   game.tournament.name = tournament.name;
   game.tournament.buyIn = tournament.buyIn;
@@ -167,11 +166,7 @@ export function syncWaitingTableState(
     return;
   }
 
-  if (
-    tournament.onBreak ||
-    tournament.pendingBreak ||
-    tournament.pendingRebalance
-  ) {
+  if (tournament.breakPhase.kind !== "none" || tournament.pendingRebalance) {
     delete game.startingNextHand;
     delete game.countdown;
   } else if (
@@ -222,10 +217,7 @@ export function getPopulatedOpenTables(tournament, games) {
  * @returns {number}
  */
 export function getTimeToNextLevel(tournament) {
-  if (tournament.onBreak) {
-    return tournament.breakDurationTicks - tournament.breakTicks;
-  }
-  return tournament.levelDurationTicks - tournament.levelTicks;
+  return ticksToNextLevel(tournament);
 }
 
 /**
@@ -234,7 +226,7 @@ export function getTimeToNextLevel(tournament) {
  * @returns {boolean}
  */
 export function canStartPendingBreak(tournament, games) {
-  if (!tournament.pendingBreak) return false;
+  if (tournament.breakPhase.kind !== "pending") return false;
   return getPopulatedOpenTables(tournament, games).every((entry) =>
     isHandSettled(entry.game),
   );

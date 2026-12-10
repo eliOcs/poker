@@ -148,10 +148,8 @@ describe("mtt table state", () => {
           initialStack: 500_000,
           level: 1,
           levelTicks: 0,
-          onBreak: false,
-          pendingBreak: false,
+          breakPhase: { kind: "none" },
           pendingRebalance: true,
-          breakTicks: 0,
           ...Tournament.createDefaultTournamentSchedule(),
         })
       );
@@ -180,10 +178,8 @@ describe("mtt table state", () => {
           initialStack: 500_000,
           level: Tournament.BREAK_AFTER_LEVELS[0],
           levelTicks: 0,
-          onBreak: false,
-          pendingBreak: true,
+          breakPhase: { kind: "pending" },
           pendingRebalance: false,
-          breakTicks: 0,
           ...Tournament.createDefaultTournamentSchedule(),
         })
       );
