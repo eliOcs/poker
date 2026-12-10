@@ -115,8 +115,9 @@ parses the table with a schema that leaves out
 what a table between hands never holds. Saves load forward only: a rollback
 past a change to the save format refuses the saves written since. A running Sit & Go's
 profile results rank its players from its save. Signing a guest in moves its seats in the saves too, even in the middle of a hand.
-Finished MTTs are rebuilt from their OTS summary for viewing. A running MTT is
-not restored after a restart.
+Finished MTTs are rebuilt from their OTS summary for viewing, so once nobody
+has watched one for the inactivity period it leaves memory with its tables
+(`mtt-eviction.js`). A running MTT is not restored after a restart.
 
 ## Tournaments
 

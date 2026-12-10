@@ -49,6 +49,7 @@ import {
   tickRebuyDecisionClocks,
 } from "./mtt-rebuy-clock.js";
 import { getUserAvatarRevision } from "./avatar.js";
+import { createInactiveTournamentEvictor } from "./mtt-eviction.js";
 
 /**
  * @typedef {import('./user.js').User} User
@@ -197,6 +198,7 @@ export function createMttManager({
 }) {
   /** @type {Map<string, ManagedTournament>} */
   const tournaments = new Map();
+  const evictInactiveTournaments = createInactiveTournamentEvictor();
 
   /**
    * @param {string} tournamentId
@@ -789,6 +791,20 @@ export function createMttManager({
      * @param {string} tournamentId
      */
     tickTournament,
+
+    /**
+     * @param {import('./mtt-eviction.js').ClientConnections} clientConnections
+     * @param {number} [now]
+     * @returns {string[]} the ids of the evicted tournaments
+     */
+    evictInactiveTournaments(clientConnections, now) {
+      return evictInactiveTournaments({
+        tournaments,
+        games,
+        clientConnections,
+        now,
+      });
+    },
 
     close() {
       for (const tournament of tournaments.values()) {

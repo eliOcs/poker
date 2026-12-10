@@ -188,6 +188,7 @@ export function createServerApp(env) {
   const evictInactiveGames = createInactiveGameEvictor();
   const evictionTimer = setInterval(() => {
     evictInactiveGames({ games, clientConnections, createLog, emitLog });
+    mttManager.evictInactiveTournaments(clientConnections);
   }, getGameEvictionIntervalMs()).unref();
 
   return {

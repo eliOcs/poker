@@ -6,10 +6,8 @@ import * as Store from "../../src/backend/store.js";
 import { createMttManager } from "../../src/backend/mtt.js";
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "../../src/backend/mtt-entry-policy.js";
 import { DEFAULT_MAX_REBUYS } from "../../src/backend/mtt-rebuy-policy.js";
-import {
-  writeHandToFile,
-  writeTournamentSummary,
-} from "../../src/backend/poker/hand-history/io.js";
+import { writeTournamentSummary } from "../../src/backend/poker/hand-history/io.js";
+import { writeTournamentTable } from "./write-tournament-table.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { entrantView, acceptedRebuys } from "./mtt-test-context.js";
 import { finishedSummary } from "./finished-summary.js";
@@ -17,102 +15,6 @@ import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
 import { getAvatarRevision } from "../../src/backend/avatar.js";
 
 let testDataDir;
-
-/**
- * @param {string[]} playerIds
- * @param {{ small: number, big: number }} blinds
- */
-function blindsThenFolds([small, big, ...others], blinds) {
-  return [
-    {
-      action_number: 1,
-      player_id: small,
-      action: "Post SB",
-      amount: blinds.small,
-    },
-    { action_number: 2, player_id: big, action: "Post BB", amount: blinds.big },
-    ...[...others, small].map((playerId, index) => ({
-      action_number: index + 3,
-      player_id: playerId,
-      action: "Fold",
-    })),
-  ];
-}
-
-/**
- * @param {string} tournamentId
- * @param {string} tableId
- * @param {string[]} playerIds
- * @param {Record<string, unknown>} [change]
- * @param {{ small: number, big: number }} [blinds] - in dollars
- */
-async function writeTournamentTable(
-  tournamentId,
-  tableId,
-  playerIds,
-  change = {},
-  blinds = { small: 25, big: 50 },
-) {
-  const hand = {
-    spec_version: "1.4.7",
-    site_name: "Pluton Poker",
-    game_number: `${tableId}-7`,
-    start_date_utc: "2026-04-01T12:30:00.000Z",
-    game_type: "Holdem",
-    bet_limit: { bet_type: "NL" },
-    table_name: "Final Table",
-    table_size: 6,
-    dealer_seat: 1,
-    small_blind_amount: blinds.small,
-    big_blind_amount: blinds.big,
-    ante_amount: 0,
-    players: playerIds.map((id, index) => ({
-      id,
-      seat: index + 1,
-      name: id,
-      starting_stack: 5000,
-    })),
-    rounds: [
-      { id: 1, street: "Preflop", actions: blindsThenFolds(playerIds, blinds) },
-    ],
-    pots: [
-      {
-        number: 0,
-        amount: blinds.small + blinds.big,
-        player_wins: [
-          {
-            player_id: playerIds[1],
-            win_amount: blinds.small + blinds.big,
-            contributed_rake: 0,
-          },
-        ],
-      },
-    ],
-    tournament: true,
-    tournament_info: {
-      tournament_number: tournamentId,
-      name: "Recovered MTT",
-      start_date_utc: "2026-04-01T12:00:00.000Z",
-      currency: "USD",
-      buyin_amount: 5,
-      fee_amount: 0,
-      initial_stack: 5000,
-      type: "MTT",
-      flags: [],
-      speed: { type: "Semi-Turbo", round_time: 900 },
-    },
-  };
-  writeHandToFile(tableId, { ...hand, ...change });
-  Store.recordPlayerTableActivity(
-    playerIds.map((playerId) => ({
-      playerId,
-      tableId,
-      tournamentId,
-      lastHandNumber: 7,
-      lastPlayedAt: hand.start_date_utc,
-    })),
-  );
-}
 
 /**
  * @param {string} tournamentId
@@ -161,7 +63,7 @@ describe("mtt recovery", () => {
       settings: { volume: 0.75, vibration: true },
     });
 
-    await writeTournamentTable("mtt123", "table123", ["p1", "p2"]);
+    writeTournamentTable("mtt123", "table123", ["p1", "p2"]);
 
     await writeTournamentSummary("mtt123", {
       spec_version: "1.1.5",
@@ -251,7 +153,7 @@ describe("mtt recovery", () => {
   });
 
   it("rebuilds a re-entry tournament with the default re-entry limit, its re-entries and chips", async () => {
-    await writeTournamentTable("mtt-rebuys", "table456", ["p1", "p2", "p3"]);
+    writeTournamentTable("mtt-rebuys", "table456", ["p1", "p2", "p3"]);
     await writeTournamentSummary("mtt-rebuys", {
       spec_version: "1.1.5",
       site_name: "Pluton Poker",
@@ -310,10 +212,10 @@ describe("mtt recovery", () => {
   });
 
   it("rebuilds the level of the tournament's last hand", async () => {
-    await writeTournamentTable("mtt-level", "early", ["p1", "p2"], {
+    writeTournamentTable("mtt-level", "early", ["p1", "p2"], {
       start_date_utc: "2026-04-01T12:20:00.000Z",
     });
-    await writeTournamentTable(
+    writeTournamentTable(
       "mtt-level",
       "final",
       ["p1", "p2"],
@@ -332,7 +234,7 @@ describe("mtt recovery", () => {
       ["b", "Final Table", "2026-04-01T12:20:00.000Z"],
       ["a", "Table 2", "2026-04-01T12:30:00.000Z"],
     ]) {
-      await writeTournamentTable("mtt-order", tableId, ["p1", "p2"], {
+      writeTournamentTable("mtt-order", tableId, ["p1", "p2"], {
         table_name: tableName,
         start_date_utc: lastPlayedAt,
       });
@@ -347,7 +249,7 @@ describe("mtt recovery", () => {
   });
 
   it("refuses to rebuild a tournament whose table numbers its hands wrongly", async () => {
-    await writeTournamentTable("mtt-bad", "table789", ["p1", "p2"], {
+    writeTournamentTable("mtt-bad", "table789", ["p1", "p2"], {
       game_number: "table789-x",
     });
 
@@ -359,7 +261,7 @@ describe("mtt recovery", () => {
 
   for (const field of ["table_name", "start_date_utc"]) {
     it(`refuses to rebuild a tournament from a hand without its ${field}`, async () => {
-      await writeTournamentTable("mtt-bad", "table789", ["p1", "p2"], {
+      writeTournamentTable("mtt-bad", "table789", ["p1", "p2"], {
         [field]: undefined,
       });
 

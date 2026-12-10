@@ -12,6 +12,11 @@ import * as Store from "../../src/backend/store.js";
 import { loadSavedGame } from "../../src/backend/poker/saved-game.js";
 import { WS_CLOSE_GAME_NOT_FOUND } from "../../src/shared/ws-close-codes.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
+import { writeTournamentSummary } from "../../src/backend/poker/hand-history/io.js";
+import { writeTournamentTable } from "./write-tournament-table.js";
+import { finishedSummary } from "./finished-summary.js";
+
+const ONE_HOUR_MS = 60 * 60 * 1000;
 
 const FAKE_ENGINE = new URL("../fake-bot-engine.js", import.meta.url).pathname;
 const emailSinkDir = process.env.EMAIL_SINK_DIR;
@@ -235,6 +240,31 @@ describe("server app", () => {
       /guest cleanup failed/,
     );
     assert.equal(up.status, 200);
+  });
+
+  it("drops a finished tournament nobody has watched for an hour at its hourly sweep", async (t) => {
+    t.mock.timers.enable({ apis: ["setInterval", "Date"] });
+    const logs = t.mock.method(console, "log", () => {});
+    await start();
+    writeTournamentTable("done", "doneTable", ["p1", "p2"]);
+    await writeTournamentSummary("done", {
+      ...finishedSummary("done"),
+      type: "MTT",
+      flags: [],
+    });
+    const lobby = connect("/mtt/done", signedUpCookie("p1"));
+    await once(lobby, "message");
+    lobby.close();
+    await once(lobby, "close");
+
+    t.mock.timers.tick(ONE_HOUR_MS);
+    t.mock.timers.tick(ONE_HOUR_MS);
+
+    assert.ok(
+      logs.mock.calls.some((call) =>
+        String(call.arguments[0]).includes("tournament evicted"),
+      ),
+    );
   });
 
   it("closes its connections and its server on shutdown", async () => {
