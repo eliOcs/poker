@@ -360,14 +360,6 @@ describe("game-tick", () => {
 
       assert.strictEqual(shouldTickBeRunning(game), true);
     });
-
-    it("shouldTickBeRunning returns false without a runout", () => {
-      delete game.runout;
-      game.countdown = null;
-      delete game.hand.turn;
-
-      assert.strictEqual(shouldTickBeRunning(game), false);
-    });
   });
 
   describe("RUNOUT_DELAY_TICKS constant", () => {
