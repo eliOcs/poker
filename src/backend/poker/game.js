@@ -81,7 +81,6 @@ export { processGameFlow } from "./game-flow.js";
 
 /**
  * @typedef {object} TournamentStateBase
- * @property {boolean} active - Whether this is a tournament game
  * @property {import('../id.js').Id} competitionId - Sit & Go id or parent MTT id
  * @property {string} name - Human-readable tournament name
  * @property {number} level - Current blind level (1-12)
@@ -143,7 +142,7 @@ export { processGameFlow } from "./game-flow.js";
 /**
  * @typedef {GameBase & { kind: "cash" }} CashGame
  * @typedef {GameBase & { kind: "sitngo" }} SitAndGoGame
- * @typedef {SitAndGoGame & { tournament: SitAndGoTournamentState & { active: true } }} ActiveSitAndGoGame
+ * @typedef {SitAndGoGame & { tournament: SitAndGoTournamentState }} ActiveSitAndGoGame
  * @typedef {GameBase & { kind: "mtt", tournamentId: import('../id.js').Id }} MttGame
  * @typedef {GameBase & { kind: "bots" }} BotsGame - A learner's private table against engine bots
  * @typedef {CashGame|SitAndGoGame|MttGame|BotsGame} Game
@@ -271,9 +270,8 @@ export function createTournament({
     tableName: "Sit & Go Table",
   });
 
-  /** @type {SitAndGoTournamentState & { active: true }} */
+  /** @type {SitAndGoTournamentState} */
   const tournament = {
-    active: true,
     kind: "sitngo",
     competitionId: game.id,
     name: "Sit & Go",
@@ -333,7 +331,6 @@ export function createMttTable({
   });
 
   game.tournament = {
-    active: true,
     kind: "mtt",
     competitionId: tournamentId,
     name: tournamentName,

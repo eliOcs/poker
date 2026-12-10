@@ -33,7 +33,7 @@ export function countPlayersWhoCanAct(game) {
  * @returns {(seat: import('./seat.js').Seat) => boolean}
  */
 function getBlindPredicate(game) {
-  return game.tournament?.active ? Seat.isInBlindOrder : Seat.isActive;
+  return game.tournament ? Seat.isInBlindOrder : Seat.isActive;
 }
 
 /**
@@ -73,7 +73,7 @@ export function getBigBlindSeat(game) {
   const smallBlind = getSmallBlindSeat(game);
   const blindEligiblePlayers = countBlindEligiblePlayers(game);
   const predicate =
-    blindEligiblePlayers === 2 && !game.tournament?.active
+    blindEligiblePlayers === 2 && !game.tournament
       ? Seat.isActive
       : getBlindPredicate(game);
   return /** @type {SeatIndex} */ (

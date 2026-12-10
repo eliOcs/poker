@@ -164,7 +164,7 @@ function buildSummary(input) {
  * @param {Game} game
  */
 export function startTournament(game) {
-  if (!game.tournament?.active || game.tournament.kind !== "sitngo") return;
+  if (!game.tournament || game.tournament.kind !== "sitngo") return;
 
   if (recorders.has(game.id)) return;
 

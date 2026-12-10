@@ -66,7 +66,7 @@ export function canDealHand(game) {
   if (game.kind === "bots") {
     return countPlayersWithChips(game) === game.seats.length;
   }
-  const playersWithChips = game.tournament?.active
+  const playersWithChips = game.tournament
     ? countAlivePlayersWithChips(game)
     : countPlayersWithChips(game);
   return playersWithChips >= 2;
@@ -137,7 +137,7 @@ function assertTableEntryOpen(game, mttMessage) {
  */
 export function sit(game, { seat: requestedSeat, player }) {
   assertTableEntryOpen(game, "table seating is managed by the tournament");
-  if (game.tournament?.active && game.tournament.level > 1) {
+  if (game.tournament && game.tournament.level > 1) {
     throw new Error("registration closed");
   }
   if (game.seats.some((s) => !s.empty && s.player.id === player.id)) {
@@ -151,7 +151,7 @@ export function sit(game, { seat: requestedSeat, player }) {
   const seatObj = Seat.occupied(player, 0, true);
   game.seats[seat] = seatObj;
 
-  if (game.tournament?.active) {
+  if (game.tournament) {
     seatObj.stack = game.tournament.initialStack;
     seatObj.presence = { kind: "playing" };
     seatObj.betting = game.hand.phase === "waiting" ? "open" : "folded";
@@ -165,7 +165,7 @@ export function sit(game, { seat: requestedSeat, player }) {
  */
 export function buyIn(game, { seat, amount }) {
   // No buy-in allowed in tournaments
-  if (game.tournament?.active) {
+  if (game.tournament) {
     throw new Error("buy-in not allowed in tournaments");
   }
 
@@ -559,7 +559,7 @@ function resetHandState(game, phase) {
  * @param {Game} game
  */
 export function startHand(game) {
-  const playersWithChips = game.tournament?.active
+  const playersWithChips = game.tournament
     ? countAlivePlayersWithChips(game)
     : countPlayersWithChips(game);
   if (playersWithChips < 2) {
@@ -575,7 +575,7 @@ export function startHand(game) {
   // Reset hand state
   resetHandState(game, "preflop");
 
-  const chargesMissedBlinds = !game.tournament?.active;
+  const chargesMissedBlinds = !game.tournament;
   for (const seat of game.seats) {
     if (seat.empty) continue;
     Seat.resetForNewHand(seat);
@@ -773,7 +773,7 @@ export function whyNoOneCanLeave(game) {
   if (game.tournament?.kind === "mtt") {
     return "table seating is managed by the tournament";
   }
-  if (game.tournament?.active && game.handNumber > 0) {
+  if (game.tournament && game.handNumber > 0) {
     return "cannot leave during a tournament";
   }
   return;

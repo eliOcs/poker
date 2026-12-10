@@ -106,7 +106,7 @@ export function clearTable(game) {
  * @returns {number}
  */
 function countPlayersAliveForNextHand(game) {
-  return game.tournament?.active
+  return game.tournament
     ? Actions.countAlivePlayersWithChips(game)
     : Actions.countPlayersWithChips(game);
 }

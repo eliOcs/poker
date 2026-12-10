@@ -56,7 +56,7 @@ export function tick(game) {
   const result = createEmptyResult();
 
   if (
-    !game.tournament?.active ||
+    !game.tournament ||
     game.tournament.kind !== "sitngo" ||
     !game.tournament.startTime
   ) {
@@ -110,7 +110,7 @@ export function startPendingBreak(game) {
  * @returns {number|undefined}
  */
 export function getTimeToNextLevel(game) {
-  if (!game.tournament?.active) return;
+  if (!game.tournament) return;
 
   if (game.tournament.onBreak) {
     return game.tournament.breakDurationTicks - game.tournament.breakTicks;
@@ -125,8 +125,7 @@ export function getTimeToNextLevel(game) {
  * @returns {boolean}
  */
 export function shouldTournamentTick(game) {
-  if (!game.tournament?.active || game.tournament.kind !== "sitngo")
-    return false;
+  if (!game.tournament || game.tournament.kind !== "sitngo") return false;
   if (!game.tournament.startTime) return false;
   return true;
 }

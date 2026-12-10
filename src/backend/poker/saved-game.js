@@ -96,7 +96,6 @@ const Blinds = z.object({ ante: cents, small: cents, big: cents });
 const SitAndGoState = z
   .object({
     kind: z.literal("sitngo"),
-    active: z.literal(true),
     competitionId: z.string().min(1),
     name: z.string(),
     level: z.int().min(1),

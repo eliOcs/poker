@@ -116,7 +116,6 @@ describe("table entry", () => {
 
   it("refuses buying in at a tournament", () => {
     const game = createSitAndGoWithTwoPlayers();
-    game.tournament.active = true;
 
     assert.throws(
       () => Actions.buyIn(game, { seat: 0, amount: 100 }),

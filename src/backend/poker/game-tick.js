@@ -93,7 +93,7 @@ function createTickResult() {
  * @returns {boolean} Whether tournament is on break
  */
 function handleTournamentTick(game, result) {
-  if (!game.tournament?.active) return false;
+  if (!game.tournament) return false;
 
   const tournamentResult = TournamentTick.tick(game);
   result.tournamentLevelChanged = tournamentResult.levelChanged;

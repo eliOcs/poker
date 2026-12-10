@@ -437,9 +437,7 @@ function getEmptyStackWaitingActions(game, isTournament, showActions) {
  */
 function needsCashBuyIn(seat, game) {
   return (
-    game.tournament?.active !== true &&
-    Seat.isSittingOut(seat) &&
-    seat.stack === 0
+    game.tournament === undefined && Seat.isSittingOut(seat) && seat.stack === 0
   );
 }
 
@@ -494,7 +492,7 @@ function getShareActions(game) {
  * @returns {PlayerAction[]}
  */
 function getWaitingPhaseActions(seat, game) {
-  const isTournament = game.tournament?.active === true;
+  const isTournament = game.tournament !== undefined;
   const showActions = getShowCardsActions(seat, game);
 
   if (Seat.isSittingOut(seat)) {
@@ -686,7 +684,7 @@ function canCallClock(game, playerSeatIndex) {
  */
 function isRegistrationOpen(game) {
   if (isTournamentSeatLocked(game)) return false;
-  if (game.tournament?.active && game.tournament.level > 1) return false;
+  if (game.tournament && game.tournament.level > 1) return false;
   return true;
 }
 
@@ -907,7 +905,7 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
  */
 function createTournamentView(game) {
   const tournament = game.tournament;
-  if (!tournament?.active) return;
+  if (!tournament) return;
 
   return {
     level: tournament.level,

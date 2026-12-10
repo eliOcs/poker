@@ -96,7 +96,7 @@ export function computeRankings(game) {
     // A table holds part of the field: the tournament ranks it (mtt-view.js).
     return [];
   }
-  if (game.tournament?.active) {
+  if (game.tournament) {
     const field = rankings.map((ranking) => ({
       ranking,
       stack: ranking.stack,

@@ -90,7 +90,6 @@ describe("Player View", function () {
       for (const seat of [0, 1, 2]) {
         Actions.sit(g, { seat, player: createPlayer() });
       }
-      g.tournament.active = true;
       g.seats[0].stack = 0;
 
       const actions = seatView(g, 0).actions.map(({ action }) => action);

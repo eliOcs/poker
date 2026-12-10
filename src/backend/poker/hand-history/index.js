@@ -91,7 +91,6 @@ export { getHandReplay } from "./replay.js";
 
 /**
  * @typedef {object} TournamentRecordInfoBase
- * @property {boolean} active
  * @property {string} tournamentId
  * @property {string} name
  * @property {string} [startTime]
@@ -159,7 +158,6 @@ export function getRecorder(gameId) {
  */
 function createTournamentRecordInfo(tournament) {
   const common = {
-    active: true,
     tournamentId: tournament.competitionId,
     name: tournament.name,
     startTime: tournament.startTime,
@@ -193,7 +191,7 @@ export function startHand(game) {
   recorder.boardByStreet = new Map();
 
   // Capture tournament info if this is a tournament
-  if (game.tournament?.active) {
+  if (game.tournament) {
     // Set tournament start time on first hand
     game.tournament.startTime ??= /** @type {string} */ (recorder.startTime);
     recorder.tournament = createTournamentRecordInfo(game.tournament);
@@ -420,7 +418,7 @@ function buildRounds(recorder) {
  * @returns {OHHTournamentInfo|undefined}
  */
 function buildTournamentInfo(tournament) {
-  if (!tournament?.active) return;
+  if (!tournament) return;
 
   return {
     tournament_number: tournament.tournamentId,

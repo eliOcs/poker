@@ -232,7 +232,7 @@ function startHandEvent(game, playerCount) {
       id: game.id,
       handNumber: game.handNumber,
       playerCount,
-      isTournament: !!game.tournament?.active,
+      isTournament: game.tournament !== undefined,
       ...(game.tournament ? { tournamentLevel: game.tournament.level } : {}),
     },
   });
@@ -264,7 +264,7 @@ export function startHand(game) {
   game.handNumber++;
   Actions.startHand(game);
 
-  if (game.tournament?.active && !game.tournament.startTime) {
+  if (game.tournament && !game.tournament.startTime) {
     game.tournament.startTime = new Date().toISOString();
   }
   TournamentSummary.startTournament(game);

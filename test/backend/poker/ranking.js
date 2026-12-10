@@ -237,7 +237,7 @@ describe("ranking", () => {
     });
 
     it("should sort by stack descending in tournaments", () => {
-      game.tournament = { active: true };
+      game.tournament = {};
       game.seats[0] = Seat.occupied({ id: "p1", name: "Alice" }, 3000);
       game.seats[0].totalBuyIn = 5000;
       game.seats[2] = Seat.occupied({ id: "p2", name: "Bob" }, 7000);
@@ -253,7 +253,7 @@ describe("ranking", () => {
 
   describe("tournament netWinnings", () => {
     it("should compute net winnings for 6 players with $10 buy-in (80/20 split)", () => {
-      game.tournament = { active: true, buyIn: 1000 };
+      game.tournament = { buyIn: 1000 };
       game.seats[0] = Seat.occupied({ id: "p1", name: "Alice" }, 6000);
       game.seats[1] = Seat.occupied({ id: "p2", name: "Bob" }, 5000);
       game.seats[2] = Seat.occupied({ id: "p3", name: "Carol" }, 4000);
@@ -276,7 +276,7 @@ describe("ranking", () => {
     });
 
     it("should compute net winnings for 3 players with $5 buy-in (winner-takes-all)", () => {
-      game.tournament = { active: true, buyIn: 500 };
+      game.tournament = { buyIn: 500 };
       game.seats[0] = Seat.occupied({ id: "p1", name: "Alice" }, 3000);
       game.seats[1] = Seat.occupied({ id: "p2", name: "Bob" }, 2000);
       game.seats[2] = Seat.occupied({ id: "p3", name: "Carol" }, 1000);
@@ -292,7 +292,7 @@ describe("ranking", () => {
     });
 
     it("should place busted player last with net = -buyIn", () => {
-      game.tournament = { active: true, buyIn: 1000 };
+      game.tournament = { buyIn: 1000 };
       game.seats[0] = Seat.occupied({ id: "p1", name: "Alice" }, 5000);
       game.seats[1] = Seat.occupied({ id: "p2", name: "Bob" }, 3000);
       game.seats[2] = Seat.occupied({ id: "p3", name: "Carol" }, 2000);
@@ -307,7 +307,7 @@ describe("ranking", () => {
     });
 
     it("should order busted players by bustedPosition, not seat order", () => {
-      game.tournament = { active: true, buyIn: 500 };
+      game.tournament = { buyIn: 500 };
       game.seats[0] = Seat.occupied({ id: "p1", name: "Mosk" }, 10000);
       game.seats[1] = Seat.occupied({ id: "p2", name: "Elio" }, 0);
       game.seats[3] = Seat.occupied({ id: "p3", name: "Sb" }, 0);
@@ -326,7 +326,7 @@ describe("ranking", () => {
     });
 
     it("should award 2nd-place payout to player with bustedPosition = 2", () => {
-      game.tournament = { active: true, buyIn: 1000 };
+      game.tournament = { buyIn: 1000 };
       game.seats[0] = Seat.occupied({ id: "p1", name: "Mosk" }, 10000);
       game.seats[1] = Seat.occupied({ id: "p2", name: "Elio" }, 0);
       game.seats[2] = Seat.occupied({ id: "p3", name: "Sb" }, 0);
