@@ -146,7 +146,7 @@ describe("tournament blinds", function () {
   it("should charge blinds to sitting out players in SB position", function () {
     // Seat 1 is sitting out (small blind position with button at 0)
     // With 3 active players (0, 2, 4), it's not heads-up
-    game.seats[1].sittingOut = true;
+    Seat.sitOut(game.seats[1]);
     const stackBefore = game.seats[1].stack;
 
     drainGenerator(blinds(game));
@@ -165,7 +165,7 @@ describe("tournament blinds", function () {
   });
 
   it("should not auto-fold sitting out players immediately after posting blind", function () {
-    game.seats[1].sittingOut = true;
+    Seat.sitOut(game.seats[1]);
 
     drainGenerator(blinds(game));
 
@@ -178,7 +178,7 @@ describe("tournament blinds", function () {
 
   it("should charge big blind to sitting out players", function () {
     // Seat 2 is sitting out (big blind position with button at 0, SB at 1)
-    game.seats[2].sittingOut = true;
+    Seat.sitOut(game.seats[2]);
     const stackBefore = game.seats[2].stack;
 
     drainGenerator(blinds(game));
@@ -207,7 +207,7 @@ describe("tournament blinds", function () {
     game.seats[2].bet = 0;
 
     // Now sit out seat 1 - it should still be SB position
-    game.seats[1].sittingOut = true;
+    Seat.sitOut(game.seats[1]);
 
     drainGenerator(blinds(game));
 
@@ -222,7 +222,7 @@ describe("tournament blinds", function () {
 
   it("should skip sitting out players with zero chips", function () {
     // Seat 1 sitting out with 0 chips should be skipped
-    game.seats[1].sittingOut = true;
+    Seat.sitOut(game.seats[1]);
     game.seats[1].stack = 0;
 
     drainGenerator(blinds(game));
@@ -244,9 +244,9 @@ describe("tournament blinds", function () {
   it("should use heads-up rules when only 2 blind-eligible players remain", function () {
     // Sit out seats 1 and 2 and set their stacks to 0, leaving only 0 and 4
     // as blind-eligible players.
-    game.seats[1].sittingOut = true;
+    Seat.sitOut(game.seats[1]);
     game.seats[1].stack = 0;
-    game.seats[2].sittingOut = true;
+    Seat.sitOut(game.seats[2]);
     game.seats[2].stack = 0;
 
     drainGenerator(blinds(game));
@@ -275,11 +275,11 @@ describe("tournament blinds", function () {
   });
 
   it("should charge heads-up blinds when one player is sitting out with chips", function () {
-    game.seats[1].sittingOut = true;
+    Seat.sitOut(game.seats[1]);
     game.seats[1].stack = 0;
-    game.seats[2].sittingOut = true;
+    Seat.sitOut(game.seats[2]);
     game.seats[2].stack = 0;
-    game.seats[4].sittingOut = true;
+    Seat.sitOut(game.seats[4]);
     game.button = 0;
 
     const stackBefore = game.seats[4].stack;
@@ -297,8 +297,8 @@ describe("tournament blinds", function () {
   it("should still charge blinds to sitting out players with chips when only 2 players are active", function () {
     // Active players: 0 and 2
     // Sitting out with chips: 1 and 4
-    game.seats[1].sittingOut = true;
-    game.seats[4].sittingOut = true;
+    Seat.sitOut(game.seats[1]);
+    Seat.sitOut(game.seats[4]);
     game.button = 0;
 
     const stackBefore = game.seats[1].stack;
@@ -323,7 +323,7 @@ describe("tournament blinds", function () {
   });
 
   it("should auto-fold sitting out blind posters when action reaches them", function () {
-    game.seats[1].sittingOut = true;
+    Seat.sitOut(game.seats[1]);
     game.button = 0; // SB: seat 1 (sitting out), BB: seat 2
 
     Game.startHand(game);

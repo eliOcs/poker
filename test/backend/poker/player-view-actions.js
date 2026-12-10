@@ -1,3 +1,4 @@
+import * as Seat from "../../../src/backend/poker/seat.js";
 import { describe, it } from "node:test";
 import * as assert from "assert";
 import * as Game from "../../../src/backend/poker/game.js";
@@ -343,7 +344,7 @@ describe("Player View", function () {
 
       // Player has a short stack (less than big blind)
       g.seats[0].stack = 25; // Less than big blind of 50
-      g.seats[0].sittingOut = true;
+      Seat.sitOut(g.seats[0]);
 
       g.hand = {
         phase: "waiting",

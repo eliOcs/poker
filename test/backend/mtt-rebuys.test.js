@@ -1,3 +1,4 @@
+import * as Seat from "../../src/backend/poker/seat.js";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
 import * as Tournament from "../../src/shared/tournament.js";
@@ -56,7 +57,7 @@ describe("mtt rebuy decisions", () => {
       const seat = game.seats[seatIndex];
       assert.ok(!seat.empty);
       seat.stack = 0;
-      seat.sittingOut = true;
+      Seat.sitOut(seat);
       return seat.player.id;
     });
   }

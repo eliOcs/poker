@@ -1,3 +1,4 @@
+import * as Seat from "../../src/backend/poker/seat.js";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
 import {
@@ -153,7 +154,7 @@ describe("mtt rebuy policy", () => {
     );
     assert.ok(bustedSeat && !bustedSeat.empty);
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     ctx.manager.handleHandFinalized(sourceTable);
     ctx.manager.handleTableAction(bustedSeat.player, sourceTable, "leave");

@@ -1,3 +1,4 @@
+import * as Seat from "../../src/backend/poker/seat.js";
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert";
 import { stripVTControlCharacters } from "node:util";
@@ -450,7 +451,7 @@ describe("bot table", () => {
   it("deals again once a disconnected learner sits back in", (t) => {
     game = createBotTable(LEARNER);
     delete game.countdown;
-    /** @type {any} */ (game.seats[0]).sittingOut = true;
+    Seat.sitOut(game.seats[0]);
     const { drive } = drivenTable(
       t,
       async () => {

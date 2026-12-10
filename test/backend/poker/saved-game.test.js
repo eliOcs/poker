@@ -175,27 +175,40 @@ describe("saved games", () => {
     ],
   ];
 
-  it("restores a table saved before seats kept their betting and who sees their cards", async () => {
+  it("restores a table saved before seats kept their betting, presence and who sees their cards", async () => {
     const game = sitAndGo();
+    game.seats[2] = {
+      ...Seat.occupied({ id: "bob", name: "Bob" }, 0),
+      presence: { kind: "sitting-out", missedBigBlind: true },
+    };
     saveGame(game);
     const saved = JSON.parse(await readFile(savedFile(game.id), "utf8"));
-    const alice = saved.game.seats[0];
-    delete alice.disclosure;
-    delete alice.betting;
-    Object.assign(alice, {
-      folded: false,
-      allIn: false,
-      cardsRevealed: false,
-      shownCards: [false, false],
-    });
+    for (const seat of [saved.game.seats[0], saved.game.seats[2]]) {
+      const { presence } = seat;
+      delete seat.disclosure;
+      delete seat.betting;
+      delete seat.presence;
+      Object.assign(seat, {
+        folded: false,
+        allIn: false,
+        sittingOut: presence.kind === "sitting-out",
+        pendingSitOut: false,
+        missedBigBlind: presence.missedBigBlind ?? false,
+        cardsRevealed: false,
+        shownCards: [false, false],
+      });
+    }
     await writeFile(savedFile(game.id), JSON.stringify(saved));
 
     const restored = loadSavedGame(game.id);
 
-    assert.deepEqual(restored?.seats[0], {
-      ...game.seats[0],
-      disconnected: true,
-    });
+    assert.deepEqual(
+      [restored?.seats[0], restored?.seats[2]],
+      [
+        { ...game.seats[0], disconnected: true },
+        { ...game.seats[2], disconnected: true },
+      ],
+    );
   });
 
   it("restores a table between hands without a turn or runout left in its save", async () => {

@@ -256,7 +256,7 @@ describe("tournament-summary", () => {
       TournamentSummary.recordElimination(game, seat3, 3);
       seat3.bustedPosition = 3;
       game.seats[2].stack = 0;
-      game.seats[2].sittingOut = true;
+      Seat.sitOut(game.seats[2]);
 
       // Player 2 loses the final hand (stack goes to 0)
       game.seats[1].stack = 0;
@@ -307,7 +307,7 @@ describe("tournament-summary", () => {
 
     it("places a busted player behind those sitting out with chips", () => {
       TournamentSummary.startTournament(game);
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
       game.seats[1].stack = 0;
 
       Actions.endHand(game);
@@ -317,7 +317,7 @@ describe("tournament-summary", () => {
 
     it("places a player who busts while sitting out", () => {
       TournamentSummary.startTournament(game);
-      game.seats[1].sittingOut = true;
+      Seat.sitOut(game.seats[1]);
       game.seats[1].stack = 0;
 
       Actions.endHand(game);
@@ -327,9 +327,9 @@ describe("tournament-summary", () => {
 
     it("places the last player to bust second when the winner sat out", () => {
       TournamentSummary.startTournament(game);
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
       game.seats[1].stack = 0;
-      game.seats[1].sittingOut = true;
+      Seat.sitOut(game.seats[1]);
       game.seats[1].bustedPosition = 3;
       game.seats[2].stack = 0;
 
@@ -372,9 +372,9 @@ describe("tournament-summary", () => {
 
       // Heads-up: player 2 and 3 are eliminated
       game.seats[1].stack = 0;
-      game.seats[1].sittingOut = true;
+      Seat.sitOut(game.seats[1]);
       game.seats[2].stack = 0;
-      game.seats[2].sittingOut = true;
+      Seat.sitOut(game.seats[2]);
       game.hand.phase = "waiting";
 
       // Before autoStartNextHand, no winner
@@ -394,9 +394,9 @@ describe("tournament-summary", () => {
       TournamentSummary.startTournament(game);
 
       game.seats[1].stack = 0;
-      game.seats[1].sittingOut = true;
+      Seat.sitOut(game.seats[1]);
       game.seats[2].stack = 0;
-      game.seats[2].sittingOut = true;
+      Seat.sitOut(game.seats[2]);
       game.hand.phase = "waiting";
 
       Game.autoStartNextHand(game);
@@ -408,9 +408,9 @@ describe("tournament-summary", () => {
       TournamentSummary.startTournament(game);
 
       game.seats[1].stack = 0;
-      game.seats[1].sittingOut = true;
+      Seat.sitOut(game.seats[1]);
       game.seats[2].stack = 0;
-      game.seats[2].sittingOut = true;
+      Seat.sitOut(game.seats[2]);
       game.hand.phase = "waiting";
 
       Game.autoStartNextHand(game);

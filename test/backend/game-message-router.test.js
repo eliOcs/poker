@@ -164,7 +164,7 @@ describe("game message router", () => {
     );
     assert.ok(busted && !busted.empty);
     busted.stack = 0;
-    busted.sittingOut = true;
+    Seat.sitOut(busted);
     const nextMessage = await watch(table.id);
 
     route(smallBlindFolds(table));

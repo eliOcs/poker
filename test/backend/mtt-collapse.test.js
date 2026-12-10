@@ -1,3 +1,4 @@
+import * as Seat from "../../src/backend/poker/seat.js";
 import { beforeEach, afterEach, describe, it } from "node:test";
 import assert from "node:assert";
 import { rm } from "node:fs/promises";
@@ -91,7 +92,7 @@ describe("mtt-manager table collapse", () => {
         sourceTable.seats[1]
       );
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     ctx.manager.handleHandFinalized(sourceTable);
     const bustedEntrant = entrantView(
@@ -131,7 +132,7 @@ describe("mtt-manager table collapse", () => {
         finalTable.seats[finalBustSeatIndex]
       );
     finalBustSeat.stack = 0;
-    finalBustSeat.sittingOut = true;
+    Seat.sitOut(finalBustSeat);
     finalTable.actionClock.waitTicks = 15;
     finalTable.actionClock.countdownTicks = 59;
 
@@ -174,7 +175,7 @@ describe("mtt-manager table collapse", () => {
           table.seats[1]
         );
       bustedSeat.stack = 0;
-      bustedSeat.sittingOut = true;
+      Seat.sitOut(bustedSeat);
 
       ctx.manager.handleHandFinalized(table);
 
@@ -228,7 +229,7 @@ describe("mtt-manager table collapse", () => {
         sourceTable.seats[1]
       );
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     // Destination table is mid-hand — collapse cannot happen yet
     destTable.hand.phase = "flop";
@@ -269,7 +270,7 @@ describe("mtt-manager table collapse", () => {
       /** @type {import("../../src/backend/poker/seat.js").OccupiedSeat} */ (
         sideTable.seats[0]
       );
-    disconnectedSeat.sittingOut = true;
+    Seat.sitOut(disconnectedSeat);
     const disconnectedStack = seatView(sideTable, 0).stack;
 
     const bustedSeat =
@@ -277,7 +278,7 @@ describe("mtt-manager table collapse", () => {
         mainTable.seats[1]
       );
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     ctx.manager.handleHandFinalized(mainTable);
     const ownerEntrant = entrantView(ctx.manager, tournamentId, "owner");
@@ -321,7 +322,7 @@ describe("mtt-manager table collapse", () => {
         table.seats[bustedSeatIndex]
       );
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     ctx.manager.handleHandFinalized(table);
 
@@ -355,7 +356,7 @@ describe("mtt-manager table collapse", () => {
         tableA.seats[1]
       );
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     tableB.pendingHandHistory = [
       { potAmount: 100, awards: [{ seat: 0, amount: 100 }] },
@@ -401,7 +402,7 @@ describe("mtt-manager table collapse", () => {
     for (const seat of tableA.seats) {
       if (!seat.empty && seat.player.id !== "owner" && busted < 2) {
         seat.stack = 0;
-        seat.sittingOut = true;
+        Seat.sitOut(seat);
         busted++;
       }
     }
@@ -446,7 +447,7 @@ describe("mtt-manager table collapse", () => {
     for (const seat of tableA.seats) {
       if (!seat.empty && seat.player.id !== "owner" && busted < 1) {
         seat.stack = 0;
-        seat.sittingOut = true;
+        Seat.sitOut(seat);
         busted++;
       }
     }
@@ -494,7 +495,7 @@ describe("mtt-manager table collapse", () => {
     for (const seat of tableA.seats) {
       if (!seat.empty && seat.player.id !== "owner" && busted < 1) {
         seat.stack = 0;
-        seat.sittingOut = true;
+        Seat.sitOut(seat);
         busted++;
       }
     }
@@ -544,7 +545,7 @@ describe("mtt-manager table collapse", () => {
     for (const seat of tableA.seats) {
       if (!seat.empty && seat.player.id !== "owner" && busted < 2) {
         seat.stack = 0;
-        seat.sittingOut = true;
+        Seat.sitOut(seat);
         busted++;
       }
     }

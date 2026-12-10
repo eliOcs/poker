@@ -1,3 +1,4 @@
+import * as Seat from "../../src/backend/poker/seat.js";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
 import {
@@ -122,7 +123,7 @@ describe("mtt-manager reconciliation", () => {
         sourceTable.seats[1]
       );
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     resetBroadcasts(ctx);
     ctx.manager.handleHandFinalized(sourceTable);
@@ -151,7 +152,7 @@ describe("mtt-manager reconciliation", () => {
         sourceTable.seats[1]
       );
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     destinationTable.hand.phase = "flop";
     ctx.manager.handleHandFinalized(sourceTable);
@@ -192,7 +193,7 @@ describe("mtt-manager reconciliation", () => {
     );
     assert.ok(bustedSeat && !bustedSeat.empty);
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
     const remainingPlayersByTable = new Map(
       startingTables.map(({ tableId }) => [
         tableId,
@@ -252,7 +253,7 @@ describe("mtt-manager reconciliation", () => {
     );
     assert.ok(bustedSeat && !bustedSeat.empty);
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
     return { tournamentId, tables: [first, second, third] };
   }
 

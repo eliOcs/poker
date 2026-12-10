@@ -1,3 +1,4 @@
+import * as Seat from "../../src/backend/poker/seat.js";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
 import * as ActionClock from "../../src/backend/poker/action-clock.js";
@@ -49,7 +50,7 @@ describe("mtt rebuy clocks", () => {
     const seat = game.seats[seatIndex];
     assert.ok(!seat.empty);
     seat.stack = 0;
-    seat.sittingOut = true;
+    Seat.sitOut(seat);
     return seat;
   }
 

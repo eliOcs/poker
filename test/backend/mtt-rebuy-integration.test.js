@@ -1,3 +1,4 @@
+import * as Seat from "../../src/backend/poker/seat.js";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
 import * as Tournament from "../../src/shared/tournament.js";
@@ -118,7 +119,7 @@ describe("mtt rebuy integration", () => {
     const bustedSeat = game.seats[1];
     assert.ok(!bustedSeat.empty);
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     ctx.manager.handleHandFinalized(game);
 
@@ -147,9 +148,9 @@ describe("mtt rebuy integration", () => {
     game.handNumber = 1;
     game.button = 0;
     rebuySeat.stack = 0;
-    rebuySeat.sittingOut = true;
+    Seat.sitOut(rebuySeat);
     leaveSeat.stack = 0;
-    leaveSeat.sittingOut = true;
+    Seat.sitOut(leaveSeat);
 
     ctx.manager.handleHandFinalized(game);
 
@@ -222,7 +223,7 @@ describe("mtt rebuy integration", () => {
     const bustedSeat = sourceGame.seats[1];
     assert.ok(!bustedSeat.empty);
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     ctx.playerMoves = [];
     ctx.manager.handleHandFinalized(sourceGame);
@@ -249,7 +250,7 @@ describe("mtt rebuy integration", () => {
     const bustedSeat = game.seats[1];
     assert.ok(!bustedSeat.empty);
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
 
     ctx.manager.handleHandFinalized(game);
     assert.equal(tournamentView(ctx.manager, tournament.id).status, "running");

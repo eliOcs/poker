@@ -30,7 +30,7 @@ describe("betting", () => {
     });
 
     it("should not count sitting out players", () => {
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
       assert.equal(Betting.countPlayersInHand(game), 2);
     });
   });

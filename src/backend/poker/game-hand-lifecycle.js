@@ -16,8 +16,8 @@ import { findSeatIndex } from "./seat-index.js";
  */
 export function sitOutDisconnectedPlayers(game) {
   for (const seat of game.seats) {
-    if (!seat.empty && seat.disconnected && !seat.sittingOut) {
-      seat.sittingOut = true;
+    if (!seat.empty && seat.disconnected && !Seat.isSittingOut(seat)) {
+      Seat.sitOut(seat);
     }
   }
 }
@@ -131,8 +131,7 @@ export function autoStartNextHand(game) {
     game.tournament.winner = winnerIndex;
     game.running = false;
     const winnerSeat = Seat.occupiedAt(game.seats, winnerIndex);
-    winnerSeat.sittingOut = true;
-    winnerSeat.pendingSitOut = false;
+    Seat.sitOut(winnerSeat);
     TournamentSummary.finalizeTournament(game, winnerIndex);
     return handData;
   }

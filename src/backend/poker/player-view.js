@@ -404,7 +404,9 @@ function getSittingOutActions(seat, game, isTournament, showActions) {
   /** @type {PlayerAction[]} */
   const actions = [];
   // Always allow sitting in - if player can't afford the big blind, they go all-in
-  const cost = seat.missedBigBlind ? Math.min(game.blinds.big, seat.stack) : 0;
+  const cost = Seat.owesMissedBigBlind(seat)
+    ? Math.min(game.blinds.big, seat.stack)
+    : 0;
   actions.push({ action: "sitIn", cost });
   if (game.kind !== "bots" && (!isTournament || game.handNumber === 0)) {
     actions.push({ action: "leave" });
@@ -435,7 +437,9 @@ function getEmptyStackWaitingActions(game, isTournament, showActions) {
  */
 function needsCashBuyIn(seat, game) {
   return (
-    game.tournament?.active !== true && seat.sittingOut && seat.stack === 0
+    game.tournament?.active !== true &&
+    Seat.isSittingOut(seat) &&
+    seat.stack === 0
   );
 }
 
@@ -493,7 +497,7 @@ function getWaitingPhaseActions(seat, game) {
   const isTournament = game.tournament?.active === true;
   const showActions = getShowCardsActions(seat, game);
 
-  if (seat.sittingOut) {
+  if (Seat.isSittingOut(seat)) {
     return getSittingOutActions(seat, game, isTournament, showActions);
   }
 
@@ -731,8 +735,8 @@ function getNotActingActions(game, seat, seatIndex, actions) {
       getShowCardsActions(seat, game),
     );
   }
-  if (seat.sittingOut) {
-    const cost = seat.missedBigBlind
+  if (Seat.isSittingOut(seat)) {
+    const cost = Seat.owesMissedBigBlind(seat)
       ? Math.min(game.blinds.big, seat.stack)
       : 0;
     actions.push({ action: "sitIn", cost });
@@ -870,7 +874,7 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
     bet: seat.bet,
     folded: seat.betting === "folded",
     allIn: seat.betting === "all-in",
-    sittingOut: seat.sittingOut,
+    sittingOut: Seat.isSittingOut(seat),
     disconnected: seat.disconnected,
     cards: getCardsForView(seat, revealAllCards, isOwnSeat),
     actions: getOccupiedSeatActions(game, seat, index, playerSeatIndex),
@@ -890,7 +894,7 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
     ...view,
     isCurrentPlayer: true,
     preAction: seat.preAction,
-    pendingSitOut: seat.pendingSitOut,
+    pendingSitOut: seat.presence.kind === "sitting-out-after-hand",
     cardChoice: getCardChoice(seat),
     decisionFeedback: seat.decisionFeedback,
     riverOdds: learnerRiverOdds(seat, game),

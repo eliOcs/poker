@@ -13,7 +13,7 @@ describe("bot table rules", () => {
     const game = createBotTable(LEARNER);
     assert.strictEqual(Actions.canDealHand(game), true);
 
-    /** @type {any} */ (game.seats[0]).sittingOut = true;
+    Seat.sitOut(game.seats[0]);
 
     assert.strictEqual(Actions.canDealHand(game), false);
   });
@@ -61,7 +61,7 @@ describe("bot table rules", () => {
       /no clock to sit out from/,
     );
     // Leaving ends the whole table (see the bot routes), never just the seat.
-    /** @type {any} */ (game.seats[0]).sittingOut = true;
+    Seat.sitOut(game.seats[0]);
     assert.throws(
       () => Actions.leave(game, { seat: 0 }),
       /cannot leave a bot table/,
@@ -72,7 +72,7 @@ describe("bot table rules", () => {
     const game = createBotTable(LEARNER);
     delete game.countdown;
     // As when a disconnected learner is sat out
-    /** @type {any} */ (game.seats[0]).sittingOut = true;
+    Seat.sitOut(game.seats[0]);
 
     const seat = playerView(game, LEARNER).seats[0];
 

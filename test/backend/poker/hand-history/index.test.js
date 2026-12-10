@@ -98,7 +98,7 @@ describe("hand-history", function () {
 
     it("includes sitting out players who already posted a blind", function () {
       const { game, players } = createGameWithPlayers();
-      game.seats[1].sittingOut = true;
+      Seat.sitOut(game.seats[1]);
       game.seats[1].stack -= 25;
       game.seats[1].bet = 25; // Simulate posted blind before history start
 
@@ -418,7 +418,7 @@ describe("hand-history", function () {
         cards: [],
         stack: 4900,
         bet: 0,
-        sittingOut: false,
+        presence: { kind: "playing" },
       };
       players.push(game.seats[2].player);
 

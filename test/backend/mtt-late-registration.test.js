@@ -1,3 +1,4 @@
+import * as Seat from "../../src/backend/poker/seat.js";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
 import * as Tournament from "../../src/shared/tournament.js";
@@ -232,7 +233,7 @@ describe("mtt late registration", () => {
     );
     assert.ok(bustedSeat && !bustedSeat.empty);
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
     ctx.manager.handleHandFinalized(originalFinalTable);
 
     const newFinalTable = getOpenFinalTable(ctx, tournamentId);
@@ -266,7 +267,7 @@ describe("mtt late registration", () => {
     );
     assert.ok(bustedSeat && !bustedSeat.empty);
     bustedSeat.stack = 0;
-    bustedSeat.sittingOut = true;
+    Seat.sitOut(bustedSeat);
     ctx.manager.handleHandFinalized(table);
 
     assert.equal(

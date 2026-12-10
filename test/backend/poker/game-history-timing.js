@@ -163,7 +163,7 @@ describe("game history timing", () => {
     t.mock.timers.enable({ apis: ["setTimeout", "setInterval"] });
     const sitAndGo = Game.createTournament({ seats: 2 });
     sitAndGo.seats[0] = Seat.occupied({ id: "player1" }, 5);
-    sitAndGo.seats[0].sittingOut = true;
+    Seat.sitOut(sitAndGo.seats[0]);
     sitAndGo.seats[1] = Seat.occupied({ id: "player2" }, 10000);
     sitAndGo.handNumber = 1;
     sitAndGo.button = 1;

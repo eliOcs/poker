@@ -33,7 +33,7 @@ export function canSetPreAction(game, seat, seatIndex) {
   return (
     seat.betting !== "folded" &&
     seat.betting !== "all-in" &&
-    !seat.sittingOut &&
+    !Seat.isSittingOut(seat) &&
     !Betting.hasOpenTurn(game, seatIndex) &&
     Betting.isBettingPhase(game.hand.phase)
   );

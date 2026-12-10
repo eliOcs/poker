@@ -35,7 +35,7 @@ export function actForSittingOutPlayers(game) {
   for (
     let actingSeat = Betting.actingSeatIndex(game);
     actingSeat !== undefined &&
-    Seat.occupiedAt(game.seats, actingSeat).sittingOut;
+    Seat.isSittingOut(Seat.occupiedAt(game.seats, actingSeat));
     actingSeat = Betting.actingSeatIndex(game)
   ) {
     actForAbsentPlayer(game, actingSeat);

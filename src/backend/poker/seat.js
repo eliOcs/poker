@@ -18,6 +18,9 @@
 
 /**
  * @typedef {"open" | "folded" | "all-in"} Betting
+ * @typedef {{ kind: "playing" }
+ *   | { kind: "sitting-out-after-hand" }
+ *   | { kind: "sitting-out", missedBigBlind: boolean }} Presence
  */
 
 /**
@@ -52,9 +55,7 @@
  * @property {number} handsPlayed - Number of hands played this session (for ranking)
  * @property {Card[]} cards - Hole cards
  * @property {Betting} betting - Whether the player can still bet this hand, folded or is all-in
- * @property {boolean} sittingOut - Is sitting out (not participating)
- * @property {boolean} pendingSitOut - Will sit out after current hand ends
- * @property {boolean} missedBigBlind - Has missed big blind while sitting out (must post on return)
+ * @property {Presence} presence
  * @property {boolean} disconnected - Whether player's WebSocket is disconnected
  * @property {LastAction} [lastAction] - Last action taken this betting round
  * @property {Cents} [handResult] - Result of the hand (positive for win, negative for loss)
@@ -95,9 +96,9 @@ export function occupied(player, stack = 0, sittingOut = false) {
     handsPlayed: 0,
     cards: [],
     betting: "open",
-    sittingOut,
-    pendingSitOut: false,
-    missedBigBlind: false,
+    presence: sittingOut
+      ? { kind: "sitting-out", missedBigBlind: false }
+      : { kind: "playing" },
     disconnected: false,
     disclosure: { kind: "hidden" },
   };
@@ -139,7 +140,7 @@ export function recordDecisionFeedback(seat, feedback) {
  * @param {OccupiedSeat} seat
  */
 export function isDealtIn(seat) {
-  return !seat.sittingOut || seat.bet > 0;
+  return !isSittingOut(seat) || seat.bet > 0;
 }
 
 /**
@@ -164,6 +165,26 @@ export function occupiedAt(seats, index) {
   const seat = seats[index];
   if (!seat || seat.empty) throw new Error("seat is empty");
   return seat;
+}
+
+/** @param {OccupiedSeat} seat */
+export function isSittingOut(seat) {
+  return seat.presence.kind === "sitting-out";
+}
+
+/**
+ * Takes the seat's player out of the hands to come. One already out still
+ * owes any big blind they missed.
+ * @param {OccupiedSeat} seat
+ */
+export function sitOut(seat) {
+  if (isSittingOut(seat)) return;
+  seat.presence = { kind: "sitting-out", missedBigBlind: false };
+}
+
+/** @param {OccupiedSeat} seat */
+export function owesMissedBigBlind({ presence }) {
+  return presence.kind === "sitting-out" && presence.missedBigBlind;
 }
 
 /**
@@ -204,7 +225,7 @@ export function showsAnyCard(selection) {
  * @returns {seat is OccupiedSeat}
  */
 export function isActive(seat) {
-  return !seat.empty && seat.betting !== "folded" && !seat.sittingOut;
+  return !seat.empty && seat.betting !== "folded" && !isSittingOut(seat);
 }
 
 /**
@@ -217,7 +238,7 @@ export function isInHand(seat) {
   return (
     !seat.empty &&
     seat.betting !== "folded" &&
-    (!seat.sittingOut || seat.cards.length > 0)
+    (!isSittingOut(seat) || seat.cards.length > 0)
   );
 }
 

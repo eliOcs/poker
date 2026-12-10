@@ -39,6 +39,23 @@ const SeatIndex = z.int().min(0).transform(seatIndex);
  */
 const unset = (schema) => schema.optional().transform((value) => value);
 
+/** Pending sit-outs take effect as a hand ends, before any save. */
+const Presence = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("playing") }),
+  z.object({ kind: z.literal("sitting-out"), missedBigBlind: z.boolean() }),
+]);
+
+/**
+ * @param {boolean | undefined} sittingOut
+ * @param {boolean} missedBigBlind
+ * @returns {import('./seat.js').Presence}
+ */
+function presenceSavedAsFlags(sittingOut, missedBigBlind) {
+  return sittingOut
+    ? { kind: "sitting-out", missedBigBlind }
+    : { kind: "playing" };
+}
+
 const SavedPlayer = z.object({
   id: z.string().min(1),
   name: unset(z.string()),
@@ -48,25 +65,30 @@ const SavedPlayer = z.object({
 
 const SavedSeat = z.discriminatedUnion("empty", [
   z.object({ empty: z.literal(true) }),
-  z.object({
-    empty: z.literal(false),
-    player: SavedPlayer,
-    stack: cents,
-    bet: cents,
-    totalInvested: cents,
-    totalBuyIn: cents,
-    handsPlayed: count,
-    cards: z.array(Card),
-    betting: z.literal("open").default("open"),
-    sittingOut: z.boolean(),
-    pendingSitOut: z.boolean(),
-    missedBigBlind: z.boolean(),
-    disconnected: z.boolean(),
-    disclosure: z
-      .object({ kind: z.literal("hidden") })
-      .default({ kind: "hidden" }),
-    bustedPosition: z.int().min(1).optional(),
-  }),
+  z
+    .object({
+      empty: z.literal(false),
+      player: SavedPlayer,
+      stack: cents,
+      bet: cents,
+      totalInvested: cents,
+      totalBuyIn: cents,
+      handsPlayed: count,
+      cards: z.array(Card),
+      betting: z.literal("open").default("open"),
+      presence: Presence.optional(),
+      sittingOut: z.boolean().optional(),
+      missedBigBlind: z.boolean().default(false),
+      disconnected: z.boolean(),
+      disclosure: z
+        .object({ kind: z.literal("hidden") })
+        .default({ kind: "hidden" }),
+      bustedPosition: z.int().min(1).optional(),
+    })
+    .transform(({ sittingOut, missedBigBlind, presence, ...seat }) => ({
+      ...seat,
+      presence: presence ?? presenceSavedAsFlags(sittingOut, missedBigBlind),
+    })),
 ]);
 
 const Blinds = z.object({ ante: cents, small: cents, big: cents });

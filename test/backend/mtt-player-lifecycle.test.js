@@ -1,3 +1,4 @@
+import * as Seat from "../../src/backend/poker/seat.js";
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
 import {
@@ -43,9 +44,9 @@ describe("mtt player lifecycle", () => {
         table.seats[higherSeatIndex]
       );
     lowerSeat.stack = 0;
-    lowerSeat.sittingOut = true;
+    Seat.sitOut(lowerSeat);
     higherSeat.stack = 0;
-    higherSeat.sittingOut = true;
+    Seat.sitOut(higherSeat);
 
     ctx.manager.handleHandFinalized(table);
 
@@ -91,7 +92,7 @@ describe("mtt player lifecycle", () => {
       /** @type {import('../../src/backend/poker/seat.js').OccupiedSeat} */ (
         table.seats[1]
       );
-    sittingOutSeat.sittingOut = true;
+    Seat.sitOut(sittingOutSeat);
     sittingOutSeat.stack = 7_500;
 
     ctx.manager.handleHandFinalized(table);

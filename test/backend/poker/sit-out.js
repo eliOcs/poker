@@ -49,7 +49,7 @@ describe("sit out", () => {
 
     it("should throw if already pending sit out", () => {
       game.hand.phase = "preflop";
-      game.seats[0].pendingSitOut = true;
+      game.seats[0].presence = { kind: "sitting-out-after-hand" };
       assert.throws(
         () => Actions.sitOut(game, { seat: 0 }),
         /already pending sit out/,
@@ -64,7 +64,7 @@ describe("sit out", () => {
     });
 
     it("should throw if already sitting out", () => {
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
       assert.throws(
         () => Actions.sitOut(game, { seat: 0 }),
         /already sitting out/,
@@ -74,7 +74,7 @@ describe("sit out", () => {
 
   describe("cancelSitOut action", () => {
     it("should clear pendingSitOut", () => {
-      game.seats[0].pendingSitOut = true;
+      game.seats[0].presence = { kind: "sitting-out-after-hand" };
       Actions.cancelSitOut(game, { seat: 0 });
       assert.equal(seatView(game, 0).pendingSitOut, false);
     });
@@ -96,7 +96,7 @@ describe("sit out", () => {
 
   describe("endHand applies pending sit-outs", () => {
     it("should convert pendingSitOut to sittingOut at end of hand", () => {
-      game.seats[0].pendingSitOut = true;
+      game.seats[0].presence = { kind: "sitting-out-after-hand" };
       Actions.endHand(game);
       assert.equal(seatView(game, 0).sittingOut, true);
       assert.equal(seatView(game, 0).pendingSitOut, false);
@@ -111,7 +111,7 @@ describe("sit out", () => {
 
   describe("sitIn action", () => {
     beforeEach(() => {
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
     });
 
     it("should set sittingOut to false", () => {
@@ -142,7 +142,7 @@ describe("sit out", () => {
 
     it("does not post the missed big blind when sitting in during a hand", () => {
       game.hand.phase = "flop";
-      game.seats[0].missedBigBlind = true;
+      game.seats[0].presence = { kind: "sitting-out", missedBigBlind: true };
       const stackBefore = game.seats[0].stack;
 
       Actions.sitIn(game, { seat: 0 });
@@ -168,7 +168,7 @@ describe("sit out", () => {
     });
 
     it("should throw if not sitting out", () => {
-      game.seats[0].sittingOut = false;
+      game.seats[0].presence = { kind: "playing" };
       assert.throws(() => Actions.sitIn(game, { seat: 0 }), /not sitting out/);
     });
 
@@ -192,7 +192,7 @@ describe("sit out", () => {
     });
 
     it("should post big blind if missedBigBlind is true", () => {
-      game.seats[0].missedBigBlind = true;
+      game.seats[0].presence = { kind: "sitting-out", missedBigBlind: true };
       const stackBefore = game.seats[0].stack;
 
       Actions.sitIn(game, { seat: 0 });
@@ -205,7 +205,7 @@ describe("sit out", () => {
     });
 
     it("should go all-in if not enough chips to post big blind", () => {
-      game.seats[0].missedBigBlind = true;
+      game.seats[0].presence = { kind: "sitting-out", missedBigBlind: true };
       game.seats[0].stack = 25; // Less than big blind of 50
 
       Actions.sitIn(game, { seat: 0 });
@@ -217,7 +217,7 @@ describe("sit out", () => {
     });
 
     it("should not post big blind if missedBigBlind is false", () => {
-      game.seats[0].missedBigBlind = false;
+      game.seats[0].presence = { kind: "sitting-out", missedBigBlind: false };
       const stackBefore = game.seats[0].stack;
 
       Actions.sitIn(game, { seat: 0 });
@@ -231,7 +231,7 @@ describe("sit out", () => {
     it("should not count sitting out players", () => {
       assert.equal(Actions.countPlayersWithChips(game), 3);
 
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
       assert.equal(Actions.countPlayersWithChips(game), 2);
     });
 
@@ -241,7 +241,7 @@ describe("sit out", () => {
     });
 
     it("should count sitting out players as alive while they have chips", () => {
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
 
       assert.equal(Actions.countAlivePlayersWithChips(game), 3);
     });
@@ -250,7 +250,7 @@ describe("sit out", () => {
   describe("moveButton", () => {
     it("should skip sitting out players", () => {
       game.button = 0;
-      game.seats[2].sittingOut = true;
+      Seat.sitOut(game.seats[2]);
 
       Actions.moveButton(game);
 
@@ -268,7 +268,7 @@ describe("sit out", () => {
     it("stays put while every player is sitting out", () => {
       game.button = 2;
       for (const seat of game.seats) {
-        if (!seat.empty) seat.sittingOut = true;
+        if (!seat.empty) Seat.sitOut(seat);
       }
 
       Actions.moveButton(game);
@@ -284,7 +284,7 @@ describe("sit out", () => {
     });
 
     it("should not deal to sitting out players", () => {
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
 
       // Run the generator to completion
       drainGenerator(Actions.dealPreflop(game));
@@ -316,11 +316,10 @@ describe("sit out", () => {
     });
 
     it("does not charge a player dealt into the hand to sit in later", () => {
-      game.seats[0].sittingOut = false;
-      game.seats[0].missedBigBlind = false;
+      game.seats[0].presence = { kind: "playing" };
 
       Seat.resetForNewHand(game.seats[0]);
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
 
       assert.equal(sitInCost(game, 0), 0);
     });
@@ -330,7 +329,7 @@ describe("sit out", () => {
     it("should return false for sitting out players", () => {
       assert.equal(Seat.isActive(game.seats[0]), true);
 
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
       assert.equal(Seat.isActive(game.seats[0]), false);
     });
 
@@ -369,7 +368,7 @@ describe("sit out", () => {
 
   describe("leave action", () => {
     beforeEach(() => {
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
     });
 
     it("should make seat empty when leaving", () => {
@@ -383,7 +382,7 @@ describe("sit out", () => {
     });
 
     it("should throw if not sitting out", () => {
-      game.seats[2].sittingOut = false;
+      game.seats[2].presence = { kind: "playing" };
 
       assert.throws(
         () => Actions.leave(game, { seat: 2 }),
@@ -417,7 +416,7 @@ describe("sit out", () => {
     it("should allow leaving before tournament starts", () => {
       assert.equal(spectatorView(tournamentGame).handNumber, 0);
 
-      tournamentGame.seats[0].sittingOut = true;
+      Seat.sitOut(tournamentGame.seats[0]);
       Actions.leave(tournamentGame, { seat: 0 });
 
       assert.equal(seatView(tournamentGame, 0).empty, true);
@@ -425,7 +424,7 @@ describe("sit out", () => {
 
     it("should throw when leaving during an active tournament", () => {
       tournamentGame.handNumber = 5;
-      tournamentGame.seats[0].sittingOut = true;
+      Seat.sitOut(tournamentGame.seats[0]);
 
       assert.throws(
         () => Actions.leave(tournamentGame, { seat: 0 }),

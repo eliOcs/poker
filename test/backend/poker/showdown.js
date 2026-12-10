@@ -382,7 +382,7 @@ describe("showdown", () => {
       // Seat 3 is sitting out - didn't invest anything
       game.seats[3] = {
         ...Seat.occupied({ id: "p3" }, 500),
-        sittingOut: true,
+        presence: { kind: "sitting-out", missedBigBlind: false },
         totalInvested: 0,
         bet: 0,
       };
@@ -587,7 +587,7 @@ describe("showdown", () => {
       // Seat 3 is sitting out - didn't invest anything
       game.seats[3] = {
         ...Seat.occupied({ id: "p3" }, 500),
-        sittingOut: true,
+        presence: { kind: "sitting-out", missedBigBlind: false },
         totalInvested: 0,
       };
       game.board.cards = ["Ac", "Ad", "Kh", "Qh", "Jh"];

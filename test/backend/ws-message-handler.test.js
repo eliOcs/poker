@@ -286,7 +286,7 @@ describe("ws-message-handler", () => {
   it("refuses a buy-in outside the range the table offers", () => {
     const ctx = createHandlerContext();
     ctx.game.seats[0] = Seat.occupied(ctx.player, 0);
-    ctx.game.seats[0].sittingOut = true;
+    Seat.sitOut(ctx.game.seats[0]);
 
     for (const amount of [19, 101, 1_000_000, "50"]) {
       ctx.handler(JSON.stringify({ action: "buyIn", amount }));

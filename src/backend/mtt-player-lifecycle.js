@@ -64,7 +64,7 @@ export function eliminateBustedEntrants(game, bustedEntrants, activeBefore) {
       seat.bustedPosition = finishPosition;
       seat.stack = 0;
       seat.bet = 0;
-      seat.sittingOut = true;
+      Seat.sitOut(seat);
       entrant.status = "eliminated";
       entrant.stack = 0;
       delete entrant.tableId;

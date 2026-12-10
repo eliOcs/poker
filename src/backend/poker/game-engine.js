@@ -270,7 +270,7 @@ export function startHand(game) {
   TournamentSummary.startTournament(game);
 
   const playerCount = game.seats.filter(
-    (seat) => !seat.empty && !seat.sittingOut,
+    (seat) => !seat.empty && !Seat.isSittingOut(seat),
   ).length;
   startHandEvent(game, playerCount);
 

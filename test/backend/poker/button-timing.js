@@ -78,7 +78,7 @@ describe("dealer button timing", () => {
   it("does not advance when fewer than two players are eligible", () => {
     const game = createCashGame([0, 2]);
     game.handNumber = 1;
-    game.seats[2].sittingOut = true;
+    Seat.sitOut(game.seats[2]);
 
     Game.startHand(game);
 
@@ -123,7 +123,7 @@ describe("dealer button timing", () => {
 
   it("includes a player who sits in between hands", () => {
     const game = createCashGame();
-    game.seats[2].sittingOut = true;
+    Seat.sitOut(game.seats[2]);
     Game.startHand(game);
     Actions.endHand(game);
     Actions.sitIn(game, { seat: 2 });

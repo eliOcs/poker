@@ -75,7 +75,7 @@ describe("disconnection handling", () => {
 
     it("should not change already sitting out players", () => {
       game.seats[0].disconnected = true;
-      game.seats[0].sittingOut = true;
+      Seat.sitOut(game.seats[0]);
 
       Game.sitOutDisconnectedPlayers(game);
 

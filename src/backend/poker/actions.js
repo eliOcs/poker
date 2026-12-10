@@ -42,7 +42,7 @@ export {
  */
 export function countPlayersWithChips(game) {
   return game.seats.filter(
-    (seat) => !seat.empty && seat.stack > 0 && !seat.sittingOut,
+    (seat) => !seat.empty && seat.stack > 0 && !Seat.isSittingOut(seat),
   ).length;
 }
 
@@ -153,7 +153,7 @@ export function sit(game, { seat: requestedSeat, player }) {
 
   if (game.tournament?.active) {
     seatObj.stack = game.tournament.initialStack;
-    seatObj.sittingOut = false;
+    seatObj.presence = { kind: "playing" };
     seatObj.betting = game.hand.phase === "waiting" ? "open" : "folded";
   }
 }
@@ -174,11 +174,11 @@ export function buyIn(game, { seat, amount }) {
     throw new Error("cannot buy in while holding chips");
   }
   const handInProgress = game.hand.phase !== "waiting";
-  if (handInProgress && !occupiedSeat.sittingOut) {
+  if (handInProgress && !Seat.isSittingOut(occupiedSeat)) {
     throw new Error("cannot buy in while playing a hand");
   }
   Seat.addBuyIn(occupiedSeat, game.blinds.big * amount);
-  occupiedSeat.sittingOut = false;
+  occupiedSeat.presence = { kind: "playing" };
   if (handInProgress) {
     occupiedSeat.betting = "folded";
   }
@@ -579,7 +579,10 @@ export function startHand(game) {
   for (const seat of game.seats) {
     if (seat.empty) continue;
     Seat.resetForNewHand(seat);
-    if (seat.sittingOut && chargesMissedBlinds) seat.missedBigBlind = true;
+    const { presence } = seat;
+    if (presence.kind === "sitting-out" && chargesMissedBlinds) {
+      presence.missedBigBlind = true;
+    }
   }
 }
 
@@ -600,7 +603,7 @@ export function endHand(game) {
   }
 
   for (const seat of game.seats) {
-    if (!seat.empty && seat.stack === 0) seat.sittingOut = true;
+    if (!seat.empty && seat.stack === 0) Seat.sitOut(seat);
   }
   if (game.tournament?.kind === "sitngo") {
     const contenders = game.seats
@@ -640,7 +643,7 @@ export function moveButton(game) {
   game.button =
     findSeatIndex(
       game.seats,
-      (seat) => !seat.empty && !seat.sittingOut,
+      (seat) => !seat.empty && !Seat.isSittingOut(seat),
       nextSeatIndex(game.seats, game.button),
     ) ?? game.button;
 }
@@ -651,9 +654,8 @@ export function moveButton(game) {
  */
 function applyPendingSitOuts(game) {
   for (const seat of game.seats) {
-    if (!seat.empty && seat.pendingSitOut) {
-      seat.sittingOut = true;
-      seat.pendingSitOut = false;
+    if (!seat.empty && seat.presence.kind === "sitting-out-after-hand") {
+      Seat.sitOut(seat);
     }
   }
 }
@@ -670,17 +672,17 @@ export function sitOut(game, { seat }) {
     throw new Error("bot tables have no clock to sit out from");
   }
   const seatObj = Seat.occupiedAt(game.seats, seat);
-  if (seatObj.sittingOut) {
+  if (Seat.isSittingOut(seatObj)) {
     throw new Error("already sitting out");
   }
-  if (seatObj.pendingSitOut) {
+  if (seatObj.presence.kind === "sitting-out-after-hand") {
     throw new Error("already pending sit out");
   }
 
   if (game.hand.phase === "waiting" || seatObj.betting === "folded") {
-    seatObj.sittingOut = true;
+    Seat.sitOut(seatObj);
   } else {
-    seatObj.pendingSitOut = true;
+    seatObj.presence = { kind: "sitting-out-after-hand" };
   }
 }
 
@@ -691,21 +693,19 @@ export function sitOut(game, { seat }) {
  */
 export function cancelSitOut(game, { seat }) {
   const seatObj = Seat.occupiedAt(game.seats, seat);
-  if (!seatObj.pendingSitOut) {
+  if (seatObj.presence.kind !== "sitting-out-after-hand") {
     throw new Error("no pending sit out to cancel");
   }
 
-  seatObj.pendingSitOut = false;
+  seatObj.presence = { kind: "playing" };
 }
 
 /**
  * @param {Game} game
  * @param {import('./seat.js').OccupiedSeat} seat
  */
-function settleMissedBigBlind(game, seat) {
-  if (!seat.missedBigBlind) return;
-  seat.missedBigBlind = false;
-  if (game.hand.phase !== "waiting") return;
+function postMissedBigBlind(game, seat) {
+  if (!Seat.owesMissedBigBlind(seat) || game.hand.phase !== "waiting") return;
   const postAmount = Math.min(game.blinds.big, seat.stack);
   seat.stack -= postAmount;
   // The posted blind goes to the pot when the next hand starts
@@ -725,20 +725,20 @@ export function sitIn(game, { seat }) {
     throw new Error("tournament is finished");
   }
   const seatObj = Seat.occupiedAt(game.seats, seat);
-  if (!seatObj.sittingOut) {
+  if (!Seat.isSittingOut(seatObj)) {
     throw new Error("not sitting out");
   }
   const phase = game.hand.phase;
   if (phase !== "waiting" && Seat.isInHand(seatObj)) {
-    seatObj.sittingOut = false;
+    seatObj.presence = { kind: "playing" };
     return;
   }
   if (seatObj.stack === 0) {
     throw new Error("need chips to sit in");
   }
 
-  settleMissedBigBlind(game, seatObj);
-  seatObj.sittingOut = false;
+  postMissedBigBlind(game, seatObj);
+  seatObj.presence = { kind: "playing" };
 
   // If sitting in during an active hand, mark as folded so the player
   // isn't included in the current hand's betting rounds (they have no cards).
@@ -757,7 +757,7 @@ export function leave(game, { seat }) {
   const refusal = whyNoOneCanLeave(game);
   if (refusal !== undefined) throw new Error(refusal);
   const seatObj = Seat.occupiedAt(game.seats, seat);
-  if (!seatObj.sittingOut) {
+  if (!Seat.isSittingOut(seatObj)) {
     throw new Error("must be sitting out to leave");
   }
 

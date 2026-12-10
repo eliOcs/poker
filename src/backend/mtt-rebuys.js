@@ -101,7 +101,7 @@ export function resolveRebuyDecision(tournament, game, playerId, resolution) {
     entrant.stack = tournament.initialStack;
     seat.stack = tournament.initialStack;
     seat.bet = 0;
-    seat.sittingOut = false;
+    seat.presence = { kind: "playing" };
     delete seat.bustedPosition;
   }
 
