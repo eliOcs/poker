@@ -376,18 +376,14 @@ function getShowCardsActions(seat, game) {
 
 /**
  * @param {import('./seat.js').OccupiedSeat} seat
- * @param {string|undefined} phase
+ * @param {import('./game.js').Phase} phase
  * @returns {boolean}
  */
 function canShowCards(seat, phase) {
-  if (
-    !Seat.isOpenCardChoice(seat.disclosure) ||
-    seat.cards.length < 2 ||
-    !Seat.hasInvestedInPot(seat)
-  ) {
-    return false;
-  }
-  return seat.betting === "folded" || phase === "waiting";
+  return (
+    seat.cards.length === 2 &&
+    Seat.whyCannotShowOrMuck(seat, phase) === undefined
+  );
 }
 
 /**
@@ -813,15 +809,14 @@ function getOccupiedSeatActions(game, seat, seatIndex, playerSeatIndex) {
  * @returns {CardChoiceView|undefined}
  */
 function getCardChoice({ disclosure }) {
+  const open = Seat.canToggleShownCards(disclosure);
   switch (disclosure.kind) {
     case "choosing":
-      return { show: [false, false], open: true };
-    case "held":
-      return { show: disclosure.show, open: true };
     case "mucked":
-      return { show: [false, false], open: false };
+      return { show: [false, false], open };
+    case "held":
     case "shown":
-      return { show: disclosure.show, open: false };
+      return { show: disclosure.show, open };
     case "hidden":
     case "revealed":
     case "deciding":

@@ -366,7 +366,7 @@ export function fold(game, { seat }) {
  */
 function showHoleCards(game, seat, selection) {
   const seatObj = Seat.occupiedAt(game.seats, seat);
-  assertCanChooseCards(seatObj, game.hand.phase);
+  assertCanShowOrMuck(seatObj, game.hand.phase);
   if (seatObj.disclosure.kind === "choosing") {
     seatObj.disclosure = { kind: "held", show: selection };
     return [];
@@ -383,7 +383,7 @@ function showHoleCards(game, seat, selection) {
 export function toggleShowCard(game, { seat, card }) {
   const seatObj = Seat.occupiedAt(game.seats, seat);
   const { disclosure } = seatObj;
-  if (disclosure.kind !== "choosing" && disclosure.kind !== "held") {
+  if (!Seat.canToggleShownCards(disclosure)) {
     throw new Error("can only choose cards to show after folding mid-hand");
   }
 
@@ -438,24 +438,11 @@ function revealHoleCards(seatObj, selection) {
 
 /**
  * @param {OccupiedSeat} seatObj
- * @param {string|undefined} phase
+ * @param {import('./game.js').Phase} phase
  */
-function assertCanChooseCards(seatObj, phase) {
-  const { kind } = seatObj.disclosure;
-  if (kind === "revealed" || kind === "shown") {
-    throw new Error("show cards choice already made");
-  }
-
-  if (
-    !Seat.isOpenCardChoice(seatObj.disclosure) ||
-    (seatObj.betting !== "folded" && phase !== "waiting")
-  ) {
-    throw new Error("can only show cards after folding or hand ends");
-  }
-
-  if (!Seat.hasInvestedInPot(seatObj)) {
-    throw new Error("must invest chips before showing cards");
-  }
+function assertCanShowOrMuck(seatObj, phase) {
+  const refusal = Seat.whyCannotShowOrMuck(seatObj, phase);
+  if (refusal !== undefined) throw new Error(refusal);
 }
 
 /**
@@ -465,12 +452,7 @@ function assertCanChooseCards(seatObj, phase) {
  */
 export function muck(game, { seat }) {
   const seatObj = Seat.occupiedAt(game.seats, seat);
-  if (
-    !Seat.isOpenCardChoice(seatObj.disclosure) ||
-    (seatObj.betting !== "folded" && game.hand.phase !== "waiting")
-  ) {
-    throw new Error("can only muck during the show-or-muck decision window");
-  }
+  assertCanShowOrMuck(seatObj, game.hand.phase);
 
   seatObj.disclosure =
     seatObj.disclosure.kind === "choosing"

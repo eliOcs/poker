@@ -352,6 +352,7 @@ describe("websocket-handler", () => {
         ...Seat.occupied(player, 1000),
         cards: ["As", "Kh"],
         betting: "folded",
+        totalInvested: 50,
         disclosure: { kind: "deciding", remainingTicks: 5 },
       };
       game.seats[1] = Seat.occupied(opponent, 1000);

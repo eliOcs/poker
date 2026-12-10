@@ -197,6 +197,38 @@ export function isOpenCardChoice(disclosure) {
 }
 
 /**
+ * Why the seat's player cannot show or muck their hole cards now, or
+ * undefined when they can.
+ * @param {OccupiedSeat} seat
+ * @param {import('./game.js').Phase} phase
+ * @returns {string | undefined}
+ */
+export function whyCannotShowOrMuck(seat, phase) {
+  const { kind } = seat.disclosure;
+  if (kind === "revealed" || kind === "shown") {
+    return "show cards choice already made";
+  }
+  if (
+    !isOpenCardChoice(seat.disclosure) ||
+    (seat.betting !== "folded" && phase !== "waiting")
+  ) {
+    return "can only show cards after folding or hand ends";
+  }
+  if (!hasInvestedInPot(seat)) return "must invest chips before showing cards";
+  return undefined;
+}
+
+/**
+ * Whether a folded player may still change which hole cards they show:
+ * the choice is held until the hand ends.
+ * @param {Disclosure} disclosure
+ * @returns {disclosure is Extract<Disclosure, { kind: "choosing" | "held" }>}
+ */
+export function canToggleShownCards(disclosure) {
+  return disclosure.kind === "choosing" || disclosure.kind === "held";
+}
+
+/**
  * Whether cards the seat's player chose to show are still up.
  * @param {OccupiedSeat} seat
  */
