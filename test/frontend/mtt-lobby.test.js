@@ -292,6 +292,40 @@ describe("phg-mtt-lobby", () => {
     expect(element.textContent).not.to.include("Owner:");
   });
 
+  for (const status of ["running", "finished"]) {
+    it(`dates a ${status} tournament's header from its start`, async () => {
+      const view = createTournamentView();
+      view.status = status;
+
+      const element = await fixture(html`
+        <phg-mtt-lobby
+          tournament-id="mtt123"
+          .tournament=${view}
+        ></phg-mtt-lobby>
+      `);
+      const meta = element.querySelector("header").textContent;
+
+      expect(meta).to.include(
+        `Started ${new Date(view.startedAt).toLocaleString()}`,
+      );
+      expect(meta).not.to.include("Created");
+    });
+  }
+
+  it("dates a tournament's header from its creation before the start", async () => {
+    const view = createTournamentView();
+    view.status = "registration";
+    view.tables = [];
+
+    const element = await fixture(html`
+      <phg-mtt-lobby tournament-id="mtt123" .tournament=${view}></phg-mtt-lobby>
+    `);
+
+    expect(element.querySelector("header").textContent).to.include(
+      `Created ${new Date(view.createdAt).toLocaleString()}`,
+    );
+  });
+
   it("shows how long a finished tournament took instead of its estimate", async () => {
     const view = createTournamentView();
     view.status = "finished";

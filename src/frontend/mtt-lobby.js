@@ -223,6 +223,14 @@ class MttLobby extends LitElement {
     return html`<span>Owner: ${owner}</span>`;
   }
 
+  /** @param {ManagedTournamentView} tournament */
+  _renderOpening(tournament) {
+    if (tournament.status === "registration") {
+      return html`<span>Created ${formatDate(tournament.createdAt)}</span>`;
+    }
+    return html`<span>Started ${formatDate(tournament.startedAt)}</span>`;
+  }
+
   render() {
     const { tournament, tournamentId } = this;
     if (tournamentId === undefined) return html``;
@@ -295,12 +303,7 @@ class MttLobby extends LitElement {
                           <div class="meta">
                             <span>#${tournament.id}</span>
                             ${this._renderOwner(tournament)}
-                            <span
-                              >Created
-                              ${new Date(
-                                tournament.createdAt,
-                              ).toLocaleString()}</span
-                            >
+                            ${this._renderOpening(tournament)}
                           </div>
                         </div>
                         <div class=${`status-pill ${tournament.status}`}>
@@ -380,3 +383,8 @@ class MttLobby extends LitElement {
 }
 
 customElements.define("phg-mtt-lobby", MttLobby);
+
+/** @param {string} isoDate */
+function formatDate(isoDate) {
+  return new Date(isoDate).toLocaleString();
+}
