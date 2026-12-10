@@ -128,7 +128,7 @@ describe("call the clock", () => {
       const nonActingSeat = spectatorView(game).hand.actingSeat === 0 ? 1 : 0;
 
       assert.throws(() => Actions.callClock(game, { seat: nonActingSeat }), {
-        message: "must wait 60 seconds before calling clock",
+        message: "must wait 15 seconds before calling clock",
       });
     });
 

@@ -80,7 +80,7 @@ describe("mtt rebuy clocks", () => {
 
     assert.throws(
       () => ctx.manager.handleTableAction(caller.player, game, "callClock"),
-      /must wait 60 seconds/,
+      /must wait 15 seconds/,
     );
     tickTournament(tournamentId, ActionClock.CLOCK_WAIT_TICKS - 1);
     assert.equal(

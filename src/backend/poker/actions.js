@@ -766,7 +766,6 @@ export function whyNoOneCanLeave(game) {
 // --- Clock Actions ---
 
 /**
- * Calls the clock on the acting player (starts 30 second countdown)
  * @param {Game} game
  * @param {{ seat: SeatIndex }} options
  */

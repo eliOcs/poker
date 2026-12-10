@@ -30,7 +30,7 @@ describe("action clock", () => {
     const clock = ActionClock.create();
 
     assert.throws(() => ActionClock.assertCanStart(clock), {
-      message: "must wait 60 seconds before calling clock",
+      message: "must wait 15 seconds before calling clock",
     });
 
     clock.waitTicks = ActionClock.CLOCK_WAIT_TICKS;

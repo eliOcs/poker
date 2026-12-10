@@ -1,4 +1,4 @@
-import { ticks } from "../../shared/duration.js";
+import { ticks, ticksToSeconds } from "../../shared/duration.js";
 
 /**
  * @typedef {import('../../shared/duration.js').Ticks} Ticks
@@ -41,7 +41,9 @@ export function assertCanStart(clock) {
   if (isActive(clock)) {
     throw new Error("clock already called");
   }
-  throw new Error("must wait 60 seconds before calling clock");
+  throw new Error(
+    `must wait ${ticksToSeconds(CLOCK_WAIT_TICKS)} seconds before calling clock`,
+  );
 }
 
 /**
