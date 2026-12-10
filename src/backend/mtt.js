@@ -62,11 +62,11 @@ import { getUserAvatarRevision } from "./avatar.js";
  *
  * @typedef {{ tableId: string, seatIndex: import('./poker/seat-index.js').SeatIndex }} EntrantSeat
  *
- * A tournament recovered from its summary knows the last table each player
- * sat at, but not their seat.
+ * A tournament recovered from its summary knows the table its winner
+ * finished at, but not their seat.
  * @typedef {{ status: "registered" }
  *   | ({ status: "seated" } & EntrantSeat)
- *   | { status: "eliminated", finishPosition: number, tableId?: string }
+ *   | { status: "eliminated", finishPosition: number }
  *   | { status: "winner", finishPosition: 1, tableId: string, seatIndex?: import('./poker/seat-index.js').SeatIndex }} EntrantState
  *
  * @typedef {object} TournamentEntrant

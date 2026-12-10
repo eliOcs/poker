@@ -5,6 +5,7 @@ import {
 import { DEFAULT_ENTRY_PERIOD_LEVELS } from "./mtt-entry-policy.js";
 import { DEFAULT_MAX_REBUYS } from "./mtt-rebuy-policy.js";
 import * as Store from "./store.js";
+import { getUserAvatarRevision } from "./avatar.js";
 import * as Tournament from "../shared/tournament.js";
 import { ticks } from "../shared/duration.js";
 import { calculateMttSchedule } from "./mtt-schedule.js";
@@ -28,11 +29,18 @@ import { calculateMttSchedule } from "./mtt-schedule.js";
  */
 
 /**
+ * A player's name and avatar as they are now, which is what a finished
+ * tournament's lobby shows: it follows its players' changes.
  * @param {string} playerId
- * @returns {string}
+ * @returns {Pick<TournamentEntrant, "name" | "avatarRevision">}
  */
-function getPlayerName(playerId) {
-  return Store.loadUser(playerId)?.name ?? playerId;
+function recoverPlayer(playerId) {
+  const user = Store.loadUser(playerId);
+  const avatarRevision = user && getUserAvatarRevision(user);
+  return {
+    name: user?.name ?? playerId,
+    ...(avatarRevision ? { avatarRevision } : {}),
+  };
 }
 
 /**
@@ -168,18 +176,14 @@ function recoverEntrants(summary, tables, tournamentId, rebuysByPlayer) {
       );
       return {
         playerId: finish.player_name,
-        name: getPlayerName(finish.player_name),
+        ...recoverPlayer(finish.player_name),
         state: isWinner
           ? {
               status: "winner",
               finishPosition: 1,
               tableId: latestTable.tableId,
             }
-          : {
-              status: "eliminated",
-              finishPosition: finish.finish_position,
-              tableId: latestTable.tableId,
-            },
+          : { status: "eliminated", finishPosition: finish.finish_position },
         stack: isWinner ? summary.initial_stack * totalEntries : 0,
         handsPlayed: latestTable.handNumber,
         rebuysUsed: rebuysByPlayer.get(finish.player_name) ?? 0,

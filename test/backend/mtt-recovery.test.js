@@ -13,6 +13,8 @@ import {
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { entrantView, acceptedRebuys } from "./mtt-test-context.js";
 import { finishedSummary } from "./finished-summary.js";
+import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
+import { getAvatarRevision } from "../../src/backend/avatar.js";
 
 let testDataDir;
 
@@ -150,7 +152,7 @@ describe("mtt recovery", () => {
       id: "p1",
       name: "Winner",
       email: "winner@example.com",
-      settings: { volume: 0.75, vibration: true },
+      settings: { volume: 0.75, vibration: true, avatar: DEFAULT_AVATAR },
     });
     Store.saveUser({
       id: "p2",
@@ -202,9 +204,11 @@ describe("mtt recovery", () => {
     assert.equal(view.name, "Recovered MTT");
     assert.equal(view.buyIn, 500);
     assert.equal(view.prizePool, 1000);
-    assert.equal(view.currentPlayer.status, "eliminated");
-    assert.equal(view.currentPlayer.tableId, "table123");
-    assert.equal(view.currentPlayer.finishPosition, 2);
+    assert.deepEqual(view.currentPlayer, {
+      isOwner: false,
+      status: "eliminated",
+      finishPosition: 2,
+    });
     assert.deepEqual(view.actions, {
       canRegister: false,
       canUnregister: false,
@@ -222,11 +226,21 @@ describe("mtt recovery", () => {
       },
     ]);
     assert.equal(view.standings[0].playerId, "p1");
+    assert.equal(view.standings[0].name, "Winner");
+    assert.equal(
+      view.standings[0].avatarRevision,
+      getAvatarRevision(DEFAULT_AVATAR),
+    );
     assert.equal(view.standings[0].tableId, "table123");
     assert.equal(view.standings[0].netWinnings, 500);
-    assert.equal(view.standings[1].playerId, "p2");
-    assert.equal(view.standings[1].tableId, "table123");
-    assert.equal(view.standings[1].netWinnings, -500);
+    assert.deepEqual(view.standings[1], {
+      playerId: "p2",
+      name: "Runner Up",
+      stack: 0,
+      status: "eliminated",
+      finishPosition: 2,
+      netWinnings: -500,
+    });
     assert.equal(view.maxRebuys, 0);
     assert.equal(view.speed, "semi-turbo");
     assert.equal(view.entryPeriodLevels, DEFAULT_ENTRY_PERIOD_LEVELS);
