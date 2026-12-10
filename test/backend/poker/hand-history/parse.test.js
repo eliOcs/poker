@@ -58,8 +58,9 @@ const sitAndGoInfo = {
   buyin_amount: 10,
   fee_amount: 0,
   initial_stack: 5000,
-  type: "SnG",
-  speed: { type: "turbo", round_time: 10 },
+  type: "STT",
+  flags: ["SNG"],
+  speed: { type: "turbo", round_time: 600 },
 };
 
 /**

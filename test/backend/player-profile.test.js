@@ -340,8 +340,9 @@ describe("player-profile", function () {
         buyin_amount: 5,
         fee_amount: 0,
         initial_stack: 5000,
-        type: "SnG",
-        speed: { type: "Semi-Turbo", round_time: 15 },
+        type: "STT",
+        flags: ["SNG"],
+        speed: { type: "Semi-Turbo", round_time: 900 },
       },
     };
     writeHandToFile("tour123", tournamentHand);

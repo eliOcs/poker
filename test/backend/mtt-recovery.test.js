@@ -79,7 +79,8 @@ async function writeTournamentTable(
       fee_amount: 0,
       initial_stack: 5000,
       type: "MTT",
-      speed: { type: "Semi-Turbo", round_time: 15 },
+      flags: [],
+      speed: { type: "Semi-Turbo", round_time: 900 },
     },
   };
   writeHandToFile(tableId, { ...hand, ...change });

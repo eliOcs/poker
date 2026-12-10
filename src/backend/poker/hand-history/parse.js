@@ -130,7 +130,8 @@ const TournamentInfo = z.object({
   buyin_amount: DollarsAsCents,
   fee_amount: DollarsAsCents,
   initial_stack: DollarsAsCents,
-  type: z.enum(["SnG", "MTT"]),
+  // Hands recorded before December 2026 name a Sit & Go "SnG".
+  type: z.enum(["STT", "MTT", "SnG"]),
   speed: z.object({
     type: z.literal(
       Tournament.TOURNAMENT_SPEED_PRESETS.flatMap(({ label, value }) => [

@@ -63,7 +63,8 @@ export { getHandReplay } from "./replay.js";
  * @property {number} buyin_amount
  * @property {number} fee_amount
  * @property {number} initial_stack
- * @property {string} type
+ * @property {"STT"|"MTT"} type
+ * @property {string[]} flags
  * @property {{ type: string, round_time: number }} speed
  */
 
@@ -428,10 +429,11 @@ function buildTournamentInfo(tournament) {
     buyin_amount: toDollars(tournament.buyIn),
     fee_amount: 0,
     initial_stack: toDollars(tournament.initialStack),
-    type: tournament.kind === "mtt" ? "MTT" : "SnG",
+    type: tournament.kind === "mtt" ? "MTT" : "STT",
+    flags: tournament.kind === "mtt" ? [] : ["SNG"],
     speed: {
       type: Tournament.getTournamentSpeedPreset(tournament.speed).label,
-      round_time: tournament.levelDurationTicks / 60,
+      round_time: tournament.levelDurationTicks,
     },
   };
 }

@@ -135,9 +135,10 @@ describe("hand-history", function () {
       assert.equal(hand.tournament_info?.tournament_number, "mtt123");
       assert.equal(hand.tournament_info?.name, "Friday Deepstack");
       assert.equal(hand.tournament_info?.type, "MTT");
+      assert.deepEqual(hand.tournament_info?.flags, []);
       assert.deepEqual(hand.tournament_info?.speed, {
         type: "Semi-Turbo",
-        round_time: 15,
+        round_time: 900,
       });
     });
   });

@@ -222,7 +222,7 @@ describe("hand-history", () => {
       HandHistory.clearRecorder(tournamentGame.id);
     });
 
-    it("should record buyin_amount in OHH tournament_info", async () => {
+    it("records a Sit & Go's buy-in, format and level time in tournament_info", async () => {
       tournamentGame.handNumber++;
       HandHistory.startHand(tournamentGame);
       Actions.startHand(tournamentGame);
@@ -255,9 +255,11 @@ describe("hand-history", () => {
         toDollars(1000),
         "buyin_amount should match tournament buy-in",
       );
+      assert.equal(hand.tournament_info.type, "STT");
+      assert.deepEqual(hand.tournament_info.flags, ["SNG"]);
       assert.deepEqual(hand.tournament_info.speed, {
         type: "Normal",
-        round_time: 20,
+        round_time: 1200,
       });
     });
   });

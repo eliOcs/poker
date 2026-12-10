@@ -195,7 +195,8 @@ describe("mtt rebuy accounting", () => {
         fee_amount: 0,
         initial_stack: 5000,
         type: "MTT",
-        speed: { type: "Normal", round_time: 20 },
+        flags: [],
+        speed: { type: "Normal", round_time: 1200 },
       },
     });
     const activity = { lastHandNumber: 1, lastPlayedAt: startedAt };

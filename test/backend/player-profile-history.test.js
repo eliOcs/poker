@@ -89,8 +89,9 @@ describe("player-profile history", function () {
         buyin_amount: 5,
         fee_amount: 0,
         initial_stack: 50,
-        type: "SnG",
-        speed: { type: "Semi-Turbo", round_time: 15 },
+        type: "STT",
+        flags: ["SNG"],
+        speed: { type: "Semi-Turbo", round_time: 900 },
       },
     };
     writeHandToFile("tour456", tournamentHand);
@@ -284,7 +285,8 @@ describe("player-profile history", function () {
       fee_amount: 1,
       initial_stack: 50,
       type: "MTT",
-      speed: { type: "Normal", round_time: 20 },
+      flags: [],
+      speed: { type: "Normal", round_time: 1200 },
     };
     tableOneHand.start_date_utc = "2026-03-10T12:00:00.000Z";
 
