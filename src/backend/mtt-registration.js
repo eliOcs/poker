@@ -19,7 +19,7 @@ export function addTournamentEntrant(tournament, user) {
     playerId: user.id,
     name: user.name,
     ...(avatarRevision ? { avatarRevision } : {}),
-    status: "registered",
+    state: { status: "registered" },
     stack: tournament.initialStack,
     handsPlayed: 0,
     rebuysUsed: 0,

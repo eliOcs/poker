@@ -19,6 +19,7 @@ import { recoverFinishedMttFromSummary } from "./mtt-recovery.js";
 import { buildTournamentView } from "./mtt-view.js";
 import {
   getActiveSeatIndexes,
+  getEntrantSeat,
   getEntrantSeatContext,
   getSeatedContenders,
   getWaitingEntrants,
@@ -56,15 +57,21 @@ import { getUserAvatarRevision } from "./avatar.js";
  * @typedef {"registration"|"running"|"finished"} TournamentStatus
  * @typedef {"registered"|"seated"|"eliminated"|"winner"} EntrantStatus
  *
+ * @typedef {{ tableId: string, seatIndex: import('./poker/seat-index.js').SeatIndex }} EntrantSeat
+ *
+ * A tournament recovered from its summary knows the last table each player
+ * sat at, but not their seat.
+ * @typedef {{ status: "registered" }
+ *   | ({ status: "seated" } & EntrantSeat)
+ *   | { status: "eliminated", finishPosition: number, tableId?: string }
+ *   | { status: "winner", finishPosition: 1, tableId: string, seatIndex?: import('./poker/seat-index.js').SeatIndex }} EntrantState
+ *
  * @typedef {object} TournamentEntrant
  * @property {string} playerId
  * @property {string} [name]
  * @property {string} [avatarRevision]
- * @property {EntrantStatus} status
+ * @property {EntrantState} state
  * @property {Cents} stack
- * @property {string} [tableId]
- * @property {import('./poker/seat-index.js').SeatIndex} [seatIndex]
- * @property {number} [finishPosition]
  * @property {number} handsPlayed
  * @property {number} rebuysUsed
  * @property {number} registrationOrder
@@ -230,10 +237,10 @@ export function createMttManager({
    * @param {TournamentEntrant} entrant
    */
   function syncEntrantToTable(entrant) {
-    // Waiting, eliminated and summary-recovered entrants hold no seat.
-    if (entrant.seatIndex === undefined) return;
+    const entrantSeat = getEntrantSeat(entrant.state);
+    if (!entrantSeat) return;
 
-    const { game, seat } = getEntrantSeatContext(games, entrant);
+    const { game, seat } = getEntrantSeatContext(games, entrantSeat);
 
     seat.player.name = entrant.name;
     if (entrant.avatarRevision) {
@@ -404,7 +411,7 @@ export function createMttManager({
       games,
       ensureTableTick,
       now,
-      /** @type {TournamentEntrant} */ (contenders[0]),
+      /** @type {import('./mtt-seating.js').SeatedEntrant} */ (contenders[0]),
     );
     stopTicking(tournament);
     for (const table of tournament.tables) {
@@ -636,7 +643,7 @@ export function createMttManager({
         throw new Error("cannot unregister another player");
       }
       const entrant = tournament.entrants.get(playerId);
-      if (!entrant || entrant.status !== "registered") {
+      if (!entrant || entrant.state.status !== "registered") {
         throw new Error("player is not registered");
       }
 

@@ -79,12 +79,10 @@ function createEntrant(
 ) {
   return {
     playerId,
-    status,
+    state: { status, tableId, seatIndex },
     stack: status === "seated" ? 100 : 0,
     handsPlayed: 0,
     rebuysUsed: 0,
     registrationOrder,
-    tableId,
-    seatIndex,
   };
 }

@@ -10,19 +10,33 @@ import { findSeatIndex, seatEntries } from "./poker/seat-index.js";
  */
 
 /**
- * A seated entrant always holds the seat it records.
+ * @typedef {import('./mtt.js').EntrantSeat} EntrantSeat
+ * @typedef {TournamentEntrant & { state: { status: "seated" } & EntrantSeat }} SeatedEntrant
+ */
+
+/**
+ * The seat an entrant holds: a seated one's, or the winner's until the
+ * tables close. A winner recovered from its summary holds none.
+ * @param {import('./mtt.js').EntrantState} state
+ * @returns {EntrantSeat | undefined}
+ */
+export function getEntrantSeat(state) {
+  if (state.status === "seated") return state;
+  if (state.status === "winner" && state.seatIndex !== undefined) {
+    return { tableId: state.tableId, seatIndex: state.seatIndex };
+  }
+  return undefined;
+}
+
+/**
+ * An entrant always holds the seat it records.
  * @param {Map<string, Game>} games
- * @param {TournamentEntrant} entrant - seated
+ * @param {EntrantSeat} entrantSeat
  * @returns {{ game: Game, seat: import("./poker/seat.js").OccupiedSeat }}
  */
-export function getEntrantSeatContext(games, entrant) {
-  const game = /** @type {Game} */ (
-    games.get(/** @type {string} */ (entrant.tableId))
-  );
-  const seat = Seat.occupiedAt(
-    game.seats,
-    /** @type {SeatIndex} */ (entrant.seatIndex),
-  );
+export function getEntrantSeatContext(games, { tableId, seatIndex }) {
+  const game = /** @type {Game} */ (games.get(tableId));
+  const seat = Seat.occupiedAt(game.seats, seatIndex);
   return { game, seat };
 }
 
@@ -32,22 +46,22 @@ export function getEntrantSeatContext(games, entrant) {
  */
 export function getWaitingEntrants(tournament) {
   return [...tournament.entrants.values()]
-    .filter((entrant) => entrant.status === "registered")
+    .filter((entrant) => entrant.state.status === "registered")
     .sort((a, b) => a.registrationOrder - b.registrationOrder);
 }
 
 /**
  * @param {Pick<ManagedTournament, "entrants">} tournament
  * @param {Map<string, Game>} games
- * @returns {TournamentEntrant[]}
+ * @returns {SeatedEntrant[]}
  */
 export function getSeatedContenders(tournament, games) {
-  return [...tournament.entrants.values()].filter((entrant) => {
-    if (entrant.status !== "seated") {
-      return false;
-    }
-    return getEntrantSeatContext(games, entrant).seat.stack > 0;
-  });
+  return [...tournament.entrants.values()].filter(
+    /** @returns {entrant is SeatedEntrant} */
+    (entrant) =>
+      entrant.state.status === "seated" &&
+      getEntrantSeatContext(games, entrant.state).seat.stack > 0,
+  );
 }
 
 /**
@@ -62,8 +76,8 @@ export function getRemainingEntrants(tournament, games) {
   return [...tournament.entrants.values()]
     .filter(
       (entrant) =>
-        entrant.status === "registered" ||
-        entrant.status === "winner" ||
+        entrant.state.status === "registered" ||
+        entrant.state.status === "winner" ||
         seatedContenderIds.has(entrant.playerId),
     )
     .sort((a, b) => a.registrationOrder - b.registrationOrder);
@@ -98,9 +112,7 @@ export function seatEntrantAtTable(game, entrant, seatIndex) {
   seatedPlayer.handsPlayed = entrant.handsPlayed;
   seatedPlayer.disconnected = false;
   game.seats[seatIndex] = seatedPlayer;
-  entrant.status = "seated";
-  entrant.tableId = game.id;
-  entrant.seatIndex = seatIndex;
+  entrant.state = { status: "seated", tableId: game.id, seatIndex };
 }
 
 /**
@@ -153,10 +165,12 @@ export function movePlayer(
   destinationGame.seats[destinationSeatIndex] = movedSeat;
   sourceGame.seats[sourceSeatIndex] = Seat.empty();
 
-  entrant.tableId = destinationGame.id;
-  entrant.seatIndex = destinationSeatIndex;
+  entrant.state = {
+    status: "seated",
+    tableId: destinationGame.id,
+    seatIndex: destinationSeatIndex,
+  };
   entrant.stack = movedSeat.stack;
-  entrant.status = "seated";
 
   return {
     playerId: sourceSeat.player.id,

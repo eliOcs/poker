@@ -32,14 +32,12 @@ export function collectBustedEntrants(tournament, game) {
 
     if (seat.stack > 0) {
       delete seat.bustedPosition;
-      entrant.status = "seated";
+      entrant.state = { status: "seated", tableId: game.id, seatIndex };
       entrant.stack = seat.stack;
-      entrant.tableId = game.id;
-      entrant.seatIndex = seatIndex;
       continue;
     }
 
-    if (entrant.status === "seated") {
+    if (entrant.state.status === "seated") {
       bustedEntrants.push({
         seat: seat,
         entrant,
@@ -65,11 +63,8 @@ export function eliminateBustedEntrants(game, bustedEntrants, activeBefore) {
       seat.stack = 0;
       seat.bet = 0;
       Seat.sitOut(seat);
-      entrant.status = "eliminated";
+      entrant.state = { status: "eliminated", finishPosition };
       entrant.stack = 0;
-      delete entrant.tableId;
-      delete entrant.seatIndex;
-      entrant.finishPosition = finishPosition;
       game.seats[seatIndex] = Seat.empty();
     });
 }

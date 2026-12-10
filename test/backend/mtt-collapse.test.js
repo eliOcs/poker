@@ -155,6 +155,12 @@ describe("mtt-manager table collapse", () => {
     assert.deepEqual(tablesClosed(ctx, tournamentId), [true, true, true]);
     assert.equal(spectatorView(finalTable).hand.actingTicks, 0);
     assert.equal(spectatorView(finalTable).hand.clockRemaining, undefined);
+
+    ctx.manager.syncUser(createUser("owner", "Champion"));
+    assert.equal(
+      seatView(finalTable, ownerEntrant.seatIndex).player?.name,
+      "Champion",
+    );
   });
 
   it("writes a tournament summary when an MTT finishes", async () => {

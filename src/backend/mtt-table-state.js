@@ -89,9 +89,9 @@ export function countRemainingEntrants(tournament) {
   let count = 0;
   for (const entrant of tournament.entrants.values()) {
     if (
-      entrant.status === "registered" ||
-      entrant.status === "seated" ||
-      entrant.status === "winner"
+      entrant.state.status === "registered" ||
+      entrant.state.status === "seated" ||
+      entrant.state.status === "winner"
     ) {
       count += 1;
     }

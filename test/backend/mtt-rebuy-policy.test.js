@@ -145,7 +145,7 @@ describe("mtt rebuy policy", () => {
 
     ctx.manager.startTournament(tournamentId, "owner");
     assert.equal(acceptedRebuys(ctx.manager, tournamentId), 1);
-    const sourceTableId = owner.tableId;
+    const sourceTableId = owner.state.tableId;
     assert.ok(sourceTableId);
     const sourceTable = ctx.games.get(sourceTableId);
     assert.ok(sourceTable);

@@ -146,10 +146,18 @@ function recoverEntrants(summary, tables, tournamentId, rebuysByPlayer) {
       return {
         playerId: finish.player_name,
         name: getPlayerName(finish.player_name),
-        status: isWinner ? "winner" : "eliminated",
+        state: isWinner
+          ? {
+              status: "winner",
+              finishPosition: 1,
+              tableId: latestTable.tableId,
+            }
+          : {
+              status: "eliminated",
+              finishPosition: finish.finish_position,
+              tableId: latestTable.tableId,
+            },
         stack: isWinner ? summary.initial_stack * totalEntries : 0,
-        tableId: latestTable.tableId,
-        finishPosition: finish.finish_position,
         handsPlayed: latestTable.handNumber,
         rebuysUsed: rebuysByPlayer.get(finish.player_name) ?? 0,
         registrationOrder: index,

@@ -51,8 +51,10 @@ describe("mtt rebuy accounting", () => {
     for (const [index, entrant] of [
       ...tournament.entrants.values(),
     ].entries()) {
-      entrant.status = index === 0 ? "winner" : "eliminated";
-      entrant.finishPosition = index + 1;
+      entrant.state =
+        index === 0
+          ? { status: "winner", finishPosition: 1, tableId: "final-table" }
+          : { status: "eliminated", finishPosition: index + 1 };
       entrant.stack = index === 0 ? tournament.initialStack * 3 : 0;
     }
     return tournament;
@@ -69,6 +71,17 @@ describe("mtt rebuy accounting", () => {
     assert.equal(summary.prize_pool, 1500);
     assert.equal("rebuy_cost" in summary, false);
     assert.equal("tournament_rebuys" in summary, false);
+  });
+
+  it("refuses a summary while an entrant is still playing", async () => {
+    const tournament = createFinishedTournament(0);
+    const [, runnerUp] = tournament.entrants.values();
+    runnerUp.state = { status: "seated", tableId: "final-table", seatIndex: 0 };
+
+    await assert.rejects(
+      finalizeManagedTournament(tournament),
+      /an entrant still playing/,
+    );
   });
 
   it("records accepted rebuys and enlarges MTT awards", async () => {

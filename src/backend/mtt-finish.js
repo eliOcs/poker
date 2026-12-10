@@ -3,8 +3,6 @@ import {
   clearTableWinner,
 } from "./mtt-table-state.js";
 import * as ActionClock from "./poker/action-clock.js";
-import { seatIndex } from "./poker/seat-index.js";
-import { getEntrantSeatContext } from "./mtt-seating.js";
 import * as TournamentSummary from "./poker/tournament-summary.js";
 import * as logger from "./logger.js";
 
@@ -13,7 +11,7 @@ import * as logger from "./logger.js";
  * @param {Map<string, import('./poker/game.js').Game>} games
  * @param {(game: import('./poker/game.js').Game) => void} ensureTableTick
  * @param {() => string} now
- * @param {import('./mtt.js').TournamentEntrant} resolvedWinner - the one seated contender left
+ * @param {import('./mtt-seating.js').SeatedEntrant} resolvedWinner - the one seated contender left
  */
 export function finishTournament(
   tournament,
@@ -22,12 +20,17 @@ export function finishTournament(
   now,
   resolvedWinner,
 ) {
-  const winnerSeatContext = getEntrantSeatContext(games, resolvedWinner);
+  const winnerSeat = resolvedWinner.state;
+  /** @type {import('./mtt.js').TournamentEntrant} */
+  const winner = resolvedWinner;
 
   const winnerEndedAt = now();
-  resolvedWinner.status = "winner";
-  resolvedWinner.finishPosition = 1;
-  resolvedWinner.tableId = winnerSeatContext.game.id;
+  winner.state = {
+    status: "winner",
+    finishPosition: 1,
+    tableId: winnerSeat.tableId,
+    seatIndex: winnerSeat.seatIndex,
+  };
   tournament.status = "finished";
   tournament.entryPeriodOpen = false;
   tournament.endedAt = winnerEndedAt;
@@ -39,12 +42,8 @@ export function finishTournament(
     );
     clearTableWinner(game);
     applyTournamentStateToTable(tournament, game);
-    if (
-      game.tournament &&
-      resolvedWinner.tableId === table.tableId &&
-      resolvedWinner.seatIndex !== undefined
-    ) {
-      game.tournament.winner = seatIndex(resolvedWinner.seatIndex);
+    if (game.tournament && winnerSeat.tableId === table.tableId) {
+      game.tournament.winner = winnerSeat.seatIndex;
     }
     delete game.startingNextHand;
     delete game.countdown;

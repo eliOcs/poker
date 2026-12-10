@@ -31,11 +31,8 @@ function buildEntrants(tournament) {
       ...(entrant.avatarRevision
         ? { avatarRevision: entrant.avatarRevision }
         : {}),
-      status: entrant.status,
       stack: entrant.stack,
-      tableId: entrant.tableId,
-      seatIndex: entrant.seatIndex,
-      finishPosition: entrant.finishPosition,
+      ...entrant.state,
     }));
 }
 
@@ -114,10 +111,7 @@ function buildTables(tournament, games) {
 function buildCurrentPlayerView(tournament, entrant, playerId) {
   return {
     isOwner: tournament.ownerId === playerId,
-    status: entrant?.status ?? "not_registered",
-    tableId: entrant?.tableId,
-    seatIndex: entrant?.seatIndex,
-    finishPosition: entrant?.finishPosition,
+    ...(entrant?.state ?? { status: "not_registered" }),
   };
 }
 
@@ -133,7 +127,8 @@ function buildTournamentActions(tournament, entrant, playerId) {
       entrant === undefined &&
       (tournament.status === "registration" || isEntryPeriodOpen(tournament)),
     canUnregister:
-      tournament.status === "registration" && entrant?.status === "registered",
+      tournament.status === "registration" &&
+      entrant?.state.status === "registered",
     canStart:
       tournament.status === "registration" &&
       tournament.ownerId === playerId &&
