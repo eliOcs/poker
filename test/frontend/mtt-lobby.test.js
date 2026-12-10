@@ -281,6 +281,17 @@ describe("phg-mtt-lobby", () => {
     expect(element.textContent).not.to.include("Owner: owner");
   });
 
+  it("leaves the owner out of a finished tournament's header", async () => {
+    const view = createTournamentView();
+    view.status = "finished";
+
+    const element = await fixture(html`
+      <phg-mtt-lobby tournament-id="mtt123" .tournament=${view}></phg-mtt-lobby>
+    `);
+
+    expect(element.textContent).not.to.include("Owner:");
+  });
+
   it("prefixes the owner id in the lobby header when no name is available", async () => {
     const view = createTournamentView();
     view.ownerId = "mp9hladed7d1";

@@ -134,7 +134,8 @@ function buildTournamentActions(tournament, entrant, playerId) {
       tournament.status === "registration" &&
       tournament.ownerId === playerId &&
       tournament.entrants.size >= 2,
-    canRename: tournament.ownerId === playerId,
+    canRename:
+      tournament.status !== "finished" && tournament.ownerId === playerId,
   };
 }
 

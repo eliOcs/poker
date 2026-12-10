@@ -215,10 +215,12 @@ class MttLobby extends LitElement {
 
   /** @param {ManagedTournamentView} tournament */
   _renderOwner(tournament) {
-    return formatEntrantName({
+    if (tournament.status === "finished") return "";
+    const owner = formatEntrantName({
       playerId: tournament.owner.id,
       name: tournament.owner.name,
     });
+    return html`<span>Owner: ${owner}</span>`;
   }
 
   render() {
@@ -292,7 +294,7 @@ class MttLobby extends LitElement {
                           <h1>${this._renderTitle(tournament)}</h1>
                           <div class="meta">
                             <span>#${tournament.id}</span>
-                            <span>Owner: ${this._renderOwner(tournament)}</span>
+                            ${this._renderOwner(tournament)}
                             <span
                               >Created
                               ${new Date(

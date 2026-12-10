@@ -620,6 +620,9 @@ export function createMttManager({
       if (tournament.ownerId !== actorId) {
         throw new Error("only the tournament owner can rename");
       }
+      if (tournament.status === "finished") {
+        throw new Error("a finished tournament keeps its name");
+      }
 
       tournament.name = normalizeTournamentName(name);
       for (const table of tournament.tables) {

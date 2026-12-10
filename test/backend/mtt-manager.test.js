@@ -53,6 +53,22 @@ describe("mtt manager", () => {
     );
   });
 
+  it("lets nobody rename a finished tournament", () => {
+    const tournamentId = createTournament();
+    const tournament = ctx.manager.getTournament(tournamentId);
+    assert.ok(tournament);
+    tournament.status = "finished";
+
+    assert.equal(
+      ctx.manager.getTournamentView(tournamentId, "owner").actions.canRename,
+      false,
+    );
+    assert.throws(
+      () => ctx.manager.renameTournament(tournamentId, "Mine", "owner"),
+      /a finished tournament keeps its name/,
+    );
+  });
+
   it("records its running tables' next hands under a new name", () => {
     const tournamentId = createTournament();
     ctx.manager.startTournament(tournamentId, "owner");
