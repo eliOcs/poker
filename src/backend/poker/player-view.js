@@ -13,6 +13,7 @@ import { HIDDEN } from "./deck.js";
 import { TIMER_INTERVAL } from "./game-constants.js";
 import { BUY_IN_BIG_BLINDS } from "./stakes.js";
 import { seatIndex as toSeatIndex } from "./seat-index.js";
+import { ticksToSeconds } from "../../shared/duration.js";
 
 /**
  * @typedef {import('./types.js').Cents} Cents
@@ -222,8 +223,8 @@ import { seatIndex as toSeatIndex } from "./seat-index.js";
  * @property {Cents} totalPot - Collected chips plus all current-round bets
  * @property {Cents} currentBet
  * @property {SeatIndex} [actingSeat] - Absent while nobody is to act
- * @property {number} actingTicks - Ticks the current player has been acting
- * @property {number} [clockRemaining] - Seconds remaining on clock
+ * @property {Ticks} actingTicks - Ticks the current player has been acting
+ * @property {Seconds} [clockRemaining] - Seconds remaining on clock
  * @property {boolean} collectingBets - Whether bets are being collected (animation cue)
  */
 
@@ -259,7 +260,7 @@ import { seatIndex as toSeatIndex } from "./seat-index.js";
  * @property {Board} board
  * @property {ViewHand} hand
  * @property {ViewSeat[]} seats
- * @property {number} [countdown]
+ * @property {Seconds} [countdown]
  * @property {WinnerMessage} [winnerMessage]
  * @property {number} handNumber
  * @property {Ranking.PlayerRanking[]} rankings
@@ -454,10 +455,18 @@ function getBuyInAction(game) {
  * between hands is not counted down: the finished hand stays on the table,
  * then the table clears for the next deal.
  * @param {Game} game
- * @returns {number|undefined}
+ * @returns {Seconds|undefined}
  */
 function getVisibleCountdown(game) {
-  return game.handNumber === 0 ? game.countdown : undefined;
+  return game.handNumber === 0 ? toSeconds(game.countdown) : undefined;
+}
+
+/**
+ * @param {Ticks|undefined} duration
+ * @returns {Seconds|undefined}
+ */
+function toSeconds(duration) {
+  return duration === undefined ? undefined : ticksToSeconds(duration);
 }
 
 /**
@@ -960,7 +969,7 @@ export default function playerView(game, player) {
       currentBet: game.hand.currentBet,
       actingSeat: Betting.actingSeatIndex(game),
       actingTicks: actionClock.waitTicks,
-      clockRemaining: ActionClock.getRemaining(actionClock),
+      clockRemaining: toSeconds(ActionClock.getRemaining(actionClock)),
       collectingBets: game.collectingBets === "sweeping",
     },
     countdown: getVisibleCountdown(game),

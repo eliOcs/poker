@@ -1,5 +1,6 @@
 /**
  * @typedef {import('./types.js').Cents} Cents
+ * @typedef {import('../../shared/duration.js').Ticks} Ticks
  * @typedef {import('./deck.js').Card} Card
  * @typedef {import('../id.js').Id} Id
  */
@@ -31,10 +32,10 @@
 /**
  * @typedef {{ kind: "hidden" }
  *   | { kind: "revealed" }
- *   | { kind: "choosing", remainingTicks: number }
+ *   | { kind: "choosing", remainingTicks: Ticks }
  *   | { kind: "held", show: CardSelection }
- *   | { kind: "deciding", remainingTicks: number }
- *   | { kind: "shown", show: ShownCards, remainingTicks: number }
+ *   | { kind: "deciding", remainingTicks: Ticks }
+ *   | { kind: "shown", show: ShownCards, remainingTicks: Ticks }
  *   | { kind: "mucked" }} Disclosure
  * @typedef {Extract<Disclosure, { kind: "choosing" | "deciding" }>} OpenCardChoice
  */

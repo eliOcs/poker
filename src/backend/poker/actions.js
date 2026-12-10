@@ -14,6 +14,7 @@ import {
   BOT_TABLE_TOP_UP_BELOW_BIG_BLINDS,
   MUCK_TIMEOUT_TICKS,
   SHOW_CARDS_TICKS,
+  HAND_COUNTDOWN_TICKS,
 } from "./game-constants.js";
 
 // Re-export dealing functions for backward compatibility
@@ -94,7 +95,7 @@ export function start(game) {
   if (game.tournament && isOnBreak(game.tournament)) {
     throw new Error("cannot start during break");
   }
-  game.countdown = 5;
+  game.countdown = HAND_COUNTDOWN_TICKS;
 }
 
 /**

@@ -1,7 +1,8 @@
 import { seatEntrantAtTable } from "./mtt-seating.js";
 import { syncWaitingTableState } from "./mtt-table-state.js";
+import { minutes, minutesToTicks } from "../shared/duration.js";
 
-const START_COUNTDOWN_SECONDS = 60;
+const START_COUNTDOWN_TICKS = minutesToTicks(minutes(1));
 
 /**
  * @param {import('./mtt.js').ManagedTournament} tournament
@@ -50,7 +51,7 @@ export function createStartingTables(tournament, createTable, ensureTableTick) {
       tournament,
       game,
       ensureTableTick,
-      START_COUNTDOWN_SECONDS,
+      START_COUNTDOWN_TICKS,
     );
   }
 

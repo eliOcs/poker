@@ -109,7 +109,7 @@ export { processGameFlow } from "./game-flow.js";
 
 /**
  * @typedef {object} RunoutState
- * @property {number} delayTicks - Ticks remaining before dealing next street
+ * @property {Ticks} delayTicks - Ticks remaining before dealing next street
  */
 
 /**
@@ -130,7 +130,7 @@ export { processGameFlow } from "./game-flow.js";
  * @property {Board} board - Community cards
  * @property {Hand} hand - Current hand state
  * @property {number} handNumber - Current hand number (0 before first hand)
- * @property {number} [countdown] - Countdown ticks until hand starts
+ * @property {Ticks} [countdown] - Countdown ticks until hand starts
  * @property {boolean} [startingNextHand] - MTT coordinator may clear this to hold a requested hand start
  * @property {NodeJS.Timeout} [tickTimer] - Unified game tick timer (1 second interval)
  * @property {NodeJS.Timeout} [turnTimer] - Opens the pending turn once its pause has passed

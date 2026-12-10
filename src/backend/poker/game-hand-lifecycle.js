@@ -3,6 +3,7 @@ import * as HandHistory from "./hand-history/index.js";
 import * as Seat from "./seat.js";
 import * as TournamentSummary from "./tournament-summary.js";
 import { findSeatIndex } from "./seat-index.js";
+import { HAND_COUNTDOWN_TICKS } from "./game-constants.js";
 
 /**
  * @typedef {import('./game.js').Game} Game
@@ -137,7 +138,7 @@ export function autoStartNextHand(game) {
   }
 
   if (Actions.canDealHand(game)) {
-    game.countdown = 5;
+    game.countdown = HAND_COUNTDOWN_TICKS;
     return;
   }
 

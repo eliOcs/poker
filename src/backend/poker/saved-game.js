@@ -169,7 +169,7 @@ const gameFields = {
   }),
   handNumber: count,
   startingNextHand: z.boolean().optional(),
-  actionClock: z.object({ waitTicks: count, countdownTicks: count }),
+  actionClock: z.object({ waitTicks: tickCount, countdownTicks: tickCount }),
 };
 
 /**

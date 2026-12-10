@@ -1,3 +1,5 @@
+import { ticks } from "../../shared/duration.js";
+
 /**
  * @param {string} [value] how many times faster than real time clocks run
  * @returns {number}
@@ -13,13 +15,15 @@ export const TIMER_INTERVAL = Math.floor(
   1000 / parseTimerSpeed(process.env.TIMER_SPEED),
 );
 
-export const RUNOUT_DELAY_TICKS = 2;
+export const RUNOUT_DELAY_TICKS = ticks(2);
 
 export const TURN_PAUSE_MS = Math.floor(TIMER_INTERVAL / 2);
 
-export const MUCK_TIMEOUT_TICKS = 5;
+export const MUCK_TIMEOUT_TICKS = ticks(5);
 
-export const SHOW_CARDS_TICKS = 5;
+export const SHOW_CARDS_TICKS = ticks(5);
+
+export const HAND_COUNTDOWN_TICKS = ticks(5);
 
 export const BOT_TABLE_STACK_BIG_BLINDS = 100;
 

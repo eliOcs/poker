@@ -1,17 +1,20 @@
+import { ticks } from "../../shared/duration.js";
+
 /**
+ * @typedef {import('../../shared/duration.js').Ticks} Ticks
  * @typedef {object} ActionClock
- * @property {number} waitTicks - Ticks elapsed before a manual clock call
- * @property {number} countdownTicks - Ticks elapsed in an active countdown
+ * @property {Ticks} waitTicks - Ticks elapsed before a manual clock call
+ * @property {Ticks} countdownTicks - Ticks elapsed in an active countdown
  */
 
-export const CLOCK_WAIT_TICKS = 15;
-export const CLOCK_DURATION_TICKS = 60;
+export const CLOCK_WAIT_TICKS = ticks(15);
+export const CLOCK_DURATION_TICKS = ticks(60);
 
 /**
  * @returns {ActionClock}
  */
 export function create() {
-  return { waitTicks: 0, countdownTicks: 0 };
+  return { waitTicks: ticks(0), countdownTicks: ticks(0) };
 }
 
 /**
@@ -45,7 +48,7 @@ export function assertCanStart(clock) {
  * @param {ActionClock} clock
  */
 export function tickWait(clock) {
-  clock.waitTicks += 1;
+  clock.waitTicks++;
 }
 
 /**
@@ -54,7 +57,7 @@ export function tickWait(clock) {
  */
 export function start(clock) {
   if (isActive(clock)) return false;
-  clock.countdownTicks = 1;
+  clock.countdownTicks = ticks(1);
   return true;
 }
 
@@ -72,23 +75,23 @@ export function isExpired(clock) {
  */
 export function tick(clock) {
   if (!isActive(clock) || isExpired(clock)) return false;
-  clock.countdownTicks += 1;
+  clock.countdownTicks++;
   return isExpired(clock);
 }
 
 /**
  * @param {ActionClock} clock
- * @returns {number|undefined}
+ * @returns {Ticks|undefined}
  */
 export function getRemaining(clock) {
   if (!isActive(clock)) return undefined;
-  return Math.max(0, CLOCK_DURATION_TICKS - clock.countdownTicks);
+  return ticks(Math.max(0, CLOCK_DURATION_TICKS - clock.countdownTicks));
 }
 
 /**
  * @param {ActionClock} clock
  */
 export function reset(clock) {
-  clock.waitTicks = 0;
-  clock.countdownTicks = 0;
+  clock.waitTicks = ticks(0);
+  clock.countdownTicks = ticks(0);
 }

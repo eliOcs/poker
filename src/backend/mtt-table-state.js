@@ -3,6 +3,7 @@ import * as ActionClock from "./poker/action-clock.js";
 import * as Seat from "./poker/seat.js";
 import * as Tournament from "../shared/tournament.js";
 import { ticksToNextLevel } from "./poker/tournament-clock.js";
+import { HAND_COUNTDOWN_TICKS } from "./poker/game-constants.js";
 
 /**
  * @typedef {import('./poker/game.js').Game} Game
@@ -144,19 +145,17 @@ export function resetClosedTable(game) {
   }
 }
 
-const NEXT_HAND_COUNTDOWN_SECONDS = 5;
-
 /**
  * @param {ManagedTournament} tournament
  * @param {Game} game
  * @param {(game: Game) => void} ensureTableTick
- * @param {number} [countdownSeconds]
+ * @param {import('../shared/duration.js').Ticks} [countdownTicks]
  */
 export function syncWaitingTableState(
   tournament,
   game,
   ensureTableTick,
-  countdownSeconds = NEXT_HAND_COUNTDOWN_SECONDS,
+  countdownTicks = HAND_COUNTDOWN_TICKS,
 ) {
   applyTournamentStateToTable(tournament, game);
 
@@ -174,7 +173,7 @@ export function syncWaitingTableState(
     typeof game.countdown !== "number" &&
     game.startingNextHand !== true
   ) {
-    game.countdown = countdownSeconds;
+    game.countdown = countdownTicks;
   } else if (countActivePlayers(game) < 2) {
     delete game.startingNextHand;
     delete game.countdown;

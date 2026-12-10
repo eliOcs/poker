@@ -42,7 +42,7 @@ import { isOnBreak } from "./tournament-clock.js";
 function handleCountdown(game, result) {
   if (typeof game.countdown !== "number") return;
 
-  game.countdown -= 1;
+  game.countdown--;
   result.shouldBroadcast = true;
 
   // The last second shows an empty table, so the next deal starts afresh.
@@ -160,7 +160,7 @@ function handleCollectBetsTick(game, result) {
 function handleRunoutTick(game, result) {
   if (!game.runout) return;
 
-  game.runout.delayTicks -= 1;
+  game.runout.delayTicks--;
   result.shouldBroadcast = true;
 
   if (game.runout.delayTicks <= 0) {
@@ -179,7 +179,7 @@ function handleMuckDecisions(game, result) {
     const { disclosure } = seat;
     if (!Seat.isOpenCardChoice(disclosure)) continue;
 
-    disclosure.remainingTicks -= 1;
+    disclosure.remainingTicks--;
     result.shouldBroadcast = true;
     if (disclosure.remainingTicks > 0) continue;
     if (disclosure.kind === "choosing") {
@@ -204,7 +204,7 @@ function handleShownCards(game, result) {
     if (disclosure.kind !== "shown" || disclosure.remainingTicks === 0) {
       continue;
     }
-    disclosure.remainingTicks -= 1;
+    disclosure.remainingTicks--;
     if (disclosure.remainingTicks === 0) {
       result.shouldBroadcast = true;
     }
