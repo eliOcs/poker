@@ -1,5 +1,5 @@
 // Modern Poker Theory, Big Blind, PDF pages 237–250. Bet amounts are totals in BB.
-/** @satisfies {Partial<Record<import("./learn-types.js").RangeKey, import("./learn-types.js").SituationDefinition>>} */
+/** @satisfies {Partial<Record<import("./learn-types.js").RangeKey, import("./learn-types.js").SituationDefinition<number>>>} */
 export const BIG_BLIND_SITUATIONS = {
   BB_VS_LJ_OPEN: {
     position: "BB",

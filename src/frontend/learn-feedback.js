@@ -1,6 +1,7 @@
 import { html } from "lit";
 import { renderModal } from "./modal.js";
 import { formatAmount } from "./currency.js";
+import { bigBlindsToCents } from "../shared/big-blinds.js";
 import "./card.js";
 
 import { DEFAULT_LEARN_ACTIONS, LEARN_ACTIONS } from "./learn-actions.js";
@@ -60,7 +61,7 @@ export function renderLearnFeedback(view, scenario, result) {
         "Recommended",
         result.expected,
         formatAmount(
-          result.raiseTo * scenario.blinds.big,
+          bigBlindsToCents(result.raiseTo, scenario.blinds.big),
           view.displayBigBlind,
         ),
         comparing,
@@ -150,7 +151,7 @@ function renderOpponentRange(view, scenario, result) {
   const range = result.opponentRange;
   if (!range) return "";
   const raiseTo = formatAmount(
-    range.raiseTo * scenario.blinds.big,
+    bigBlindsToCents(range.raiseTo, scenario.blinds.big),
     view.displayBigBlind,
   );
   const maxProbability = Math.max(
@@ -377,7 +378,10 @@ function renderRangeDetails(view, scenario, result) {
     ${renderStrategy(
       "GTO strategy",
       result.expected,
-      formatAmount(result.raiseTo * scenario.blinds.big, view.displayBigBlind),
+      formatAmount(
+        bigBlindsToCents(result.raiseTo, scenario.blinds.big),
+        view.displayBigBlind,
+      ),
       false,
       actions,
     )}

@@ -1,10 +1,11 @@
+import { bigBlinds } from "../shared/big-blinds.js";
 import { BIG_BLIND_SITUATIONS } from "./learn-big-blind.js";
 
 /** @type {import('./learn-types.js').Position[]} */
 export const LEARN_POSITIONS = ["LJ", "HJ", "CO", "BTN", "SB", "BB"];
 
 // Bet amounts here are street totals in BB. Convert to cents at the view boundary.
-/** @satisfies {Partial<Record<import("./learn-types.js").RangeKey, import("./learn-types.js").SituationDefinition>>} */
+/** @satisfies {Partial<Record<import("./learn-types.js").RangeKey, import("./learn-types.js").SituationDefinition<number>>>} */
 const FOLLOWUPS = {
   ...BIG_BLIND_SITUATIONS,
   SB_VS_LJ_OPEN: {
@@ -483,16 +484,18 @@ export const LEARN_SITUATION_KEYS = [
   .../** @type {(keyof typeof FOLLOWUPS)[]} */ (Object.keys(FOLLOWUPS)),
 ];
 
+const POSTED_BLINDS = { SB: bigBlinds(0.5), BB: bigBlinds(1) };
+
 /**
  * @param {SituationKey} key
  * @returns {import('./learn-types.js').LearnSituation}
  */
 export function learnSituation(key) {
   const followup =
-    /** @type {Partial<Record<SituationKey, import('./learn-types.js').SituationDefinition>>} */ (
+    /** @type {Partial<Record<SituationKey, import('./learn-types.js').SituationDefinition<number>>>} */ (
       FOLLOWUPS
     )[key];
-  const situation = followup ?? {
+  const authored = followup ?? {
     position: /** @type {import("./learn-types.js").OpeningPosition} */ (key),
     title: "First In",
     history: "Everyone before you folded.",
@@ -500,12 +503,15 @@ export function learnSituation(key) {
     currentBet: 1,
     minRaiseTo: 2,
   };
-  /** @type {Partial<Record<import("./learn-types.js").Position, import("./learn-types.js").BigBlinds>>} */
-  const bets = { SB: 0.5, BB: 1, [situation.position]: situation.heroBet };
-  if (situation.opponent) bets[situation.opponent] = situation.currentBet;
-  return {
-    ...situation,
-    bets,
-    pot: Object.values(bets).reduce((sum, bet) => sum + bet, 0),
+  const situation = {
+    ...authored,
+    heroBet: bigBlinds(authored.heroBet),
+    currentBet: bigBlinds(authored.currentBet),
+    minRaiseTo: bigBlinds(authored.minRaiseTo),
   };
+  /** @type {Partial<Record<import("./learn-types.js").Position, import("./learn-types.js").BigBlinds>>} */
+  const bets = { ...POSTED_BLINDS, [situation.position]: situation.heroBet };
+  if (situation.opponent) bets[situation.opponent] = situation.currentBet;
+  const pot = Object.values(bets).reduce((sum, bet) => sum + bet, 0);
+  return { ...situation, bets, pot: bigBlinds(pot) };
 }

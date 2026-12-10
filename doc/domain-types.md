@@ -38,7 +38,8 @@ Open Hand History) do, and as durations do in `Ticks`, `Seconds` and `Minutes`:
 the checker then rejects one where the other is expected and comparisons
 between them, so every crossing goes through a named conversion.
 A brand still widens to a plain `number`, so it protects only where both sides
-are branded. Rules such as frequency totals and card uniqueness still need
+are branded: lessons' `BigBlinds` keeps cents out of a big-blind amount, but
+nothing stops a big-blind amount where `Cents` is expected. Rules such as frequency totals and card uniqueness still need
 runtime validation and behavior tests.
 
 Run `npm run typecheck` after contract changes. `noImplicitAny` leaves no

@@ -10,6 +10,7 @@ import { renderTooltip } from "./tooltip.js";
 import { renderInfoBar } from "./game-info-bar.js";
 import { renderBetPresets } from "./bet-presets.js";
 import { getChipDenomination } from "../shared/stakes.js";
+import { centsToBigBlinds } from "../shared/big-blinds.js";
 import {
   startLearnReplay,
   stopLearnReplay,
@@ -85,8 +86,9 @@ export class Learn extends LitElement {
 
   /** @returns {import("../backend/learn-types.js").BigBlinds} */
   get raiseTo() {
-    return (
-      this.betAmount / /** @type {LearnScenario} */ (this.scenario).blinds.big
+    return centsToBigBlinds(
+      this.betAmount,
+      /** @type {LearnScenario} */ (this.scenario).blinds.big,
     );
   }
 

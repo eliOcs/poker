@@ -14,13 +14,17 @@
  * @typedef {import('./learn-situations.js').SituationKey} SituationKey
  * @typedef {`${SituationKey}-${HandClass}`} ScenarioId
  * @typedef {'optimal' | 'close' | 'suboptimal'} StrategyGrade
- * @typedef {number} BigBlinds Amount measured in big blinds, not cents.
+ * @typedef {import('../shared/big-blinds.js').BigBlinds} BigBlinds
  * @typedef {number} Percentage Percentage points, from 0 to 100.
  * @typedef {Percentage[]} Frequencies Ordered to match the range's actions.
  * @typedef {{title: string, text: string}} LearnNote
  * @typedef {{actions: LearnAction[], hands: Partial<Record<HandClass, Frequencies>>}} StrategyRange
  * @typedef {StrategyRange & {page: number, chart: number, raiseTo: BigBlinds}} LearnRange
- *
+ */
+
+/**
+ * Situation tables are authored with plain numbers, branded by `learnSituation`.
+ * @template [Amount=BigBlinds]
  * @typedef {object} SituationDetails
  * @property {RangeKey} [opponentRangeKey]
  * @property {RangeKey} [previousRangeKey]
@@ -30,11 +34,17 @@
  * @property {string} title
  * @property {string} history
  * @property {string} [explanationTitle]
- * @property {BigBlinds} heroBet
- * @property {BigBlinds} currentBet
- * @property {BigBlinds} minRaiseTo
- *
- * @typedef {SituationDetails & ({position: OpeningPosition, opponent?: undefined, opponentAction?: undefined} | {position: Position, opponent: Position, opponentAction?: OpponentAction})} SituationDefinition
+ * @property {Amount} heroBet
+ * @property {Amount} currentBet
+ * @property {Amount} minRaiseTo
+ */
+
+/**
+ * @template [Amount=BigBlinds]
+ * @typedef {SituationDetails<Amount> & ({position: OpeningPosition, opponent?: undefined, opponentAction?: undefined} | {position: Position, opponent: Position, opponentAction?: OpponentAction})} SituationDefinition
+ */
+
+/**
  * @typedef {SituationDefinition & {bets: Partial<Record<Position, BigBlinds>>, pot: BigBlinds}} LearnSituation
  *
  * @typedef {object} LearnSeat

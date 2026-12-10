@@ -13,6 +13,11 @@ import {
 import { createLearnReplay } from "./learn-replay.js";
 import { getChipDenomination } from "../shared/stakes.js";
 import { snapToStep } from "../shared/snap-to-step.js";
+import {
+  bigBlinds,
+  bigBlindsToCents,
+  centsToBigBlinds,
+} from "../shared/big-blinds.js";
 
 /**
  * @typedef {import('./learn-types.js').HandClass} HandClass
@@ -37,7 +42,7 @@ const POSITION_LABELS = {
 };
 /**
  * JSON imports widen action literals to string; narrow them at the data boundary.
- * @param {Record<RangeKey, Omit<LearnRange, "actions"> & { actions: string[] }>} data
+ * @param {Record<RangeKey, Omit<LearnRange, "actions" | "raiseTo"> & { actions: string[], raiseTo: number }>} data
  * @returns {Record<RangeKey, LearnRange>}
  */
 export function parseLearnRanges(data) {
@@ -55,7 +60,7 @@ export function parseLearnRanges(data) {
           throw new Error(`Invalid learning action in ${key}: ${action}`);
         });
         /** @type {LearnRange} */
-        const parsed = { ...range, actions };
+        const parsed = { ...range, actions, raiseTo: bigBlinds(range.raiseTo) };
         return [key, parsed];
       }),
     )
@@ -149,13 +154,16 @@ export function createLearnScenario() {
       position === "LJ" && !situation.opponent
         ? "You are first to act."
         : situation.history,
-    currentBet: situation.currentBet * 500,
-    minRaiseTo: situation.minRaiseTo * 500,
+    currentBet: bigBlindsToCents(situation.currentBet, LEARN_BLINDS.big),
+    minRaiseTo: bigBlindsToCents(situation.minRaiseTo, LEARN_BLINDS.big),
     blinds: LEARN_BLINDS,
     replay: [],
     seats: POSITIONS.map((name, i) => {
       const folded = hasFolded(name, i, hero, situation);
-      const bet = (situation.bets[name] ?? 0) * 500;
+      const bet = bigBlindsToCents(
+        situation.bets[name] ?? bigBlinds(0),
+        LEARN_BLINDS.big,
+      );
       return {
         empty: false,
         allIn: false,
@@ -259,14 +267,15 @@ function validateRaiseTo(raiseTo, minimum) {
  */
 function isChipAmount(raiseTo, minimum) {
   const { small, big } = LEARN_BLINDS;
-  const cents = Math.round(raiseTo * big);
+  const cents = bigBlindsToCents(raiseTo, big);
   const range = {
-    min: minimum * big,
+    min: bigBlindsToCents(minimum, big),
     max: 100 * big,
     step: getChipDenomination(small, big),
   };
   return (
-    Math.abs(cents / big - raiseTo) < 1e-9 && snapToStep(cents, range) === cents
+    Math.abs(centsToBigBlinds(cents, big) - raiseTo) < 1e-9 &&
+    snapToStep(cents, range) === cents
   );
 }
 
@@ -279,7 +288,7 @@ export const LearnStrategy = z.object({
       (frequencies) => frequencies.reduce((sum, n) => sum + n, 0) === 100,
       "frequencies must add up to 100",
     ),
-  raiseTo: z.number().optional(),
+  raiseTo: z.number().transform(bigBlinds).optional(),
 });
 
 /**
@@ -301,10 +310,12 @@ export function evaluateLearnStrategy({ id, frequencies, raiseTo }) {
   const frequencyMatch = expected.every(
     (n, i) => Math.abs(n - /** @type {number} */ (frequencies[i])) <= 15,
   );
-  const sizingDifference = raising
-    ? /** @type {import('./learn-types.js').BigBlinds} */ (raiseTo) -
-      range.raiseTo
-    : 0;
+  const sizingDifference = bigBlinds(
+    raising
+      ? /** @type {import('./learn-types.js').BigBlinds} */ (raiseTo) -
+          range.raiseTo
+      : 0,
+  );
   const sizingMatch = raising ? Math.abs(sizingDifference) < 0.01 : undefined;
   const distributionMatch = expected.every((n, i) => n === frequencies[i]);
   return {

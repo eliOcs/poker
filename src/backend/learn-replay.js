@@ -1,3 +1,4 @@
+import { bigBlindsToCents } from "../shared/big-blinds.js";
 import { learnSituation, LEARN_POSITIONS } from "./learn-situations.js";
 
 /**
@@ -11,7 +12,7 @@ import { learnSituation, LEARN_POSITIONS } from "./learn-situations.js";
  * Build only the actions that precede this decision, never the learner's answer.
  * Follow-up lessons reuse their earlier situation for the opening/limping round.
  * @param {LearnSituation} situation
- * @param {number} bigBlind
+ * @param {import('./poker/types.js').Cents} bigBlind
  * @returns {LearnReplayAction[]}
  */
 function precedingActions(situation, bigBlind) {
@@ -38,7 +39,7 @@ function precedingActions(situation, bigBlind) {
                   seat,
                   action:
                     situation.opponentAction === "Limp" ? "call" : "raise",
-                  amount: situation.currentBet * bigBlind,
+                  amount: bigBlindsToCents(situation.currentBet, bigBlind),
                 }
               : { seat, action: "fold" }
           ),
@@ -48,7 +49,7 @@ function precedingActions(situation, bigBlind) {
   actions.push({
     seat: hero,
     action: situation.lastAction,
-    amount: situation.heroBet * bigBlind,
+    amount: bigBlindsToCents(situation.heroBet, bigBlind),
   });
   const folded = new Set(
     actions.filter(({ action }) => action === "fold").map(({ seat }) => seat),
@@ -57,7 +58,11 @@ function precedingActions(situation, bigBlind) {
     if (folded.has(seat)) continue;
     actions.push(
       seat === opponent
-        ? { seat, action: "raise", amount: situation.currentBet * bigBlind }
+        ? {
+            seat,
+            action: "raise",
+            amount: bigBlindsToCents(situation.currentBet, bigBlind),
+          }
         : { seat, action: "fold" },
     );
   }
