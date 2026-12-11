@@ -1,8 +1,8 @@
 import { AVATAR_SPRITE_SIZE } from "../shared/avatar-sprite-data.js";
-import { drawSpriteAvatar, drawSpritePartPreview } from "./avatar-sprites.js";
+import { drawSpriteAvatar } from "../shared/avatar-sprites.js";
+import { AVATAR_CANVAS } from "./avatar-sprite-loader.js";
+import { drawSpritePartPreview } from "./avatar-sprite-preview.js";
 import { drawPixelated } from "./canvas-pixel-renderer.js";
-
-const PIXEL_ART_SIZE = AVATAR_SPRITE_SIZE;
 
 /**
  * Draw an avatar from plain configuration data.
@@ -11,10 +11,8 @@ const PIXEL_ART_SIZE = AVATAR_SPRITE_SIZE;
  * @param {import('../shared/avatar.js').AvatarConfiguration} avatar
  */
 export function drawAvatar(context, avatar) {
-  drawPixelated(context, PIXEL_ART_SIZE, (pixelContext) => {
-    pixelContext.fillStyle = avatar.background.color;
-    pixelContext.fillRect(0, 0, PIXEL_ART_SIZE, PIXEL_ART_SIZE);
-    drawSpriteAvatar(pixelContext, avatar);
+  drawPixelated(context, AVATAR_SPRITE_SIZE, (pixelContext) => {
+    drawSpriteAvatar(AVATAR_CANVAS, pixelContext, avatar);
   });
 }
 

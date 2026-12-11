@@ -43,6 +43,9 @@ behave like every other setting, with no separate save action.
 previews) or a player ID plus revision (tables and profiles). It loads only the
 sprite layers the configuration uses. The editor preloads every sprite, since
 every option is displayed. The canvas scales with pixelated rendering.
+The drawing code itself is shared (`src/shared/avatar-sprites.js`) and takes
+the canvas and loaded sprites it draws with, so Node can draw the same avatar
+on a server-side canvas.
 
 ## Sprites
 

@@ -1,4 +1,8 @@
-import { AVATAR_SPRITE_PARTS } from "../shared/avatar-sprite-data.js";
+import {
+  AVATAR_SPRITE_PARTS,
+  AVATAR_SPRITE_SIZE,
+} from "../shared/avatar-sprite-data.js";
+import { createAvatarCanvas } from "../shared/avatar-sprites.js";
 import {
   getAvatarPartIds,
   getAvatarSpriteReferences,
@@ -17,6 +21,22 @@ const spriteImages = new Map();
 const spriteImagePromises = new Map();
 /** @type {Promise<void>|undefined} */
 let allSpritesPromise;
+
+/** @param {CanvasRenderingContext2DSettings} [settings] */
+export function createSpriteContext(settings) {
+  const canvas = document.createElement("canvas");
+  canvas.width = canvas.height = AVATAR_SPRITE_SIZE;
+  // A new canvas always has a 2D context to give.
+  return /** @type {CanvasRenderingContext2D} */ (
+    canvas.getContext("2d", settings)
+  );
+}
+
+/** Draws avatars on the browser's canvas from the sprites loaded here. */
+export const AVATAR_CANVAS = createAvatarCanvas(
+  createSpriteContext,
+  getAvatarSpriteImage,
+);
 
 export function loadAllAvatarSprites() {
   allSpritesPromise ??= Promise.all(
@@ -47,7 +67,7 @@ export function getAvatarSpritePaths(avatar) {
 }
 
 /** @param {SpriteReference} sprite */
-export function getAvatarSpriteImage(sprite) {
+function getAvatarSpriteImage(sprite) {
   // Drawing starts only after the selected sprites have loaded.
   return /** @type {HTMLImageElement} */ (
     spriteImages.get(getSpriteId(sprite))

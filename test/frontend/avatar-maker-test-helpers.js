@@ -1,4 +1,5 @@
-import { drawSpritePart } from "../../src/frontend/avatar-sprites.js";
+import { drawSpritePart } from "../../src/shared/avatar-sprites.js";
+import { AVATAR_CANVAS } from "../../src/frontend/avatar-sprite-loader.js";
 import { AVATAR_SPRITE_SIZE } from "../../src/shared/avatar-sprite-data.js";
 
 const BEARD_TYPES = new Set(["neckbeard", "beard", "beardCurly"]);
@@ -120,7 +121,9 @@ export function renderIsolatedFeatures(features) {
   const avatar = { face: { color: "#c98255" }, ...features };
   const selected = new Set(Object.keys(features));
   const draw = (partId) => {
-    if (selected.has(partId)) drawSpritePart(context, avatar, partId);
+    if (selected.has(partId)) {
+      drawSpritePart(AVATAR_CANVAS, context, avatar, partId);
+    }
   };
   for (const partId of ["face", "eyes", "eyebrows", "nose"]) draw(partId);
   const beardBehindMouth = BEARD_TYPES.has(features.facialHair?.type);
@@ -137,6 +140,7 @@ export function renderIsolatedFacialHair(type, size) {
     facialHair: {
       type,
       position: 0,
+      horizontalPosition: 0,
       size,
       color: "#4a3028",
     },
