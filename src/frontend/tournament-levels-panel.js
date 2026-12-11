@@ -1,5 +1,5 @@
 import { html, LitElement } from "lit";
-import { formatCurrency } from "./currency.js";
+import { formatCurrency } from "../shared/currency.js";
 import { ticksToMinutes } from "../shared/duration.js";
 
 /**

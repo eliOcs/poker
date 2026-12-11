@@ -1,5 +1,5 @@
 import { html } from "lit";
-import { formatCurrency } from "./currency.js";
+import { formatCurrency } from "../shared/currency.js";
 import { getHistoryPath, getTablePath } from "../shared/routes.js";
 import {
   calculatePrizesFromPool,

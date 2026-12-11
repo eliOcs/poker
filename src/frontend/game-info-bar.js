@@ -1,5 +1,5 @@
 import { html } from "lit";
-import { formatCurrency } from "./currency.js";
+import { formatCurrency } from "../shared/currency.js";
 
 /**
  * @typedef {import('../backend/poker/player-view.js').TournamentView} TournamentView

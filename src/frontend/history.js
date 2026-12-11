@@ -1,6 +1,6 @@
 import { html, LitElement } from "lit";
 import { visualSeat } from "./table-layout.js";
-import { formatCurrency } from "./currency.js";
+import { formatCurrency } from "../shared/currency.js";
 import { renderHistoryTimeline } from "./history-timeline.js";
 import {
   getCurrentReplayStep,

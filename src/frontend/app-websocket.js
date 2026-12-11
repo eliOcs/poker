@@ -4,7 +4,7 @@ import { createFrontendErrorReport } from "./error-reporting.js";
 import { isHistoryRouteForTableId } from "./app-route-state.js";
 import { navigateApp } from "./app-navigation.js";
 import { followMissedReseat } from "./app-mtt-routing.js";
-import { formatCurrency } from "./currency.js";
+import { formatCurrency } from "../shared/currency.js";
 import * as Audio from "./audio.js";
 import { showToast } from "./app-toasts.js";
 import { findOwnSeatIndex } from "./seat-utils.js";

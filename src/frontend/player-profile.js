@@ -1,6 +1,6 @@
 import { dispatchNavigate } from "./dispatch-navigate.js";
 import { html, LitElement } from "lit";
-import { formatCurrency } from "./currency.js";
+import { formatSignedCurrency } from "../shared/currency.js";
 import { getHistoryPath, getMttPath } from "../shared/routes.js";
 import "./avatar.js";
 
@@ -156,15 +156,6 @@ class PlayerProfile extends LitElement {
       </div>
     `;
   }
-}
-
-/**
- * @param {number} amount
- * @returns {string}
- */
-function formatSignedCurrency(amount) {
-  if (amount === 0) return formatCurrency(0);
-  return `${amount > 0 ? "+" : "-"}${formatCurrency(Math.abs(amount))}`;
 }
 
 /**

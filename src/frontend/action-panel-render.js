@@ -1,7 +1,8 @@
 import { html } from "lit";
 import { renderBetPresets } from "./bet-presets.js";
 import { snapToStep } from "../shared/snap-to-step.js";
-import { formatCurrency, formatAmount } from "./currency.js";
+import { formatAmount } from "./currency.js";
+import { formatCurrency } from "../shared/currency.js";
 import { renderRebuyDecision } from "./action-panel-rebuy.js";
 import { ICONS } from "./icons.js";
 import { formatPosition } from "./seat-utils.js";
