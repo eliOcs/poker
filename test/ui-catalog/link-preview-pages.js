@@ -5,6 +5,7 @@
  * @typedef {{ pathname: string, hand: HandPreview, withoutAvatar?: true }} HandPage
  * @typedef {{ pathname: string, tournament: import("../../src/shared/tournament-preview.js").TournamentPreview, tableName?: string }} TournamentPage
  * @typedef {{ pathname: string, table: import("../../src/backend/table-summary.js").TableSummary }} TablePage
+ * @typedef {{ pathname: string, history: import("../../src/backend/table-history-summary.js").TableHistory }} HistoryPage
  */
 
 /** @type {import("../../src/shared/tournament-preview.js").TournamentPreview} */
@@ -27,7 +28,7 @@ const FRIDAY_DEEPSTACK = {
  * Every kind of page a link can point at, by the catalog case that shows
  * its link preview. A profile's preview shows its player, and a hand's its
  * biggest winner, with their catalog avatar unless they have none.
- * @type {Record<string, string | ProfilePage | HandPage | TournamentPage | TablePage>}
+ * @type {Record<string, string | ProfilePage | HandPage | TournamentPage | TablePage | HistoryPage>}
  */
 export const LINK_PREVIEW_PAGES = {
   "link-preview-home": "/",
@@ -69,7 +70,17 @@ export const LINK_PREVIEW_PAGES = {
     tournament: FRIDAY_DEEPSTACK,
     tableName: "Table 2",
   },
-  "link-preview-hand-history": "/history/abc123",
+  "link-preview-hand-history": {
+    pathname: "/history/abc123",
+    history: {
+      kind: "cash",
+      stakes: { small: 25, big: 50 },
+      seats: 6,
+      handCount: 42,
+      players: ["Alice", "Bob", "Carol", "Dan", "Erin", "Frank", "Grace"],
+      startedAt: "2026-12-11T20:00:00.000Z",
+    },
+  },
   "link-preview-hand": {
     pathname: "/history/abc123/4",
     hand: {

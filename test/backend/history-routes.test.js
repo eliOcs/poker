@@ -164,10 +164,25 @@ describe("history routes", () => {
     });
   });
 
-  it("titles a table's history, or a hand it does not have, generically", async () => {
+  it("titles a table's history after the game it was", async () => {
     writeFoldedHand();
 
-    for (const path of ["/history/table1", "/history/table1/2"]) {
+    const { body: html } = await request("/history/table1");
+
+    assert.match(
+      html,
+      /<title>Hand history: \$25\/\$50 cash game \| Pluton Poker<\/title>/,
+    );
+    assert.match(
+      html,
+      /content="1 hand of a 2-max \$25\/\$50 Texas Hold&#39;em cash game with Alice and Bob, from January 1, 2026\. Replay every hand on Pluton Poker\."/,
+    );
+  });
+
+  it("titles a table or a hand it does not have generically", async () => {
+    writeFoldedHand();
+
+    for (const path of ["/history/table2", "/history/table1/2"]) {
       assert.match(
         (await request(path)).body,
         /<title>Hand history \| Pluton Poker<\/title>/,

@@ -4,6 +4,7 @@ import { renderPageMetaTags } from "/src/backend/page-meta-tags.js";
 import {
   getHandMeta,
   getPlayerProfileMeta,
+  getTableHistoryMeta,
   getTableMeta,
   getTournamentMeta,
 } from "/src/shared/page-meta.js";
@@ -18,6 +19,7 @@ const MISSING_COLOR = "#d32f2f";
 function readPageMeta(page) {
   if ("hand" in page) return getHandMeta(page.hand);
   if ("table" in page) return getTableMeta(page.table);
+  if ("history" in page) return getTableHistoryMeta(page.history);
   if ("tournament" in page) {
     return getTournamentMeta(page.tournament, page.tableName);
   }

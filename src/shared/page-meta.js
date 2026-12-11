@@ -289,6 +289,78 @@ function describeSitAndGoProgress(sitAndGo) {
     : `Playing now: ${sitAndGo.playersLeft} of ${countOf(sitAndGo.players.length, "player")} left.`;
 }
 
+/**
+ * @typedef {import("../backend/table-history-summary.js").TableHistory} TableHistory
+ */
+
+/**
+ * A table's hand history is named after the game it was.
+ * @param {TableHistory} history
+ * @returns {PageMeta}
+ */
+export function getTableHistoryMeta(history) {
+  const players = listPlayers(history.players);
+  const date = new Date(history.startedAt).toLocaleDateString("en-US", {
+    dateStyle: "long",
+    timeZone: "UTC",
+  });
+  const hands = countOf(history.handCount, "hand");
+  const [game, played] = describeHistoryGame(history, hands, players);
+  return {
+    noindex: true,
+    title: `Hand history: ${game} | ${SITE_NAME}`,
+    description: `${played}, from ${date}. Replay every hand on ${SITE_NAME}.`,
+  };
+}
+
+/**
+ * @param {TableHistory} history
+ * @param {string} hands
+ * @param {string} players
+ * @returns {[game: string, played: string]}
+ */
+function describeHistoryGame(history, hands, players) {
+  switch (history.kind) {
+    case "cash": {
+      const stakes = `${formatCurrency(history.stakes.small)}/${formatCurrency(history.stakes.big)}`;
+      return [
+        `${stakes} cash game`,
+        `${hands} of a ${history.seats}-max ${stakes} Texas Hold'em cash game with ${players}`,
+      ];
+    }
+    case "sitngo": {
+      const buyIn = formatCurrency(history.buyIn);
+      return [
+        `${buyIn} Sit & Go`,
+        `${hands} of a ${buyIn} Texas Hold'em Sit & Go for ${history.seats} players with ${players}`,
+      ];
+    }
+    case "mtt":
+      return [
+        `${history.tableName}, ${history.tournamentName}`,
+        `${hands} at ${history.tableName} of ${history.tournamentName}, a ${formatCurrency(history.buyIn)} Texas Hold'em tournament, with ${players}`,
+      ];
+    case "bots":
+      return [
+        "Texas Hold'em against bots",
+        `${hands} ${history.learner ?? "a guest"} played against bots`,
+      ];
+  }
+}
+
+const LISTED_PLAYERS = 4;
+
+/**
+ * Names the first few players and counts the rest.
+ * @param {string[]} names
+ */
+function listPlayers(names) {
+  const rest = names.length - LISTED_PLAYERS;
+  const listed =
+    rest > 1 ? [...names.slice(0, LISTED_PLAYERS), `${rest} others`] : names;
+  return new Intl.ListFormat("en-US").format(listed);
+}
+
 /** @param {import("./hand-preview.js").Card[]} cards */
 function formatCards(cards) {
   return cards.map(formatCard).join(" ");

@@ -10,7 +10,8 @@ import {
   routeParam,
 } from "./http-route-utils.js";
 import { summarizeHand } from "../shared/hand-preview.js";
-import { getHandMeta } from "../shared/page-meta.js";
+import { getHandMeta, getTableHistoryMeta } from "../shared/page-meta.js";
+import { summarizeTableHistory } from "./table-history-summary.js";
 import { HISTORY_ROUTE } from "../shared/routes.js";
 
 /**
@@ -36,6 +37,31 @@ async function getHandPreview(tableId, handNumber) {
 }
 
 /**
+ * @param {string} tableId
+ * @param {number} handNumber
+ */
+async function findHandMeta(tableId, handNumber) {
+  const hand = await getHandPreview(tableId, handNumber);
+  return hand && getHandMeta(hand);
+}
+
+/** @param {string} tableId */
+async function findTableHistoryMeta(tableId) {
+  const hands = await HandHistory.getAllHands(tableId);
+  if (!isNonEmpty(hands)) return;
+  return getTableHistoryMeta(summarizeTableHistory(hands));
+}
+
+/**
+ * @template T
+ * @param {T[]} items
+ * @returns {items is [T, ...T[]]}
+ */
+function isNonEmpty(items) {
+  return items.length > 0;
+}
+
+/**
  * Creates the hand history page and API routes
  * @param {Record<string, UserType>} users
  * @returns {import('./http-routes.js').Route[]}
@@ -48,15 +74,13 @@ export function createHistoryRoutes(users) {
       handler: async ({ req, res, match }) => {
         const tableId = routeParam(match);
         const handNumber = match?.[2];
-        const hand =
-          handNumber === undefined
-            ? undefined
-            : await getHandPreview(tableId, Number(handNumber));
         await respondWithPage(
           req,
           res,
           routeParam(match, 0),
-          hand && getHandMeta(hand),
+          handNumber === undefined
+            ? await findTableHistoryMeta(tableId)
+            : await findHandMeta(tableId, Number(handNumber)),
         );
       },
     },
