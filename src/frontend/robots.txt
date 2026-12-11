@@ -4,7 +4,7 @@ Disallow: /auth/
 Disallow: /cash/
 Disallow: /sitngo/
 Disallow: /mtt/
-Disallow: /learn/bots/
+Disallow: /learn/bots
 Disallow: /history/
 Disallow: /players/
 
