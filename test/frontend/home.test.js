@@ -9,15 +9,6 @@ describe("phg-home", () => {
     expect(element.querySelector("button.button")).to.exist;
   });
 
-  it("points first-time visitors to tournaments, the trainer and the story behind the site", async () => {
-    const element = await fixture(html`<phg-home></phg-home>`);
-
-    const links = [...element.querySelectorAll("article a")].map((link) =>
-      link.getAttribute("href"),
-    );
-    expect(links).to.deep.equal(["/mtt", "/learn/preflop", "/about"]);
-  });
-
   it("does not show multi-table tournaments as a game type", async () => {
     const element = await fixture(html`<phg-home></phg-home>`);
     expect(element.querySelector('input[value="mtt"]')).to.not.exist;

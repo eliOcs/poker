@@ -20,7 +20,6 @@ import {
   renderTableSizeSelect,
   renderTournamentSpeedSelect,
 } from "./game-create-form.js";
-import { renderHomeIntro } from "./home-intro.js";
 
 class Home extends LitElement {
   createRenderRoot() {
@@ -170,7 +169,6 @@ class Home extends LitElement {
           </button>
         </div>
       `,
-      renderHomeIntro(),
     );
   }
 }

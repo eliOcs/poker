@@ -21,7 +21,6 @@ const TEST_CASES = [
 
   // Landing page
   "landing-page",
-  "landing-page-intro",
   "sitngo-creation-speed-tooltip",
   "tournaments-page",
   "tournaments-speed-tooltip",
@@ -145,7 +144,6 @@ function getComponentSelector(testCase) {
   if (
     [
       "landing-page",
-      "landing-page-intro",
       "sitngo-creation-speed-tooltip",
       "tournaments-page",
       "tournaments-speed-tooltip",
@@ -202,7 +200,6 @@ async function prepareTestCaseClock(testCase, page) {
 async function prepareShellPageTestCase(testCase, component) {
   const shellContentSelector = {
     "landing-page": "phg-home",
-    "landing-page-intro": "phg-home",
     "sitngo-creation-speed-tooltip": "phg-home",
     "player-profile-summary": "phg-player-profile",
     "tournaments-page": "phg-tournaments",
@@ -213,14 +210,6 @@ async function prepareShellPageTestCase(testCase, component) {
     await component
       .locator(shellContentSelector)
       .evaluate((element) => /** @type {any} */ (element).updateComplete);
-  }
-
-  if (testCase === "landing-page-intro") {
-    await component
-      .locator(".home-intro")
-      .evaluate((element) =>
-        element.scrollIntoView({ block: "start", behavior: "instant" }),
-      );
   }
 }
 

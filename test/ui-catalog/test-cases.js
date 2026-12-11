@@ -107,7 +107,6 @@ const GAME_TEST_CASES = {
 
   // === LANDING PAGE ===
   "landing-page": () => shellPageView("/", "home"),
-  "landing-page-intro": () => shellPageView("/", "home"),
 
   "sitngo-creation-speed-tooltip": () => shellPageView("/", "home"),
 
