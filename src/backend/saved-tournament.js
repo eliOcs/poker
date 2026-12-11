@@ -1,10 +1,4 @@
-import {
-  existsSync,
-  readdirSync,
-  readFileSync,
-  rmSync,
-  statSync,
-} from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import * as z from "zod";
 import { getDataDir } from "./poker/hand-history/io.js";
 import {
@@ -30,6 +24,7 @@ import * as Tournament from "../shared/tournament.js";
 import * as Store from "./store.js";
 import { getEntrantSeat, showEntrantAtSeat } from "./mtt-seating.js";
 import { showEntrantAs } from "./mtt-registration.js";
+import { deleteAbandonedSaves } from "./abandoned-saves.js";
 import * as logger from "./logger.js";
 
 /**
@@ -42,9 +37,6 @@ import * as logger from "./logger.js";
 const SAVED_TOURNAMENT_VERSION = 1;
 
 const SUFFIX = ".mtt.json";
-
-/** How long a save nobody changed or watched outlasts its tournament. */
-const ABANDONED_SAVE_MS = 30 * 24 * 60 * 60 * 1000;
 
 const RegisteredState = z.object({ status: z.literal("registered") });
 
@@ -321,21 +313,11 @@ export function listSavedTournamentIds() {
 
 /**
  * Deletes the saves of the tournaments not in memory that nobody changed or
- * watched for 30 days. A running tournament is always in memory, and one in
- * registration is saved as it leaves memory, so these are tournaments in
- * registration that nobody came back to.
+ * watched for 30 days. A running tournament is always in memory, so these
+ * are tournaments in registration that nobody came back to.
  * @param {(tournamentId: string) => boolean} isInMemory
  * @param {number} now
  */
-export function deleteAbandonedSaves(isInMemory, now) {
-  for (const tournamentId of listSavedTournamentIds()) {
-    if (isInMemory(tournamentId)) continue;
-    changeSave(tournamentId, (filePath) => {
-      if (now - statSync(filePath).mtimeMs < ABANDONED_SAVE_MS) return;
-      rmSync(filePath);
-      logger.info("abandoned tournament save deleted", {
-        tournament: { id: tournamentId },
-      });
-    });
-  }
+export function deleteAbandonedTournamentSaves(isInMemory, now) {
+  deleteAbandonedSaves(SUFFIX, isInMemory, now);
 }

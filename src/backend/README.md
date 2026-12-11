@@ -109,13 +109,18 @@ progress then is lost and logged: the table comes back as saved before it. A
 save that fails removes the previous one. A hand that fails to reach its history
 is logged, and later saves still hold the table as it is, so the history then
 misses that hand rather than the players their chips. A table not in memory is
-loaded from its save, the only record of its seats and stacks: a table with a
-history but no save, or a save it refuses, is logged and stays closed. Loading
+loaded from its save, the only record of its seats and stacks: a table that
+recorded a hand within 30 days but has no save, or a save it refuses, is
+logged and stays closed. Loading
 checks the save's format version, raised when old saves no longer fit, then
 parses the table with a schema that leaves out
 what a table between hands never holds. Saves load forward only: a rollback
 past a change to the save format refuses the saves written since. A running Sit & Go's
 profile results rank its players from its save. Signing a guest in moves its seats in the saves too, even in the middle of a hand.
+A save not in memory that nobody changed or opened for 30 days is deleted by
+the eviction sweep (`abandoned-saves.js`), so abandoned tables do not pile up:
+its hand history still holds every hand, but the table cannot be resumed, and
+an unfinished Sit & Go no longer counts in its players' profile results.
 
 **Saved tournaments.** An MTT in registration or running is saved whole with
 its tables (`saved-tournament.js`): on every change a player or a finished hand
@@ -130,7 +135,7 @@ its OTS summary rebuilds it. A finished MTT, with its tables, and one in
 registration leave memory once nobody has watched them for the inactivity
 period (`mtt-eviction.js`); a running one stays, as its clock runs. One in
 registration is saved as it leaves, and its save is deleted once nobody has
-changed or watched it for 30 days, so abandoned tournaments do not pile up.
+changed or watched it for 30 days, as an abandoned table's is.
 
 ## Tournaments
 

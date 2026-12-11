@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert";
+import { existsSync, utimesSync, writeFileSync } from "node:fs";
 import { mkdir, rm } from "node:fs/promises";
 import { join } from "node:path";
 import * as PokerGame from "../../src/backend/poker/game.js";
@@ -426,5 +427,76 @@ describe("eviction timing", () => {
     sweep(0);
 
     assert.equal(sweep(10), 1);
+  });
+});
+
+describe("deleting abandoned saves", () => {
+  const THIRTY_DAYS_MS = 30 * 24 * ONE_HOUR_MS;
+  const savedAt = Date.parse("2026-01-01T00:00:00.000Z");
+
+  /**
+   * @param {Map<string, import('../../src/backend/poker/game.js').Game>} games
+   * @param {number} now
+   */
+  function sweep(games, now) {
+    createInactiveGameEvictor(ONE_HOUR_MS)({
+      games,
+      clientConnections: createClientConnections(),
+      ...mockLogFns(),
+      now,
+    });
+  }
+
+  /** A save outside memory dates from when its table was last open. */
+  function abandonedGame() {
+    const game = idleGame(4, null);
+    saveGame(game);
+    const at = new Date(savedAt);
+    utimesSync(join(dataDir, `${game.id}.game.json`), at, at);
+    return game;
+  }
+
+  it("deletes the save of a table nobody played at or opened for 30 days", () => {
+    const game = abandonedGame();
+
+    sweep(new Map(), savedAt + THIRTY_DAYS_MS - 1);
+    assert.ok(loadSavedGame(game.id));
+
+    sweep(new Map(), savedAt + THIRTY_DAYS_MS);
+    assert.equal(loadSavedGame(game.id), undefined);
+  });
+
+  it("keeps the other files of the data directory however old they are", () => {
+    const at = new Date(savedAt);
+    const others = ["table.ohh", "mtt.ots", "mtt.mtt.json"].map((name) => {
+      const filePath = join(dataDir, name);
+      writeFileSync(filePath, "{}");
+      utimesSync(filePath, at, at);
+      return filePath;
+    });
+
+    sweep(new Map(), savedAt + 2 * THIRTY_DAYS_MS);
+
+    assert.deepEqual(others.filter(existsSync), others);
+  });
+
+  it("keeps the save of a table in memory however old it is", () => {
+    const game = abandonedGame();
+
+    sweep(new Map([[game.id, game]]), savedAt + 2 * THIRTY_DAYS_MS);
+
+    assert.ok(loadSavedGame(game.id));
+  });
+
+  it("logs a sweep that cannot read the data directory", (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    process.env.DATA_DIR = join(dataDir, "missing");
+
+    sweep(new Map(), savedAt);
+
+    assert.match(
+      String(errors.mock.calls[0]?.arguments[0]),
+      /abandoned saves not deleted/,
+    );
   });
 });

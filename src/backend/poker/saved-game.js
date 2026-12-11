@@ -16,6 +16,7 @@ import { minutes, ticks } from "../../shared/duration.js";
 import * as Actions from "./actions.js";
 import { clearTable } from "./game-hand-lifecycle.js";
 import * as Seat from "./seat.js";
+import { deleteAbandonedSaves } from "../abandoned-saves.js";
 import * as logger from "../logger.js";
 
 /**
@@ -235,9 +236,21 @@ const SavedGame = z
     path: ["button"],
   });
 
+const SUFFIX = ".game.json";
+
 /** @param {Id} gameId */
 function savedGamePath(gameId) {
-  return `${getDataDir()}/${gameId}.game.json`;
+  return `${getDataDir()}/${gameId}${SUFFIX}`;
+}
+
+/**
+ * Deletes the saves of the tables not in memory that nobody played at or
+ * opened for 30 days. Their hand histories still hold every hand.
+ * @param {(gameId: string) => boolean} isInMemory
+ * @param {number} now
+ */
+export function deleteAbandonedGameSaves(isInMemory, now) {
+  deleteAbandonedSaves(SUFFIX, isInMemory, now);
 }
 
 /**

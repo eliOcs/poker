@@ -1,5 +1,6 @@
 import { loadSavedGame } from "./poker/saved-game.js";
-import { hasHandHistory } from "./poker/hand-history/io.js";
+import { ABANDONED_SAVE_MS } from "./abandoned-saves.js";
+import { handHistoryChangedAt } from "./poker/hand-history/io.js";
 import { isBotTableLearner } from "./bot-table.js";
 import * as logger from "./logger.js";
 
@@ -20,15 +21,25 @@ function isOpenTo(game, user) {
 }
 
 /**
- * The table as it was saved after its last hand. A table with a history but
- * no save has lost its seats and stacks.
+ * A table saves after every hand it records, so one that recorded a hand
+ * within the time a save outlasts must still have its save.
+ * @param {Id} gameId
+ */
+function hasLostItsSave(gameId) {
+  const changedAt = handHistoryChangedAt(gameId);
+  return changedAt !== undefined && Date.now() - changedAt < ABANDONED_SAVE_MS;
+}
+
+/**
+ * The table as it was saved after its last hand. A table that has lost its
+ * save has lost its seats and stacks; one abandoned has none to lose.
  * @param {Id} gameId
  * @returns {Game | undefined}
  */
 function restoreGame(gameId) {
   try {
     const game = loadSavedGame(gameId);
-    if (!game && hasHandHistory(gameId)) {
+    if (!game && hasLostItsSave(gameId)) {
       logger.error("saved game missing", { game: { tableId: gameId } });
     }
     return game;

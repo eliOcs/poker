@@ -5,6 +5,7 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  statSync,
   truncateSync,
   writeFileSync,
 } from "node:fs";
@@ -158,11 +159,13 @@ function isJson(text) {
 }
 
 /**
+ * When the game last recorded a hand, if it has a history.
  * @param {Id} gameId
- * @returns {boolean}
+ * @returns {number | undefined}
  */
-export function hasHandHistory(gameId) {
-  return existsSync(`${getDataDir()}/${gameId}.ohh`);
+export function handHistoryChangedAt(gameId) {
+  return statSync(`${getDataDir()}/${gameId}.ohh`, { throwIfNoEntry: false })
+    ?.mtimeMs;
 }
 
 /**

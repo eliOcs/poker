@@ -1,5 +1,6 @@
 import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
+import { utimesSync } from "node:fs";
 import { rm, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { createUpgradeGameResolver } from "../../src/backend/upgrade-game-resolver.js";
@@ -114,6 +115,17 @@ describe("upgrade game resolver", () => {
       String(errors.mock.calls[0]?.arguments[0]),
       /saved game missing/,
     );
+  });
+
+  it("does not log a table that last played a hand longer ago than a save outlasts", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    const played = PokerGame.create({ kind: "cash" });
+    await writePlayedHand(played, "alice", "bob");
+    const lastHand = new Date(Date.now() - 31 * 24 * 60 * 60 * 1000);
+    utimesSync(join(dataDir, `${played.id}.ohh`), lastHand, lastHand);
+
+    assert.equal(await resolve(alice, played.id), undefined);
+    assert.equal(errors.mock.callCount(), 0);
   });
 
   it("gives two requests that bring back the same table the same game", async (t) => {

@@ -1,5 +1,8 @@
 import { clearRecorder } from "./poker/hand-history/index.js";
-import { saveLeavingMemory } from "./poker/saved-game.js";
+import {
+  deleteAbandonedGameSaves,
+  saveLeavingMemory,
+} from "./poker/saved-game.js";
 import { stopGameTick } from "./poker/game.js";
 
 /**
@@ -170,6 +173,7 @@ export function createInactiveGameEvictor(
     }
 
     cleanupDeletedGames(games);
+    deleteAbandonedGameSaves((gameId) => games.has(gameId), now);
 
     Object.assign(log.context, {
       games: {

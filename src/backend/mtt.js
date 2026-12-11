@@ -44,7 +44,7 @@ import {
 } from "./mtt-rebuy-clock.js";
 import { createInactiveTournamentEvictor } from "./mtt-eviction.js";
 import {
-  deleteAbandonedSaves,
+  deleteAbandonedTournamentSaves,
   listSavedTournamentIds,
   loadSavedTournament,
   rememberTables,
@@ -764,7 +764,7 @@ export function createMttManager({
         clientConnections,
         now,
       });
-      deleteAbandonedSaves(
+      deleteAbandonedTournamentSaves(
         (tournamentId) => tournaments.has(tournamentId),
         now,
       );
