@@ -1,10 +1,14 @@
 import * as HandHistory from "./poker/hand-history/index.js";
 import { HttpError } from "./http-error.js";
+import { respondWithPage } from "./page-html.js";
 import {
   getOrCreateUser,
   respondWithJson,
   routeParam,
 } from "./http-route-utils.js";
+import { summarizeHand } from "../shared/hand-preview.js";
+import { getHandMeta } from "../shared/page-meta.js";
+import { HISTORY_ROUTE } from "../shared/routes.js";
 
 /**
  * @typedef {import('./http-route-utils.js').UserType} UserType
@@ -13,13 +17,49 @@ import {
  * @typedef {{ hand: import('./poker/hand-history/view.js').FilteredHand, view: import('./poker/hand-history/view.js').HistoryView, replay: import('./poker/hand-history/replay.js').HandReplay, playerId: Id }} HandResponse
  */
 
+/** No player has an empty id, so it sees only what the table was shown. */
+const ONLOOKER = "";
+
 /**
- * Creates hand history API routes
+ * A recorded hand as anyone may see it, through a link to it.
+ * @param {string} tableId
+ * @param {number} handNumber
+ */
+async function getHandPreview(tableId, handNumber) {
+  const hand = await HandHistory.getHand(tableId, handNumber);
+  if (!hand) return;
+  const view = HandHistory.getHandView(
+    HandHistory.filterHandForPlayer(hand, ONLOOKER),
+    ONLOOKER,
+  );
+  return summarizeHand(view, tableId, handNumber);
+}
+
+/**
+ * Creates the hand history page and API routes
  * @param {Record<string, UserType>} users
  * @returns {import('./http-routes.js').Route[]}
  */
 export function createHistoryRoutes(users) {
   return [
+    {
+      method: "GET",
+      path: HISTORY_ROUTE,
+      handler: async ({ req, res, match }) => {
+        const tableId = routeParam(match);
+        const handNumber = match?.[2];
+        const hand =
+          handNumber === undefined
+            ? undefined
+            : await getHandPreview(tableId, Number(handNumber));
+        await respondWithPage(
+          req,
+          res,
+          routeParam(match, 0),
+          hand && getHandMeta(hand),
+        );
+      },
+    },
     {
       method: "GET",
       path: /^\/api\/history\/([a-z0-9]+)$/,

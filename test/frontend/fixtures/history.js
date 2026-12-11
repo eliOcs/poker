@@ -292,6 +292,7 @@ function buildMockOccupiedSeat(
     stack: startingStack,
     cards: playerCards.get(player.id) || [],
     handResult: winAmount > 0 ? winAmount : undefined,
+    isWinner,
     netResult,
     endingStack,
     handRank: isWinner ? winningHand : undefined,

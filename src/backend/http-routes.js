@@ -8,7 +8,6 @@ import { createBotRoutes } from "./bot-routes.js";
 import { UNAVAILABLE_BOT_ENGINE } from "./bot-engine.js";
 import { createHistoryRoutes } from "./history-routes.js";
 import {
-  HISTORY_ROUTE,
   LIVE_BOTS_ROUTE,
   LIVE_CASH_ROUTE,
   LIVE_SITNGO_ROUTE,
@@ -101,7 +100,6 @@ export function createRoutes(users, games, broadcast, services) {
     spaPageRoute(LIVE_SITNGO_ROUTE),
     spaPageRoute(LIVE_MTT_ROUTE),
     spaPageRoute(LIVE_MTT_TABLE_ROUTE),
-    spaPageRoute(HISTORY_ROUTE),
     ...createPlayerRoutes(games, services),
     spaPageRoute("/mtt"),
     spaPageRoute("/about"),

@@ -170,7 +170,10 @@ function respondWithPlayerData(res, pathname) {
  */
 async function respondWithProfilePreviewImage(res, profilePath) {
   const page = Object.values(LINK_PREVIEW_PAGES).find(
-    (entry) => typeof entry !== "string" && entry.pathname === profilePath,
+    (entry) =>
+      typeof entry !== "string" &&
+      "profile" in entry &&
+      entry.pathname === profilePath,
   );
   if (!page) {
     res.writeHead(404);

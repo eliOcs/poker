@@ -1,7 +1,7 @@
 /* global DOMParser */
 import { html } from "lit";
 import { renderPageMetaTags } from "/src/backend/page-meta-tags.js";
-import { getPlayerProfileMeta } from "/src/shared/page-meta.js";
+import { getHandMeta, getPlayerProfileMeta } from "/src/shared/page-meta.js";
 import { LINK_PREVIEW_PAGES } from "./link-preview-pages.js";
 
 const MISSING_COLOR = "#d32f2f";
@@ -14,7 +14,12 @@ function readPreviewTags(page) {
   const tags =
     typeof page === "string"
       ? renderPageMetaTags(page)
-      : renderPageMetaTags(page.pathname, getPlayerProfileMeta(page.profile));
+      : renderPageMetaTags(
+          page.pathname,
+          "hand" in page
+            ? getHandMeta(page.hand)
+            : getPlayerProfileMeta(page.profile),
+        );
   const head = new DOMParser().parseFromString(
     `<head>${tags}</head>`,
     "text/html",

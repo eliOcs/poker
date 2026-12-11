@@ -78,6 +78,12 @@ describe("phg-history", () => {
       await element.updateComplete;
     });
 
+    it("titles the browser tab after the hand's winner", () => {
+      expect(document.title).to.equal(
+        "Hand #1: Alice wins $400 | Pluton Poker",
+      );
+    });
+
     it("renders table state with players", async () => {
       const seats = element.querySelectorAll("phg-seat");
       expect(seats.length).to.equal(2);

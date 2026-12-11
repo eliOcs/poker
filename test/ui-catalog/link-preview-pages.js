@@ -1,12 +1,15 @@
 /**
  * @typedef {import("../../src/shared/page-meta.js").ProfileSummary} ProfileSummary
+ * @typedef {import("../../src/shared/hand-preview.js").HandPreview} HandPreview
+ * @typedef {{ pathname: string, profile: ProfileSummary, withoutAvatar?: true }} ProfilePage
+ * @typedef {{ pathname: string, hand: HandPreview }} HandPage
  */
 
 /**
  * Every kind of page a link can point at, by the catalog case that shows
  * its link preview. A profile's preview also shows its player, with their
- * catalog avatar unless they have none.
- * @type {Record<string, string | { pathname: string, profile: ProfileSummary, withoutAvatar?: true }>}
+ * catalog avatar unless they have none, and a hand's tells how it went.
+ * @type {Record<string, string | ProfilePage | HandPage>}
  */
 export const LINK_PREVIEW_PAGES = {
   "link-preview-home": "/",
@@ -22,7 +25,28 @@ export const LINK_PREVIEW_PAGES = {
   "link-preview-bots-table": "/learn/bots/abc123",
   "link-preview-tournament": "/mtt/abc123",
   "link-preview-tournament-table": "/mtt/abc123/tables/def456",
-  "link-preview-hand-history": "/history/abc123/4",
+  "link-preview-hand-history": "/history/abc123",
+  "link-preview-hand": {
+    pathname: "/history/abc123/4",
+    hand: {
+      tableId: "abc123",
+      handNumber: 4,
+      board: ["Ah", "Kh", "Qh", "5c", "2d"],
+      winners: [
+        {
+          id: "def456",
+          name: "Bob",
+          won: 1000,
+          handRank: "Royal Flush",
+          cards: ["Jh", "Th"],
+        },
+      ],
+      shown: [
+        { name: "Alice", cards: ["As", "Ad"] },
+        { name: "Bob", cards: ["Jh", "Th"] },
+      ],
+    },
+  },
   "link-preview-player-profile": {
     pathname: "/players/abc123",
     profile: {

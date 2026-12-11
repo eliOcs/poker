@@ -1,4 +1,5 @@
 import { html, LitElement } from "lit";
+import { RANK_DISPLAY, SUIT_SYMBOLS } from "../shared/cards.js";
 
 /** @typedef {import("../backend/poker/deck.js").Rank} Rank */
 /** @typedef {import("../backend/poker/deck.js").Suit} Suit */
@@ -8,33 +9,8 @@ import { html, LitElement } from "lit";
  * @typedef {import("../backend/poker/deck.js").Card | typeof import("../backend/poker/deck.js").HIDDEN | `${Rank}*` | `*${Suit}` | "*"} CardFace
  */
 
-/** @type {Record<Suit, string>} */
-const SUIT_SYMBOLS = {
-  h: "♥",
-  d: "♦",
-  c: "♣",
-  s: "♠",
-};
-
 /** @type {Record<Suit, "red" | "black">} */
 const SUIT_COLORS = { h: "red", d: "red", c: "black", s: "black" };
-
-/** @type {Record<Rank, string>} */
-const RANK_DISPLAY = {
-  A: "A",
-  K: "K",
-  Q: "Q",
-  J: "J",
-  T: "10",
-  9: "9",
-  8: "8",
-  7: "7",
-  6: "6",
-  5: "5",
-  4: "4",
-  3: "3",
-  2: "2",
-};
 
 /**
  * @param {Exclude<CardFace, "??">} face

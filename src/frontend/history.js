@@ -9,6 +9,8 @@ import {
   stopPlayback,
 } from "./history-replay.js";
 import { getHistoryPath } from "../shared/routes.js";
+import { summarizeHand } from "../shared/hand-preview.js";
+import { getHandMeta } from "../shared/page-meta.js";
 import "./card.js";
 import "./seat.js";
 import "./board.js";
@@ -132,6 +134,7 @@ export class History extends LitElement {
   /** @param {import('lit').PropertyValues<History>} changedProperties */
   willUpdate(changedProperties) {
     if (changedProperties.has("handNumber")) stopPlayback(this);
+    if (changedProperties.has("view")) titleTabAfterHand(this);
     if (changedProperties.has("replay") && this.hasReplay()) {
       resetReplay(this);
     }
@@ -592,6 +595,21 @@ export class History extends LitElement {
       </div>
     `;
   }
+}
+
+/**
+ * Names the hand's winner in the browser tab, as its link preview does.
+ * @param {History} history
+ */
+function titleTabAfterHand({ view, gameId, handNumber }) {
+  if (!view) return;
+  // A view only loads for a numbered hand of a table.
+  const hand = summarizeHand(
+    view,
+    /** @type {string} */ (gameId),
+    /** @type {number} */ (handNumber),
+  );
+  document.title = getHandMeta(hand).title;
 }
 
 customElements.define("phg-history", History);

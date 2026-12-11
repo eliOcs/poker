@@ -1,4 +1,5 @@
-import { formatSignedCurrency } from "./currency.js";
+import { formatCard } from "./cards.js";
+import { formatCurrency, formatSignedCurrency } from "./currency.js";
 import { matchHistoryRoute, matchLiveRoute } from "./routes.js";
 
 /**
@@ -149,6 +150,45 @@ export function getPlayerProfileMeta(profile) {
         ? `${profile.name} plays Texas Hold'em with friends on ${SITE_NAME}. ${since}`
         : `${profile.name} has played ${countOf(profile.totalHands, "hand")} in ${countOf(profile.recentGames.length, "game")} on ${SITE_NAME}, ${formatSignedCurrency(profile.totalNetWinnings)} in play money. ${since}`,
   };
+}
+
+/**
+ * A hand's title and description name who won what, and with which cards,
+ * so a shared hand reads like the story of the hand.
+ * @param {import("./hand-preview.js").HandPreview} hand
+ * @returns {PageMeta}
+ */
+export function getHandMeta(hand) {
+  const winners = hand.winners;
+  const names = new Intl.ListFormat("en-US").format(
+    winners.map((winner) => winner.name),
+  );
+  const won = formatCurrency(
+    winners.reduce((total, winner) => total + winner.won, 0),
+  );
+  const result = `${names} ${winners.length === 1 ? "wins" : "win"} ${won}`;
+  const handRanks = new Set(winners.map((winner) => winner.handRank));
+  const [handRank] = handRanks;
+  const how =
+    handRanks.size === 1 && handRank !== undefined ? ` with ${handRank}` : "";
+  const board =
+    hand.board.length === 0
+      ? " before the flop."
+      : `. Board: ${formatCards(hand.board)}.`;
+  const shown =
+    hand.shown.length === 0
+      ? ""
+      : ` Shown: ${hand.shown.map(({ name, cards }) => `${name} ${formatCards(cards)}`).join(", ")}.`;
+  return {
+    noindex: true,
+    title: `Hand #${hand.handNumber}: ${result} | ${SITE_NAME}`,
+    description: `${result}${how}${board}${shown} Replay the hand on ${SITE_NAME}.`,
+  };
+}
+
+/** @param {import("./hand-preview.js").Card[]} cards */
+function formatCards(cards) {
+  return cards.map(formatCard).join(" ");
 }
 
 /**
