@@ -5,6 +5,7 @@ Disallow: /cash/
 Disallow: /sitngo/
 Disallow: /mtt/
 Disallow: /learn/bots
+Disallow: /avatar
 Disallow: /history/
 Disallow: /players/
 
