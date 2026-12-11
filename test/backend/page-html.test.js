@@ -4,6 +4,7 @@ import http from "node:http";
 import { once } from "node:events";
 import { gunzipSync } from "node:zlib";
 import { respondWithPage } from "../../src/backend/page-html.js";
+import { getFilePath } from "../../src/backend/static-files.js";
 
 /**
  * Requests a page through a server that serves only that page.
@@ -66,6 +67,23 @@ for (const [pathname, title] of [
     assert.match(body.toString(), new RegExp(`<title>${title} \\|`));
   });
 }
+
+test("previews every page with a large picture of a table", async (t) => {
+  const { body } = await fetchPage(t, "/learn");
+  const imageUrl = body
+    .toString()
+    .match(/<meta property="og:image" content="(.+?)"/)?.[1];
+
+  assert.equal(imageUrl, "https://plutonpoker.com/link-preview.png");
+  assert.equal(
+    getFilePath("/link-preview.png"),
+    "src/frontend/link-preview.png",
+  );
+  assert.match(
+    body.toString(),
+    /<meta name="twitter:card" content="summary_large_image" \/>/,
+  );
+});
 
 test("escapes the page's title", async (t) => {
   const { body } = await fetchPage(t, "/sitngo/abc");
