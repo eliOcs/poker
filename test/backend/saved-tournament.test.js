@@ -60,6 +60,20 @@ describe("saved tournament", () => {
     }
   });
 
+  it("leaves a tournament in registration in its save at startup until it is asked for", () => {
+    const tournamentId = createTournament();
+    ctx.restart();
+    const oneHourMs = 60 * 60 * 1000;
+
+    ctx.manager.evictInactiveTournaments(new Map(), 0);
+
+    assert.deepEqual(
+      ctx.manager.evictInactiveTournaments(new Map(), oneHourMs),
+      [],
+    );
+    assert.equal(lobby(tournamentId)?.status, "registration");
+  });
+
   it("takes registrations and starts a tournament brought back from its save", () => {
     const tournamentId = createTournament();
     ctx.restart();

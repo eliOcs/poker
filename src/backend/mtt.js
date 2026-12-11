@@ -208,10 +208,17 @@ export function createMttManager({
     const inMemory = tournaments.get(tournamentId);
     if (inMemory) return inMemory;
     const saved = loadSavedTournament(tournamentId);
-    if (!saved) return undefined;
-    const { tournament } = saved;
-    tournaments.set(tournamentId, tournament);
-    for (const game of saved.games) games.set(game.id, game);
+    return saved && keepSavedTournament(saved);
+  }
+
+  /**
+   * Keeps a saved tournament in memory with its tables, and resumes the
+   * clock of a running one.
+   * @param {import('./saved-tournament.js').SavedTournament} saved
+   */
+  function keepSavedTournament({ tournament, games: tables }) {
+    tournaments.set(tournament.id, tournament);
+    for (const game of tables) games.set(game.id, game);
     if (tournament.status === "running") {
       startTicking(tournament);
       reconcileTournament(tournament, new Set(), {
@@ -758,10 +765,15 @@ export function createMttManager({
       });
     },
 
-    /** Brings back the tournaments saved before the server last stopped. */
+    /**
+     * Brings back the tournaments that were running when the server last
+     * stopped, as their clocks must run. One in registration waits in its
+     * save until it is asked for.
+     */
     restoreSavedTournaments() {
       for (const tournamentId of listSavedTournamentIds()) {
-        findTournament(tournamentId);
+        const saved = loadSavedTournament(tournamentId);
+        if (saved?.tournament.status === "running") keepSavedTournament(saved);
       }
     },
 
