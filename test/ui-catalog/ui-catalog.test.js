@@ -423,12 +423,16 @@ for (const [path, selector] of [
   ["about", "phg-about"],
   ["learn", "phg-learn-modes"],
   ["release-notes", "phg-release-notes"],
+  ["help", ".help-articles"],
+  ["help/host-a-home-game", ".static-article h1"],
 ]) {
   test(path, async ({ page }) => {
     await page.goto(`/${path}`);
 
     await page.locator(selector).waitFor();
 
-    await expect(page).toHaveScreenshot(`${path}.png`, { fullPage: true });
+    await expect(page).toHaveScreenshot(`${path.replace("/", "-")}.png`, {
+      fullPage: true,
+    });
   });
 }

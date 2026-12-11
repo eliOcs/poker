@@ -15,6 +15,11 @@ import { getCatalogAvatar } from "./avatar-fixtures.js";
 import { LINK_PREVIEW_PAGES } from "./link-preview-pages.js";
 import { renderProfilePreviewImage } from "../../src/backend/profile-preview-image.js";
 import { renderHandPreviewImage } from "../../src/backend/hand-preview-image.js";
+import {
+  HELP_ARTICLES,
+  renderHelpArticle,
+  renderHelpIndex,
+} from "../../src/backend/help-routes.js";
 
 const PORT = process.env.UI_CATALOG_PORT || 8445;
 
@@ -60,6 +65,7 @@ const routes = {
   "/styles/shell.css": "src/frontend/styles/shell.css",
   "/styles/application.css": "src/frontend/styles/application.css",
   "/styles/pages.css": "src/frontend/styles/pages.css",
+  "/styles/help.css": "src/frontend/styles/help.css",
   "/styles/mtt-lobby.css": "src/frontend/styles/mtt-lobby.css",
   "/styles/player-profile.css": "src/frontend/styles/player-profile.css",
   "/styles/history.css": "src/frontend/styles/history.css",
@@ -92,7 +98,13 @@ function handleRequest(req, res) {
   const pathname = url.pathname;
   console.log(`[REQ] ${pathname}`);
 
-  if (respondWithPlayerData(res, pathname)) return;
+  if (
+    [respondWithPlayerData, respondWithHelpPage].some((respond) =>
+      respond(res, pathname),
+    )
+  ) {
+    return;
+  }
 
   // Check static routes
   if (routes[pathname]) {
@@ -135,6 +147,26 @@ function handleRequest(req, res) {
   console.log(`[404] ${pathname}`);
   res.writeHead(404, { "content-type": "text/plain" });
   res.end("Not found");
+}
+
+/**
+ * Answers for a help page as the server would.
+ * @param {http.ServerResponse} res
+ * @param {string} pathname
+ * @returns {boolean} whether the path was a help page
+ */
+function respondWithHelpPage(res, pathname) {
+  const article = HELP_ARTICLES.find(
+    ({ slug }) => pathname === `/help/${slug}`,
+  );
+  if (pathname !== "/help" && !article) return false;
+  void (article ? renderHelpArticle(article) : renderHelpIndex()).then(
+    (html) => {
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+      res.end(html);
+    },
+  );
+  return true;
 }
 
 /**
