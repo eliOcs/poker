@@ -3,7 +3,11 @@ import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { createHistoryRoutes } from "../../src/backend/history-routes.js";
 import { writeHandToFile } from "../../src/backend/poker/hand-history/io.js";
+import * as Store from "../../src/backend/store.js";
+import { DEFAULT_SETTINGS } from "../../src/backend/user.js";
+import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
+import { countColor, readPixels } from "./preview-pixels.js";
 
 /** @type {string | undefined} */
 let dataDir;
@@ -13,6 +17,7 @@ beforeEach(async () => {
   process.env.DATA_DIR = dataDir;
 });
 afterEach(async () => {
+  Store._reset();
   restoreDataDir();
   if (dataDir) await rm(dataDir, { recursive: true, force: true });
   dataDir = undefined;
@@ -124,8 +129,39 @@ describe("history routes", () => {
       html,
       /<title>Hand #1: Bob wins \$75 \| Pluton Poker<\/title>/,
     );
-    assert.match(html, /content="Bob wins \$75 before the flop\./);
+    assert.match(
+      html,
+      /content="Bob wins \$75 when everyone else folds before the flop\./,
+    );
     assert.doesNotMatch(html, /[AKQJ][♥♣]/);
+  });
+
+  it("previews a linked hand with a picture of its winner", async () => {
+    writeFoldedHand();
+    Store.initialize(":memory:");
+    Store.saveUser({
+      id: "player2",
+      name: "Bob",
+      settings: { ...DEFAULT_SETTINGS, avatar: DEFAULT_AVATAR },
+    });
+
+    const { body: html } = await request("/history/table1/1");
+    const picture = await request("/history/table1/1/preview.png");
+
+    assert.match(
+      html,
+      /property="og:image" content="https:\/\/plutonpoker\.com\/history\/table1\/1\/preview\.png"/,
+    );
+    assert.equal(picture.headers["content-type"], "image/png");
+    assert.ok(
+      countColor(
+        await readPixels(picture.body),
+        DEFAULT_AVATAR.background.color,
+      ) > 10_000,
+    );
+    await assert.rejects(request("/history/table1/2/preview.png"), {
+      status: 404,
+    });
   });
 
   it("titles a table's history, or a hand it does not have, generically", async () => {

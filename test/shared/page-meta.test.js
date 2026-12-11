@@ -60,6 +60,7 @@ describe("page meta", () => {
       tableId: "table1",
       handNumber: 4,
       board: ["Ah", "Kh", "Qh", "5c", "Td"],
+      winningCards: ["Ah", "Kh", "Qh", "Jh", "Th"],
       winners: [
         {
           id: "bob",
@@ -82,6 +83,13 @@ describe("page meta", () => {
       assert.equal(meta.noindex, true);
     });
 
+    it("previews a hand with a picture of it", () => {
+      assert.deepEqual(getHandMeta(hand).image, {
+        path: "/history/table1/4/preview.png",
+        alt: "Bob wins $10: their cards and the board",
+      });
+    });
+
     it("tells how a showdown went", () => {
       assert.equal(
         getHandMeta(hand).description,
@@ -96,7 +104,7 @@ describe("page meta", () => {
       assert.equal(
         getHandMeta({ ...hand, board: [], winners: [bob], shown: [] })
           .description,
-        "Bob wins $10 before the flop. Replay the hand on Pluton Poker.",
+        "Bob wins $10 when everyone else folds before the flop. Replay the hand on Pluton Poker.",
       );
     });
 

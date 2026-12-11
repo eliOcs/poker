@@ -1,6 +1,8 @@
 import * as HandHistory from "./poker/hand-history/index.js";
 import { HttpError } from "./http-error.js";
 import { respondWithPage } from "./page-html.js";
+import { findPlayerAvatar } from "./player-profile.js";
+import { renderHandPreviewImage } from "./hand-preview-image.js";
 import {
   getOrCreateUser,
   respondWithJson,
@@ -58,6 +60,31 @@ export function createHistoryRoutes(users) {
           routeParam(match, 0),
           hand && getHandMeta(hand),
         );
+      },
+    },
+    {
+      method: "GET",
+      path: /^\/history\/([a-z0-9]+)\/(\d+)\/preview\.png$/,
+      handler: async ({ res, match }) => {
+        const hand = await getHandPreview(
+          routeParam(match),
+          Number(routeParam(match, 2)),
+        );
+        if (!hand) throw new HttpError(404, "Hand not found");
+        // Every hand has a winner.
+        const winner =
+          /** @type {import("../shared/hand-preview.js").HandWinner} */ (
+            hand.winners[0]
+          );
+        const image = await renderHandPreviewImage(
+          hand,
+          findPlayerAvatar(winner.id),
+        );
+        res.writeHead(200, {
+          "content-type": "image/png",
+          "cache-control": "public, max-age=3600",
+        });
+        res.end(image);
       },
     },
     {

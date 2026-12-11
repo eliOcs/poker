@@ -1,6 +1,6 @@
 import { formatCard } from "./cards.js";
 import { formatCurrency, formatSignedCurrency } from "./currency.js";
-import { matchHistoryRoute, matchLiveRoute } from "./routes.js";
+import { getHistoryPath, matchHistoryRoute, matchLiveRoute } from "./routes.js";
 
 /**
  * A page with `noindex` belongs to one game or player: search engines keep
@@ -170,7 +170,11 @@ export function getHandMeta(hand) {
   const handRanks = new Set(winners.map((winner) => winner.handRank));
   const [handRank] = handRanks;
   const how =
-    handRanks.size === 1 && handRank !== undefined ? ` with ${handRank}` : "";
+    handRanks.size > 1
+      ? ""
+      : handRank === undefined
+        ? " when everyone else folds"
+        : ` with ${handRank}`;
   const board =
     hand.board.length === 0
       ? " before the flop."
@@ -181,6 +185,10 @@ export function getHandMeta(hand) {
       : ` Shown: ${hand.shown.map(({ name, cards }) => `${name} ${formatCards(cards)}`).join(", ")}.`;
   return {
     noindex: true,
+    image: {
+      path: `${getHistoryPath(hand.tableId, hand.handNumber)}/preview.png`,
+      alt: `${result}: their cards and the board`,
+    },
     title: `Hand #${hand.handNumber}: ${result} | ${SITE_NAME}`,
     description: `${result}${how}${board}${shown} Replay the hand on ${SITE_NAME}.`,
   };

@@ -33,7 +33,7 @@ export const RANK_DISPLAY = {
  * @param {Card} card
  * @returns {[Rank, Suit]}
  */
-function splitCard(card) {
+export function splitCard(card) {
   return [/** @type {Rank} */ (card[0]), /** @type {Suit} */ (card[1])];
 }
 

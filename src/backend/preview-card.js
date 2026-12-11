@@ -11,11 +11,11 @@ import { drawAvatarImage } from "./avatar-image.js";
 
 export const PREVIEW_WIDTH = 1200;
 export const PREVIEW_HEIGHT = 630;
-const FONT = "Press Start 2P";
-const MARGIN = 59;
-const AVATAR_SIZE = PREVIEW_HEIGHT - 2 * MARGIN;
-const TEXT_X = 2 * MARGIN + AVATAR_SIZE;
-const TEXT_WIDTH = PREVIEW_WIDTH - TEXT_X - MARGIN;
+export const FONT = "Press Start 2P";
+export const MARGIN = 59;
+export const AVATAR_SIZE = PREVIEW_HEIGHT - 2 * MARGIN;
+export const TEXT_X = 2 * MARGIN + AVATAR_SIZE;
+export const TEXT_WIDTH = PREVIEW_WIDTH - TEXT_X - MARGIN;
 export const COLORS = {
   background: "#1a1a2e",
   frame: "#0f0f1a",

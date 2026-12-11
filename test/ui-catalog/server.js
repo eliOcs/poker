@@ -14,6 +14,7 @@ import {
 import { getCatalogAvatar } from "./avatar-fixtures.js";
 import { LINK_PREVIEW_PAGES } from "./link-preview-pages.js";
 import { renderProfilePreviewImage } from "../../src/backend/profile-preview-image.js";
+import { renderHandPreviewImage } from "../../src/backend/hand-preview-image.js";
 
 const PORT = process.env.UI_CATALOG_PORT || 8445;
 
@@ -137,18 +138,16 @@ function handleRequest(req, res) {
 }
 
 /**
- * Answers for a player's avatar or profile preview picture, as the server
+ * Answers for a player's avatar or a page's preview picture, as the server
  * would, from catalog fixtures.
  * @param {http.ServerResponse} res
  * @param {string} pathname
- * @returns {boolean} whether the path was a player's
+ * @returns {boolean} whether the path was one of those
  */
 function respondWithPlayerData(res, pathname) {
-  const previewImageRoute = pathname.match(
-    /^(\/players\/[^/]+)\/preview\.png$/,
-  );
+  const previewImageRoute = pathname.match(/^(\/.+)\/preview\.png$/);
   if (previewImageRoute) {
-    void respondWithProfilePreviewImage(res, previewImageRoute[1]);
+    void respondWithPreviewImage(res, previewImageRoute[1]);
     return true;
   }
 
@@ -164,27 +163,34 @@ function respondWithPlayerData(res, pathname) {
 }
 
 /**
- * Draws the preview picture of a catalog profile as the server would.
+ * Draws the preview picture of a catalog page as the server would.
  * @param {http.ServerResponse} res
- * @param {string} profilePath
+ * @param {string} pagePath
  */
-async function respondWithProfilePreviewImage(res, profilePath) {
+async function respondWithPreviewImage(res, pagePath) {
   const page = Object.values(LINK_PREVIEW_PAGES).find(
-    (entry) =>
-      typeof entry !== "string" &&
-      "profile" in entry &&
-      entry.pathname === profilePath,
+    (entry) => typeof entry !== "string" && entry.pathname === pagePath,
   );
   if (!page) {
     res.writeHead(404);
     res.end();
     return;
   }
-  const avatar = page.withoutAvatar
-    ? undefined
-    : getCatalogAvatar(page.profile.id).avatar;
+  /** @param {string} playerId */
+  const avatarOf = (playerId) =>
+    page.withoutAvatar ? undefined : getCatalogAvatar(playerId).avatar;
+  const image =
+    "hand" in page
+      ? await renderHandPreviewImage(
+          page.hand,
+          avatarOf(page.hand.winners[0].id),
+        )
+      : await renderProfilePreviewImage(
+          page.profile,
+          avatarOf(page.profile.id),
+        );
   res.writeHead(200, { "content-type": "image/png" });
-  res.end(await renderProfilePreviewImage(page.profile, avatar));
+  res.end(image);
 }
 
 // Start server

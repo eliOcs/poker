@@ -8,7 +8,7 @@
  * @typedef {import("../backend/poker/types.js").Cents} Cents
  * @typedef {{ id: string, name: string, won: Cents, handRank?: string, cards: DealtCards }} HandWinner
  * @typedef {{ name: string, cards: Card[] }} ShownHand
- * @typedef {{ tableId: string, handNumber: number, board: Card[], winners: HandWinner[], shown: ShownHand[] }} HandPreview
+ * @typedef {{ tableId: string, handNumber: number, board: Card[], winningCards: Card[], winners: HandWinner[], shown: ShownHand[] }} HandPreview
  */
 
 /**
@@ -26,6 +26,7 @@ export function summarizeHand(view, tableId, handNumber) {
     tableId,
     handNumber,
     board: view.board.cards,
+    winningCards: view.winningCards ?? [],
     winners: seats
       .filter((seat) => seat.isWinner)
       .map((seat) => ({

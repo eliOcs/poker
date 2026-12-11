@@ -19,6 +19,7 @@ describe("hand preview", () => {
   it("names the winners, biggest first, and the cards shown", () => {
     const view = {
       board: { cards: ["Ah", "Kh", "Qh", "5c", "2d"], phase: "Showdown" },
+      winningCards: ["Ah", "Kh", "Qh", "Jh", "Th"],
       seats: [
         seat("Alice", { cards: ["As", "Ad"], isWinner: true, handResult: 200 }),
         { empty: true },
@@ -37,6 +38,7 @@ describe("hand preview", () => {
       tableId: "table1",
       handNumber: 4,
       board: ["Ah", "Kh", "Qh", "5c", "2d"],
+      winningCards: ["Ah", "Kh", "Qh", "Jh", "Th"],
       winners: [
         {
           id: "bob",
