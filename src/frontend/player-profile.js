@@ -2,6 +2,7 @@ import { dispatchNavigate } from "./dispatch-navigate.js";
 import { html, LitElement } from "lit";
 import { formatSignedCurrency } from "../shared/currency.js";
 import { getHistoryPath, getMttPath } from "../shared/routes.js";
+import { getPlayerProfileMeta } from "../shared/page-meta.js";
 import "./avatar.js";
 
 /**
@@ -31,6 +32,13 @@ class PlayerProfile extends LitElement {
     super();
     /** @type {Profile|undefined} */
     this.profile = undefined;
+  }
+
+  /** @param {import('lit').PropertyValues<PlayerProfile>} changedProperties */
+  willUpdate(changedProperties) {
+    if (changedProperties.has("profile") && this.profile) {
+      document.title = getPlayerProfileMeta(this.profile).title;
+    }
   }
 
   /** @param {RecentGame} game */

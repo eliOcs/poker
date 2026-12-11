@@ -71,6 +71,24 @@ describe("phg-player-profile", () => {
     expect(rows[1].textContent).to.include("+$80");
   });
 
+  it("titles the browser tab after the player", async () => {
+    await fixture(html`
+      <phg-player-profile
+        .profile=${{
+          id: "player1",
+          name: "Alice",
+          online: true,
+          joinedAt: "2025-11-14T20:15:00.000Z",
+          totalNetWinnings: 0,
+          totalHands: 0,
+          recentGames: [],
+        }}
+      ></phg-player-profile>
+    `);
+
+    expect(document.title).to.equal("Alice's poker profile | Pluton Poker");
+  });
+
   it("passes the public avatar revision to the avatar renderer", async () => {
     globalThis.fetch = async (url) => {
       if (url !== "/api/players/player2/avatar") return originalFetch(url);

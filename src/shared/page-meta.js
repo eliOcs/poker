@@ -1,7 +1,9 @@
+import { formatSignedCurrency } from "./currency.js";
 import { matchHistoryRoute, matchLiveRoute } from "./routes.js";
 
 /**
  * @typedef {{ title: string, description: string }} PageMeta
+ * @typedef {Pick<import('../backend/player-profile.js').PlayerProfile, "name"|"joinedAt"|"totalHands"|"totalNetWinnings"> & { recentGames: readonly unknown[] }} ProfileSummary
  */
 
 const SITE_NAME = "Pluton Poker";
@@ -122,4 +124,37 @@ export function getPageMeta(path) {
   if (matchHistoryRoute(path)) return HISTORY;
   if (path.startsWith("/players/")) return PLAYER_PROFILE;
   return STATIC_PAGES.get(path) ?? HOME;
+}
+
+/**
+ * A profile's title and description name the player and sum up their results.
+ * @param {ProfileSummary} profile
+ * @returns {PageMeta}
+ */
+export function getPlayerProfileMeta(profile) {
+  const since = `Playing since ${formatMonth(profile.joinedAt)}.`;
+  return {
+    title: `${profile.name}'s poker profile | ${SITE_NAME}`,
+    description:
+      profile.totalHands === 0
+        ? `${profile.name} plays Texas Hold'em with friends on ${SITE_NAME}. ${since}`
+        : `${profile.name} has played ${countOf(profile.totalHands, "hand")} in ${countOf(profile.recentGames.length, "game")} on ${SITE_NAME}, ${formatSignedCurrency(profile.totalNetWinnings)} in play money. ${since}`,
+  };
+}
+
+/**
+ * @param {number} count
+ * @param {string} noun
+ */
+function countOf(count, noun) {
+  return `${new Intl.NumberFormat("en-US").format(count)} ${noun}${count === 1 ? "" : "s"}`;
+}
+
+/** @param {string} isoDate */
+function formatMonth(isoDate) {
+  return new Intl.DateTimeFormat("en-US", {
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  }).format(new Date(isoDate));
 }

@@ -98,6 +98,26 @@ describe("http routes", () => {
     );
   });
 
+  it("previews a player's profile with their name", async () => {
+    Store.saveUser({
+      ...user,
+      settings: { volume: 0.75, vibration: true },
+    });
+
+    const known = await (await server.request("/players/alice")).text();
+    const unknown = await (await server.request("/players/nobody")).text();
+
+    assert.match(
+      known,
+      /<title>Alice&#39;s poker profile \| Pluton Poker<\/title>/,
+    );
+    assert.match(
+      known,
+      /<meta property="og:description" content="Alice plays Texas Hold&#39;em/,
+    );
+    assert.match(unknown, /<title>Player profile \| Pluton Poker<\/title>/);
+  });
+
   it("points crawlers at a sitemap of pages it serves", async () => {
     const robots = await server.request("/robots.txt");
     const sitemap = await server.request("/sitemap.xml");

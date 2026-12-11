@@ -9,12 +9,13 @@ import { renderPageMetaTags } from "./page-meta-tags.js";
  * @param {import("http").IncomingMessage} req
  * @param {import("http").ServerResponse} res
  * @param {string} pathname
+ * @param {import("../shared/page-meta.js").PageMeta} [meta]
  */
-export async function respondWithPage(req, res, pathname) {
+export async function respondWithPage(req, res, pathname, meta) {
   const template = await readFile("src/frontend/index.html", "utf8");
   const html = template.replace(
     "<!-- page meta -->",
-    renderPageMetaTags(pathname),
+    renderPageMetaTags(pathname, meta),
   );
   const etag = `"${createHash("sha1").update(html).digest("base64url")}"`;
   const headers = {

@@ -8,10 +8,11 @@ const PREVIEW_IMAGE_URL = `${SITE_URL}/link-preview.png`;
  * Crawlers and link previews read these tags without running the app, so the
  * server writes them for each page.
  * @param {string} pathname
+ * @param {import("../shared/page-meta.js").PageMeta} [meta] - What only the server knows about the page, such as a player's results
  * @returns {string}
  */
-export function renderPageMetaTags(pathname) {
-  const { title, description } = getPageMeta(pathname);
+export function renderPageMetaTags(pathname, meta = getPageMeta(pathname)) {
+  const { title, description } = meta;
   const pageTitle = escapeHtml(title);
   const pageDescription = escapeHtml(description);
   const url = escapeHtml(`${SITE_URL}${pathname}`);

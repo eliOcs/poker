@@ -1,7 +1,11 @@
 /**
+ * @typedef {import("../../src/shared/page-meta.js").ProfileSummary} ProfileSummary
+ */
+
+/**
  * Every kind of page a link can point at, by the catalog case that shows
- * its link preview.
- * @type {Record<string, string>}
+ * its link preview. A profile's preview also shows its player.
+ * @type {Record<string, string | { pathname: string, profile: ProfileSummary }>}
  */
 export const LINK_PREVIEW_PAGES = {
   "link-preview-home": "/",
@@ -18,5 +22,25 @@ export const LINK_PREVIEW_PAGES = {
   "link-preview-tournament": "/mtt/abc123",
   "link-preview-tournament-table": "/mtt/abc123/tables/def456",
   "link-preview-hand-history": "/history/abc123/4",
-  "link-preview-player-profile": "/players/abc123",
+  "link-preview-player-profile": {
+    pathname: "/players/abc123",
+    profile: {
+      name: "Alice",
+      joinedAt: "2026-03-04T10:00:00.000Z",
+      totalHands: 1234,
+      totalNetWinnings: 52000,
+      recentGames: Array.from({ length: 12 }),
+    },
+  },
+  "link-preview-new-player-profile": {
+    pathname: "/players/def456",
+    profile: {
+      name: "Bob",
+      joinedAt: "2026-12-01T10:00:00.000Z",
+      totalHands: 0,
+      totalNetWinnings: 0,
+      recentGames: [],
+    },
+  },
+  "link-preview-unknown-player-profile": "/players/nobody",
 };

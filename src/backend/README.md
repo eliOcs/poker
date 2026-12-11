@@ -18,8 +18,9 @@ straight from the source tree and `node_modules`, so there is no build step.
 Every page is the same `index.html`, but the server writes each page's title,
 description and link-preview tags into it (`page-meta-tags.js`, from
 `src/shared/page-meta.js`): crawlers and chat apps read them without running
-the app, which sets the same title as it navigates. The UI catalog shows
-the link preview each kind of page gets.
+the app, which sets the same title as it navigates. A player's profile
+names the player and sums up their results, so a shared profile link says
+whose it is. The UI catalog shows the link preview each kind of page gets.
 Every route handler receives the request's canonical log (see
 [Logging](#logging)) and adds its context to it.
 

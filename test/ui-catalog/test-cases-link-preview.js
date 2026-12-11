@@ -1,17 +1,22 @@
 /* global DOMParser */
 import { html } from "lit";
 import { renderPageMetaTags } from "/src/backend/page-meta-tags.js";
+import { getPlayerProfileMeta } from "/src/shared/page-meta.js";
 import { LINK_PREVIEW_PAGES } from "./link-preview-pages.js";
 
 const MISSING_COLOR = "#d32f2f";
 
 /**
  * Reads the tags the server writes for a page, as a chat app would.
- * @param {string} pathname
+ * @param {(typeof LINK_PREVIEW_PAGES)[string]} page
  */
-function readPreviewTags(pathname) {
+function readPreviewTags(page) {
+  const tags =
+    typeof page === "string"
+      ? renderPageMetaTags(page)
+      : renderPageMetaTags(page.pathname, getPlayerProfileMeta(page.profile));
   const head = new DOMParser().parseFromString(
-    `<head>${renderPageMetaTags(pathname)}</head>`,
+    `<head>${tags}</head>`,
     "text/html",
   );
   /** @param {string} property */
@@ -43,10 +48,10 @@ function orMissing(value, tag) {
 /**
  * A generic chat-app link preview built only from the page's tags, so the
  * catalog shows what someone receiving the link sees.
- * @param {string} pathname
+ * @param {(typeof LINK_PREVIEW_PAGES)[string]} page
  */
-function linkPreview(pathname) {
-  const tags = readPreviewTags(pathname);
+function linkPreview(page) {
+  const tags = readPreviewTags(page);
   // The tags name the production image; the catalog serves the same file.
   const imageSrc = tags.image && new URL(tags.image).pathname;
   return html`
@@ -91,8 +96,8 @@ function linkPreview(pathname) {
 }
 
 export const LINK_PREVIEW_TEST_CASES = Object.fromEntries(
-  Object.entries(LINK_PREVIEW_PAGES).map(([testCase, pathname]) => [
+  Object.entries(LINK_PREVIEW_PAGES).map(([testCase, page]) => [
     testCase,
-    () => linkPreview(pathname),
+    () => linkPreview(page),
   ]),
 );

@@ -1,5 +1,8 @@
 import { getFilePath, respondWithFile } from "./static-files.js";
 import { respondWithPage } from "./page-html.js";
+import { getPlayerProfile } from "./player-profile.js";
+import { routeParam } from "./http-route-utils.js";
+import { getPlayerProfileMeta } from "../shared/page-meta.js";
 import { createSignInRoutes } from "./sign-in-routes.js";
 import { createGameRoutes } from "./game-routes.js";
 import { createLearnRoutes } from "./learn-routes.js";
@@ -52,14 +55,40 @@ function spaPageRoute(path) {
   return {
     method: "GET",
     path,
-    handler: ({ req, res }) =>
-      respondWithPage(
+    handler: ({ req, res }) => respondWithPage(req, res, requestPathname(req)),
+  };
+}
+
+/**
+ * A profile's link preview names the player and sums up their results.
+ * @param {Map<Id, Game>} games
+ * @param {import('./player-profile.js').GetLiveTournament} getLiveTournament
+ * @returns {Route}
+ */
+function playerProfilePageRoute(games, getLiveTournament) {
+  return {
+    method: "GET",
+    path: /^\/players\/([a-z0-9]+)$/,
+    handler: async ({ req, res, match }) => {
+      const profile = await getPlayerProfile(
+        games,
+        routeParam(match),
+        getLiveTournament,
+      );
+      await respondWithPage(
         req,
         res,
-        // A request the HTTP server parsed always has its URL.
-        new URL(/** @type {string} */ (req.url), "http://localhost").pathname,
-      ),
+        requestPathname(req),
+        profile ? getPlayerProfileMeta(profile) : undefined,
+      );
+    },
   };
+}
+
+/** @param {Request} req */
+function requestPathname(req) {
+  // A request the HTTP server parsed always has its URL.
+  return new URL(/** @type {string} */ (req.url), "http://localhost").pathname;
 }
 
 /**
@@ -101,7 +130,9 @@ export function createRoutes(users, games, broadcast, services) {
     spaPageRoute(LIVE_MTT_ROUTE),
     spaPageRoute(LIVE_MTT_TABLE_ROUTE),
     spaPageRoute(HISTORY_ROUTE),
-    spaPageRoute(/^\/players\/([a-z0-9]+)$/),
+    playerProfilePageRoute(games, (tournamentId) =>
+      services.mttManager.getTournament(tournamentId),
+    ),
     spaPageRoute("/mtt"),
     spaPageRoute("/about"),
     spaPageRoute("/learn"),
@@ -143,9 +174,8 @@ function matchRoutePath(routePath, url) {
  * @param {Omit<RouteContext, 'req'|'res'|'match'>} context
  */
 export async function handleRequest(req, res, routes, context) {
-  // A request the HTTP server parsed always has its URL and method.
-  const pathname = new URL(/** @type {string} */ (req.url), "http://localhost")
-    .pathname;
+  const pathname = requestPathname(req);
+  // A request the HTTP server parsed always has its method.
   const method = /** @type {string} */ (req.method);
 
   for (const route of routes) {
