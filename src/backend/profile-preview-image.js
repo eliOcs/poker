@@ -1,5 +1,6 @@
 import { GlobalFonts, createCanvas, loadImage } from "@napi-rs/canvas";
 import { formatSignedCurrency } from "../shared/currency.js";
+import { PERSON_ICON } from "../shared/person-icon.js";
 import { drawAvatarImage } from "./avatar-image.js";
 
 /**
@@ -17,6 +18,7 @@ const TEXT_WIDTH = PREVIEW_WIDTH - TEXT_X - MARGIN;
 const COLORS = {
   background: "#1a1a2e",
   frame: "#0f0f1a",
+  emptyAvatar: "#8888aa",
   name: "#ffffff",
   label: "#a0a0b8",
   value: "#ffffff",
@@ -26,11 +28,10 @@ const COLORS = {
 
 GlobalFonts.registerFromPath("src/frontend/fonts/press-start-2p.woff2", FONT);
 const logo = loadImage("src/frontend/logo.png");
-const logoSquare = loadImage("src/frontend/logo-square.png");
 
 /**
  * A profile's link-preview picture: the player's avatar, name and results.
- * Without an avatar, the logo stands in for it.
+ * Without an avatar, the person icon stands in for it, as in the browser.
  * @param {ProfileSummary} profile
  * @param {import("../shared/avatar.js").AvatarConfiguration} [avatar]
  * @returns {Promise<Buffer>}
@@ -43,18 +44,41 @@ export async function renderProfilePreviewImage(profile, avatar) {
   context.imageSmoothingEnabled = false;
   context.fillStyle = COLORS.frame;
   context.fillRect(MARGIN - 8, MARGIN - 8, AVATAR_SIZE + 16, AVATAR_SIZE + 16);
-  context.drawImage(
-    avatar ? await drawAvatarImage(avatar) : await logoSquare,
-    MARGIN,
-    MARGIN,
-    AVATAR_SIZE,
-    AVATAR_SIZE,
-  );
+  if (avatar) {
+    context.drawImage(
+      await drawAvatarImage(avatar),
+      MARGIN,
+      MARGIN,
+      AVATAR_SIZE,
+      AVATAR_SIZE,
+    );
+  } else {
+    drawEmptyAvatar(context);
+  }
   context.imageSmoothingEnabled = true;
   context.drawImage(await logo, TEXT_X, MARGIN, 320, 124);
   drawName(context, profile.name);
   drawResults(context, profile);
   return canvas.encode("png");
+}
+
+/**
+ * The icon fills about the share of the frame it does in the browser, in
+ * whole pixels per grid cell so its edges stay sharp.
+ * @param {Context} context
+ */
+function drawEmptyAvatar(context) {
+  const cell = Math.floor((AVATAR_SIZE * 0.58) / PERSON_ICON.size);
+  const offset = MARGIN + (AVATAR_SIZE - cell * PERSON_ICON.size) / 2;
+  context.fillStyle = COLORS.emptyAvatar;
+  for (const [x, y, width, height] of PERSON_ICON.rects) {
+    context.fillRect(
+      offset + x * cell,
+      offset + y * cell,
+      width * cell,
+      height * cell,
+    );
+  }
 }
 
 /**

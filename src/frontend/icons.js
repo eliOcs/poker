@@ -1,4 +1,5 @@
 import { svg } from "lit";
+import { PERSON_ICON } from "../shared/person-icon.js";
 
 export const ICONS = {
   menu: svg`<svg
@@ -180,20 +181,15 @@ export const ICONS = {
   signIn: svg`<svg
     width="1em"
     height="1em"
-    viewBox="0 0 24 24"
+    viewBox="0 0 ${PERSON_ICON.size} ${PERSON_ICON.size}"
     fill="none"
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
   >
-    <rect x="9" y="2" width="6" height="2" fill="currentColor" />
-    <rect x="9" y="10" width="6" height="2" fill="currentColor" />
-    <rect x="15" y="4" width="2" height="6" fill="currentColor" />
-    <rect x="7" y="4" width="2" height="6" fill="currentColor" />
-    <rect x="4" y="18" width="2" height="4" fill="currentColor" />
-    <rect x="18" y="18" width="2" height="4" fill="currentColor" />
-    <rect x="8" y="14" width="8" height="2" fill="currentColor" />
-    <rect x="6" y="16" width="2" height="2" fill="currentColor" />
-    <rect x="16" y="16" width="2" height="2" fill="currentColor" />
+    ${PERSON_ICON.rects.map(
+      ([x, y, width, height]) =>
+        svg`<rect x=${x} y=${y} width=${width} height=${height} fill="currentColor" />`,
+    )}
   </svg>`,
   signUp: svg`<svg
     width="1em"

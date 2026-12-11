@@ -64,7 +64,7 @@ function measureNameHeight({ data, width }) {
 }
 
 describe("profile preview image", () => {
-  it("draws a large picture with the player's avatar", async () => {
+  it("draws a large picture with the player's avatar, or a person without one", async () => {
     const pixels = await readPixels(
       await renderProfilePreviewImage(PROFILE, DEFAULT_AVATAR),
     );
@@ -78,6 +78,7 @@ describe("profile preview image", () => {
     );
     assert.ok(countColor(pixels, DEFAULT_AVATAR.background.color) > 10_000);
     assert.equal(countColor(withoutAvatar, DEFAULT_AVATAR.background.color), 0);
+    assert.ok(countColor(withoutAvatar, "#8888aa") > 10_000);
   });
 
   it("colors the net result green when up, red when down", async () => {
