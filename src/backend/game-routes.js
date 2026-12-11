@@ -1,6 +1,6 @@
 import * as PokerGame from "./poker/game.js";
 import * as Store from "./store.js";
-import { getPlayerProfile } from "./player-profile.js";
+import { findPlayerAvatar, getPlayerProfile } from "./player-profile.js";
 import { HttpError } from "./http-error.js";
 import {
   CashTableRequest,
@@ -16,7 +16,6 @@ import { getTablePath } from "../shared/routes.js";
 import { sendTournamentStartEmail } from "./email.js";
 import { emailMttStart } from "./tournament-start-emails.js";
 import { getAvatarRevision } from "./avatar.js";
-import { getBotAvatar } from "./bot-roster.js";
 import {
   getOrCreateUser,
   parseBody,
@@ -350,9 +349,7 @@ export function createGameRoutes(users, games, broadcast, services) {
       handler: ({ req, res, match, log }) => {
         getOrCreateUser(req, res, users, log);
         const playerId = routeParam(match);
-        const avatar =
-          getBotAvatar(playerId) ??
-          Store.loadUserProfile(playerId)?.settings.avatar;
+        const avatar = findPlayerAvatar(playerId);
         if (!avatar) {
           throw new HttpError(404, "Avatar not found");
         }

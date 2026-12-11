@@ -20,7 +20,11 @@ description and link-preview tags into it (`page-meta-tags.js`, from
 `src/shared/page-meta.js`): crawlers and chat apps read them without running
 the app, which sets the same title as it navigates. A player's profile
 names the player and sums up their results, so a shared profile link says
-whose it is. Pages for one game or player are marked `noindex` instead of
+whose it is, and its preview picture shows their avatar and results
+(`profile-preview-image.js`). The server draws that picture with
+`@napi-rs/canvas`, which is worth a dependency: it is the browser's 2D
+canvas on Node, from prebuilt binaries without system libraries, so the
+server draws avatars with the browser's own drawing code. Pages for one game or player are marked `noindex` instead of
 blocked in `robots.txt`: search engines leave them out, while link-preview
 bots that honor `robots.txt`, such as X's, can still read them. The UI catalog
 shows the link preview each kind of page gets.

@@ -2,7 +2,11 @@ import { getPageMeta } from "../shared/page-meta.js";
 import { escapeHtml } from "./escape-html.js";
 
 const SITE_URL = "https://plutonpoker.com";
-const PREVIEW_IMAGE_URL = `${SITE_URL}/link-preview.png`;
+/** @type {import("../shared/page-meta.js").PageImage} */
+const SITE_IMAGE = {
+  path: "/link-preview.png",
+  alt: "A six-player Texas Hold'em table at showdown on Pluton Poker",
+};
 
 /**
  * Crawlers and link previews read these tags without running the app, so the
@@ -12,10 +16,11 @@ const PREVIEW_IMAGE_URL = `${SITE_URL}/link-preview.png`;
  * @returns {string}
  */
 export function renderPageMetaTags(pathname, meta = getPageMeta(pathname)) {
-  const { title, description, noindex } = meta;
+  const { title, description, noindex, image = SITE_IMAGE } = meta;
   const pageTitle = escapeHtml(title);
   const pageDescription = escapeHtml(description);
   const url = escapeHtml(`${SITE_URL}${pathname}`);
+  const imageUrl = escapeHtml(`${SITE_URL}${image.path}`);
   const robots = noindex
     ? `\n    <meta name="robots" content="noindex" />`
     : "";
@@ -27,9 +32,9 @@ export function renderPageMetaTags(pathname, meta = getPageMeta(pathname)) {
     <meta property="og:title" content="${pageTitle}" />
     <meta property="og:description" content="${pageDescription}" />
     <meta property="og:url" content="${url}" />
-    <meta property="og:image" content="${PREVIEW_IMAGE_URL}" />
+    <meta property="og:image" content="${imageUrl}" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content="A six-player Texas Hold'em table at showdown on Pluton Poker" />
+    <meta property="og:image:alt" content="${escapeHtml(image.alt)}" />
     <meta name="twitter:card" content="summary_large_image" />`;
 }

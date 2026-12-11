@@ -4,6 +4,7 @@ import { getPlayerProfileMeta } from "../../src/shared/page-meta.js";
 
 describe("page meta", () => {
   const player = {
+    id: "alice",
     name: "Alice",
     joinedAt: "2026-03-04T10:00:00.000Z",
     totalHands: 1234,
@@ -16,6 +17,13 @@ describe("page meta", () => {
 
     assert.equal(meta.title, "Alice's poker profile | Pluton Poker");
     assert.equal(meta.noindex, true);
+  });
+
+  it("previews a profile with a picture of its player", () => {
+    assert.deepEqual(getPlayerProfileMeta(player).image, {
+      path: "/players/alice/preview.png",
+      alt: "Alice's avatar and poker results",
+    });
   });
 
   it("sums up a player's results", () => {

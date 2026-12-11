@@ -4,8 +4,9 @@
 
 /**
  * Every kind of page a link can point at, by the catalog case that shows
- * its link preview. A profile's preview also shows its player.
- * @type {Record<string, string | { pathname: string, profile: ProfileSummary }>}
+ * its link preview. A profile's preview also shows its player, with their
+ * catalog avatar unless they have none.
+ * @type {Record<string, string | { pathname: string, profile: ProfileSummary, withoutAvatar?: true }>}
  */
 export const LINK_PREVIEW_PAGES = {
   "link-preview-home": "/",
@@ -25,6 +26,7 @@ export const LINK_PREVIEW_PAGES = {
   "link-preview-player-profile": {
     pathname: "/players/abc123",
     profile: {
+      id: "abc123",
       name: "Alice",
       joinedAt: "2026-03-04T10:00:00.000Z",
       totalHands: 1234,
@@ -34,7 +36,9 @@ export const LINK_PREVIEW_PAGES = {
   },
   "link-preview-new-player-profile": {
     pathname: "/players/def456",
+    withoutAvatar: true,
     profile: {
+      id: "def456",
       name: "Bob",
       joinedAt: "2026-12-01T10:00:00.000Z",
       totalHands: 0,

@@ -4,8 +4,10 @@ import { matchHistoryRoute, matchLiveRoute } from "./routes.js";
 /**
  * A page with `noindex` belongs to one game or player: search engines keep
  * it out of their results, while link previews still read it.
- * @typedef {{ title: string, description: string, noindex?: true }} PageMeta
- * @typedef {Pick<import('../backend/player-profile.js').PlayerProfile, "name"|"joinedAt"|"totalHands"|"totalNetWinnings"> & { recentGames: readonly unknown[] }} ProfileSummary
+ * A page without its own image previews with the site's.
+ * @typedef {{ path: string, alt: string }} PageImage
+ * @typedef {{ title: string, description: string, noindex?: true, image?: PageImage }} PageMeta
+ * @typedef {Pick<import('../backend/player-profile.js').PlayerProfile, "id"|"name"|"joinedAt"|"totalHands"|"totalNetWinnings"> & { recentGames: readonly unknown[] }} ProfileSummary
  */
 
 const SITE_NAME = "Pluton Poker";
@@ -137,6 +139,10 @@ export function getPlayerProfileMeta(profile) {
   const since = `Playing since ${formatMonth(profile.joinedAt)}.`;
   return {
     noindex: true,
+    image: {
+      path: `/players/${profile.id}/preview.png`,
+      alt: `${profile.name}'s avatar and poker results`,
+    },
     title: `${profile.name}'s poker profile | ${SITE_NAME}`,
     description:
       profile.totalHands === 0

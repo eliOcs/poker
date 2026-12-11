@@ -37,4 +37,17 @@ describe("player routes", () => {
     );
     assert.match(unknown, /<title>Player profile \| Pluton Poker<\/title>/);
   });
+
+  it("previews a profile with a picture of its player's results", async () => {
+    const page = await (await server.request("/players/alice")).text();
+    const imageUrl = page.match(
+      /<meta property="og:image" content="(.+?)"/,
+    )?.[1];
+    const image = await server.request(new URL(imageUrl).pathname);
+    const missing = await server.request("/players/nobody/preview.png");
+
+    assert.equal(imageUrl, "https://plutonpoker.com/players/alice/preview.png");
+    assert.equal(image.headers.get("content-type"), "image/png");
+    assert.equal(missing.status, 404);
+  });
 });

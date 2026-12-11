@@ -12,6 +12,8 @@ import {
   buildNodeModulesMap,
 } from "../../src/backend/static-files.js";
 import { getCatalogAvatar } from "./avatar-fixtures.js";
+import { LINK_PREVIEW_PAGES } from "./link-preview-pages.js";
+import { renderProfilePreviewImage } from "../../src/backend/profile-preview-image.js";
 
 const PORT = process.env.UI_CATALOG_PORT || 8445;
 
@@ -89,14 +91,7 @@ function handleRequest(req, res) {
   const pathname = url.pathname;
   console.log(`[REQ] ${pathname}`);
 
-  const avatarRoute = pathname.match(/^\/api\/players\/([^/]+)\/avatar$/);
-  if (avatarRoute) {
-    const playerId = decodeURIComponent(avatarRoute[1]);
-    const avatar = getCatalogAvatar(playerId);
-    res.writeHead(200, { "content-type": "application/json" });
-    res.end(JSON.stringify(avatar));
-    return;
-  }
+  if (respondWithPlayerData(res, pathname)) return;
 
   // Check static routes
   if (routes[pathname]) {
@@ -139,6 +134,54 @@ function handleRequest(req, res) {
   console.log(`[404] ${pathname}`);
   res.writeHead(404, { "content-type": "text/plain" });
   res.end("Not found");
+}
+
+/**
+ * Answers for a player's avatar or profile preview picture, as the server
+ * would, from catalog fixtures.
+ * @param {http.ServerResponse} res
+ * @param {string} pathname
+ * @returns {boolean} whether the path was a player's
+ */
+function respondWithPlayerData(res, pathname) {
+  const previewImageRoute = pathname.match(
+    /^(\/players\/[^/]+)\/preview\.png$/,
+  );
+  if (previewImageRoute) {
+    void respondWithProfilePreviewImage(res, previewImageRoute[1]);
+    return true;
+  }
+
+  const avatarRoute = pathname.match(/^\/api\/players\/([^/]+)\/avatar$/);
+  if (avatarRoute) {
+    const playerId = decodeURIComponent(avatarRoute[1]);
+    const avatar = getCatalogAvatar(playerId);
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify(avatar));
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Draws the preview picture of a catalog profile as the server would.
+ * @param {http.ServerResponse} res
+ * @param {string} profilePath
+ */
+async function respondWithProfilePreviewImage(res, profilePath) {
+  const page = Object.values(LINK_PREVIEW_PAGES).find(
+    (entry) => typeof entry !== "string" && entry.pathname === profilePath,
+  );
+  if (!page) {
+    res.writeHead(404);
+    res.end();
+    return;
+  }
+  const avatar = page.withoutAvatar
+    ? undefined
+    : getCatalogAvatar(page.profile.id).avatar;
+  res.writeHead(200, { "content-type": "image/png" });
+  res.end(await renderProfilePreviewImage(page.profile, avatar));
 }
 
 // Start server
