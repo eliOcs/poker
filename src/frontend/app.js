@@ -432,6 +432,7 @@ export class App extends LitElement {
       syncAppRouteState(this, route);
       document.title = getPageMeta(this.path).title;
       if (route.page === "avatar") void import("./avatar-maker.js");
+      if (route.page === "help") void import("./help.js");
     }
   }
 

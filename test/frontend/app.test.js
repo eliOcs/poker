@@ -88,6 +88,24 @@ describe("phg-app", () => {
       });
     }
 
+    it("loads the help center inside the app shell, at its front page and its articles", async () => {
+      globalThis.fetch = async (url) =>
+        url === "/api/users/me"
+          ? { ok: true, json: async () => createMockUser() }
+          : { ok: false };
+      const element = await fixture(html`<phg-app></phg-app>`);
+      const heading = () =>
+        element.querySelector("phg-app-shell phg-help h1")?.textContent;
+
+      element.path = "/help";
+      await waitUntil(() => heading() === "Help", "shows the front page");
+      element.path = "/help/host-a-home-game";
+      await waitUntil(
+        () => heading() === "Host a home poker game online with friends",
+        "shows the article",
+      );
+    });
+
     it("renders the avatar maker on its app route", async () => {
       globalThis.fetch = async (url) => {
         if (url.match(/\/api\/users\/me$/)) {

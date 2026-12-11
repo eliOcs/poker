@@ -423,8 +423,8 @@ for (const [path, selector] of [
   ["about", "phg-about"],
   ["learn", "phg-learn-modes"],
   ["release-notes", "phg-release-notes"],
-  ["help", ".help-articles"],
-  ["help/host-a-home-game", ".static-article h1"],
+  ["help", "phg-help h1"],
+  ["help/host-a-home-game", "phg-help h1"],
 ]) {
   test(path, async ({ page }) => {
     await page.goto(`/${path}`);

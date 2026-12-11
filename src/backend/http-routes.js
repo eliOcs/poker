@@ -9,8 +9,12 @@ import { UNAVAILABLE_BOT_ENGINE } from "./bot-engine.js";
 import { createHistoryRoutes } from "./history-routes.js";
 import { createTournamentPageRoutes } from "./tournament-page-routes.js";
 import { createTablePageRoutes } from "./table-page-routes.js";
-import { createHelpRoutes } from "./help-routes.js";
 import { LIVE_BOTS_ROUTE } from "../shared/routes.js";
+import {
+  HELP_ARTICLES,
+  HELP_PATH,
+  getHelpArticlePath,
+} from "../shared/help-articles.js";
 
 export { parseCookies, getOrCreateUser } from "./http-route-utils.js";
 
@@ -98,7 +102,10 @@ export function createRoutes(users, games, broadcast, services) {
     ...createPlayerRoutes(games, services),
     spaPageRoute("/mtt"),
     spaPageRoute("/about"),
-    ...createHelpRoutes(),
+    spaPageRoute(HELP_PATH),
+    ...HELP_ARTICLES.map((article) =>
+      spaPageRoute(getHelpArticlePath(article)),
+    ),
     spaPageRoute("/learn"),
     spaPageRoute("/learn/preflop"),
     ...createLearnRoutes(),

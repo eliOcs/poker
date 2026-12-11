@@ -6,6 +6,7 @@ import {
   renderProfileSignUpModal,
 } from "./app-sign-in-modal.js";
 import { DEFAULT_AVATAR } from "./avatar-maker-data.js";
+import { findHelpArticle } from "../shared/help-articles.js";
 import {
   cancelHeldTraversal,
   closeAppModal,
@@ -224,6 +225,8 @@ export function renderShellPageView(app, page) {
   /** @type {Record<typeof page, () => import("lit").TemplateResult>} */
   const pageViews = {
     about: () => renderAboutView(),
+    help: () =>
+      html`<phg-help .article=${findHelpArticle(app.path)}></phg-help>`,
     avatar: () => renderAvatarMakerView(app),
     home: () => renderHomeView(),
     learn: () => html`<phg-learn-modes></phg-learn-modes>`,

@@ -67,6 +67,23 @@ describe("phg-app-shell", () => {
     });
   }
 
+  for (const path of ["/help", "/help/host-a-home-game"]) {
+    it(`shows an active help link when path is ${path}`, async () => {
+      const element = await fixture(
+        html`<phg-app-shell path=${path}></phg-app-shell>`,
+      );
+
+      element.drawerOpen = true;
+      await element.updateComplete;
+
+      const helpLink = Array.from(element.querySelectorAll("a")).find((link) =>
+        link.textContent.includes("Help"),
+      );
+      expect(helpLink.getAttribute("href")).to.equal("/help");
+      expect(helpLink.classList.contains("active")).to.equal(true);
+    });
+  }
+
   it("shows an active tournaments link when path is /mtt", async () => {
     const element = await fixture(
       html`<phg-app-shell path="/mtt"></phg-app-shell>`,

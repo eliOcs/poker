@@ -13,21 +13,10 @@ import { renderPageMetaTags } from "./page-meta-tags.js";
  */
 export async function respondWithPage(req, res, pathname, meta) {
   const template = await readFile("src/frontend/index.html", "utf8");
-  respondWithHtml(
-    req,
-    res,
-    template.replace("<!-- page meta -->", renderPageMetaTags(pathname, meta)),
+  const html = template.replace(
+    "<!-- page meta -->",
+    renderPageMetaTags(pathname, meta),
   );
-}
-
-/**
- * Serves a page's HTML, compressed when the browser accepts it, and lets the
- * browser keep it for a day, checking back by its hash.
- * @param {import("http").IncomingMessage} req
- * @param {import("http").ServerResponse} res
- * @param {string} html
- */
-export function respondWithHtml(req, res, html) {
   const etag = `"${createHash("sha1").update(html).digest("base64url")}"`;
   const headers = {
     "content-type": "text/html; charset=utf-8",

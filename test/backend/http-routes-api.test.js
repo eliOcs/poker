@@ -7,6 +7,8 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import * as Store from "../../src/backend/store.js";
 import * as Stakes from "../../src/shared/stakes.js";
+import { HELP_ARTICLES } from "../../src/shared/help-articles.js";
+import { escapeHtml } from "../../src/backend/escape-html.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { serveRoutes } from "./serve-routes.js";
 import { spectatorView } from "./poker/test-helpers.js";
@@ -87,6 +89,24 @@ describe("http routes", () => {
     assert.equal(found.status, 200);
     assert.equal(missing.status, 404);
     assert.equal(posted.status, 404);
+  });
+
+  it("titles every help article for search engines to index, and lists it in the sitemap", async () => {
+    const sitemap = await (await server.request("/sitemap.xml")).text();
+
+    for (const article of HELP_ARTICLES) {
+      const path = `/help/${article.slug}`;
+      const page = await (await server.request(path)).text();
+
+      assert.ok(
+        page.includes(
+          `<title>${escapeHtml(article.title)} | Pluton Poker</title>`,
+        ),
+      );
+      assert.doesNotMatch(page, /noindex/);
+      assert.ok(sitemap.includes(`<loc>https://plutonpoker.com${path}</loc>`));
+    }
+    assert.ok(sitemap.includes("<loc>https://plutonpoker.com/help</loc>"));
   });
 
   it("titles a page by its path, whatever its query", async () => {

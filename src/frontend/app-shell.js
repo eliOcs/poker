@@ -19,6 +19,7 @@ function getActiveDrawerItem(path, user) {
     return "account";
   }
   if (path === "/learn" || path.startsWith("/learn/")) return "learn";
+  if (path === "/help" || path.startsWith("/help/")) return "help";
   return DRAWER_ITEM_BY_PATH.get(path);
 }
 

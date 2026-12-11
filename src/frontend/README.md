@@ -94,6 +94,12 @@ properties.
   so it cannot outlive what it describes.
 - **Errors** in the browser are reported to the backend
   (`error-reporting.js`), which logs them.
+- **Help articles** explain how the site works, for people: the app's pages
+  hold no text written only for search engines. Each article is a Lit
+  template in `help/`, rendered like About and Release notes; its title and
+  description live in `src/shared/help-articles.js`, so the server writes
+  them into the page for search engines and link previews. The help center
+  loads on its first visit, so its articles never weigh on the first page.
 
 ## Table layout
 

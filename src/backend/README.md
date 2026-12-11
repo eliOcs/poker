@@ -29,12 +29,6 @@ blocked in `robots.txt`: search engines leave them out, while link-preview
 bots that honor `robots.txt`, such as X's, can still read them. The UI catalog
 shows the link preview each kind of page gets.
 
-**Help center.** The articles under `/help` explain how the site works, for
-people first: the app's pages hold no text written only for search engines.
-Each article is an HTML file in `src/help`, which `help-routes.js` puts in a
-plain page with the site's look. It runs no script, so crawlers that do not
-run JavaScript read the same page as people, and its links lead into the app.
-
 Every route handler receives the request's canonical log (see
 [Logging](#logging)) and adds its context to it.
 

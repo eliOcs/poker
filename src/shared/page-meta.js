@@ -2,6 +2,11 @@ import { formatCard } from "./cards.js";
 import { formatCurrency, formatSignedCurrency } from "./currency.js";
 import { getTournamentSpeedPreset } from "./tournament.js";
 import { getHistoryPath, matchHistoryRoute, matchLiveRoute } from "./routes.js";
+import {
+  HELP_ARTICLES,
+  HELP_PATH,
+  getHelpArticlePath,
+} from "./help-articles.js";
 
 /**
  * A page with `noindex` belongs to one game or player: search engines keep
@@ -23,6 +28,24 @@ const HOME = {
 
 /** @type {Map<string, PageMeta>} */
 const STATIC_PAGES = new Map([
+  [
+    HELP_PATH,
+    {
+      title: `Help | ${SITE_NAME}`,
+      description:
+        "How Pluton Poker works: hosting a home game, tournaments, hand histories and more.",
+    },
+  ],
+  ...HELP_ARTICLES.map(
+    (article) =>
+      /** @type {[string, PageMeta]} */ ([
+        getHelpArticlePath(article),
+        {
+          title: `${article.title} | ${SITE_NAME}`,
+          description: article.description,
+        },
+      ]),
+  ),
   [
     "/mtt",
     {

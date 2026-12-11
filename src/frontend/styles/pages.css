@@ -152,7 +152,7 @@ phg-home .radio-group input[type="radio"]:checked {
   background: var(--color-bg-medium);
 }
 
-:is(phg-about, phg-release-notes, phg-play-bots) > .main {
+:is(phg-about, phg-help, phg-release-notes, phg-play-bots) > .main {
   flex: 1;
   min-width: 0;
   padding: clamp(20px, 4vw, 48px);
@@ -254,7 +254,16 @@ phg-home .radio-group input[type="radio"]:checked {
     flex-direction: column;
   }
 
-  :is(phg-about, phg-release-notes, phg-play-bots) > .main {
+  :is(phg-about, phg-help, phg-release-notes, phg-play-bots) > .main {
     padding: 56px var(--space-md) var(--space-md);
   }
+}
+
+.static-article .help-articles {
+  padding: 0;
+  list-style: none;
+}
+
+.static-article .help-articles p {
+  margin-top: var(--space-sm);
 }
