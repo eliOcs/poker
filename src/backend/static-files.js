@@ -56,6 +56,8 @@ const mimeTypes = {
   ".ico": "image/x-icon",
   ".woff2": "font/woff2",
   ".webp": "image/webp",
+  ".txt": "text/plain; charset=utf-8",
+  ".xml": "application/xml; charset=utf-8",
 };
 
 /** @type {Record<string, string>} */
@@ -100,7 +102,15 @@ export function getFilePath(url) {
   );
 }
 
-const compressibleTypes = new Set([".html", ".js", ".css", ".json", ".woff2"]);
+const compressibleTypes = new Set([
+  ".html",
+  ".js",
+  ".css",
+  ".json",
+  ".woff2",
+  ".txt",
+  ".xml",
+]);
 
 /**
  * @param {import("http").IncomingMessage} req

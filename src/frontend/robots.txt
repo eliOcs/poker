@@ -1,0 +1,11 @@
+User-agent: *
+Disallow: /api/
+Disallow: /auth/
+Disallow: /cash/
+Disallow: /sitngo/
+Disallow: /mtt/
+Disallow: /learn/bots/
+Disallow: /history/
+Disallow: /players/
+
+Sitemap: https://plutonpoker.com/sitemap.xml

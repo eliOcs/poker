@@ -89,6 +89,31 @@ describe("http routes", () => {
     assert.equal(posted.status, 404);
   });
 
+  it("points crawlers at a sitemap of pages it serves", async () => {
+    const robots = await server.request("/robots.txt");
+    const sitemap = await server.request("/sitemap.xml");
+    const pages = [...(await sitemap.text()).matchAll(/<loc>(.+?)<\/loc>/g)];
+    const responses = await Promise.all(
+      pages.map(([, url]) => server.request(new URL(url).pathname)),
+    );
+
+    assert.match(
+      await robots.text(),
+      /^Sitemap: https:\/\/plutonpoker\.com\/sitemap\.xml$/m,
+    );
+    assert.equal(
+      sitemap.headers.get("content-type"),
+      "application/xml; charset=utf-8",
+    );
+    assert.ok(pages.length > 0);
+    for (const response of responses) {
+      assert.equal(
+        response.headers.get("content-type"),
+        "text/html; charset=utf-8",
+      );
+    }
+  });
+
   it("opens a cash table at the default stakes when none are asked for", async () => {
     const response = await server.request("/cash", {
       method: "POST",
