@@ -2,6 +2,7 @@ import { test, expect } from "@playwright/test";
 import { waitForAvatars } from "./visual-assets.js";
 import { prepareMttTestCase, captureMttDetails } from "./catalog-mtt.js";
 import { verifyGameScenario } from "./catalog-game.js";
+import { LINK_PREVIEW_PAGES } from "./link-preview-pages.js";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -104,6 +105,9 @@ const TEST_CASES = [
   "email-sign-in",
   "email-tournament-start",
 
+  // Link previews
+  ...Object.keys(LINK_PREVIEW_PAGES),
+
   // MTT lobby states
   "mtt-lobby-loading",
   "mtt-lobby-registration-can-register",
@@ -137,6 +141,7 @@ function getComponentSelector(testCase) {
   if (testCase === "avatar-maker-turn-toast") return "phg-app-shell";
   if (testCase.startsWith("avatar-maker")) return "phg-avatar-maker";
   if (testCase.startsWith("email-")) return ".email-preview";
+  if (testCase.startsWith("link-preview-")) return ".link-preview";
   if (
     [
       "landing-page",
@@ -219,6 +224,11 @@ async function prepareShellPageTestCase(testCase, component) {
   }
 }
 
+async function prepareLinkPreviewTestCase(testCase, component) {
+  if (!testCase.startsWith("link-preview-")) return;
+  await component.locator("img").evaluate((image) => image.decode());
+}
+
 async function prepareTestCase(testCase, page, component) {
   const componentState = {
     "game-rankings-modal": { showRanking: true },
@@ -261,6 +271,7 @@ async function prepareTestCase(testCase, page, component) {
   }
 
   await prepareShellPageTestCase(testCase, component);
+  await prepareLinkPreviewTestCase(testCase, component);
 
   if (testCase === "sitngo-creation-speed-tooltip") {
     await component.locator("phg-home").evaluate(async (element) => {

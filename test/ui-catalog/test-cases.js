@@ -21,6 +21,7 @@ import { DEFAULT_AVATAR } from "/src/shared/avatar.js";
 import "/src/frontend/avatar-maker.js";
 import { HISTORY_TEST_CASES } from "./test-cases-history.js";
 import { EMAIL_TEST_CASES } from "./test-cases-email.js";
+import { LINK_PREVIEW_TEST_CASES } from "./test-cases-link-preview.js";
 import {
   emptySeat,
   emptySeats,
@@ -498,6 +499,7 @@ export const TEST_CASES = {
   ...BOT_TABLE_TEST_CASES,
   ...ACTION_PANEL_TEST_CASES,
   ...EMAIL_TEST_CASES,
+  ...LINK_PREVIEW_TEST_CASES,
   ...HISTORY_TEST_CASES,
   ...MTT_LOBBY_TEST_CASES,
 };

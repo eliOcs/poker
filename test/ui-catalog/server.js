@@ -29,6 +29,8 @@ const routes = {
   "/test-cases/history-extended.js":
     "test/ui-catalog/test-cases/history-extended.js",
   "/test-cases-email.js": "test/ui-catalog/test-cases-email.js",
+  "/test-cases-link-preview.js": "test/ui-catalog/test-cases-link-preview.js",
+  "/link-preview-pages.js": "test/ui-catalog/link-preview-pages.js",
   "/test-cases/game-helpers.js": "test/ui-catalog/test-cases/game-helpers.js",
   "/test-cases/game-special.js": "test/ui-catalog/test-cases/game-special.js",
   "/test-cases/card-choice.js": "test/ui-catalog/test-cases/card-choice.js",
@@ -44,6 +46,7 @@ const routes = {
   "/history.js": "test/frontend/fixtures/history.js",
   "/logo.png": "src/frontend/logo.png",
   "/logo.webp": "src/frontend/logo.webp",
+  "/link-preview.png": "src/frontend/link-preview.png",
   "/app.css": "src/frontend/app.css",
   "/base.css": "src/frontend/base.css",
   "/styles/learn.css": "src/frontend/styles/learn.css",
