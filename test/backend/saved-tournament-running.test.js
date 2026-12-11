@@ -7,6 +7,9 @@ import * as PokerGame from "../../src/backend/poker/game-engine.js";
 import { HAND_COUNTDOWN_TICKS } from "../../src/backend/poker/game-constants.js";
 import { ticksToSeconds } from "../../src/shared/duration.js";
 import * as Seat from "../../src/backend/poker/seat.js";
+import * as Store from "../../src/backend/store.js";
+import { getAvatarRevision } from "../../src/backend/avatar.js";
+import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
 import { createMttContext, createUser } from "./mtt-test-context.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { setupPreflop, spectatorView } from "./poker/test-helpers.js";
@@ -139,6 +142,25 @@ describe("saved running tournament", () => {
     );
   });
 
+  it("seats its players under the names and avatars they have now", () => {
+    const tournamentId = startTournament();
+    Store.saveUser({
+      ...createUser("p2", "Robert"),
+      settings: { volume: 0.75, vibration: true, avatar: DEFAULT_AVATAR },
+    });
+
+    ctx.restart();
+
+    const p2 = spectatorView(openTable(tournamentId)).seats.find(
+      (seat) => !seat.empty && seat.player.id === "p2",
+    );
+    assert.deepEqual(p2 && !p2.empty && p2.player, {
+      id: "p2",
+      name: "Robert",
+      avatarRevision: getAvatarRevision(DEFAULT_AVATAR),
+    });
+  });
+
   it("drops its save once it finishes", () => {
     const tournamentId = startTournament(2);
 
@@ -160,6 +182,10 @@ describe("saved running tournament", () => {
   }
 
   for (const [problem, change] of [
+    [
+      "seats a player elsewhere than its table does",
+      (saved) => (saved.tournament.entrants[0].state.seatIndex += 1),
+    ],
     ["misses a table", (saved) => (saved.games = [])],
     [
       "holds another tournament's table",

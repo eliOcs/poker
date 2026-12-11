@@ -41,6 +41,20 @@ export function getEntrantSeatContext(games, { tableId, seatIndex }) {
 }
 
 /**
+ * Shows the player at their seat under the entrant's name and avatar.
+ * @param {import("./poker/seat.js").OccupiedSeat} seat
+ * @param {TournamentEntrant} entrant
+ */
+export function showEntrantAtSeat(seat, entrant) {
+  seat.player.name = entrant.name;
+  if (entrant.avatarRevision) {
+    seat.player.avatarRevision = entrant.avatarRevision;
+  } else {
+    delete seat.player.avatarRevision;
+  }
+}
+
+/**
  * @param {Pick<ManagedTournament, "entrants">} tournament
  * @returns {TournamentEntrant[]}
  */

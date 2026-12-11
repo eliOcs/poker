@@ -19,6 +19,7 @@ import {
   getEntrantSeatContext,
   getSeatedContenders,
   getWaitingEntrants,
+  showEntrantAtSeat,
 } from "./mtt-seating.js";
 import { rebalanceTournament } from "./mtt-reconciliation.js";
 import { renameManagedFinalTable } from "./mtt-table-names.js";
@@ -265,13 +266,7 @@ export function createMttManager({
     if (!entrantSeat) return;
 
     const { game, seat } = getEntrantSeatContext(games, entrantSeat);
-
-    seat.player.name = entrant.name;
-    if (entrant.avatarRevision) {
-      seat.player.avatarRevision = entrant.avatarRevision;
-    } else {
-      delete seat.player.avatarRevision;
-    }
+    showEntrantAtSeat(seat, entrant);
     broadcastTableState(game.id);
   }
 

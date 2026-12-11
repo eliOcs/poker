@@ -22,6 +22,7 @@ import { seatIndex } from "./poker/seat-index.js";
 import { minutes, ticks } from "../shared/duration.js";
 import * as Tournament from "../shared/tournament.js";
 import * as Store from "./store.js";
+import { getEntrantSeat, showEntrantAtSeat } from "./mtt-seating.js";
 import { showEntrantAs } from "./mtt-registration.js";
 import * as logger from "./logger.js";
 
@@ -221,6 +222,26 @@ function showPlayersAsTheyAre(tournament) {
 }
 
 /**
+ * Seats its seated players where the tournament says they sit, under the
+ * names and avatars they have now.
+ * @param {SavedTournament} saved
+ */
+function seatPlayers({ tournament, games }) {
+  const gameById = new Map(games.map((game) => [game.id, game]));
+  for (const entrant of tournament.entrants.values()) {
+    const entrantSeat = getEntrantSeat(entrant.state);
+    if (!entrantSeat) continue;
+    const seat = gameById.get(entrantSeat.tableId)?.seats[
+      entrantSeat.seatIndex
+    ];
+    if (seat?.empty !== false || seat.player.id !== entrant.playerId) {
+      throw new Error(`${entrant.playerId} is not at their saved seat`);
+    }
+    showEntrantAtSeat(seat, entrant);
+  }
+}
+
+/**
  * @param {string} tournamentId
  * @returns {SavedTournament | undefined}
  */
@@ -271,6 +292,7 @@ export function loadSavedTournament(tournamentId) {
     const saved = readSavedTournament(tournamentId);
     if (!saved) return;
     showPlayersAsTheyAre(saved.tournament);
+    seatPlayers(saved);
     return saved;
   } catch (err) {
     logger.error("saved tournament refused", {

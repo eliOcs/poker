@@ -119,14 +119,15 @@ profile results rank its players from its save. Signing a guest in moves its sea
 
 **Saved tournaments.** An MTT in registration or running is saved whole with
 its tables (`saved-tournament.js`): on every change in registration, when it
-starts, and at shutdown. Its tables are saved as they last stood between
-hands, when the tournament changes them, so a hand in progress is lost as at
-any other table. At startup every saved MTT comes back and a running one
-resumes its clock; one in registration is otherwise loaded when it is next
-asked for, with its players' current names and avatars. A finished MTT loses
-its save, as its OTS summary rebuilds it. A finished MTT, with its tables, and
-one in registration leave memory once nobody has watched them for the
-inactivity period (`mtt-eviction.js`); a running one stays, as its clock runs.
+starts, and at shutdown. Its tables are saved as they last stood between hands,
+when the tournament changes them, so a hand in progress is lost as at any other
+table. At startup every saved MTT comes back, with its players at the seats it
+gives them under their current names and avatars, and a running one resumes its
+clock; one in registration is otherwise loaded when it is next asked for. A
+finished MTT loses its save, as its OTS summary rebuilds it. A finished MTT,
+with its tables, and one in registration leave memory once nobody has watched
+them for the inactivity period (`mtt-eviction.js`); a running one stays, as its
+clock runs.
 
 ## Tournaments
 
