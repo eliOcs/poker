@@ -2,7 +2,9 @@ import { formatSignedCurrency } from "./currency.js";
 import { matchHistoryRoute, matchLiveRoute } from "./routes.js";
 
 /**
- * @typedef {{ title: string, description: string }} PageMeta
+ * A page with `noindex` belongs to one game or player: search engines keep
+ * it out of their results, while link previews still read it.
+ * @typedef {{ title: string, description: string, noindex?: true }} PageMeta
  * @typedef {Pick<import('../backend/player-profile.js').PlayerProfile, "name"|"joinedAt"|"totalHands"|"totalNetWinnings"> & { recentGames: readonly unknown[] }} ProfileSummary
  */
 
@@ -120,9 +122,9 @@ const PLAYER_PROFILE = {
  */
 export function getPageMeta(path) {
   const liveRoute = matchLiveRoute(path);
-  if (liveRoute) return LIVE_PAGES[liveRoute.kind];
-  if (matchHistoryRoute(path)) return HISTORY;
-  if (path.startsWith("/players/")) return PLAYER_PROFILE;
+  if (liveRoute) return { ...LIVE_PAGES[liveRoute.kind], noindex: true };
+  if (matchHistoryRoute(path)) return { ...HISTORY, noindex: true };
+  if (path.startsWith("/players/")) return { ...PLAYER_PROFILE, noindex: true };
   return STATIC_PAGES.get(path) ?? HOME;
 }
 
@@ -134,6 +136,7 @@ export function getPageMeta(path) {
 export function getPlayerProfileMeta(profile) {
   const since = `Playing since ${formatMonth(profile.joinedAt)}.`;
   return {
+    noindex: true,
     title: `${profile.name}'s poker profile | ${SITE_NAME}`,
     description:
       profile.totalHands === 0

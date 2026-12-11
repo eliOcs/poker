@@ -11,11 +11,11 @@ describe("page meta", () => {
     recentGames: [{}, {}],
   };
 
-  it("titles a profile after its player", () => {
-    assert.equal(
-      getPlayerProfileMeta(player).title,
-      "Alice's poker profile | Pluton Poker",
-    );
+  it("titles a profile after its player, out of search results", () => {
+    const meta = getPlayerProfileMeta(player);
+
+    assert.equal(meta.title, "Alice's poker profile | Pluton Poker");
+    assert.equal(meta.noindex, true);
   });
 
   it("sums up a player's results", () => {

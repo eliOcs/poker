@@ -20,7 +20,10 @@ description and link-preview tags into it (`page-meta-tags.js`, from
 `src/shared/page-meta.js`): crawlers and chat apps read them without running
 the app, which sets the same title as it navigates. A player's profile
 names the player and sums up their results, so a shared profile link says
-whose it is. The UI catalog shows the link preview each kind of page gets.
+whose it is. Pages for one game or player are marked `noindex` instead of
+blocked in `robots.txt`: search engines leave them out, while link-preview
+bots that honor `robots.txt`, such as X's, can still read them. The UI catalog
+shows the link preview each kind of page gets.
 Every route handler receives the request's canonical log (see
 [Logging](#logging)) and adds its context to it.
 

@@ -68,6 +68,23 @@ for (const [pathname, title] of [
   });
 }
 
+test("keeps game and player pages out of search results", async (t) => {
+  const noindex = /<meta name="robots" content="noindex" \/>/;
+  /** @param {string} pathname */
+  const page = async (pathname) =>
+    (await fetchPage(t, pathname)).body.toString();
+
+  assert.doesNotMatch(await page("/mtt"), noindex);
+  for (const pathname of [
+    "/cash/abc",
+    "/mtt/abc",
+    "/history/abc/2",
+    "/players/abc",
+  ]) {
+    assert.match(await page(pathname), noindex, pathname);
+  }
+});
+
 test("previews every page with a large picture of a table", async (t) => {
   const { body } = await fetchPage(t, "/learn");
   const imageUrl = body

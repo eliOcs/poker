@@ -12,12 +12,15 @@ const PREVIEW_IMAGE_URL = `${SITE_URL}/link-preview.png`;
  * @returns {string}
  */
 export function renderPageMetaTags(pathname, meta = getPageMeta(pathname)) {
-  const { title, description } = meta;
+  const { title, description, noindex } = meta;
   const pageTitle = escapeHtml(title);
   const pageDescription = escapeHtml(description);
   const url = escapeHtml(`${SITE_URL}${pathname}`);
+  const robots = noindex
+    ? `\n    <meta name="robots" content="noindex" />`
+    : "";
   return `<title>${pageTitle}</title>
-    <meta name="description" content="${pageDescription}" />
+    <meta name="description" content="${pageDescription}" />${robots}
     <link rel="canonical" href="${url}" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="Pluton Poker" />
