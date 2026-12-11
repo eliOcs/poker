@@ -230,6 +230,65 @@ function describeTournamentProgress(tournament) {
   return `Playing now: ${tournament.playersLeft} of ${countOf(tournament.entrants, "player")} left, ${prizePool}.${late}`;
 }
 
+/**
+ * @typedef {import("../backend/table-summary.js").TableSummary} TableSummary
+ * @typedef {Pick<import("../backend/table-summary.js").CashTableSummary, "kind" | "stakes"> | Pick<import("../backend/table-summary.js").SitAndGoSummary, "kind" | "buyIn">} TableStakes
+ */
+
+const TAKE_A_SEAT = "Take a seat: free, play money, no signup.";
+
+/**
+ * A table's title names what does not change while it plays: its stakes,
+ * or its buy-in.
+ * @param {TableStakes} table
+ */
+export function getTableTitle(table) {
+  const game =
+    table.kind === "cash"
+      ? `${formatCurrency(table.stakes.small)}/${formatCurrency(table.stakes.big)} cash game`
+      : `${formatCurrency(table.buyIn)} Sit & Go`;
+  return `${game} | ${SITE_NAME}`;
+}
+
+/**
+ * A table's description tells how it is played and who is in it.
+ * @param {TableSummary} table
+ * @returns {PageMeta}
+ */
+export function getTableMeta(table) {
+  const format =
+    table.kind === "cash"
+      ? `A ${formatCurrency(table.stakes.small)}/${formatCurrency(table.stakes.big)} Texas Hold'em cash game, ${table.seats}-max.`
+      : `A ${formatCurrency(table.buyIn)} Texas Hold'em Sit & Go for ${table.seats} players, ${getTournamentSpeedPreset(table.speed).label}.`;
+  return {
+    noindex: true,
+    title: getTableTitle(table),
+    description: `${format} ${describeTableSeats(table)}`,
+  };
+}
+
+/** @param {TableSummary} table */
+function describeTableSeats(table) {
+  if (table.kind === "sitngo" && table.status !== "waiting") {
+    return describeSitAndGoProgress(table);
+  }
+  const open = table.seats - table.players.length;
+  if (table.players.length === 0) return `Every seat is open. ${TAKE_A_SEAT}`;
+  const names = new Intl.ListFormat("en-US").format(table.players);
+  const verb = table.players.length === 1 ? "is" : "are";
+  const where = table.kind === "cash" ? "playing" : "in";
+  if (open === 0) return `${names} ${verb} ${where}, every seat taken.`;
+  return `${names} ${verb} ${where}, ${countOf(open, "seat")} open. ${TAKE_A_SEAT}`;
+}
+
+/** @param {import("../backend/table-summary.js").SitAndGoSummary} sitAndGo */
+function describeSitAndGoProgress(sitAndGo) {
+  const others = countOf(sitAndGo.players.length - 1, "player");
+  return sitAndGo.status === "finished"
+    ? `${sitAndGo.winner} won against ${others}.`
+    : `Playing now: ${sitAndGo.playersLeft} of ${countOf(sitAndGo.players.length, "player")} left.`;
+}
+
 /** @param {import("./hand-preview.js").Card[]} cards */
 function formatCards(cards) {
   return cards.map(formatCard).join(" ");

@@ -28,6 +28,7 @@ import {
 } from "./game-modals.js";
 import * as GameModals from "./game-modal-actions.js";
 import { renderInfoBar } from "./game-info-bar.js";
+import { titleTabAfterTable } from "./table-title.js";
 import { renderActionPanel } from "./game-action-panel.js";
 
 /** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void }} SeatElement */
@@ -305,6 +306,12 @@ export class Game extends LitElement {
 
   /** @param {PropertyValues} changedProperties */
   willUpdate(changedProperties) {
+    if (
+      changedProperties.has("game") ||
+      changedProperties.has("mttTournament")
+    ) {
+      titleTabAfterTable(this);
+    }
     if (!changedProperties.has("game") || !this.game) return;
     if (this.game.hand.collectingBets) {
       const bets = this.game.seats

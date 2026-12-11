@@ -4,6 +4,7 @@
  * @typedef {{ pathname: string, profile: ProfileSummary, withoutAvatar?: true }} ProfilePage
  * @typedef {{ pathname: string, hand: HandPreview, withoutAvatar?: true }} HandPage
  * @typedef {{ pathname: string, tournament: import("../../src/shared/tournament-preview.js").TournamentPreview, tableName?: string }} TournamentPage
+ * @typedef {{ pathname: string, table: import("../../src/backend/table-summary.js").TableSummary }} TablePage
  */
 
 /** @type {import("../../src/shared/tournament-preview.js").TournamentPreview} */
@@ -26,7 +27,7 @@ const FRIDAY_DEEPSTACK = {
  * Every kind of page a link can point at, by the catalog case that shows
  * its link preview. A profile's preview shows its player, and a hand's its
  * biggest winner, with their catalog avatar unless they have none.
- * @type {Record<string, string | ProfilePage | HandPage | TournamentPage>}
+ * @type {Record<string, string | ProfilePage | HandPage | TournamentPage | TablePage>}
  */
 export const LINK_PREVIEW_PAGES = {
   "link-preview-home": "/",
@@ -37,8 +38,27 @@ export const LINK_PREVIEW_PAGES = {
   "link-preview-avatar": "/avatar",
   "link-preview-about": "/about",
   "link-preview-release-notes": "/release-notes",
-  "link-preview-cash-table": "/cash/abc123",
-  "link-preview-sitngo-table": "/sitngo/abc123",
+  "link-preview-cash-table": {
+    pathname: "/cash/abc123",
+    table: {
+      kind: "cash",
+      stakes: { small: 25, big: 50 },
+      seats: 6,
+      players: ["Alice", "Bob", "Carol"],
+    },
+  },
+  "link-preview-sitngo-table": {
+    pathname: "/sitngo/abc123",
+    table: {
+      kind: "sitngo",
+      buyIn: 500,
+      speed: "turbo",
+      seats: 6,
+      players: ["Alice", "Bob"],
+      playersLeft: 2,
+      status: "waiting",
+    },
+  },
   "link-preview-bots-table": "/learn/bots/abc123",
   "link-preview-tournament": {
     pathname: "/mtt/abc123",

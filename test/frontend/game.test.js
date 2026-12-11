@@ -7,6 +7,20 @@ import {
   createMockTournamentGameState,
   mockOpponentSeat,
 } from "./setup.js";
+import { createTournamentView } from "./mtt-lobby-test-helpers.js";
+
+/**
+ * A running tournament, as a table that is not listed in it sees it.
+ * @param {object} overrides
+ */
+function tableTournament(overrides) {
+  return {
+    ...createTournamentView(),
+    status: "running",
+    tables: [],
+    ...overrides,
+  };
+}
 
 // Helper to find button.button by text content
 function findButtonByText(root, text) {
@@ -74,11 +88,9 @@ describe("phg-game", () => {
       element.gameKind = "mtt";
       element.tournamentId = "mtt123";
       element.user = { email: "player@example.com", settings: {} };
-      element.mttTournament = {
-        status: "running",
-        tables: [],
+      element.mttTournament = tableTournament({
         actions: { canRegister: true },
-      };
+      });
       await element.updateComplete;
 
       expect(findButtonByText(element, "Sit")).to.be.null;
@@ -86,12 +98,10 @@ describe("phg-game", () => {
       findButtonByText(element, "Late Register").click();
       expect((await registration).detail).to.deep.equal({ action: "register" });
 
-      element.mttTournament = {
-        status: "running",
-        tables: [],
+      element.mttTournament = tableTournament({
         level: 10,
         actions: { canRegister: false },
-      };
+      });
       await element.updateComplete;
       expect(findButtonByText(element, "Sit")).to.be.null;
       expect(findButtonByText(element, "Register")).to.be.null;
@@ -101,11 +111,9 @@ describe("phg-game", () => {
       element.game = createMockGameState();
       element.gameKind = "mtt";
       element.tournamentId = "mtt123";
-      element.mttTournament = {
-        status: "running",
-        tables: [],
+      element.mttTournament = tableTournament({
         actions: { canRegister: true },
-      };
+      });
       await element.updateComplete;
       const navigation = oneEvent(element, "navigate");
       findButtonByText(element, "Late Register").click();
@@ -120,11 +128,9 @@ describe("phg-game", () => {
       element.gameKind = "mtt";
       element.tournamentId = "mtt123";
       element.user = { email: "player@example.com", settings: {} };
-      element.mttTournament = {
-        status: "running",
-        tables: [],
+      element.mttTournament = tableTournament({
         actions: { canRegister: false },
-      };
+      });
       await element.updateComplete;
       const panel = element.querySelector("phg-action-panel");
       await panel.updateComplete;
@@ -139,11 +145,9 @@ describe("phg-game", () => {
       element.game = createMockGameState();
       element.gameKind = "mtt";
       element.tournamentId = "mtt123";
-      element.mttTournament = {
-        status: "running",
-        tables: [],
+      element.mttTournament = tableTournament({
         actions: { canRegister: false },
-      };
+      });
       await element.updateComplete;
       const panel = element.querySelector("phg-action-panel");
       await panel.updateComplete;
@@ -160,11 +164,9 @@ describe("phg-game", () => {
       element.game = createMockGameState();
       element.gameKind = "mtt";
       element.tournamentId = "mtt123";
-      element.mttTournament = {
-        status: "running",
-        tables: [],
+      element.mttTournament = tableTournament({
         actions: { canRegister: true },
-      };
+      });
       await element.updateComplete;
       const panel = element.querySelector("phg-action-panel");
       await panel.updateComplete;
@@ -301,6 +303,7 @@ describe("phg-game", () => {
       element.tournamentId = "mtt123";
       element.game = createMockTournamentGameState();
       element.mttTournament = {
+        ...createTournamentView(),
         tables: [
           {
             tableId: "table1",

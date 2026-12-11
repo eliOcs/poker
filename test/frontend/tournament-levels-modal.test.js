@@ -6,6 +6,7 @@ import {
 } from "../../src/shared/tournament.js";
 import { createMockTournamentGameState } from "./setup.js";
 import "../../src/frontend/tournament-levels-panel.js";
+import { createTournamentView } from "./mtt-lobby-test-helpers.js";
 
 describe("tournament levels modal", () => {
   function findButtonByText(root, text) {
@@ -98,6 +99,7 @@ describe("tournament levels modal", () => {
     game.tournamentId = "mtt123";
     game.game = createMockTournamentGameState();
     game.mttTournament = {
+      ...createTournamentView(),
       tables: [
         {
           tableId: "table1",

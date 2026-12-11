@@ -171,7 +171,7 @@ async function respondWithPreviewImage(res, pagePath) {
   const page = Object.values(LINK_PREVIEW_PAGES).find(
     (entry) =>
       typeof entry !== "string" &&
-      !("tournament" in entry) &&
+      ("profile" in entry || "hand" in entry) &&
       entry.pathname === pagePath,
   );
   if (!page) {

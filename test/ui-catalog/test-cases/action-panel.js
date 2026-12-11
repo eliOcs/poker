@@ -5,6 +5,7 @@
  * Separated from test-cases.js to keep file sizes under 500 lines.
  */
 
+import { makeBaseTournament } from "./mtt-lobby-fixtures.js";
 import {
   emptySeats,
   gameView,
@@ -45,17 +46,15 @@ function spectatedMttTable() {
 
 /** @param {boolean} canRegister */
 function runningMtt(canRegister) {
-  return {
+  return makeBaseTournament({
     status: "running",
-    tables: [],
-    currentPlayer: { isOwner: false, status: "not_registered" },
     actions: {
       canRegister,
       canUnregister: false,
       canStart: false,
       canRename: false,
     },
-  };
+  });
 }
 
 export const ACTION_PANEL_TEST_CASES = {
