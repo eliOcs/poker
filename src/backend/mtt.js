@@ -518,9 +518,9 @@ export function createMttManager({
         broadcastAllOpenTables: true,
       });
     } else {
-      saveTournament(tournament, games);
       broadcastTournamentState(tournament.id);
     }
+    saveTournament(tournament, games);
     return buildTournamentView(tournament, games, user.id);
   }
 
@@ -575,14 +575,12 @@ export function createMttManager({
       }
 
       tournament.name = normalizeTournamentName(name);
-      if (tournament.status === "registration") {
-        saveTournament(tournament, games);
-      }
       for (const table of tournament.tables) {
         const game = /** @type {Game} */ (games.get(table.tableId));
         /** @type {NonNullable<Game["tournament"]>} */ (game.tournament).name =
           tournament.name;
       }
+      saveTournament(tournament, games);
       broadcastTournamentState(tournament.id);
       return buildTournamentView(tournament, games, actorId);
     },
@@ -703,6 +701,7 @@ export function createMttManager({
         reconcileTournament(tournament, new Set([game.id]), {
           detectWinner: false,
         });
+        saveTournament(tournament, games);
         return true;
       }
 
@@ -713,6 +712,7 @@ export function createMttManager({
       const changedTableIds = new Set([game.id]);
       finalizeRebuyDecision(tournament, game);
       reconcileTournament(tournament, changedTableIds);
+      saveTournament(tournament, games);
       return true;
     },
 
@@ -736,6 +736,7 @@ export function createMttManager({
       );
       processTableAfterHand(tournament, game);
       reconcileTournament(tournament, changedTableIds);
+      saveTournament(tournament, games);
     },
 
     /**
