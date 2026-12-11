@@ -20,6 +20,7 @@ const TEST_CASES = [
 
   // Landing page
   "landing-page",
+  "landing-page-intro",
   "sitngo-creation-speed-tooltip",
   "tournaments-page",
   "tournaments-speed-tooltip",
@@ -139,6 +140,7 @@ function getComponentSelector(testCase) {
   if (
     [
       "landing-page",
+      "landing-page-intro",
       "sitngo-creation-speed-tooltip",
       "tournaments-page",
       "tournaments-speed-tooltip",
@@ -192,6 +194,31 @@ async function prepareTestCaseClock(testCase, page) {
   await page.clock.setFixedTime(new Date("2026-09-01T12:00:00Z"));
 }
 
+async function prepareShellPageTestCase(testCase, component) {
+  const shellContentSelector = {
+    "landing-page": "phg-home",
+    "landing-page-intro": "phg-home",
+    "sitngo-creation-speed-tooltip": "phg-home",
+    "player-profile-summary": "phg-player-profile",
+    "tournaments-page": "phg-tournaments",
+    "tournaments-speed-tooltip": "phg-tournaments",
+  }[testCase];
+  if (shellContentSelector) {
+    await expect(component.locator("phg-navigation-drawer")).toHaveCount(1);
+    await component
+      .locator(shellContentSelector)
+      .evaluate((element) => /** @type {any} */ (element).updateComplete);
+  }
+
+  if (testCase === "landing-page-intro") {
+    await component
+      .locator(".home-intro")
+      .evaluate((element) =>
+        element.scrollIntoView({ block: "start", behavior: "instant" }),
+      );
+  }
+}
+
 async function prepareTestCase(testCase, page, component) {
   const componentState = {
     "game-rankings-modal": { showRanking: true },
@@ -233,19 +260,7 @@ async function prepareTestCase(testCase, page, component) {
     }, replayIndex);
   }
 
-  const shellContentSelector = {
-    "landing-page": "phg-home",
-    "sitngo-creation-speed-tooltip": "phg-home",
-    "player-profile-summary": "phg-player-profile",
-    "tournaments-page": "phg-tournaments",
-    "tournaments-speed-tooltip": "phg-tournaments",
-  }[testCase];
-  if (shellContentSelector) {
-    await expect(component.locator("phg-navigation-drawer")).toHaveCount(1);
-    await component
-      .locator(shellContentSelector)
-      .evaluate((element) => /** @type {any} */ (element).updateComplete);
-  }
+  await prepareShellPageTestCase(testCase, component);
 
   if (testCase === "sitngo-creation-speed-tooltip") {
     await component.locator("phg-home").evaluate(async (element) => {

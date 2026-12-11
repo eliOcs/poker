@@ -232,6 +232,17 @@ phg-home .radio-group input[type="radio"]:checked {
   color: var(--color-fg-muted);
 }
 
+phg-home > .main {
+  flex-direction: column;
+  justify-content: safe center;
+  overflow-y: auto;
+}
+
+.home-intro {
+  width: min(700px, 100%);
+  padding: 0 clamp(8px, 3vw, 24px) clamp(24px, 6vw, 64px);
+}
+
 @media (width >= 600px) {
   :is(phg-home, phg-tournaments) .logo {
     width: 60%;

@@ -19,9 +19,10 @@ export const DEFAULT_TABLE_SIZE = 6;
 /**
  * @param {string} intro
  * @param {import("lit").TemplateResult} content
+ * @param {import("lit").TemplateResult | string} [belowForm]
  * @returns {import("lit").TemplateResult}
  */
-export function renderCreatePage(intro, content) {
+export function renderCreatePage(intro, content, belowForm = "") {
   return html`
     <main class="main">
       <section class="panel">
@@ -29,6 +30,7 @@ export function renderCreatePage(intro, content) {
         <p>${intro}</p>
         ${content}
       </section>
+      ${belowForm}
     </main>
   `;
 }
