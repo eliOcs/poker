@@ -54,15 +54,21 @@ export function drawCard(context, box, card, winning = false) {
   context.fillStyle = COLORS.face;
   context.fillRect(inner.x, inner.y, inner.width, inner.height);
   context.fillStyle = SUIT_COLORS[suit];
-  context.font = `${Math.round(box.width / 3)}px "${FONT}"`;
-  context.textAlign = "center";
-  context.fillText(
-    RANK_DISPLAY[rank],
-    box.x + box.width / 2,
-    box.y + box.height * 0.14,
+  const rankSize = Math.round(box.width / 3);
+  const pixel = Math.floor((box.width * 0.6) / SUIT_GRID);
+  // The rank and the suit's room, a pixel apart, center on the card.
+  const rankTop = Math.round(
+    box.y + (box.height - rankSize - (SUIT_GRID + 1) * pixel) / 2,
   );
+  context.font = `${rankSize}px "${FONT}"`;
+  context.textAlign = "center";
+  context.textBaseline = "top";
+  context.fillText(RANK_DISPLAY[rank], box.x + box.width / 2, rankTop);
   context.textAlign = "left";
-  drawSuit(context, box, suit);
+  drawSuit(context, box, suit, {
+    top: rankTop + rankSize + pixel,
+    pixel,
+  });
 }
 
 /**
@@ -89,18 +95,16 @@ export function drawCardSlot(context, box) {
  * @param {Context} context
  * @param {Box} box
  * @param {Suit} suit
+ * @param {{ top: number, pixel: number }} room - where the room starts, and its pixel size
  */
-function drawSuit(context, box, suit) {
+function drawSuit(context, box, suit, { top, pixel }) {
   const { columns, rows } = getSuitSize(suit);
-  const pixel = Math.floor((box.width * 0.6) / SUIT_GRID);
   const left = Math.round(box.x + (box.width - columns * pixel) / 2);
-  const top = Math.round(
-    box.y + box.height * 0.42 + ((SUIT_GRID - rows) * pixel) / 2,
-  );
+  const suitTop = top + ((SUIT_GRID - rows) * pixel) / 2;
   for (const [x, y, width, height] of getSuitRects(suit)) {
     context.fillRect(
       left + x * pixel,
-      top + y * pixel,
+      Math.round(suitTop + y * pixel),
       width * pixel,
       height * pixel,
     );

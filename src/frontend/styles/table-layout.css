@@ -65,7 +65,7 @@
     --card-height: 56px;
     --card-rank-size: 14px;
     --card-suit-size: 26px;
-    --card-suit-margin-top: -2px;
+    --card-suit-pixel: 2px;
     --card-border-width: 2px;
   }
 

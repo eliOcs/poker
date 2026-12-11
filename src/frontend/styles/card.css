@@ -8,7 +8,6 @@
     --card-font-size: 14px;
     --card-rank-size: 14px;
     --card-suit-size: 26px;
-    --card-suit-margin-top: -2px;
     --card-suit-pixel: 2px;
   }
 
@@ -19,8 +18,9 @@
     --card-font-size: 10px;
     --card-rank-size: 10px;
     --card-suit-size: 19px;
-    --card-suit-margin-top: -1px;
-    --card-suit-pixel: 2px;
+
+    /* Room for the rank above it; whole device pixels on 2x screens. */
+    --card-suit-pixel: 1.5px;
   }
 
   :scope[size="small"] {
@@ -30,7 +30,6 @@
     --card-font-size: 7px;
     --card-rank-size: 7px;
     --card-suit-size: 13px;
-    --card-suit-margin-top: -1px;
     --card-suit-pixel: 1px;
   }
 
@@ -62,14 +61,15 @@
     font-size: var(--card-rank-size);
   }
 
-  /* Room for the tallest pixel suit, 10 pixels, so every suit centers alike. */
+  /* Room for the tallest pixel suit, 10 pixels, so every suit centers alike,
+     a pixel below the rank. */
   .card .suit {
     display: flex;
     align-items: center;
     justify-content: center;
     height: calc(10 * var(--card-suit-pixel));
     font-size: var(--card-suit-size);
-    margin-top: var(--card-suit-margin-top);
+    margin-top: var(--card-suit-pixel);
   }
 
   .card .suit svg {
@@ -184,7 +184,6 @@
       --card-font-size: 18px;
       --card-rank-size: 20px;
       --card-suit-size: 36px;
-      --card-suit-margin-top: -2px;
       --card-suit-pixel: 3px;
     }
 
@@ -195,7 +194,6 @@
       --card-font-size: 12px;
       --card-rank-size: 13px;
       --card-suit-size: 24px;
-      --card-suit-margin-top: -1px;
       --card-suit-pixel: 2px;
     }
 
@@ -206,7 +204,6 @@
       --card-font-size: 12px;
       --card-rank-size: 12px;
       --card-suit-size: 23px;
-      --card-suit-margin-top: -1px;
       --card-suit-pixel: 2px;
     }
   }
