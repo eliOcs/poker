@@ -1,5 +1,6 @@
-import { html, LitElement } from "lit";
+import { html, LitElement, svg } from "lit";
 import { RANK_DISPLAY, SUIT_SYMBOLS } from "../shared/cards.js";
+import { getSuitRects, getSuitSize } from "../shared/suit-pixels.js";
 
 /** @typedef {import("../backend/poker/deck.js").Rank} Rank */
 /** @typedef {import("../backend/poker/deck.js").Suit} Suit */
@@ -32,9 +33,36 @@ function renderRank(rank) {
   return rank && RANK_DISPLAY[rank];
 }
 
+/**
+ * The suit in pixels, keeping its symbol as text for screen readers.
+ * @param {Suit} suit
+ */
+function createSuitIcon(suit) {
+  const { columns, rows } = getSuitSize(suit);
+  return html`<svg
+      viewBox="0 0 ${columns} ${rows}"
+      style="--suit-columns: ${columns}; --suit-rows: ${rows}"
+      shape-rendering="crispEdges"
+      aria-hidden="true"
+    >
+      ${getSuitRects(suit).map(
+        ([x, y, width, height]) =>
+          svg`<rect x=${x} y=${y} width=${width} height=${height} fill="currentColor" />`,
+      )}</svg
+    ><span class="suit-name">${SUIT_SYMBOLS[suit]}</span>`;
+}
+
+/** @type {Record<Suit, import("lit").TemplateResult>} */
+const SUIT_ICONS = {
+  h: createSuitIcon("h"),
+  d: createSuitIcon("d"),
+  c: createSuitIcon("c"),
+  s: createSuitIcon("s"),
+};
+
 /** @param {Suit | "*"} suit */
 function renderSuit(suit) {
-  return suit === "*" ? WILDCARD : SUIT_SYMBOLS[suit];
+  return suit === "*" ? WILDCARD : SUIT_ICONS[suit];
 }
 
 class Card extends LitElement {
@@ -148,7 +176,7 @@ class Card extends LitElement {
       frontClasses: `card front ${SUIT_COLORS[suit]}${this.winning ? " winning" : ""}`,
       frontContent: html`
         <span class="rank">${RANK_DISPLAY[rank]}</span>
-        <span class="suit">${SUIT_SYMBOLS[suit]}</span>
+        <span class="suit">${SUIT_ICONS[suit]}</span>
       `,
     };
   }

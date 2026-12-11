@@ -1,4 +1,5 @@
 import { RANK_DISPLAY, splitCard } from "../shared/cards.js";
+import { SUIT_GRID, getSuitRects, getSuitSize } from "../shared/suit-pixels.js";
 import { FONT } from "./preview-card.js";
 
 /**
@@ -26,43 +27,6 @@ const SUIT_COLORS = {
   d: COLORS.red,
   c: COLORS.black,
   s: COLORS.black,
-};
-
-/**
- * Suits drawn in pixels: the pixel font has no suit symbols, and the server
- * has no other font to fall back on.
- * @type {Record<Suit, string[]>}
- */
-const SUIT_PIXELS = {
-  h: [".XX.XX.", "XXXXXXX", "XXXXXXX", ".XXXXX.", "..XXX..", "...X..."],
-  d: [
-    "...X...",
-    "..XXX..",
-    ".XXXXX.",
-    "XXXXXXX",
-    ".XXXXX.",
-    "..XXX..",
-    "...X...",
-  ],
-  c: [
-    "..XXX..",
-    "..XXX..",
-    "XX.X.XX",
-    "XXXXXXX",
-    "XX.X.XX",
-    "...X...",
-    "..XXX..",
-  ],
-  s: [
-    "...X...",
-    "..XXX..",
-    ".XXXXX.",
-    "XXXXXXX",
-    "XXXXXXX",
-    "XX.X.XX",
-    "...X...",
-    "..XXX..",
-  ],
 };
 
 /**
@@ -120,22 +84,27 @@ export function drawCardSlot(context, box) {
 }
 
 /**
+ * Draws the suit in whole pixels, centered in the room the tallest suit
+ * takes, as the browser does.
  * @param {Context} context
  * @param {Box} box
  * @param {Suit} suit
  */
 function drawSuit(context, box, suit) {
-  const rows = SUIT_PIXELS[suit];
-  const pixel = Math.floor(box.width / 14);
-  const left = Math.round(box.x + (box.width - 7 * pixel) / 2);
-  const top = Math.round(box.y + box.height * 0.5);
-  rows.forEach((row, y) => {
-    [...row].forEach((cell, x) => {
-      if (cell === "X") {
-        context.fillRect(left + x * pixel, top + y * pixel, pixel, pixel);
-      }
-    });
-  });
+  const { columns, rows } = getSuitSize(suit);
+  const pixel = Math.floor((box.width * 0.6) / SUIT_GRID);
+  const left = Math.round(box.x + (box.width - columns * pixel) / 2);
+  const top = Math.round(
+    box.y + box.height * 0.42 + ((SUIT_GRID - rows) * pixel) / 2,
+  );
+  for (const [x, y, width, height] of getSuitRects(suit)) {
+    context.fillRect(
+      left + x * pixel,
+      top + y * pixel,
+      width * pixel,
+      height * pixel,
+    );
+  }
 }
 
 /**

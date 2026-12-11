@@ -9,6 +9,7 @@
     --card-rank-size: 14px;
     --card-suit-size: 26px;
     --card-suit-margin-top: -2px;
+    --card-suit-pixel: 2px;
   }
 
   :scope[size="medium"] {
@@ -19,6 +20,7 @@
     --card-rank-size: 10px;
     --card-suit-size: 19px;
     --card-suit-margin-top: -1px;
+    --card-suit-pixel: 2px;
   }
 
   :scope[size="small"] {
@@ -29,6 +31,7 @@
     --card-rank-size: 7px;
     --card-suit-size: 13px;
     --card-suit-margin-top: -1px;
+    --card-suit-pixel: 1px;
   }
 
   .card-wrapper {
@@ -59,10 +62,28 @@
     font-size: var(--card-rank-size);
   }
 
+  /* Room for the tallest pixel suit, 10 pixels, so every suit centers alike. */
   .card .suit {
-    font-family: serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: calc(10 * var(--card-suit-pixel));
     font-size: var(--card-suit-size);
     margin-top: var(--card-suit-margin-top);
+  }
+
+  .card .suit svg {
+    width: calc(var(--suit-columns) * var(--card-suit-pixel));
+    height: calc(var(--suit-rows) * var(--card-suit-pixel));
+  }
+
+  .card .suit-name {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
   }
 
   .card.red {
@@ -164,6 +185,7 @@
       --card-rank-size: 20px;
       --card-suit-size: 36px;
       --card-suit-margin-top: -2px;
+      --card-suit-pixel: 3px;
     }
 
     :scope[size="medium"] {
@@ -174,6 +196,7 @@
       --card-rank-size: 13px;
       --card-suit-size: 24px;
       --card-suit-margin-top: -1px;
+      --card-suit-pixel: 2px;
     }
 
     :scope[size="small"] {
@@ -184,6 +207,7 @@
       --card-rank-size: 12px;
       --card-suit-size: 23px;
       --card-suit-margin-top: -1px;
+      --card-suit-pixel: 2px;
     }
   }
 }
