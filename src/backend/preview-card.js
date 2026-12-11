@@ -1,0 +1,118 @@
+import { GlobalFonts, createCanvas, loadImage } from "@napi-rs/canvas";
+import { PERSON_ICON } from "../shared/person-icon.js";
+import { drawAvatarImage } from "./avatar-image.js";
+
+/**
+ * The layout every link-preview picture shares: a player's avatar on the
+ * left, the logo and what the page is about on the right.
+ * @typedef {import("@napi-rs/canvas").SKRSContext2D} Context
+ * @typedef {import("../shared/avatar.js").AvatarConfiguration} AvatarConfiguration
+ */
+
+export const PREVIEW_WIDTH = 1200;
+export const PREVIEW_HEIGHT = 630;
+const FONT = "Press Start 2P";
+const MARGIN = 59;
+const AVATAR_SIZE = PREVIEW_HEIGHT - 2 * MARGIN;
+const TEXT_X = 2 * MARGIN + AVATAR_SIZE;
+const TEXT_WIDTH = PREVIEW_WIDTH - TEXT_X - MARGIN;
+export const COLORS = {
+  background: "#1a1a2e",
+  frame: "#0f0f1a",
+  emptyAvatar: "#8888aa",
+  name: "#ffffff",
+  label: "#a0a0b8",
+  value: "#ffffff",
+  positive: "#33aa55",
+  negative: "#cc3333",
+};
+
+GlobalFonts.registerFromPath("src/frontend/fonts/press-start-2p.woff2", FONT);
+const logo = loadImage("src/frontend/logo.png");
+
+/**
+ * Draws the background, the player's avatar and the logo, leaving the
+ * rest to the page.
+ * Without an avatar, the person icon stands in for it, as in the browser.
+ * @param {AvatarConfiguration} [avatar]
+ */
+export async function createPreviewCard(avatar) {
+  const canvas = createCanvas(PREVIEW_WIDTH, PREVIEW_HEIGHT);
+  const context = canvas.getContext("2d");
+  context.fillStyle = COLORS.background;
+  context.fillRect(0, 0, PREVIEW_WIDTH, PREVIEW_HEIGHT);
+  context.imageSmoothingEnabled = false;
+  context.fillStyle = COLORS.frame;
+  context.fillRect(MARGIN - 8, MARGIN - 8, AVATAR_SIZE + 16, AVATAR_SIZE + 16);
+  if (avatar) {
+    context.drawImage(
+      await drawAvatarImage(avatar),
+      MARGIN,
+      MARGIN,
+      AVATAR_SIZE,
+      AVATAR_SIZE,
+    );
+  } else {
+    drawEmptyAvatar(context);
+  }
+  context.imageSmoothingEnabled = true;
+  context.drawImage(await logo, TEXT_X, MARGIN, 320, 124);
+  context.textBaseline = "top";
+  return { canvas, context };
+}
+
+/**
+ * The icon fills about the share of the frame it does in the browser, in
+ * whole pixels per grid cell so its edges stay sharp.
+ * @param {Context} context
+ */
+function drawEmptyAvatar(context) {
+  const cell = Math.floor((AVATAR_SIZE * 0.58) / PERSON_ICON.size);
+  const offset = MARGIN + (AVATAR_SIZE - cell * PERSON_ICON.size) / 2;
+  context.fillStyle = COLORS.emptyAvatar;
+  for (const [x, y, width, height] of PERSON_ICON.rects) {
+    context.fillRect(
+      offset + x * cell,
+      offset + y * cell,
+      width * cell,
+      height * cell,
+    );
+  }
+}
+
+/**
+ * Draws a name under the logo at the largest size, in steps that keep the
+ * pixel font sharp, that fits.
+ * @param {Context} context
+ * @param {string} name
+ */
+export function drawName(context, name) {
+  let size = 48;
+  context.font = `${size}px "${FONT}"`;
+  while (size > 16 && context.measureText(name).width > TEXT_WIDTH) {
+    size -= 8;
+    context.font = `${size}px "${FONT}"`;
+  }
+  context.fillStyle = COLORS.name;
+  context.textBaseline = "middle";
+  context.fillText(name, TEXT_X, 252, TEXT_WIDTH);
+  context.textBaseline = "top";
+}
+
+/**
+ * Draws a labeled value under the name, one of the rows that sum up the page.
+ * @param {Context} context
+ * @param {number} row
+ * @param {string} label
+ * @param {string} value
+ * @param {string} color
+ */
+export function drawRow(context, row, label, value, color) {
+  const y = 316 + row * 72;
+  context.font = `24px "${FONT}"`;
+  context.fillStyle = COLORS.label;
+  context.fillText(label.toUpperCase(), TEXT_X, y + 8);
+  context.font = `40px "${FONT}"`;
+  context.fillStyle = color;
+  context.fillText(value, TEXT_X + 168, y, TEXT_WIDTH - 168);
+}
