@@ -2,27 +2,10 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { getPageMeta } from "../shared/page-meta.js";
+import { escapeHtml } from "./escape-html.js";
 
 const SITE_URL = "https://plutonpoker.com";
 const PREVIEW_IMAGE_URL = `${SITE_URL}/logo.png`;
-
-const HTML_ESCAPES = {
-  "&": "&amp;",
-  "<": "&lt;",
-  ">": "&gt;",
-  '"': "&quot;",
-};
-
-/**
- * @param {string} text
- * @returns {string}
- */
-function escapeHtml(text) {
-  return text.replace(
-    /[&<>"]/g,
-    (char) => HTML_ESCAPES[/** @type {keyof typeof HTML_ESCAPES} */ (char)],
-  );
-}
 
 /**
  * Crawlers and link previews read these tags without running the app, so the

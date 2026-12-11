@@ -1,3 +1,5 @@
+import { escapeHtml } from "./escape-html.js";
+
 const EMAIL_BG = "#1a1a2e";
 const PANEL_BG = "#232344";
 const BORDER = "#4d4d78";
@@ -11,19 +13,6 @@ const FONT_SM = "10px";
 const FONT_LG = "14px";
 const EMAIL_FONT = "'Courier New', Courier, monospace";
 const SPACE_LG = "16px";
-
-/**
- * @param {string} value
- * @returns {string}
- */
-function escapeHtml(value) {
-  return value
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&#39;");
-}
 
 /** @param {number} expiresInMinutes */
 export function describeLinkExpiry(expiresInMinutes) {

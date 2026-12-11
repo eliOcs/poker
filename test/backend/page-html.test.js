@@ -42,7 +42,7 @@ test("titles each page and describes it to link previews", async (t) => {
 
   assert.match(
     home,
-    /<title>Pluton Poker: play Texas Hold'em with friends online<\/title>/,
+    /<title>Pluton Poker: play Texas Hold&#39;em with friends online<\/title>/,
   );
   assert.match(
     home,
@@ -51,7 +51,7 @@ test("titles each page and describes it to link previews", async (t) => {
   assert.match(table, /<title>Cash game \| Pluton Poker<\/title>/);
   assert.match(
     table,
-    /<meta property="og:description" content="You're invited to a Texas Hold'em cash game\./,
+    /<meta property="og:description" content="You&#39;re invited to a Texas Hold&#39;em cash game\./,
   );
 });
 
