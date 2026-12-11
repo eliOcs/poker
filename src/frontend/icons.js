@@ -321,6 +321,16 @@ export const ICONS = {
       d="M11 1h2v3h-2zM4 4h16v2H4zM4 18h16v2H4zM2 6h2v12H2zm18 0h2v12h-2zM0 10h2v4H0zm22 0h2v4h-2zM7 9h3v3H7zm7 0h3v3h-3zm-6 5h8v2H8z"
     />
   </svg>`,
+  help: svg`<svg
+    fill="currentColor"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <path
+      d="M18 22H6V20H18V22ZM6 20H4V18H6V20ZM20 20H18V18H20V20ZM4 18H2V6H4V18ZM13 18H11V16H13V18ZM22 18H20V6H22V18ZM15 13H13V15H11V11H15V13ZM17 11H15V8H17V11ZM9 10H7V8H9V10ZM15 8H9V6H15V8ZM6 6H4V4H6V6ZM20 6H18V4H20V6ZM18 4H6V2H18V4Z"
+    />
+  </svg>`,
   learn: svg`<svg
     width="1em"
     height="1em"

@@ -17,15 +17,6 @@ const iconReleaseNotes = html`<svg viewBox="0 0 24 24">
   <rect x="10" y="16" width="4" height="2" />
 </svg>`;
 
-const iconHelp = html`<svg viewBox="0 0 24 24">
-  <rect x="8" y="2" width="8" height="2" />
-  <rect x="6" y="4" width="2" height="4" />
-  <rect x="16" y="4" width="2" height="6" />
-  <rect x="12" y="10" width="4" height="2" />
-  <rect x="10" y="12" width="2" height="4" />
-  <rect x="10" y="18" width="2" height="2" />
-</svg>`;
-
 const iconAbout = html`<svg
   xmlns="http://www.w3.org/2000/svg"
   fill="currentColor"
@@ -70,7 +61,7 @@ export function renderAppNavigationDrawer(view, active) {
       <span class="drawer-badge">Beta</span>
     </a>
     <a class=${drawerItemClass(active === "help")} href="/help">
-      ${iconHelp}
+      ${ICONS.help}
       <span>Help</span>
     </a>
     <a
