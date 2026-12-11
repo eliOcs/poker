@@ -86,7 +86,7 @@ Start.
 | `data/<id>.ohh`          | Every hand at a table, appended as it finishes                  | Open format, append-only, one file per table. This is the system of record for play |
 | `data/<id>.ots`          | Tournament summaries                                            | Open format for results                                                             |
 | `data/<id>.game.json`    | A table's state between hands                                   | Restores live games after a restart; never the record of play                       |
-| `data/<id>.mtt.json`     | An MTT still in registration                                    | Restores it after a restart or eviction                                             |
+| `data/<id>.mtt.json`     | An MTT in registration or running, with its tables              | Restores it after a restart, or after eviction in registration                      |
 
 `DATA_DIR` sets the directory; production mounts it from a dedicated EBS volume
 (see [infrastructure](../../doc/infrastructure.md)).
@@ -116,12 +116,17 @@ parses the table with a schema that leaves out
 what a table between hands never holds. Saves load forward only: a rollback
 past a change to the save format refuses the saves written since. A running Sit & Go's
 profile results rank its players from its save. Signing a guest in moves its seats in the saves too, even in the middle of a hand.
-An MTT in registration is saved whole (`saved-tournament.js`) on every change
-to it and loaded from its save when it is next asked for, with its players'
-current names and avatars; its save goes when it starts. Finished MTTs are
-rebuilt from their OTS summary for viewing. Either kind leaves memory, a
-finished one with its tables, once nobody has watched it for the inactivity
-period (`mtt-eviction.js`). A running MTT is not restored after a restart.
+
+**Saved tournaments.** An MTT in registration or running is saved whole with
+its tables (`saved-tournament.js`): on every change in registration, when it
+starts, and at shutdown. Its tables are saved as they last stood between
+hands, when the tournament changes them, so a hand in progress is lost as at
+any other table. At startup every saved MTT comes back and a running one
+resumes its clock; one in registration is otherwise loaded when it is next
+asked for, with its players' current names and avatars. A finished MTT loses
+its save, as its OTS summary rebuilds it. A finished MTT, with its tables, and
+one in registration leave memory once nobody has watched them for the
+inactivity period (`mtt-eviction.js`); a running one stays, as its clock runs.
 
 ## Tournaments
 
@@ -145,9 +150,9 @@ they paid, rebuys included. One function projects it while play goes on
 (`rankTournamentField` in `poker/ranking.js`). A Sit & Go feeds it the table's
 seats. An MTT feeds it the tournament's entrants, because one table holds only
 part of the field. Running results come from live state: lobby standings and
-profiles read the same projection. A running MTT exists only in memory. Its
-hand histories cannot rebuild it. Once a tournament finishes, its OTS summary
-is the record. Chips brought to the table (`totalBuyIn`) only rank cash and bot
+profiles read the same projection. A running MTT lives in memory and in its
+save, as its hand histories cannot rebuild it. Once a tournament finishes, its
+OTS summary is the record. Chips brought to the table (`totalBuyIn`) only rank cash and bot
 tables.
 
 ## Lessons

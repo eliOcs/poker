@@ -267,6 +267,39 @@ describe("server app", () => {
     );
   });
 
+  it("saves a running tournament with its tables at shutdown and brings it back", async (t) => {
+    const errors = t.mock.method(console, "error", () => {});
+    await start();
+    const owner = signedUpCookie("owner");
+    const rival = signedUpCookie("rival");
+    const created = await request("/mtt", {
+      method: "POST",
+      cookie: owner,
+      body: {},
+    });
+    const { id } = await created.json();
+    await request(`/api/mtt/${id}/register`, { method: "POST", cookie: rival });
+    await request(`/api/mtt/${id}/start`, { method: "POST", cookie: owner });
+    const before = await (
+      await request(`/api/mtt/${id}`, { cookie: owner })
+    ).json();
+
+    app?.shutdown("SIGTERM");
+    await start();
+    const after = await (
+      await request(`/api/mtt/${id}`, { cookie: owner })
+    ).json();
+
+    assert.equal(
+      errors.mock.calls.some((call) =>
+        String(call.arguments[0]).includes("tournament save failed"),
+      ),
+      false,
+    );
+    assert.equal(after.status, "running");
+    assert.deepEqual(after.tables, before.tables);
+  });
+
   it("closes its connections and its server on shutdown", async () => {
     await start();
     const cookie = await guestCookie();

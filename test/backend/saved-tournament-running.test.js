@@ -1,0 +1,186 @@
+import { afterEach, beforeEach, describe, it } from "node:test";
+import assert from "node:assert/strict";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
+import { join } from "node:path";
+import * as PokerGame from "../../src/backend/poker/game-engine.js";
+import { HAND_COUNTDOWN_TICKS } from "../../src/backend/poker/game-constants.js";
+import { ticksToSeconds } from "../../src/shared/duration.js";
+import * as Seat from "../../src/backend/poker/seat.js";
+import { createMttContext, createUser } from "./mtt-test-context.js";
+import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
+import { setupPreflop, spectatorView } from "./poker/test-helpers.js";
+
+/**
+ * @typedef {import("../../src/backend/poker/game.js").MttGame} MttGame
+ */
+
+describe("saved running tournament", () => {
+  const ctx = createMttContext();
+  /** @type {string} */
+  let dataDir;
+
+  beforeEach(async () => {
+    dataDir = await createTempDataDir();
+    process.env.DATA_DIR = dataDir;
+    ctx.setup();
+  });
+
+  afterEach(async () => {
+    ctx.teardown();
+    restoreDataDir();
+    await rm(dataDir, { recursive: true, force: true });
+  });
+
+  /**
+   * @param {number} [players]
+   * @param {number} [tableSize]
+   */
+  function startTournament(players = 3, tableSize = 6) {
+    const tournamentId = ctx.manager.createTournament({
+      owner: createUser("owner", "Owner"),
+      buyIn: 500,
+      tableSize,
+      maxRebuys: 0,
+    });
+    for (let index = 2; index <= players; index += 1) {
+      ctx.manager.registerPlayer(tournamentId, createUser(`p${index}`));
+    }
+    ctx.manager.startTournament(tournamentId, "owner");
+    return tournamentId;
+  }
+
+  /** @param {string} tournamentId */
+  function lobby(tournamentId) {
+    return ctx.manager.findTournamentView(tournamentId, "owner");
+  }
+
+  /** @param {string} tournamentId */
+  function openTable(tournamentId) {
+    const table = lobby(tournamentId)?.tables.find(({ closed }) => !closed);
+    return /** @type {MttGame} */ (ctx.games.get(String(table?.tableId)));
+  }
+
+  /**
+   * Ends a hand at the table in which the player loses every chip.
+   * @param {MttGame} game
+   * @param {string} playerId
+   */
+  function bust(game, playerId) {
+    const seat = game.seats.find((s) => !s.empty && s.player.id === playerId);
+    assert.ok(seat && !seat.empty);
+    seat.stack = 0;
+    Seat.sitOut(seat);
+    ctx.manager.handleHandFinalized(game);
+  }
+
+  /**
+   * What a table holds, leaving out who is connected and the countdown to its
+   * next hand, which a restart starts over.
+   * @param {MttGame} game
+   */
+  function tableState(game) {
+    const { handNumber, hand, seats } = spectatorView(game);
+    return {
+      handNumber,
+      phase: hand.phase,
+      seats: seats.map((seat) =>
+        seat.empty ? null : { id: seat.player.id, stack: seat.stack },
+      ),
+    };
+  }
+
+  it("brings back a running tournament with its tables as they stood, and runs its clock on", () => {
+    const tournamentId = startTournament();
+    const before = lobby(tournamentId);
+    const tableBefore = tableState(openTable(tournamentId));
+
+    ctx.restart();
+
+    assert.deepEqual(lobby(tournamentId), before);
+    assert.deepEqual(tableState(openTable(tournamentId)), tableBefore);
+    ctx.runningClocks.at(-1)?.();
+    assert.equal(
+      lobby(tournamentId)?.timeToNextLevel,
+      Number(before?.timeToNextLevel) - 1,
+    );
+  });
+
+  it("brings back its players and tables as a hand in progress at shutdown found them", () => {
+    const tournamentId = startTournament(3, 2);
+    bust(openTable(tournamentId), "p2");
+    const before = lobby(tournamentId);
+    const finalTable = openTable(tournamentId);
+    const tableBefore = tableState(finalTable);
+    setupPreflop(finalTable);
+
+    ctx.manager.close();
+    ctx.restart();
+
+    assert.deepEqual(lobby(tournamentId), before);
+    assert.deepEqual(tableState(openTable(tournamentId)), tableBefore);
+  });
+
+  it("counts down to the next hand at a table shut down in a hand it dealt on its own", () => {
+    const tournamentId = startTournament();
+    const table = openTable(tournamentId);
+    table.pendingHandHistory = [{ potAmount: 0, awards: [] }];
+    PokerGame.startHandAfterCountdown(table, (message) => {
+      if (message.type === "handEnded") ctx.manager.handleHandFinalized(table);
+      return { recipients: 0, maxPayloadBytes: 0 };
+    });
+
+    ctx.manager.close();
+    ctx.restart();
+
+    assert.equal(
+      spectatorView(openTable(tournamentId)).countdown,
+      ticksToSeconds(HAND_COUNTDOWN_TICKS),
+    );
+  });
+
+  it("drops its save once it finishes", () => {
+    const tournamentId = startTournament(2);
+
+    bust(openTable(tournamentId), "p2");
+
+    assert.equal(lobby(tournamentId)?.status, "finished");
+    assert.equal(existsSync(join(dataDir, `${tournamentId}.mtt.json`)), false);
+  });
+
+  /**
+   * @param {string} tournamentId
+   * @param {(saved: any) => void} change
+   */
+  function changeSave(tournamentId, change) {
+    const path = join(dataDir, `${tournamentId}.mtt.json`);
+    const saved = JSON.parse(readFileSync(path, "utf8"));
+    change(saved);
+    writeFileSync(path, JSON.stringify(saved));
+  }
+
+  for (const [problem, change] of [
+    ["misses a table", (saved) => (saved.games = [])],
+    [
+      "holds another tournament's table",
+      (saved) => (saved.games[0].tournamentId = "other"),
+    ],
+    [
+      "is past the end of its blind schedule",
+      (saved) => (saved.tournament.level = 99),
+    ],
+  ]) {
+    it(`refuses a save that ${problem}, and logs it`, (t) => {
+      const errors = t.mock.method(console, "error", () => {});
+      const tournamentId = startTournament();
+
+      ctx.restart(() => changeSave(tournamentId, change));
+
+      assert.equal(lobby(tournamentId), undefined);
+      assert.match(
+        String(errors.mock.calls[0]?.arguments[0]),
+        /saved tournament refused/,
+      );
+    });
+  }
+});

@@ -43,8 +43,9 @@ import {
 } from "./mtt-rebuy-clock.js";
 import { createInactiveTournamentEvictor } from "./mtt-eviction.js";
 import {
-  deleteSavedTournament,
+  listSavedTournamentIds,
   loadSavedTournament,
+  rememberTables,
   saveTournament,
 } from "./saved-tournament.js";
 
@@ -203,9 +204,19 @@ export function createMttManager({
    * @returns {ManagedTournament | undefined}
    */
   function findTournament(tournamentId) {
-    const tournament =
-      tournaments.get(tournamentId) ?? loadSavedTournament(tournamentId);
-    if (tournament) tournaments.set(tournamentId, tournament);
+    const inMemory = tournaments.get(tournamentId);
+    if (inMemory) return inMemory;
+    const saved = loadSavedTournament(tournamentId);
+    if (!saved) return undefined;
+    const { tournament } = saved;
+    tournaments.set(tournamentId, tournament);
+    for (const game of saved.games) games.set(game.id, game);
+    if (tournament.status === "running") {
+      startTicking(tournament);
+      reconcileTournament(tournament, new Set(), {
+        broadcastAllOpenTables: true,
+      });
+    }
     return tournament;
   }
 
@@ -349,6 +360,7 @@ export function createMttManager({
       /** @type {import('./mtt-seating.js').SeatedEntrant} */ (contenders[0]),
     );
     stopTicking(tournament);
+    saveTournament(tournament, games);
     for (const table of tournament.tables) {
       changedTableIds.add(table.tableId);
     }
@@ -414,11 +426,23 @@ export function createMttManager({
   }
 
   /**
+   * Brings the tables in line with the tournament, then remembers them as
+   * they now stand for its next save.
    * @param {ManagedTournament} tournament
    * @param {Set<string>} changedTableIds
    * @param {{ broadcastAllOpenTables?: boolean, detectWinner?: boolean }} [options]
    */
-  function reconcileTournament(
+  function reconcileTournament(tournament, changedTableIds, options) {
+    coordinateAndSync(tournament, changedTableIds, options);
+    rememberTables(tournament, games);
+  }
+
+  /**
+   * @param {ManagedTournament} tournament
+   * @param {Set<string>} changedTableIds
+   * @param {{ broadcastAllOpenTables?: boolean, detectWinner?: boolean }} [options]
+   */
+  function coordinateAndSync(
     tournament,
     changedTableIds,
     { broadcastAllOpenTables = false, detectWinner = true } = {},
@@ -499,7 +523,7 @@ export function createMttManager({
         broadcastAllOpenTables: true,
       });
     } else {
-      saveTournament(tournament);
+      saveTournament(tournament, games);
       broadcastTournamentState(tournament.id);
     }
     return buildTournamentView(tournament, games, user.id);
@@ -556,7 +580,9 @@ export function createMttManager({
       }
 
       tournament.name = normalizeTournamentName(name);
-      if (tournament.status === "registration") saveTournament(tournament);
+      if (tournament.status === "registration") {
+        saveTournament(tournament, games);
+      }
       for (const table of tournament.tables) {
         const game = /** @type {Game} */ (games.get(table.tableId));
         /** @type {NonNullable<Game["tournament"]>} */ (game.tournament).name =
@@ -587,7 +613,7 @@ export function createMttManager({
 
       tournament.entrants.delete(playerId);
       recalculateMttSchedule(tournament);
-      saveTournament(tournament);
+      saveTournament(tournament, games);
       broadcastTournamentState(tournament.id);
       return buildTournamentView(tournament, games, actorId);
     },
@@ -610,7 +636,6 @@ export function createMttManager({
       }
 
       tournament.status = "running";
-      deleteSavedTournament(tournament.id);
       tournament.entryPeriodOpen = tournament.entryPeriodLevels > 0;
       tournament.startedAt = now();
       const createdTableIds = createStartingTables(
@@ -619,6 +644,7 @@ export function createMttManager({
         ensureTableTick,
       );
       startTicking(tournament);
+      saveTournament(tournament, games);
       broadcastTables(tournament, createdTableIds);
       return buildTournamentView(tournament, games, actorId);
     },
@@ -736,9 +762,18 @@ export function createMttManager({
       });
     },
 
+    /** Brings back the tournaments saved before the server last stopped. */
+    restoreSavedTournaments() {
+      for (const tournamentId of listSavedTournamentIds()) {
+        findTournament(tournamentId);
+      }
+    },
+
+    /** Stops the tournaments' clocks and saves them as they stand. */
     close() {
       for (const tournament of tournaments.values()) {
         stopTicking(tournament);
+        saveTournament(tournament, games);
       }
     },
   };

@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import * as z from "zod";
 import { getDataDir } from "./poker/hand-history/io.js";
 import {
@@ -8,11 +8,17 @@ import {
 import {
   Blinds,
   BreakPhase,
+  blindScheduleReachesLevel,
+  blindScheduleRefusal,
   cents,
   count,
+  isBetweenHands,
+  parseSavedTable,
   replaceSave,
+  snapshotTable,
   tickCount,
 } from "./poker/saved-game.js";
+import { seatIndex } from "./poker/seat-index.js";
 import { minutes, ticks } from "../shared/duration.js";
 import * as Tournament from "../shared/tournament.js";
 import * as Store from "./store.js";
@@ -21,31 +27,61 @@ import * as logger from "./logger.js";
 
 /**
  * @typedef {import('./mtt.js').ManagedTournament} ManagedTournament
+ * @typedef {import('./poker/game.js').Game} Game
+ * @typedef {{ tournament: ManagedTournament, games: Game[] }} SavedTournament
  */
 
 /** Raise it when a saved tournament no longer fits the code that loads it. */
 const SAVED_TOURNAMENT_VERSION = 1;
 
-const SavedEntrant = z.object({
-  playerId: z.string().min(1),
-  name: z.string().optional(),
-  avatarRevision: z.string().optional(),
-  state: z.object({ status: z.literal("registered") }),
-  stack: cents,
-  handsPlayed: count,
-  rebuysUsed: count,
-  registrationOrder: count,
+const SUFFIX = ".mtt.json";
+
+const RegisteredState = z.object({ status: z.literal("registered") });
+
+/** A finished tournament is not saved: its summary holds it. */
+const EntrantState = z.discriminatedUnion("status", [
+  RegisteredState,
+  z.object({
+    status: z.literal("seated"),
+    tableId: z.string().min(1),
+    seatIndex: z.int().min(0).transform(seatIndex),
+  }),
+  z.object({
+    status: z.literal("eliminated"),
+    finishPosition: z.int().min(1),
+  }),
+]);
+
+/** @param {z.ZodType<import('./mtt.js').EntrantState>} state */
+const entrants = (state) =>
+  z
+    .array(
+      z.object({
+        playerId: z.string().min(1),
+        name: z.string().optional(),
+        avatarRevision: z.string().optional(),
+        state,
+        stack: cents,
+        handsPlayed: count,
+        rebuysUsed: count,
+        registrationOrder: count,
+      }),
+    )
+    .transform(
+      (list) => new Map(list.map((entrant) => [entrant.playerId, entrant])),
+    );
+
+const SavedManagedTable = z.object({
+  tableId: z.string().min(1),
+  tableName: z.string(),
+  createdOrder: count,
+  createdAt: UtcTimestamp,
+  closedAt: UtcTimestamp.optional(),
 });
 
-/**
- * A tournament as its save holds it: still in registration, so without
- * tables or a clock.
- * @type {z.ZodType<ManagedTournament>}
- */
-const SavedTournament = z.object({
+const tournamentFields = {
   id: z.string().min(1),
   name: z.string(),
-  status: z.literal("registration"),
   ownerId: z.string().min(1),
   ownerName: z.string().optional(),
   buyIn: cents,
@@ -67,19 +103,43 @@ const SavedTournament = z.object({
   breakDurationTicks: tickCount,
   durationMinutes: z.number().positive().transform(minutes),
   createdAt: UtcTimestamp,
-  entrants: z
-    .array(SavedEntrant)
-    .transform(
-      (entrants) =>
-        new Map(entrants.map((entrant) => [entrant.playerId, entrant])),
-    ),
-  tables: z.tuple([]),
   nextRegistrationOrder: count,
-});
+};
+
+/**
+ * A tournament as its save holds it: in registration, with only registered
+ * players and no tables yet, or running.
+ * @type {z.ZodType<ManagedTournament>}
+ */
+const SavedManagedTournament = z
+  .discriminatedUnion("status", [
+    z.object({
+      ...tournamentFields,
+      status: z.literal("registration"),
+      entrants: entrants(RegisteredState),
+      tables: z.tuple([]),
+    }),
+    z.object({
+      ...tournamentFields,
+      status: z.literal("running"),
+      startedAt: UtcTimestamp,
+      entrants: entrants(EntrantState),
+      tables: z.array(SavedManagedTable).min(1),
+    }),
+  ])
+  .refine(blindScheduleReachesLevel, blindScheduleRefusal);
+
+/**
+ * Each table of a running tournament as it last stood between hands. A
+ * table in the middle of a hand keeps the snapshot from before it, so a
+ * restart loses that hand, as it does at any other table.
+ * @type {Map<string, Game>}
+ */
+const tableSnapshots = new Map();
 
 /** @param {string} tournamentId */
 function savedTournamentPath(tournamentId) {
-  return `${getDataDir()}/${tournamentId}.mtt.json`;
+  return `${getDataDir()}/${tournamentId}${SUFFIX}`;
 }
 
 /**
@@ -99,31 +159,51 @@ function changeSave(tournamentId, change) {
 }
 
 /**
- * Saves a tournament in registration, which lives only in memory otherwise.
+ * Takes a snapshot of each of a running tournament's tables that is between
+ * hands. A table changes only while it is between hands, and a tournament
+ * that changes it then remembers it before it deals again.
  * @param {ManagedTournament} tournament
+ * @param {Map<string, Game>} games
  */
-export function saveTournament(tournament) {
+export function rememberTables(tournament, games) {
+  if (tournament.status !== "running") return;
+  for (const { tableId } of tournament.tables) {
+    const game = /** @type {Game} */ (games.get(tableId));
+    if (isBetweenHands(game)) tableSnapshots.set(tableId, snapshotTable(game));
+  }
+}
+
+/**
+ * Saves a tournament in registration or running with its tables, which
+ * live only in memory otherwise. A finished one loses its save: its summary
+ * holds it.
+ * @param {ManagedTournament} tournament
+ * @param {Map<string, Game>} games
+ */
+export function saveTournament(tournament, games) {
+  if (tournament.status === "finished") {
+    for (const { tableId } of tournament.tables) tableSnapshots.delete(tableId);
+    changeSave(tournament.id, (filePath) => {
+      rmSync(filePath, { force: true });
+    });
+    return;
+  }
   changeSave(tournament.id, (filePath) => {
-    replaceSave(
-      filePath,
-      JSON.stringify({
+    rememberTables(tournament, games);
+    const snapshot = JSON.stringify(
+      {
         version: SAVED_TOURNAMENT_VERSION,
         tournament: {
           ...tournament,
           entrants: [...tournament.entrants.values()],
         },
-      }),
+        games: tournament.tables.map(({ tableId }) =>
+          tableSnapshots.get(tableId),
+        ),
+      },
+      (key, value) => (key === "tickTimer" ? undefined : value),
     );
-  });
-}
-
-/**
- * A started tournament no longer fits its save.
- * @param {string} tournamentId
- */
-export function deleteSavedTournament(tournamentId) {
-  changeSave(tournamentId, (filePath) => {
-    rmSync(filePath, { force: true });
+    replaceSave(filePath, snapshot);
   });
 }
 
@@ -142,7 +222,7 @@ function showPlayersAsTheyAre(tournament) {
 
 /**
  * @param {string} tournamentId
- * @returns {ManagedTournament | undefined}
+ * @returns {SavedTournament | undefined}
  */
 function readSavedTournament(tournamentId) {
   const filePath = savedTournamentPath(tournamentId);
@@ -156,25 +236,42 @@ function readSavedTournament(tournamentId) {
       `saved tournament ${tournamentId} does not fit this version`,
     );
   }
-  return parseFileValue(
-    SavedTournament,
+  const label = `saved tournament ${tournamentId}`;
+  const tournament = parseFileValue(
+    SavedManagedTournament,
     saved.tournament,
-    `saved tournament ${tournamentId}`,
+    label,
   );
+  // Saves of tournaments in registration were first written without tables.
+  const games = z
+    .array(z.unknown())
+    .default([])
+    .parse(saved.games)
+    .map((game) => parseSavedTable(game, label));
+  if (
+    games.map(({ id }) => id).join() !==
+      tournament.tables.map(({ tableId }) => tableId).join() ||
+    games.some(
+      (game) => game.kind !== "mtt" || game.tournamentId !== tournamentId,
+    )
+  ) {
+    throw new Error(`${label} does not hold its tables`);
+  }
+  return { tournament, games };
 }
 
 /**
- * The tournament as it was last saved, with its players as they are now.
- * A save it refuses is logged, and the tournament stays closed.
+ * The tournament as it was last saved, with its tables, and its players as
+ * they are now. A save it refuses is logged, and the tournament stays closed.
  * @param {string} tournamentId
- * @returns {ManagedTournament | undefined}
+ * @returns {SavedTournament | undefined}
  */
 export function loadSavedTournament(tournamentId) {
   try {
-    const tournament = readSavedTournament(tournamentId);
-    if (!tournament) return;
-    showPlayersAsTheyAre(tournament);
-    return tournament;
+    const saved = readSavedTournament(tournamentId);
+    if (!saved) return;
+    showPlayersAsTheyAre(saved.tournament);
+    return saved;
   } catch (err) {
     logger.error("saved tournament refused", {
       tournament: { id: tournamentId },
@@ -182,4 +279,11 @@ export function loadSavedTournament(tournamentId) {
     });
     return undefined;
   }
+}
+
+/** The ids of the tournaments saved in the data directory. */
+export function listSavedTournamentIds() {
+  return readdirSync(getDataDir())
+    .filter((name) => name.endsWith(SUFFIX))
+    .map((name) => name.slice(0, -SUFFIX.length));
 }

@@ -132,14 +132,14 @@ const tournamentFields = {
 /**
  * @param {{ blindLevels: { level: number }[], level: number }} tournament
  */
-function blindScheduleReachesLevel({ blindLevels, level }) {
+export function blindScheduleReachesLevel({ blindLevels, level }) {
   return (
     blindLevels.every((blinds, i) => blinds.level === i + 1) &&
     level <= blindLevels.length
   );
 }
 
-const blindScheduleRefusal = {
+export const blindScheduleRefusal = {
   message: "the blind schedule does not count up to the current level",
   path: ["level"],
 };
@@ -163,9 +163,30 @@ const SitAndGoState = z
     }),
   );
 
+const MttState = z
+  .object({
+    ...tournamentFields,
+    kind: z.literal("mtt"),
+    breakPhase: BreakPhase,
+    lastRebuyLevel: unset(z.int().min(1)),
+  })
+  .refine(blindScheduleReachesLevel, blindScheduleRefusal);
+
 const ActionClock = z.object({
   waitTicks: tickCount,
   countdownTicks: tickCount,
+});
+
+/** Busted MTT players still choosing whether to re-enter. */
+const RebuyDecision = z.object({
+  entries: z.array(
+    z.object({
+      playerId: z.string().min(1),
+      seatIndex: SeatIndex,
+      resolution: z.literal(["rebuy", "leave"]).optional(),
+    }),
+  ),
+  clock: ActionClock,
 });
 
 const gameFields = {
@@ -185,13 +206,12 @@ const gameFields = {
     lastRaiseSize: cents,
   }),
   handNumber: count,
-  startingNextHand: z.boolean().optional(),
   actionClock: ActionClock,
 };
 
 /**
  * A table as its save holds it: between hands, so without the state of a
- * hand being played. A running MTT is not restored, so it has no save.
+ * hand being played.
  * @type {z.ZodType<Game>}
  */
 const SavedGame = z
@@ -201,6 +221,13 @@ const SavedGame = z
       ...gameFields,
       kind: z.literal("sitngo"),
       tournament: SitAndGoState,
+    }),
+    z.object({
+      ...gameFields,
+      kind: z.literal("mtt"),
+      tournamentId: z.string().min(1),
+      tournament: MttState,
+      pendingRebuyDecision: RebuyDecision.optional(),
     }),
   ])
   .refine(({ button, seats }) => button < seats.length, {
@@ -218,7 +245,7 @@ function savedGamePath(gameId) {
  * waits to be recorded.
  * @param {Game} game
  */
-function isBetweenHands(game) {
+export function isBetweenHands(game) {
   return game.hand.phase === "waiting" && game.pendingHandHistory === undefined;
 }
 
@@ -228,7 +255,7 @@ function isBetweenHands(game) {
  * @param {Game} game
  * @returns {Game}
  */
-function snapshotTable(game) {
+export function snapshotTable(game) {
   const copy = /** @type {Game} */ (
     JSON.parse(
       JSON.stringify(game, (key, value) =>
@@ -237,6 +264,8 @@ function snapshotTable(game) {
     )
   );
   delete copy.countdown;
+  // Nor is the start of the hand an MTT deals as the one before ends.
+  delete copy.startingNextHand;
   clearTable(copy);
   copy.deck = [];
   for (const seat of copy.seats) {
@@ -260,7 +289,7 @@ export function replaceSave(filePath, snapshot) {
 }
 
 /**
- * A running MTT is not restored, so its tables have no save.
+ * An MTT table is saved with its tournament instead.
  * @param {Game} game
  */
 export function saveGame(game) {
@@ -309,6 +338,18 @@ function disconnectPlayers(game) {
   for (const seat of game.seats) {
     if (!seat.empty) seat.disconnected = !seat.player.bot;
   }
+}
+
+/**
+ * A table its tournament's save holds, with nobody connected to it yet.
+ * @param {unknown} value
+ * @param {string} label
+ * @returns {Game}
+ */
+export function parseSavedTable(value, label) {
+  const game = parseFileValue(SavedGame, value, label);
+  disconnectPlayers(game);
+  return game;
 }
 
 /**

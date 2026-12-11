@@ -77,8 +77,8 @@ stopping the old one, but the app keeps live tables in memory and saves them at
 shutdown, so two processes must never hold the same tables. The
 `.kamal/hooks/pre-app-boot` hook stops the running app first, on every deploy,
 rollback and `kamal app boot`, and players reconnect a few seconds later. What
-a shutdown saves, and what it loses (a hand in progress, a running MTT), is in
-the [backend README](../src/backend/README.md). If the new version fails to
+a shutdown saves, and what it loses (a hand in progress), is in the
+[backend README](../src/backend/README.md). If the new version fails to
 boot, the site stays down until `kamal rollback VERSION`.
 
 `.kamal/secrets` fetches a registry password with `aws ecr get-login-password`.

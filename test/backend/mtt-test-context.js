@@ -126,6 +126,8 @@ export function createMttContext() {
     /** @type {import("../../src/backend/mtt-seating.js").PlayerMovedEvent[]} */
     playerMoves: [],
     tickCount: 0,
+    /** @type {Function[]} the ticks of the intervals the manager set */
+    runningClocks: [],
     setup() {
       Store._reset();
       Store.initialize(":memory:");
@@ -134,15 +136,19 @@ export function createMttContext() {
       ctx.tournamentBroadcasts = [];
       ctx.playerMoves = [];
       ctx.tickCount = 0;
+      ctx.runningClocks = [];
       ctx.manager = createManager();
     },
     /**
      * Starts a new manager as a server that crashed would, from what the
      * tournaments saved as they changed.
+     * @param {() => void} [whileStopped]
      */
-    restart() {
+    restart(whileStopped = () => {}) {
+      whileStopped();
       ctx.games = new Map();
       ctx.manager = createManager();
+      ctx.manager.restoreSavedTournaments();
     },
     teardown() {
       ctx.manager.close();
@@ -161,7 +167,10 @@ export function createMttContext() {
       ensureTableTick: () => {},
       now: () =>
         `2026-03-14T00:00:${String(ctx.tickCount++).padStart(2, "0")}.000Z`,
-      setIntervalFn: () => ({ unref() {} }),
+      setIntervalFn: (tick) => {
+        ctx.runningClocks.push(tick);
+        return { unref() {} };
+      },
       clearIntervalFn: () => {},
     });
   }

@@ -184,6 +184,7 @@ export function createServerApp(env) {
   });
 
   Store.initialize();
+  mttManager.restoreSavedTournaments();
   const guestCleanupTimer = startGuestCleanup(users);
   const evictInactiveGames = createInactiveGameEvictor();
   const evictionTimer = setInterval(() => {
@@ -206,12 +207,13 @@ export function createServerApp(env) {
         ws.close(1001, "Server shutting down");
       }
       clientConnections.clear();
+      // A tournament saves its tables with it, so before they go.
+      mttManager.close();
       for (const game of games.values()) {
         PokerGame.stopGameTick(game);
         saveLeavingMemory(game);
       }
       games.clear();
-      mttManager.close();
       botEngine.close();
       Store.close();
       logger.info("shutdown complete");

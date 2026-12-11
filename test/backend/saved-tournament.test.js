@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import * as Store from "../../src/backend/store.js";
@@ -71,14 +71,17 @@ describe("saved tournament", () => {
     assert.equal(lobby(tournamentId)?.tables.length, 1);
   });
 
-  it("does not bring back a started tournament as one still in registration", () => {
+  it("brings back a tournament in registration saved before saves held tables", async () => {
     const tournamentId = createTournament();
-    ctx.manager.registerPlayer(tournamentId, createUser("p2", "Bob"));
-    ctx.manager.startTournament(tournamentId, "owner");
+    const before = lobby(tournamentId);
+    const path = join(dataDir, `${tournamentId}.mtt.json`);
+    const save = JSON.parse(await readFile(path, "utf8"));
+    delete save.games;
+    await writeFile(path, JSON.stringify(save));
 
     ctx.restart();
 
-    assert.equal(lobby(tournamentId), undefined);
+    assert.deepEqual(lobby(tournamentId), before);
   });
 
   it("shows its players with the names and avatars they have now", () => {
