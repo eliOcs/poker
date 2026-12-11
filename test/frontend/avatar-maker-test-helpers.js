@@ -1,5 +1,5 @@
 import { drawSpritePart } from "../../src/frontend/avatar-sprites.js";
-import { AVATAR_SPRITE_SIZE } from "../../src/frontend/avatar-sprite-data.js";
+import { AVATAR_SPRITE_SIZE } from "../../src/shared/avatar-sprite-data.js";
 
 const BEARD_TYPES = new Set(["neckbeard", "beard", "beardCurly"]);
 

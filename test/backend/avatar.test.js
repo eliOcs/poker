@@ -16,7 +16,7 @@ import {
   getAvatarRevision,
   getUserAvatarRevision,
 } from "../../src/backend/avatar.js";
-import { AVATAR_SPRITE_PARTS } from "../../src/frontend/avatar-sprite-data.js";
+import { AVATAR_SPRITE_PARTS } from "../../src/shared/avatar-sprite-data.js";
 
 describe("avatar configuration", () => {
   it("canonicalizes legacy configurations and normalizes colors", () => {

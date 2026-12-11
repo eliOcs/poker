@@ -21,7 +21,7 @@ import {
 import { configureAvatarMaker } from "./avatar-maker-controller.js";
 import { loadAllAvatarSprites } from "./avatar-sprite-loader.js";
 import { ICONS } from "./icons.js";
-import { COLORABLE_EYE_TYPES } from "./avatar-sprite-data.js";
+import { COLORABLE_EYE_TYPES } from "../shared/avatar-sprite-data.js";
 import { AVATAR_TYPES } from "../shared/avatar.js";
 
 /**

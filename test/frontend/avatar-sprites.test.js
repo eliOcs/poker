@@ -4,7 +4,7 @@ import {
   AVATAR_SPRITE_PARTS,
   AVATAR_SPRITE_SIZE,
   PART_ADJUSTMENTS,
-} from "../../src/frontend/avatar-sprite-data.js";
+} from "../../src/shared/avatar-sprite-data.js";
 import { loadAllAvatarSprites } from "../../src/frontend/avatar-sprite-loader.js";
 import { drawSpritePart } from "../../src/frontend/avatar-sprites.js";
 import { getAlphaMask } from "./avatar-maker-test-helpers.js";

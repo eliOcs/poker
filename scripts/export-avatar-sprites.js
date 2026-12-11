@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import {
   AVATAR_SPRITE_PARTS,
   AVATAR_SPRITE_SIZE,
-} from "../src/frontend/avatar-sprite-data.js";
+} from "../src/shared/avatar-sprite-data.js";
 
 const projectRoot = fileURLToPath(new URL("../", import.meta.url));
 const source = process.argv[2] ?? `${projectRoot}poker-avatars.xcf`;

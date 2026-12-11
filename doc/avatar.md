@@ -15,7 +15,7 @@ reads, rejects unknown keys and values, normalizes colors, orders fields, and
 defaults an omitted schema version to the current one. Everything past that point trusts the
 configuration, including the browser, which draws what the server sends
 without checking it again. Adding a style means changing the styles and the
-sprite mapping (`src/frontend/avatar-sprite-data.js`) together.
+sprite mapping (`src/shared/avatar-sprite-data.js`) together.
 
 ## Storage and delivery
 

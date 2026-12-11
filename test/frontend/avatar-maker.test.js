@@ -1,7 +1,7 @@
 import { fixture, expect, html, oneEvent } from "@open-wc/testing";
 import "../../src/frontend/avatar-maker.js";
 import { loadAllAvatarSprites } from "../../src/frontend/avatar-sprite-loader.js";
-import { AVATAR_SPRITE_SIZE } from "../../src/frontend/avatar-sprite-data.js";
+import { AVATAR_SPRITE_SIZE } from "../../src/shared/avatar-sprite-data.js";
 import {
   eyeSpriteRenderingMatchesSource,
   getOpaqueCenter,

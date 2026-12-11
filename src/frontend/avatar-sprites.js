@@ -3,7 +3,7 @@ import {
   AVATAR_SPRITE_SIZE,
   PART_ADJUSTMENTS,
   findSpriteStyle,
-} from "./avatar-sprite-data.js";
+} from "../shared/avatar-sprite-data.js";
 import {
   drawOvalFacePartPreview,
   getAlphaBounds,
@@ -13,12 +13,12 @@ import { getAvatarSpriteImage } from "./avatar-sprite-loader.js";
 /**
  * @typedef {import('../shared/avatar.js').AvatarConfiguration} AvatarConfiguration
  * @typedef {import('../shared/avatar.js').AvatarPartId} AvatarPartId
- * @typedef {import('./avatar-sprite-data.js').SpriteStyle} SpriteStyle
- * @typedef {import('./avatar-sprite-data.js').PartAdjustment} PartAdjustment
- * @typedef {import('./avatar-sprite-data.js').SingleAdjustment} SingleAdjustment
- * @typedef {import('./avatar-sprite-data.js').PairedAdjustment} PairedAdjustment
- * @typedef {import('./avatar-sprite-data.js').SourcePositionedAdjustment} SourcePositionedAdjustment
- * @typedef {import('./avatar-sprite-loader.js').SpriteDirection} SpriteDirection
+ * @typedef {import('../shared/avatar-sprite-data.js').SpriteStyle} SpriteStyle
+ * @typedef {import('../shared/avatar-sprite-data.js').PartAdjustment} PartAdjustment
+ * @typedef {import('../shared/avatar-sprite-data.js').SingleAdjustment} SingleAdjustment
+ * @typedef {import('../shared/avatar-sprite-data.js').PairedAdjustment} PairedAdjustment
+ * @typedef {import('../shared/avatar-sprite-data.js').SourcePositionedAdjustment} SourcePositionedAdjustment
+ * @typedef {import('../shared/avatar-sprite-files.js').SpriteDirection} SpriteDirection
  * @typedef {import('./avatar-sprite-preview.js').Bounds} Bounds
  * @typedef {{ type: string, position: number, size: number, horizontalPosition?: number, spacing?: number, rotation?: number }} AdjustablePart
  */
@@ -352,7 +352,12 @@ function getSpriteLayerImages(partId, type, role, direction = 0) {
       : [direction]
     : [0];
   return directions.map((imageDirection) => ({
-    image: getAvatarSpriteImage(partId, type, role, imageDirection),
+    image: getAvatarSpriteImage({
+      partId,
+      type,
+      role,
+      direction: imageDirection,
+    }),
     cropDirection: part.splitHorizontally ? 0 : direction,
   }));
 }

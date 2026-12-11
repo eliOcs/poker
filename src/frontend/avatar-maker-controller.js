@@ -1,4 +1,4 @@
-import { AVATAR_SPRITE_SIZE } from "./avatar-sprite-data.js";
+import { AVATAR_SPRITE_SIZE } from "../shared/avatar-sprite-data.js";
 
 const MOBILE_AVATAR_QUERY = "(width < 700px)";
 const DESKTOP_AVATAR_CANVAS_SIZE = AVATAR_SPRITE_SIZE * 3;

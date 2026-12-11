@@ -1,5 +1,5 @@
 import { html, LitElement } from "lit";
-import { AVATAR_SPRITE_SIZE } from "./avatar-sprite-data.js";
+import { AVATAR_SPRITE_SIZE } from "../shared/avatar-sprite-data.js";
 import { drawAvatar } from "./avatar-drawing.js";
 import { loadPlayerAvatar } from "./avatar-loader.js";
 import { loadAvatarSprites } from "./avatar-sprite-loader.js";

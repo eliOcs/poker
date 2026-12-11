@@ -1,4 +1,4 @@
-import { AVATAR_SPRITE_SIZE } from "./avatar-sprite-data.js";
+import { AVATAR_SPRITE_SIZE } from "../shared/avatar-sprite-data.js";
 import { drawSpriteAvatar, drawSpritePartPreview } from "./avatar-sprites.js";
 import { drawPixelated } from "./canvas-pixel-renderer.js";
 

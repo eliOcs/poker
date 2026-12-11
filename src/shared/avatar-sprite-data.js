@@ -1,5 +1,5 @@
 /**
- * @typedef {import('../shared/avatar.js').AvatarPartId} AvatarPartId
+ * @typedef {import('./avatar.js').AvatarPartId} AvatarPartId
  * @typedef {"details" | "skin" | "contour" | "color" | "sclera" | "iris" | "tongue" | "teeth" | "background" | "foreground"} SpriteLayerRole
  */
 
@@ -52,7 +52,7 @@
  * }} PartLayers
  * @typedef {{
  *   [Part in AvatarPartId]: SpritePart<
- *     (typeof import('../shared/avatar.js').AVATAR_TYPES)[Part][number],
+ *     (typeof import('./avatar.js').AVATAR_TYPES)[Part][number],
  *     SpriteStyle<PartLayers[Part]>
  *   >
  * }} SpriteParts
