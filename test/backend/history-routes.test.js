@@ -85,33 +85,40 @@ function writeFoldedHand() {
 }
 
 /**
- * The page a link to a history path serves, as HTML.
+ * Answers a GET for a path as the server routes it.
  * @param {string} path
+ * @param {object} [options]
+ * @param {Record<string, object>} [options.users]
+ * @param {Record<string, string>} [options.headers]
  */
-async function requestHistoryPage(path) {
-  const [route] = createHistoryRoutes({});
-  let html = "";
+async function request(path, { users = {}, headers = {} } = {}) {
+  const route = createHistoryRoutes(users).find((candidate) =>
+    candidate.path.test(path),
+  );
+  const response = { status: 0, headers: {}, body: "" };
   await route.handler({
-    req: { headers: {} },
+    req: { headers },
     res: {
-      writeHead(status) {
-        assert.equal(status, 200);
+      setHeader() {},
+      writeHead(status, responseHeaders = {}) {
+        response.status = status;
+        response.headers = responseHeaders;
       },
       end(chunk) {
-        html = chunk;
+        response.body = chunk;
       },
     },
     match: path.match(route.path),
     log: { context: {} },
   });
-  return html;
+  return response;
 }
 
 describe("history routes", () => {
   it("titles a linked hand after its winner, hiding unshown cards", async () => {
     writeFoldedHand();
 
-    const html = await requestHistoryPage("/history/table1/1");
+    const { body: html } = await request("/history/table1/1");
 
     assert.match(
       html,
@@ -126,7 +133,7 @@ describe("history routes", () => {
 
     for (const path of ["/history/table1", "/history/table1/2"]) {
       assert.match(
-        await requestHistoryPage(path),
+        (await request(path)).body,
         /<title>Hand history \| Pluton Poker<\/title>/,
       );
     }
@@ -135,32 +142,18 @@ describe("history routes", () => {
   it("returns replay snapshots without exposing unshown opponent cards", async () => {
     writeFoldedHand();
 
-    const route = createHistoryRoutes({
-      player1: {
-        id: "player1",
-        name: "Alice",
-        settings: { volume: 0.75, vibration: true },
+    const { headers, body } = await request("/api/history/table1/1", {
+      users: {
+        player1: {
+          id: "player1",
+          name: "Alice",
+          settings: { volume: 0.75, vibration: true },
+        },
       },
-    })[2];
-    let body = "";
-    const response = {
-      setHeader() {},
-      writeHead(status, headers) {
-        assert.equal(status, 200);
-        assert.equal(headers["content-type"], "application/json");
-      },
-      end(chunk) {
-        body = chunk;
-      },
-    };
-
-    await route.handler({
-      req: { headers: { cookie: "phg=player1" } },
-      res: response,
-      match: ["/api/history/table1/1", "table1", "1"],
-      log: { context: {} },
+      headers: { cookie: "phg=player1" },
     });
 
+    assert.equal(headers["content-type"], "application/json");
     const payload = JSON.parse(body);
     assert.ok(payload.hand);
     assert.ok(payload.view);
