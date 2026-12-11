@@ -1,9 +1,13 @@
 # Pluton Poker
 
+[![A Pluton Poker table at showdown](src/frontend/link-preview.png)](https://plutonpoker.com)
+
+**Play now at [plutonpoker.com](https://plutonpoker.com):** free, play money
+only, no signup.
+
 Texas Hold'em for home games, played in the browser in real time: cash games,
 Sit & Go and multi-table tournaments, hand histories and replays, pixel-art
-avatars, a preflop trainer, and play against bots. Live at
-[plutonpoker.com](https://plutonpoker.com).
+avatars, a preflop trainer, and play against bots.
 
 This README is the entry point for humans and AI agents alike. It covers what
 applies to the whole project: principles, architecture and conventions. Each
