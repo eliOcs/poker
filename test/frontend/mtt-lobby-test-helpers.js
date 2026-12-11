@@ -80,3 +80,16 @@ export function findActionButton(element, label) {
     (button) => button.textContent.trim() === label,
   );
 }
+
+/**
+ * Ends a tournament view as the server does, its one player the winner.
+ * @param {ReturnType<typeof createTournamentView>} view
+ */
+export function finishTournament(view) {
+  view.status = "finished";
+  view.entrants = view.entrants.map((entrant) => ({
+    ...entrant,
+    status: "winner",
+  }));
+  return view;
+}

@@ -4,6 +4,7 @@ import {
   actionButtonLabels,
   createTournamentView,
   findActionButton,
+  finishTournament,
 } from "./mtt-lobby-test-helpers.js";
 
 describe("phg-mtt-lobby registration", () => {
@@ -96,7 +97,7 @@ describe("phg-mtt-lobby registration", () => {
 
   it("does not offer a guest to sign in once the tournament has finished", async () => {
     const view = createTournamentView();
-    view.status = "finished";
+    finishTournament(view);
     view.currentPlayer = {
       isOwner: false,
       status: "not_registered",

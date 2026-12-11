@@ -1,5 +1,6 @@
 import { formatCard } from "./cards.js";
 import { formatCurrency, formatSignedCurrency } from "./currency.js";
+import { getTournamentSpeedPreset } from "./tournament.js";
 import { getHistoryPath, matchHistoryRoute, matchLiveRoute } from "./routes.js";
 
 /**
@@ -192,6 +193,41 @@ export function getHandMeta(hand) {
     title: `Hand #${hand.handNumber}: ${result} | ${SITE_NAME}`,
     description: `${result}${how}${board}${shown} Replay the hand on ${SITE_NAME}.`,
   };
+}
+
+/**
+ * A tournament's title names it; its description tells how it is played
+ * and how far it has got, from registration to its winner.
+ * @param {import("./tournament-preview.js").TournamentPreview} tournament
+ * @param {string} [tableName] - for a link to one of its tables
+ * @returns {PageMeta}
+ */
+export function getTournamentMeta(tournament, tableName) {
+  const host = tournament.ownerName ? `${tournament.ownerName}'s` : "A";
+  const rebuys =
+    tournament.maxRebuys === 0
+      ? "no rebuys"
+      : `up to ${countOf(tournament.maxRebuys, "rebuy")}`;
+  const format = `${host} Texas Hold'em tournament: ${formatCurrency(tournament.buyIn)} buy-in, ${tournament.tableSize}-max, ${getTournamentSpeedPreset(tournament.speed).label}, ${rebuys}.`;
+  const name = tableName ? `${tableName}, ${tournament.name}` : tournament.name;
+  return {
+    noindex: true,
+    title: `${name} | ${SITE_NAME}`,
+    description: `${format} ${describeTournamentProgress(tournament)}`,
+  };
+}
+
+/** @param {import("./tournament-preview.js").TournamentPreview} tournament */
+function describeTournamentProgress(tournament) {
+  const prizePool = `${formatCurrency(tournament.prizePool)} prize pool`;
+  if (tournament.status === "finished") {
+    return `${tournament.winner} won the ${prizePool} against ${countOf(tournament.entrants - 1, "player")}.`;
+  }
+  if (tournament.status === "registration") {
+    return `${countOf(tournament.entrants, "player")} registered so far. Register and play: free, play money.`;
+  }
+  const late = tournament.lateRegistration ? " Late registration is open." : "";
+  return `Playing now: ${tournament.playersLeft} of ${countOf(tournament.entrants, "player")} left, ${prizePool}.${late}`;
 }
 
 /** @param {import("./hand-preview.js").Card[]} cards */

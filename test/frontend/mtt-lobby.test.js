@@ -1,6 +1,9 @@
 import { aTimeout, fixture, expect, html, oneEvent } from "@open-wc/testing";
 import "../../src/frontend/mtt-lobby.js";
-import { createTournamentView } from "./mtt-lobby-test-helpers.js";
+import {
+  createTournamentView,
+  finishTournament,
+} from "./mtt-lobby-test-helpers.js";
 
 describe("phg-mtt-lobby", () => {
   const originalLocation = window.location.href;
@@ -42,6 +45,17 @@ describe("phg-mtt-lobby", () => {
     );
     expect(statLabels).to.include("Clock");
     expect(statLabels).not.to.include("Estimated Duration");
+  });
+
+  it("titles the browser tab after the tournament", async () => {
+    await fixture(html`
+      <phg-mtt-lobby
+        tournament-id="mtt123"
+        .tournament=${createTournamentView()}
+      ></phg-mtt-lobby>
+    `);
+
+    expect(document.title).to.equal("Friday Deepstack | Pluton Poker");
   });
 
   it("before the start, lists entrants by name and shows the blind schedule without a clock", async () => {
@@ -283,7 +297,7 @@ describe("phg-mtt-lobby", () => {
 
   it("leaves the owner out of a finished tournament's header", async () => {
     const view = createTournamentView();
-    view.status = "finished";
+    finishTournament(view);
 
     const element = await fixture(html`
       <phg-mtt-lobby tournament-id="mtt123" .tournament=${view}></phg-mtt-lobby>
@@ -295,7 +309,7 @@ describe("phg-mtt-lobby", () => {
   for (const status of ["running", "finished"]) {
     it(`dates a ${status} tournament's header from its start`, async () => {
       const view = createTournamentView();
-      view.status = status;
+      if (status === "finished") finishTournament(view);
 
       const element = await fixture(html`
         <phg-mtt-lobby
@@ -328,7 +342,7 @@ describe("phg-mtt-lobby", () => {
 
   it("shows how long a finished tournament took instead of its estimate", async () => {
     const view = createTournamentView();
-    view.status = "finished";
+    finishTournament(view);
     view.startedAt = "2026-03-14T10:05:00.000Z";
     view.endedAt = "2026-03-14T11:28:00.000Z";
 

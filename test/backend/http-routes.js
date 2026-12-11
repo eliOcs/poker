@@ -137,7 +137,10 @@ describe("http-routes", () => {
   ]) {
     it(`serves ${path} through the SPA`, async () => {
       const routes = createRoutes({}, new Map(), () => {}, {
-        mttManager: { getTournament: () => undefined },
+        mttManager: {
+          getTournament: () => undefined,
+          findTournamentView: () => undefined,
+        },
       });
       const response = new Writable({
         write(_chunk, _encoding, callback) {

@@ -1,10 +1,26 @@
 /* global DOMParser */
 import { html } from "lit";
 import { renderPageMetaTags } from "/src/backend/page-meta-tags.js";
-import { getHandMeta, getPlayerProfileMeta } from "/src/shared/page-meta.js";
+import {
+  getHandMeta,
+  getPlayerProfileMeta,
+  getTournamentMeta,
+} from "/src/shared/page-meta.js";
 import { LINK_PREVIEW_PAGES } from "./link-preview-pages.js";
 
 const MISSING_COLOR = "#d32f2f";
+
+/**
+ * The title, description and picture the server gives a page it knows.
+ * @param {Exclude<(typeof LINK_PREVIEW_PAGES)[string], string>} page
+ */
+function readPageMeta(page) {
+  if ("hand" in page) return getHandMeta(page.hand);
+  if ("tournament" in page) {
+    return getTournamentMeta(page.tournament, page.tableName);
+  }
+  return getPlayerProfileMeta(page.profile);
+}
 
 /**
  * Reads the tags the server writes for a page, as a chat app would.
@@ -14,12 +30,7 @@ function readPreviewTags(page) {
   const tags =
     typeof page === "string"
       ? renderPageMetaTags(page)
-      : renderPageMetaTags(
-          page.pathname,
-          "hand" in page
-            ? getHandMeta(page.hand)
-            : getPlayerProfileMeta(page.profile),
-        );
+      : renderPageMetaTags(page.pathname, readPageMeta(page));
   const head = new DOMParser().parseFromString(
     `<head>${tags}</head>`,
     "text/html",

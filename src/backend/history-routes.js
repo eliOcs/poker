@@ -1,6 +1,7 @@
 import * as HandHistory from "./poker/hand-history/index.js";
 import { HttpError } from "./http-error.js";
 import { respondWithPage } from "./page-html.js";
+import { ONLOOKER } from "./onlooker.js";
 import { findPlayerAvatar } from "./player-profile.js";
 import { renderHandPreviewImage } from "./hand-preview-image.js";
 import {
@@ -18,9 +19,6 @@ import { HISTORY_ROUTE } from "../shared/routes.js";
  * @typedef {{ hands: import('./poker/hand-history/view.js').HandSummary[], playerId: Id }} HandListResponse
  * @typedef {{ hand: import('./poker/hand-history/view.js').FilteredHand, view: import('./poker/hand-history/view.js').HistoryView, replay: import('./poker/hand-history/replay.js').HandReplay, playerId: Id }} HandResponse
  */
-
-/** No player has an empty id, so it sees only what the table was shown. */
-const ONLOOKER = "";
 
 /**
  * A recorded hand as anyone may see it, through a link to it.

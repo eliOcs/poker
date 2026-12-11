@@ -169,7 +169,10 @@ function respondWithPlayerData(res, pathname) {
  */
 async function respondWithPreviewImage(res, pagePath) {
   const page = Object.values(LINK_PREVIEW_PAGES).find(
-    (entry) => typeof entry !== "string" && entry.pathname === pagePath,
+    (entry) =>
+      typeof entry !== "string" &&
+      !("tournament" in entry) &&
+      entry.pathname === pagePath,
   );
   if (!page) {
     res.writeHead(404);

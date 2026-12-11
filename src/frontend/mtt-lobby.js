@@ -4,6 +4,8 @@ import { html, LitElement } from "lit";
 import { getMttPath, getTablePath } from "../shared/routes.js";
 import { renderMttNavigationDrawer } from "./mtt-navigation-drawer.js";
 import { getLastRebuyLevel } from "../shared/tournament.js";
+import { getTournamentMeta } from "../shared/page-meta.js";
+import { summarizeTournament } from "../shared/tournament-preview.js";
 import {
   formatStatus,
   formatEntrantName,
@@ -51,6 +53,15 @@ class MttLobby extends LitElement {
     /** @type {MediaQueryList | undefined} */
     this._mql = undefined;
     this.toggleDrawer = configureResponsiveDrawer(this, "(min-width: 800px)");
+  }
+
+  /** @param {import('lit').PropertyValues<MttLobby>} changedProperties */
+  willUpdate(changedProperties) {
+    if (changedProperties.has("tournament") && this.tournament) {
+      document.title = getTournamentMeta(
+        summarizeTournament(this.tournament),
+      ).title;
+    }
   }
 
   openSettings() {

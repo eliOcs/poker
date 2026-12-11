@@ -3,13 +3,30 @@
  * @typedef {import("../../src/shared/hand-preview.js").HandPreview} HandPreview
  * @typedef {{ pathname: string, profile: ProfileSummary, withoutAvatar?: true }} ProfilePage
  * @typedef {{ pathname: string, hand: HandPreview, withoutAvatar?: true }} HandPage
+ * @typedef {{ pathname: string, tournament: import("../../src/shared/tournament-preview.js").TournamentPreview, tableName?: string }} TournamentPage
  */
+
+/** @type {import("../../src/shared/tournament-preview.js").TournamentPreview} */
+const FRIDAY_DEEPSTACK = {
+  id: "abc123",
+  name: "Friday Deepstack",
+  ownerName: "Alice",
+  status: "running",
+  buyIn: 1000,
+  prizePool: 18000,
+  tableSize: 6,
+  speed: "turbo",
+  maxRebuys: 2,
+  entrants: 12,
+  playersLeft: 8,
+  lateRegistration: true,
+};
 
 /**
  * Every kind of page a link can point at, by the catalog case that shows
  * its link preview. A profile's preview shows its player, and a hand's its
  * biggest winner, with their catalog avatar unless they have none.
- * @type {Record<string, string | ProfilePage | HandPage>}
+ * @type {Record<string, string | ProfilePage | HandPage | TournamentPage>}
  */
 export const LINK_PREVIEW_PAGES = {
   "link-preview-home": "/",
@@ -23,8 +40,15 @@ export const LINK_PREVIEW_PAGES = {
   "link-preview-cash-table": "/cash/abc123",
   "link-preview-sitngo-table": "/sitngo/abc123",
   "link-preview-bots-table": "/learn/bots/abc123",
-  "link-preview-tournament": "/mtt/abc123",
-  "link-preview-tournament-table": "/mtt/abc123/tables/def456",
+  "link-preview-tournament": {
+    pathname: "/mtt/abc123",
+    tournament: FRIDAY_DEEPSTACK,
+  },
+  "link-preview-tournament-table": {
+    pathname: "/mtt/abc123/tables/def456",
+    tournament: FRIDAY_DEEPSTACK,
+    tableName: "Table 2",
+  },
   "link-preview-hand-history": "/history/abc123",
   "link-preview-hand": {
     pathname: "/history/abc123/4",

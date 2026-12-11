@@ -7,12 +7,11 @@ import { createLearnRoutes } from "./learn-routes.js";
 import { createBotRoutes } from "./bot-routes.js";
 import { UNAVAILABLE_BOT_ENGINE } from "./bot-engine.js";
 import { createHistoryRoutes } from "./history-routes.js";
+import { createTournamentPageRoutes } from "./tournament-page-routes.js";
 import {
   LIVE_BOTS_ROUTE,
   LIVE_CASH_ROUTE,
   LIVE_SITNGO_ROUTE,
-  LIVE_MTT_ROUTE,
-  LIVE_MTT_TABLE_ROUTE,
 } from "../shared/routes.js";
 
 export { parseCookies, getOrCreateUser } from "./http-route-utils.js";
@@ -98,8 +97,7 @@ export function createRoutes(users, games, broadcast, services) {
     }),
     spaPageRoute(LIVE_CASH_ROUTE),
     spaPageRoute(LIVE_SITNGO_ROUTE),
-    spaPageRoute(LIVE_MTT_ROUTE),
-    spaPageRoute(LIVE_MTT_TABLE_ROUTE),
+    ...createTournamentPageRoutes(services),
     ...createPlayerRoutes(games, services),
     spaPageRoute("/mtt"),
     spaPageRoute("/about"),
