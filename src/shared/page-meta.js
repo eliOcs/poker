@@ -1,0 +1,125 @@
+import { matchHistoryRoute, matchLiveRoute } from "./routes.js";
+
+/**
+ * @typedef {{ title: string, description: string }} PageMeta
+ */
+
+const SITE_NAME = "Pluton Poker";
+
+/** @type {PageMeta} */
+const HOME = {
+  title: `${SITE_NAME}: play Texas Hold'em with friends online`,
+  description:
+    "Free online poker for home games. Create a private Texas Hold'em table, share the link and play with friends in real time: cash games, Sit & Go and tournaments. Play money, no signup, no download.",
+};
+
+/** @type {Map<string, PageMeta>} */
+const STATIC_PAGES = new Map([
+  [
+    "/mtt",
+    {
+      title: `Poker tournaments with friends | ${SITE_NAME}`,
+      description:
+        "Run a multi-table Texas Hold'em tournament for your home game, with blind levels, late registration, rebuys and table balancing. Free, play money.",
+    },
+  ],
+  [
+    "/learn",
+    {
+      title: `Learn poker | ${SITE_NAME}`,
+      description:
+        "Improve your Texas Hold'em: practice preflop decisions with graded feedback, or play a table of bots.",
+    },
+  ],
+  [
+    "/learn/preflop",
+    {
+      title: `Preflop trainer | ${SITE_NAME}`,
+      description:
+        "Free preflop poker trainer: decide how to play six-handed 100 BB cash-game hands and get graded feedback with the reference ranges.",
+    },
+  ],
+  [
+    "/learn/bots",
+    {
+      title: `Play poker against bots | ${SITE_NAME}`,
+      description: "Play Texas Hold'em against bots, free and with no signup.",
+    },
+  ],
+  [
+    "/avatar",
+    {
+      title: `Avatar maker | ${SITE_NAME}`,
+      description:
+        "Design the pixel-art avatar you sit at the poker table with.",
+    },
+  ],
+  [
+    "/about",
+    {
+      title: `About | ${SITE_NAME}`,
+      description:
+        "Why Pluton Poker exists: a free, play-money place to bring the home poker game back, wherever your friends live.",
+    },
+  ],
+  [
+    "/release-notes",
+    {
+      title: `Release notes | ${SITE_NAME}`,
+      description: "What's new in Pluton Poker.",
+    },
+  ],
+]);
+
+/** @type {Record<NonNullable<ReturnType<typeof matchLiveRoute>>["kind"], PageMeta>} */
+const LIVE_PAGES = {
+  cash: {
+    title: `Cash game | ${SITE_NAME}`,
+    description:
+      "You're invited to a Texas Hold'em cash game. Take a seat: free, play money, no signup.",
+  },
+  sitngo: {
+    title: `Sit & Go | ${SITE_NAME}`,
+    description:
+      "You're invited to a Texas Hold'em Sit & Go tournament. Take a seat: free, play money, no signup.",
+  },
+  bots: {
+    title: `Playing against bots | ${SITE_NAME}`,
+    description: "A Texas Hold'em table against bots.",
+  },
+  mtt: {
+    title: `Poker tournament | ${SITE_NAME}`,
+    description:
+      "You're invited to a Texas Hold'em tournament. Register and play: free, play money.",
+  },
+  mtt_table: {
+    title: `Poker tournament | ${SITE_NAME}`,
+    description: "A table of a Texas Hold'em tournament on Pluton Poker.",
+  },
+};
+
+/** @type {PageMeta} */
+const HISTORY = {
+  title: `Hand history | ${SITE_NAME}`,
+  description: "Replay the hands played at a Pluton Poker table.",
+};
+
+/** @type {PageMeta} */
+const PLAYER_PROFILE = {
+  title: `Player profile | ${SITE_NAME}`,
+  description: "A player's games and results on Pluton Poker.",
+};
+
+/**
+ * The title and description a page shows in the browser, in search results
+ * and in link previews.
+ * @param {string} path
+ * @returns {PageMeta}
+ */
+export function getPageMeta(path) {
+  const liveRoute = matchLiveRoute(path);
+  if (liveRoute) return LIVE_PAGES[liveRoute.kind];
+  if (matchHistoryRoute(path)) return HISTORY;
+  if (path.startsWith("/players/")) return PLAYER_PROFILE;
+  return STATIC_PAGES.get(path) ?? HOME;
+}

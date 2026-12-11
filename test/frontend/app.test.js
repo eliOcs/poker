@@ -135,6 +135,7 @@ describe("phg-app", () => {
 
       expect(window.location.pathname).to.equal("/release-notes");
       expect(element?.querySelector("phg-release-notes")).to.exist;
+      expect(document.title).to.equal("Release notes | Pluton Poker");
     });
 
     it("leaves links within the page to the browser", async () => {

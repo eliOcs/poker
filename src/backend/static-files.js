@@ -60,8 +60,12 @@ const mimeTypes = {
   ".xml": "application/xml; charset=utf-8",
 };
 
-/** @type {Record<string, string>} */
-const staticFiles = collectStaticFiles("src/frontend", "");
+// index.html is a template the server fills in for each page (page-html.js).
+const staticFiles = Object.fromEntries(
+  Object.entries(collectStaticFiles("src/frontend", "")).filter(
+    ([url]) => url !== "/index.html",
+  ),
+);
 
 // Source JS entry paths (used by module script loading from /src/frontend/*).
 const frontendSourceFiles = collectJsFiles("src/frontend", "/src/frontend");

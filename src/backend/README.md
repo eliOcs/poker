@@ -15,6 +15,10 @@ everything around them.
 composes the route modules (`*-routes.js`). It also serves the single-page app
 and static files, with gzip and ETags. Frontend files and Lit are served
 straight from the source tree and `node_modules`, so there is no build step.
+Every page is the same `index.html`, but the server writes each page's title,
+description and link-preview tags into it (`page-html.js`, from
+`src/shared/page-meta.js`): crawlers and chat apps read them without running
+the app, which sets the same title as it navigates.
 Every route handler receives the request's canonical log (see
 [Logging](#logging)) and adds its context to it.
 

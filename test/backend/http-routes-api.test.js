@@ -89,6 +89,15 @@ describe("http routes", () => {
     assert.equal(posted.status, 404);
   });
 
+  it("titles a page by its path, whatever its query", async () => {
+    const response = await server.request("/about?modal=settings");
+
+    assert.match(
+      await response.text(),
+      /<title>About \| Pluton Poker<\/title>/,
+    );
+  });
+
   it("points crawlers at a sitemap of pages it serves", async () => {
     const robots = await server.request("/robots.txt");
     const sitemap = await server.request("/sitemap.xml");

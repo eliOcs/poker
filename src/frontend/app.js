@@ -40,6 +40,7 @@ import { getAppModal, navigateApp } from "./app-navigation.js";
 import { showToast } from "./app-toasts.js";
 import { holdsActiveSeat } from "./seat-utils.js";
 import { getHistoryPath } from "../shared/routes.js";
+import { getPageMeta } from "../shared/page-meta.js";
 
 /**
  * @typedef {import('../backend/game-routes.js').UserResponse} UserResponse
@@ -429,6 +430,7 @@ export class App extends LitElement {
     if (changedProperties.has("path")) {
       const route = parseAppPath(this.path);
       syncAppRouteState(this, route);
+      document.title = getPageMeta(this.path).title;
       if (route.page === "avatar") void import("./avatar-maker.js");
     }
   }

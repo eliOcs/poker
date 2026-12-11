@@ -124,6 +124,7 @@ test("finds browser modules from the frontend, shared code and Lit", () => {
     "node_modules/lit/index.js",
   );
   assert.equal(getFilePath("/nothing-here.js"), undefined);
+  assert.equal(getFilePath("/index.html"), undefined);
 });
 
 /**

@@ -1,4 +1,5 @@
 import { getFilePath, respondWithFile } from "./static-files.js";
+import { respondWithPage } from "./page-html.js";
 import { createSignInRoutes } from "./sign-in-routes.js";
 import { createGameRoutes } from "./game-routes.js";
 import { createLearnRoutes } from "./learn-routes.js";
@@ -43,7 +44,7 @@ export { parseCookies, getOrCreateUser } from "./http-route-utils.js";
  */
 
 /**
- * Creates a SPA page route that serves index.html
+ * Creates a route that serves the single-page app
  * @param {string|RegExp} path
  * @returns {Route}
  */
@@ -52,7 +53,12 @@ function spaPageRoute(path) {
     method: "GET",
     path,
     handler: ({ req, res }) =>
-      respondWithFile(req, res, "src/frontend/index.html"),
+      respondWithPage(
+        req,
+        res,
+        // A request the HTTP server parsed always has its URL.
+        new URL(/** @type {string} */ (req.url), "http://localhost").pathname,
+      ),
   };
 }
 

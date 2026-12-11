@@ -1,0 +1,93 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import http from "node:http";
+import { once } from "node:events";
+import { gunzipSync } from "node:zlib";
+import { respondWithPage } from "../../src/backend/page-html.js";
+
+/**
+ * Requests a page through a server that serves only that page.
+ * @param {import('node:test').TestContext} t
+ * @param {string} pathname
+ * @param {Record<string, string>} [headers]
+ * @returns {Promise<{ response: http.IncomingMessage, body: Buffer }>}
+ */
+async function fetchPage(t, pathname, headers = {}) {
+  const server = http.createServer((req, res) => {
+    void respondWithPage(req, res, pathname);
+  });
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  t.after(() => server.close());
+  const { port } = /** @type {import("node:net").AddressInfo} */ (
+    server.address()
+  );
+  return new Promise((resolve, reject) => {
+    http
+      .get({ port, host: "127.0.0.1", headers }, (response) => {
+        /** @type {Buffer[]} */
+        const chunks = [];
+        response.on("data", (chunk) => chunks.push(chunk));
+        response.on("end", () =>
+          resolve({ response, body: Buffer.concat(chunks) }),
+        );
+      })
+      .on("error", reject);
+  });
+}
+
+test("titles each page and describes it to link previews", async (t) => {
+  const home = (await fetchPage(t, "/")).body.toString();
+  const table = (await fetchPage(t, "/cash/abc")).body.toString();
+
+  assert.match(
+    home,
+    /<title>Pluton Poker: play Texas Hold'em with friends online<\/title>/,
+  );
+  assert.match(
+    home,
+    /<link rel="canonical" href="https:\/\/plutonpoker.com\/"/,
+  );
+  assert.match(table, /<title>Cash game \| Pluton Poker<\/title>/);
+  assert.match(
+    table,
+    /<meta property="og:description" content="You're invited to a Texas Hold'em cash game\./,
+  );
+});
+
+for (const [pathname, title] of [
+  ["/mtt/abc/tables/def", "Poker tournament"],
+  ["/history/abc/2", "Hand history"],
+  ["/players/abc", "Player profile"],
+]) {
+  test(`titles ${pathname} as ${title}`, async (t) => {
+    const { body } = await fetchPage(t, pathname);
+
+    assert.match(body.toString(), new RegExp(`<title>${title} \\|`));
+  });
+}
+
+test("escapes the page's title", async (t) => {
+  const { body } = await fetchPage(t, "/sitngo/abc");
+
+  assert.match(body.toString(), /<title>Sit &amp; Go \| Pluton Poker<\/title>/);
+});
+
+test("answers 304 when the browser already has the page", async (t) => {
+  const first = await fetchPage(t, "/about");
+
+  const second = await fetchPage(t, "/about", {
+    "if-none-match": String(first.response.headers.etag),
+  });
+
+  assert.equal(second.response.statusCode, 304);
+});
+
+test("compresses the page for browsers that accept gzip", async (t) => {
+  const { response, body } = await fetchPage(t, "/about", {
+    "accept-encoding": "gzip, br",
+  });
+
+  assert.equal(response.headers["content-encoding"], "gzip");
+  assert.match(gunzipSync(body).toString(), /<title>About \| Pluton Poker/);
+});
