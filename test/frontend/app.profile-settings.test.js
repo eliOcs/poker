@@ -3,6 +3,9 @@ import { OriginalFetch } from "./setup.js";
 import { createMockUser } from "./app-test-helpers.js";
 import { DEFAULT_AVATAR } from "../../src/shared/avatar.js";
 import "../../src/frontend/app.js";
+// The app loads the avatar maker on its first visit, which can outlast a
+// waitUntil while every test file runs at once.
+import "../../src/frontend/avatar-maker.js";
 
 describe("phg-app profile settings", () => {
   afterEach(() => {
