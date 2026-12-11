@@ -1,6 +1,7 @@
 import { getGameInactivityMs } from "./game-eviction.js";
 import { stopGameTick } from "./poker/game.js";
 import { clearRecorder } from "./poker/hand-history/index.js";
+import { saveTournament } from "./saved-tournament.js";
 import * as logger from "./logger.js";
 
 /**
@@ -31,7 +32,9 @@ function isWatched(clientConnections, tournamentId) {
 }
 
 /**
- * A rebuilt tournament has no tables in memory, only their records.
+ * A rebuilt tournament has no tables in memory, only their records. One in
+ * registration is saved as it leaves, so its save dates from when it was
+ * last watched.
  * @param {Map<string, ManagedTournament>} tournaments
  * @param {Map<string, Game>} games
  * @param {ManagedTournament} tournament
@@ -44,6 +47,7 @@ function evict(tournaments, games, tournament) {
     games.delete(tableId);
     clearRecorder(tableId);
   }
+  saveTournament(tournament, games);
   tournaments.delete(tournament.id);
   logger.info("tournament evicted", { tournament: { id: tournament.id } });
 }
@@ -54,7 +58,7 @@ function evict(tournaments, games, tournament) {
  *   tournaments: Map<string, ManagedTournament>,
  *   games: Map<string, Game>,
  *   clientConnections: ClientConnections,
- *   now?: number,
+ *   now: number,
  * }) => string[]} the ids of the evicted tournaments
  */
 export function createInactiveTournamentEvictor() {
@@ -66,7 +70,7 @@ export function createInactiveTournamentEvictor() {
     tournaments,
     games,
     clientConnections,
-    now = Date.now(),
+    now,
   }) {
     /** @type {string[]} */
     const evictedIds = [];

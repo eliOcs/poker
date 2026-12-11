@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { existsSync } from "node:fs";
+import { existsSync, utimesSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
@@ -10,6 +10,7 @@ import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 import { writeTournamentTable } from "./write-tournament-table.js";
 
 const ONE_HOUR_MS = 60 * 60 * 1000;
+const THIRTY_DAYS_MS = 30 * 24 * ONE_HOUR_MS;
 const START = Date.parse("2026-03-14T12:00:00.000Z");
 
 describe("mtt eviction", () => {
@@ -147,5 +148,36 @@ describe("mtt eviction", () => {
       ctx.manager.findTournamentView(tournamentId, "owner"),
       lobby,
     );
+  });
+
+  it("deletes the save of a tournament in registration nobody changed or watched for 30 days", () => {
+    const tournamentId = createTournament("owner");
+    sweep(START);
+    sweep(START + ONE_HOUR_MS);
+    const savePath = join(dataDir, `${tournamentId}.mtt.json`);
+
+    sweep(Date.now() + THIRTY_DAYS_MS - ONE_HOUR_MS);
+    assert.equal(existsSync(savePath), true);
+
+    sweep(Date.now() + THIRTY_DAYS_MS + ONE_HOUR_MS);
+    assert.equal(existsSync(savePath), false);
+    assert.equal(
+      ctx.manager.findTournamentView(tournamentId, "owner"),
+      undefined,
+    );
+  });
+
+  it("counts the 30 days of a tournament in registration from when it was last watched", () => {
+    const tournamentId = createTournament("owner");
+    const savePath = join(dataDir, `${tournamentId}.mtt.json`);
+    const now = Date.now();
+    const lastChange = new Date(now - 2 * THIRTY_DAYS_MS);
+    utimesSync(savePath, lastChange, lastChange);
+
+    sweep(now);
+    assert.equal(existsSync(savePath), true);
+    assert.deepEqual(sweep(now + ONE_HOUR_MS), [tournamentId]);
+
+    assert.equal(existsSync(savePath), true);
   });
 });

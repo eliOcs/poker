@@ -128,7 +128,9 @@ it is asked for. Either comes back with its players at the seats it gives them
 under their current names and avatars. A finished MTT loses its save, as
 its OTS summary rebuilds it. A finished MTT, with its tables, and one in
 registration leave memory once nobody has watched them for the inactivity
-period (`mtt-eviction.js`); a running one stays, as its clock runs.
+period (`mtt-eviction.js`); a running one stays, as its clock runs. One in
+registration is saved as it leaves, and its save is deleted once nobody has
+changed or watched it for 30 days, so abandoned tournaments do not pile up.
 
 ## Tournaments
 
