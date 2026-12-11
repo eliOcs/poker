@@ -136,7 +136,9 @@ describe("http-routes", () => {
     "/auth/email-sign-in/callback?token=abc123",
   ]) {
     it(`serves ${path} through the SPA`, async () => {
-      const routes = createRoutes({}, new Map(), () => {}, {});
+      const routes = createRoutes({}, new Map(), () => {}, {
+        mttManager: { getTournament: () => undefined },
+      });
       const response = new Writable({
         write(_chunk, _encoding, callback) {
           callback();

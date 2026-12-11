@@ -1,8 +1,6 @@
 import { getFilePath, respondWithFile } from "./static-files.js";
 import { respondWithPage } from "./page-html.js";
-import { getPlayerProfile } from "./player-profile.js";
-import { routeParam } from "./http-route-utils.js";
-import { getPlayerProfileMeta } from "../shared/page-meta.js";
+import { createPlayerRoutes } from "./player-routes.js";
 import { createSignInRoutes } from "./sign-in-routes.js";
 import { createGameRoutes } from "./game-routes.js";
 import { createLearnRoutes } from "./learn-routes.js";
@@ -59,32 +57,6 @@ function spaPageRoute(path) {
   };
 }
 
-/**
- * A profile's link preview names the player and sums up their results.
- * @param {Map<Id, Game>} games
- * @param {import('./player-profile.js').GetLiveTournament} getLiveTournament
- * @returns {Route}
- */
-function playerProfilePageRoute(games, getLiveTournament) {
-  return {
-    method: "GET",
-    path: /^\/players\/([a-z0-9]+)$/,
-    handler: async ({ req, res, match }) => {
-      const profile = await getPlayerProfile(
-        games,
-        routeParam(match),
-        getLiveTournament,
-      );
-      await respondWithPage(
-        req,
-        res,
-        requestPathname(req),
-        profile ? getPlayerProfileMeta(profile) : undefined,
-      );
-    },
-  };
-}
-
 /** @param {Request} req */
 function requestPathname(req) {
   // A request the HTTP server parsed always has its URL.
@@ -130,9 +102,7 @@ export function createRoutes(users, games, broadcast, services) {
     spaPageRoute(LIVE_MTT_ROUTE),
     spaPageRoute(LIVE_MTT_TABLE_ROUTE),
     spaPageRoute(HISTORY_ROUTE),
-    playerProfilePageRoute(games, (tournamentId) =>
-      services.mttManager.getTournament(tournamentId),
-    ),
+    ...createPlayerRoutes(games, services),
     spaPageRoute("/mtt"),
     spaPageRoute("/about"),
     spaPageRoute("/learn"),
