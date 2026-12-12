@@ -1,6 +1,6 @@
 {
-  "name": "Poker Home Games",
-  "short_name": "Poker",
+  "name": "Pluton Poker",
+  "short_name": "Pluton Poker",
   "description": "Texas Hold'em poker with real-time multiplayer",
   "start_url": "/",
   "display": "standalone",
