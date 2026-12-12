@@ -72,24 +72,73 @@ if [[ -z "${REVIEW_FRESH:-}" ]] && isCachedPass; then
 fi
 
 prompt=$(bash scripts/review/prompt.sh)
+schema=scripts/review/output.schema.json
 events=$(mktemp "${TMPDIR:-/tmp}/poker-review-events.XXXXXX")
 output=$(mktemp "${TMPDIR:-/tmp}/poker-review.XXXXXX")
 log=$(mktemp "${TMPDIR:-/tmp}/poker-review-log.XXXXXX")
 trap 'rm -f "$events" "$output" "$log"' EXIT
 
-runReview() {
-  codex exec --sandbox read-only --json \
-    --output-schema scripts/review/output.schema.json \
-    --output-last-message "$output" - <<<"$prompt"
+reviewWithCodex() {
+  codex exec --sandbox read-only --json --output-schema "$schema" \
+    --output-last-message "$output" -
 }
 
+reviewWithClaude() {
+  claude --print --output-format json --json-schema "$(<"$schema")" \
+    --tools Read,Grep,Glob --permission-mode dontAsk --no-session-persistence
+}
+
+# agy rejects a prompt on stdin unless it comes as a stream-json message, and
+# one argument cannot hold the largest diffs.
+reviewWithAgy() {
+  node -e '
+    const content = require("node:fs").readFileSync(0, "utf8");
+    console.log(JSON.stringify({ event: "user", message: { content } }));
+  ' | agy --mode plan --effort high --input-format stream-json \
+    --output-format stream-json --json-schema "$schema"
+}
+
+extractClaudeFindings() {
+  node -e '
+    const result = JSON.parse(require("node:fs").readFileSync(0, "utf8"));
+    if (!result.structured_output) process.exit(1);
+    console.log(JSON.stringify(result.structured_output));
+  ' <"$events" >"$output"
+}
+
+extractAgyFindings() {
+  node -e '
+    const events = require("node:fs").readFileSync(0, "utf8").trim().split("\n");
+    const { result } = JSON.parse(events.at(-1));
+    if (!result?.structured_output) process.exit(1);
+    console.log(JSON.stringify(result.structured_output));
+  ' <"$events" >"$output"
+}
+
+provider=${REVIEW_PROVIDER:-claude}
+case "$provider" in
+  claude) runReview=reviewWithClaude extractFindings=extractClaudeFindings ;;
+  codex) runReview=reviewWithCodex extractFindings=true ;;
+  agy) runReview=reviewWithAgy extractFindings=extractAgyFindings ;;
+  *)
+    echo "Unknown REVIEW_PROVIDER '$provider': use claude, codex or agy" >&2
+    exit 1
+    ;;
+esac
+
 if [[ -n "${DEBUG:-}" ]]; then
-  runReview | tee "$events"
-elif ! runReview >"$events" 2>"$log"; then
+  "$runReview" <<<"$prompt" | tee "$events"
+elif ! "$runReview" <<<"$prompt" >"$events" 2>"$log"; then
   cat "$log" >&2
   if [[ ! -s "$log" && -s "$events" ]]; then
     cat "$events" >&2
   fi
+  exit 1
+fi
+
+if ! "$extractFindings"; then
+  echo "Semantic review ($provider) returned no findings:" >&2
+  cat "$events" >&2
   exit 1
 fi
 

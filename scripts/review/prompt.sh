@@ -24,7 +24,7 @@ untracked_diff=$(untrackedDiffs)
 cat <<EOF
 Review the uncommitted changes below against the repository's semantic review rules.
 
-This review runs as the last step of \`npm run validate\`, after all its checks passed on these changes: formatting, linting, type checking, unit, end-to-end and UI catalog tests, coverage, dead code, duplication and architecture boundaries. Do not run tests, type checks, linters, coverage, npm scripts or Codex, do not search the web, and do not modify files.
+This review runs as the last step of \`npm run validate\`, after all its checks passed on these changes: formatting, linting, type checking, unit, end-to-end and UI catalog tests, coverage, dead code, duplication and architecture boundaries. Do not run tests, type checks, linters, coverage, npm scripts or another review agent, do not search the web, and do not modify files.
 
 The diff shows each changed function whole, and the rules below state the principles they enforce. Judge from them alone when you can. Read other code only when a finding depends on it, such as a caller or the definition of a changed type, and then read just the lines you need, not whole files or docs. Generated files appear in the summary but not in the diff.
 

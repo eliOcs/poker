@@ -170,7 +170,8 @@ confidence as fits in that budget. Together they enforce:
   proving every layer and keeping every commit deployable;
 - **`bot-trainer` checks** (formatting, linting, types, dead code, layer rules,
   C++ warnings/sanitizers, and tests; see [bot-trainer/README.md](bot-trainer/README.md));
-- **semantic review** (`npm run review`, via the Codex CLI) against
+- **semantic review** (`npm run review`, via the Claude Code CLI, or Codex or
+  agy with `REVIEW_PROVIDER=codex|agy`) against
   [scripts/review/rules.md](scripts/review/rules.md), for what static tools
   cannot check.
 
