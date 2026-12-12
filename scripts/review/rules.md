@@ -26,12 +26,14 @@ name a step or meet complexity limits.
 ## vertical-slices
 
 Report changes that mix unrelated concerns, such as a refactor, rename or fix
-the main change does not need. Report a behavior change missing a layer it
-needs to work or to be verified, such as server behavior nothing calls or UI
-for an action the server does not support. Report placeholder or unfinished
-code.
+the main change does not need. Report a behavior change that also restructures
+existing code, such as moving, renaming or reshaping it: that tidying belongs
+in an earlier commit that changes no behavior. Report a behavior change missing
+a layer it needs to work or to be verified, such as server behavior nothing
+calls or UI for an action the server does not support. Report placeholder or
+unfinished code.
 
-Do not report a refactor or fix the main change depends on, nor size alone.
+Do not report a fix the main change depends on, nor size alone.
 Tests for existing behavior together with deleting paths nothing reaches and
 casting where a guard covered an impossible state are one change: closing a
 coverage gap.

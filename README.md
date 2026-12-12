@@ -43,8 +43,11 @@ Ordered by importance: when two conflict, the higher one wins. The
    costs more than hardware.
 3. **Small vertical slices.** A change carries one thin piece of behavior
    through every layer it needs, tests and docs included. Each commit does
-   one thing, reads in one sitting and leaves master deployable. Feedback
-   comes sooner, and every change is easy to follow and to bisect.
+   one thing, reads in one sitting and leaves master deployable. When the
+   code resists a change, make the change easy, then make the easy change
+   (Kent Beck, _Tidy First?_): tidy the structure in commits that change no
+   behavior, then change behavior in a commit of its own. Feedback comes
+   sooner, and every change is easy to follow and to bisect.
 4. **Single instance, vertical scaling.** One Node process keeps all live
    games in memory and stores data on its own disk. Without distributed
    state, whole classes of bugs and operational work never come up. A
