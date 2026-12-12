@@ -33,4 +33,15 @@ describe("suit pixels", () => {
 
     assert.ok(rows > columns);
   });
+
+  it("mirrors the diamond's top and bottom halves", () => {
+    const { rows } = getSuitSize("d");
+    const pixels = pixelsOf("d");
+    const flipped = pixels.map((pixel) => {
+      const [x, y] = pixel.split(",").map(Number);
+      return `${x},${rows - 1 - y}`;
+    });
+
+    assert.deepEqual(new Set(flipped), new Set(pixels));
+  });
 });

@@ -55,10 +55,10 @@ export function drawCard(context, box, card, winning = false) {
   context.fillRect(inner.x, inner.y, inner.width, inner.height);
   context.fillStyle = SUIT_COLORS[suit];
   const rankSize = Math.round(box.width / 3);
-  const pixel = Math.floor((box.width * 0.6) / SUIT_GRID);
-  // The rank and the suit's room, a pixel apart, center on the card.
+  const pixel = Math.round((rankSize * 1.2) / SUIT_GRID);
+  const gap = Math.round(rankSize * 0.2);
   const rankTop = Math.round(
-    box.y + (box.height - rankSize - (SUIT_GRID + 1) * pixel) / 2,
+    box.y + (box.height - rankSize - gap - SUIT_GRID * pixel) / 2,
   );
   context.font = `${rankSize}px "${FONT}"`;
   context.textAlign = "center";
@@ -66,7 +66,7 @@ export function drawCard(context, box, card, winning = false) {
   context.fillText(RANK_DISPLAY[rank], box.x + box.width / 2, rankTop);
   context.textAlign = "left";
   drawSuit(context, box, suit, {
-    top: rankTop + rankSize + pixel,
+    top: rankTop + rankSize + gap,
     pixel,
   });
 }

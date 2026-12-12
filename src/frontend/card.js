@@ -1,6 +1,6 @@
-import { html, LitElement, svg } from "lit";
+import { html, LitElement } from "lit";
 import { RANK_DISPLAY, SUIT_SYMBOLS } from "../shared/cards.js";
-import { getSuitRects, getSuitSize } from "../shared/suit-pixels.js";
+import { SUIT_GRID, getSuitRects, getSuitSize } from "../shared/suit-pixels.js";
 
 /** @typedef {import("../backend/poker/deck.js").Rank} Rank */
 /** @typedef {import("../backend/poker/deck.js").Suit} Suit */
@@ -39,16 +39,17 @@ function renderRank(rank) {
  */
 function createSuitIcon(suit) {
   const { columns, rows } = getSuitSize(suit);
+  const left = (columns - SUIT_GRID) / 2;
+  const top = (rows - SUIT_GRID) / 2;
+  // Snapping each row separately makes opposite edges uneven at fractional scales.
+  const path = getSuitRects(suit)
+    .map(([x, y, width, height]) => `M${x} ${y}h${width}v${height}H${x}Z`)
+    .join("");
   return html`<svg
-      viewBox="0 0 ${columns} ${rows}"
-      style="--suit-columns: ${columns}; --suit-rows: ${rows}"
-      shape-rendering="crispEdges"
+      viewBox="${left} ${top} ${SUIT_GRID} ${SUIT_GRID}"
       aria-hidden="true"
     >
-      ${getSuitRects(suit).map(
-        ([x, y, width, height]) =>
-          svg`<rect x=${x} y=${y} width=${width} height=${height} fill="currentColor" />`,
-      )}</svg
+      <path d=${path} fill="currentColor" /></svg
     ><span class="suit-name">${SUIT_SYMBOLS[suit]}</span>`;
 }
 
