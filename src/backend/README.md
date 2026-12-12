@@ -238,6 +238,11 @@ and showdown are the same code as everywhere else. What differs:
   view carries `riverOdds`, computed using only the learner's hole cards and
   the board. Other tables never receive odds, where they would help against
   real people. See [river odds](poker/README.md#river-odds).
+- **The learner can check the price of a call.** While the learner faces a
+  bet, their seat view carries `potOdds`: the call and the pot it can win,
+  counting from each player only what the call matches, so an all-in call for
+  less is priced against the main pot. The hand rankings modal shows it
+  with the equity needed, next to the learner's odds of each final hand.
 
 The engine (`bot-engine.js`) runs as one child process answering JSON lines
 (`BOT_ENGINE_PATH serve --blueprint BOT_BLUEPRINT_PATH`). A child process needs

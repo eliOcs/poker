@@ -54,6 +54,8 @@ export function renderHandRankingsModal(game) {
     html`<phg-hand-rankings-panel
       .handName=${ownSeat?.handName}
       .odds=${ownSeat?.riverOdds}
+      .potOdds=${ownSeat?.potOdds}
+      .displayBigBlind=${game.displayBigBlind}
     ></phg-hand-rankings-panel>`,
   );
 }

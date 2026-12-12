@@ -3,6 +3,29 @@
     display: block;
   }
 
+  .pot-odds {
+    display: grid;
+    justify-items: center;
+    gap: var(--space-xs);
+    margin-top: var(--space-md);
+    color: var(--color-fg-white);
+    font-size: var(--font-sm);
+    line-height: 1.4;
+    text-align: center;
+
+    p {
+      margin: 0;
+    }
+
+    strong {
+      color: var(--color-primary);
+    }
+  }
+
+  .pot-odds-formula {
+    font-variant-numeric: tabular-nums;
+  }
+
   .hand-rankings {
     display: flex;
     gap: var(--space-md);

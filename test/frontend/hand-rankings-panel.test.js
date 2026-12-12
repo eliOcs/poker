@@ -72,6 +72,7 @@ describe("phg-hand-rankings-panel", () => {
     );
 
     expect(panel.querySelectorAll(".hand-probability")).to.have.length(0);
+    expect(panel.querySelector(".pot-odds")).to.equal(null);
     expect(shownCards(row(panel, "Flush"))).to.deep.equal([
       "Q♣",
       "8♣",
@@ -118,5 +119,20 @@ describe("phg-hand-rankings-panel", () => {
     expect(row(panel, "Full House").classList.contains("impossible")).to.be
       .true;
     expect(row(panel, "Flush").classList.contains("impossible")).to.be.false;
+  });
+
+  it("shows the price of a call and the equity it needs to break even", async () => {
+    const panel = await fixture(
+      html`<phg-hand-rankings-panel
+        .potOdds=${{ call: 1000, pot: 1700 }}
+        .displayBigBlind=${100}
+      ></phg-hand-rankings-panel>`,
+    );
+
+    expect(
+      panel.querySelector(".pot-odds")?.textContent?.replace(/\s+/g, " "),
+    ).to.contain(
+      "Call 10 BB to win 17 BB 10 BB ÷ (17 BB + 10 BB) = 37% to break even",
+    );
   });
 });

@@ -8,6 +8,7 @@ import * as TournamentTick from "./tournament-tick.js";
 import { isOnBreak } from "./tournament-clock.js";
 import HandRankings from "./hand-rankings.js";
 import { riverOdds } from "./river-odds.js";
+import { potOdds } from "./pot-odds.js";
 import * as Ranking from "./ranking.js";
 import { HIDDEN } from "./deck.js";
 import { TIMER_INTERVAL } from "./game-constants.js";
@@ -199,6 +200,7 @@ import { ticksToSeconds } from "../../shared/duration.js";
  * @property {CardChoiceView} [cardChoice] - The player's show-or-muck choice
  * @property {import('../decision-feedback.js').DecisionFeedback} [decisionFeedback] - How the learner's last action compares with the bot engine's strategy
  * @property {import('./river-odds.js').RiverOdds} [riverOdds] - The learner's chance of each final hand at the river (bot tables only)
+ * @property {import('./pot-odds.js').PotOdds} [potOdds] - The price of the learner's call while they face a bet (bot tables only)
  */
 
 /**
@@ -849,6 +851,20 @@ function learnerRiverOdds(seat, game) {
 }
 
 /**
+ * @param {import('./seat.js').OccupiedSeat} seat
+ * @param {PlayerAction[]} actions
+ * @param {Game} game
+ * @returns {import('./pot-odds.js').PotOdds|undefined}
+ */
+function learnerPotOdds(seat, actions, game) {
+  const call = actions.find(
+    /** @returns {action is ActionCall} */ (action) => action.action === "call",
+  );
+  if (game.kind !== "bots" || !call) return;
+  return potOdds(game.seats, seat, call.amount);
+}
+
+/**
  * Creates a view for an occupied seat
  * @param {import('./seat.js').OccupiedSeat} seat
  * @param {SeatIndex} index
@@ -904,6 +920,7 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
     cardChoice: getCardChoice(seat),
     decisionFeedback: seat.decisionFeedback,
     riverOdds: learnerRiverOdds(seat, game),
+    potOdds: learnerPotOdds(seat, view.actions, game),
   };
 }
 

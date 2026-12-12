@@ -105,7 +105,62 @@ describe("bot table rules", () => {
     assert.ok(seat && !seat.empty && seat.isCurrentPlayer);
     assert.strictEqual(seat.riverOdds, undefined);
   });
+
+  it("prices the learner's call against everything in the pot, dead money included", () => {
+    const game = facingFlopBet(10000);
+
+    const seat = playerView(game, LEARNER).seats[0];
+
+    assert.ok(seat && !seat.empty && seat.isCurrentPlayer);
+    assert.deepStrictEqual(seat.potOdds, { call: 1000, pot: 1700 });
+  });
+
+  it("prices an all-in call for less against only the chips it matches", () => {
+    const game = facingFlopBet(400);
+
+    const seat = playerView(game, LEARNER).seats[0];
+
+    assert.ok(seat && !seat.empty && seat.isCurrentPlayer);
+    assert.deepStrictEqual(seat.potOdds, { call: 400, pot: 1100 });
+  });
+
+  it("prices nothing while the learner owes nothing", () => {
+    const game = facingFlopBet(10000);
+    occupiedSeat(game, seatIndex(1)).bet = 0;
+    game.hand.currentBet = 0;
+
+    const seat = playerView(game, LEARNER).seats[0];
+
+    assert.ok(seat && !seat.empty && seat.isCurrentPlayer);
+    assert.strictEqual(seat.potOdds, undefined);
+  });
 });
+
+/**
+ * The learner put 300 in preflop with one bot, who now bets 1000 on the
+ * flop; another bot folded after putting in 100.
+ * @param {import('../../../src/backend/poker/types.js').Cents} learnerStack
+ */
+function facingFlopBet(learnerStack) {
+  const game = createBotTable(LEARNER);
+  const learner = occupiedSeat(game, seatIndex(0));
+  learner.stack = learnerStack;
+  learner.totalInvested = 300;
+  const bettor = occupiedSeat(game, seatIndex(1));
+  bettor.totalInvested = 300;
+  bettor.bet = 1000;
+  const folder = occupiedSeat(game, seatIndex(2));
+  folder.totalInvested = 100;
+  folder.betting = "folded";
+  game.hand = {
+    phase: "flop",
+    collectedPot: 700,
+    currentBet: 1000,
+    lastRaiseSize: 1000,
+    turn: { seat: seatIndex(0), open: true },
+  };
+  return game;
+}
 
 /**
  * @param {import('../../../src/backend/poker/game.js').Game} game

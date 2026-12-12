@@ -1,5 +1,7 @@
 import { html, LitElement } from "lit";
 import { ICONS } from "./icons.js";
+import { formatAmount } from "./currency.js";
+import { fractionToPercentage } from "../shared/percentage.js";
 import "./card.js";
 
 /** @typedef {import("../backend/poker/hand-rankings.js").HandName} HandName */
@@ -8,6 +10,8 @@ import "./card.js";
 /** @typedef {import("../backend/poker/deck.js").Card} Card */
 /** @typedef {import("../backend/poker/deck.js").Rank} Rank */
 /** @typedef {import("../backend/poker/deck.js").Suit} Suit */
+/** @typedef {import("../backend/poker/pot-odds.js").PotOdds} PotOdds */
+/** @typedef {import("../backend/poker/types.js").Cents} Cents */
 
 /**
  * Poker hands from strongest to weakest. `madeCards` is how many leading
@@ -123,6 +127,8 @@ class HandRankingsPanel extends LitElement {
     return {
       handName: { type: String },
       odds: { type: Object },
+      potOdds: { type: Object },
+      displayBigBlind: { type: Number },
     };
   }
 
@@ -132,6 +138,25 @@ class HandRankingsPanel extends LitElement {
     this.handName = undefined;
     /** @type {RiverOdds | undefined} While learning: the chance of ending with each hand, shown with the player's own cards. */
     this.odds = undefined;
+    /** @type {PotOdds | undefined} While learning and facing a bet: the price of calling. */
+    this.potOdds = undefined;
+    /** @type {Cents} */
+    this.displayBigBlind = 0;
+  }
+
+  renderPotOdds() {
+    if (!this.potOdds) return "";
+    const { call, pot } = this.potOdds;
+    /** @param {Cents} cents */
+    const amount = (cents) => formatAmount(cents, this.displayBigBlind);
+    const needed = `${Math.round(fractionToPercentage(call / (pot + call)))}%`;
+    return html`<div class="pot-odds">
+      <p>Call ${amount(call)} to win ${amount(pot)}</p>
+      <p class="pot-odds-formula">
+        ${amount(call)} ÷ (${amount(pot)} + ${amount(call)}) =
+        <strong>${needed}</strong> to break even
+      </p>
+    </div>`;
   }
 
   /**
@@ -190,6 +215,7 @@ class HandRankingsPanel extends LitElement {
           ${HAND_RANKINGS.map((ranking) => this.renderHand(ranking))}
         </ol>
       </div>
+      ${this.renderPotOdds()}
     `;
   }
 }
