@@ -19,6 +19,9 @@ export function renderBetPresets(panel, range, onChange) {
   const { min, max } = range;
   const toCall = Math.max(0, panel.currentBet - panel.myBet);
   const potAfterCall = panel.totalPot + toCall;
+  /** @param {number} fraction */
+  const potRaise = (fraction) =>
+    panel.currentBet + Math.round(potAfterCall * fraction);
   const presets =
     panel.phase === "preflop" && panel.currentBet <= panel.bigBlind
       ? [
@@ -29,11 +32,9 @@ export function renderBetPresets(panel, range, onChange) {
         ]
       : [
           { label: "Min", raw: min },
-          {
-            label: "½ Pot",
-            raw: panel.currentBet + Math.round(potAfterCall / 2),
-          },
-          { label: "Pot", raw: panel.currentBet + potAfterCall },
+          { label: "1/3", raw: potRaise(1 / 3) },
+          { label: "1/2", raw: potRaise(1 / 2) },
+          { label: "Pot", raw: potRaise(1) },
           { label: "Max", raw: max },
         ];
   return html`

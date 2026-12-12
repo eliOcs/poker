@@ -455,7 +455,7 @@ describe("Learn strategy flow", () => {
           (button) => button.textContent.trim() === "2.5 BB",
         ),
       ).to.equal(false);
-      await button(el, "½ Pot");
+      await button(el, "1/2");
       expect(Number(amount().value)).to.equal(halfPot);
       await button(el, "Pot");
       expect(Number(amount().value)).to.equal(pot);

@@ -214,7 +214,7 @@ export class PokerPlayerActions extends PokerPlayerBase {
   /**
    * Select a bet preset then click the bet/raise button
    * @param {'bet' | 'raise'} action
-   * @param {string} preset - Preset label (e.g. "Min", "½ Pot", "Pot", "3 BB", "Max")
+   * @param {string} preset - Preset label (e.g. "Min", "1/2", "Pot", "3 BB", "Max")
    */
   async actWithPreset(action, preset) {
     await this.actionPanel

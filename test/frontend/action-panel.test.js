@@ -351,10 +351,9 @@ describe("phg-action-panel", () => {
       const actionPanel = element.querySelector("phg-action-panel");
       await actionPanel.updateComplete;
 
-      expect(findButtonByText(actionPanel, "Min")).to.exist;
-      expect(findButtonByText(actionPanel, "½ Pot")).to.exist;
-      expect(findButtonByExactText(actionPanel, "Pot")).to.exist;
-      expect(findButtonByText(actionPanel, "Max")).to.exist;
+      for (const label of ["Min", "1/3", "1/2", "Pot", "Max"]) {
+        expect(findButtonByExactText(actionPanel, label)).to.exist;
+      }
     });
 
     it("renders BB-based preset labels when pot is 0", async () => {
@@ -391,7 +390,7 @@ describe("phg-action-panel", () => {
       expect(findButtonByText(actionPanel, "Max")).to.exist;
     });
 
-    it("disables ½ Pot and Pot presets when they exceed the player stack", async () => {
+    it("disables 1/2 and Pot presets when they exceed the player stack", async () => {
       element.game = createMockGameState({
         hand: {
           phase: "flop",
@@ -421,7 +420,7 @@ describe("phg-action-panel", () => {
       const actionPanel = element.querySelector("phg-action-panel");
       await actionPanel.updateComplete;
 
-      expect(findButtonByText(actionPanel, "½ Pot").disabled).to.be.true;
+      expect(findButtonByText(actionPanel, "1/2").disabled).to.be.true;
       expect(findButtonByExactText(actionPanel, "Pot").disabled).to.be.true;
       expect(findButtonByText(actionPanel, "Min").disabled).to.not.be.true;
       expect(findButtonByText(actionPanel, "Max").disabled).to.not.be.true;

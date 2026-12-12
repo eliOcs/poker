@@ -58,14 +58,14 @@ describe("pot bet presets", () => {
     expect(Number(amount.value)).to.equal(62.5);
     expect(panel.betAmount).to.equal(6250);
   });
-  it("clicking ½ Pot sets betAmount to half the pot", async () => {
+  it("clicking 1/2 sets betAmount to half the pot", async () => {
     element.game = createMockGameAtFlop(); // collectedPot: 20000
     await element.updateComplete;
 
     const actionPanel = element.querySelector("phg-action-panel");
     await actionPanel.updateComplete;
 
-    findButtonByExactText(actionPanel, "½ Pot").click();
+    findButtonByExactText(actionPanel, "1/2").click();
     await actionPanel.updateComplete;
 
     expect(actionPanel.betAmount).to.equal(10000);
@@ -85,7 +85,8 @@ describe("pot bet presets", () => {
   });
 
   for (const { label, amount } of [
-    { label: "½ Pot", amount: 31500 },
+    { label: "1/3", amount: 24350 },
+    { label: "1/2", amount: 31500 },
     { label: "Pot", amount: 53000 },
   ]) {
     it(`sizes ${label} raises using all bets and the outstanding call`, async () => {
@@ -168,7 +169,7 @@ describe("pot bet presets", () => {
     const panel = element.querySelector("phg-action-panel");
     await panel.updateComplete;
     expect(findButtonByExactText(panel, "2.5 BB")).not.to.exist;
-    findButtonByExactText(panel, "½ Pot").click();
+    findButtonByExactText(panel, "1/2").click();
     await panel.updateComplete;
     expect(panel.betAmount).to.equal(20000);
     findButtonByExactText(panel, "Pot").click();

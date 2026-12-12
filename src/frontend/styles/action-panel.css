@@ -130,9 +130,14 @@
 
   .bet-presets {
     display: grid;
-    grid-template-columns: repeat(4, 1fr);
+    grid-auto-columns: minmax(0, 1fr);
+    grid-auto-flow: column;
     gap: var(--space-sm);
     width: 100%;
+
+    .button {
+      padding-inline: var(--space-sm);
+    }
   }
 
   .show-action {
