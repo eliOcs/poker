@@ -54,10 +54,17 @@
   .betting-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-auto-rows: 1fr;
+
+    .stacked {
+      display: grid;
+      align-content: center;
+      min-height: 2lh;
+    }
   }
 
   @media (width < 360px) {
-    .action-row:has(.show-action) .button {
+    .action-row:has(.show-action) .button,
+    .betting-row .button {
       padding-inline: var(--space-sm);
     }
   }

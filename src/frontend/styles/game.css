@@ -97,12 +97,6 @@
       .button {
         padding-block: var(--space-sm);
       }
-
-      .stacked {
-        display: grid;
-        align-content: center;
-        min-height: 2lh;
-      }
     }
 
     phg-action-panel .action-row:has(.show-action),

@@ -143,20 +143,6 @@ const checkable = {
   ],
 };
 
-/**
- * @param {number[][]} waiting
- * @param {number[][]} acting
- */
-function landsOnAnotherSlot(waiting, acting) {
-  const overlaps = ([ax, ay, aw, ah], [bx, by, bw, bh]) =>
-    ax < bx + bw && bx < ax + aw && ay < by + bh && by < ay + ah;
-  return waiting.flatMap((from, i) =>
-    acting
-      .map((to, j) => (i !== j && overlaps(from, to) ? [i, j] : undefined))
-      .filter(Boolean),
-  );
-}
-
 for (const [width, height] of [
   [320, 568],
   [390, 844],
@@ -195,7 +181,7 @@ for (const [width, height] of [
         { waiting, acting },
       );
       expect(slots.waiting).toHaveLength(3);
-      expect(landsOnAnotherSlot(slots.waiting, slots.acting)).toEqual([]);
+      expect(slots.waiting).toEqual(slots.acting);
     }
   });
 }
