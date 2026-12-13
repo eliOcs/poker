@@ -1,4 +1,4 @@
-import { getFilePath, respondWithFile } from "./static-files.js";
+import { findStaticFile, respondWithFile } from "./static-files.js";
 import { respondWithPage } from "./page-html.js";
 import { createPlayerRoutes } from "./player-routes.js";
 import { createSignInRoutes } from "./sign-in-routes.js";
@@ -165,9 +165,9 @@ export async function handleRequest(req, res, routes, context) {
   }
 
   // Static file fallback
-  const filePath = getFilePath(pathname);
-  if (method === "GET" && filePath) {
-    respondWithFile(req, res, filePath);
+  const staticFile = findStaticFile(pathname);
+  if (method === "GET" && staticFile) {
+    respondWithFile(req, res, staticFile.filePath, staticFile.cacheControl);
     return;
   }
 

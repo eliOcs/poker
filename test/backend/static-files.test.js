@@ -7,6 +7,8 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import {
+  ASSET_VERSION,
+  findStaticFile,
   getFilePath,
   respondWithFile,
 } from "../../src/backend/static-files.js";
@@ -82,7 +84,7 @@ async function startServer(t, listener) {
 test("closes the file when the client leaves mid-download", async (t) => {
   const filePath = await temporaryFile(t, 32 * 1024 * 1024);
   const { port } = await startServer(t, (req, res) => {
-    respondWithFile(req, res, filePath);
+    respondWithFile(req, res, filePath, "no-cache");
   });
 
   await new Promise((resolve, reject) => {
@@ -106,7 +108,7 @@ test("leaves no file open for a client that left before it was ready", async (t)
   const served = new Promise((resolve, reject) => {
     server.once("request", (req, res) => {
       res.destroy();
-      respondWithFile(req, res, filePath).then(resolve, reject);
+      respondWithFile(req, res, filePath, "no-cache").then(resolve, reject);
     });
   });
 
@@ -127,6 +129,31 @@ test("finds browser modules from the frontend, shared code and Lit", () => {
   assert.equal(getFilePath("/index.html"), undefined);
 });
 
+test("lets browsers keep the current version's files for a week", () => {
+  assert.deepEqual(findStaticFile(`/v/${ASSET_VERSION}/src/frontend/app.js`), {
+    filePath: "src/frontend/app.js",
+    cacheControl: "public, max-age=604800, immutable",
+  });
+});
+
+test("serves an older version's URL the current file, not to be kept", () => {
+  assert.deepEqual(findStaticFile("/v/previous/app.css"), {
+    filePath: "src/frontend/app.css",
+    cacheControl: "no-cache",
+  });
+});
+
+test("lets browsers keep unversioned files for a day", () => {
+  assert.deepEqual(findStaticFile("/favicon.ico"), {
+    filePath: "src/frontend/favicon.ico",
+    cacheControl: "public, max-age=86400",
+  });
+  assert.equal(
+    findStaticFile(`/v/${ASSET_VERSION}/nothing-here.js`),
+    undefined,
+  );
+});
+
 /**
  * @param {import('node:test').TestContext} t
  * @param {string} filePath
@@ -134,7 +161,7 @@ test("finds browser modules from the frontend, shared code and Lit", () => {
  */
 async function fetchFile(t, filePath, headers = {}) {
   const { port } = await startServer(t, (req, res) => {
-    void respondWithFile(req, res, filePath);
+    void respondWithFile(req, res, filePath, "no-cache");
   });
   return new Promise((resolve, reject) => {
     http

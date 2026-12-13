@@ -27,7 +27,7 @@
     "prepare": "git config core.hooksPath .githooks",
     "review": "bash scripts/review.sh",
     "slice-size": "bash scripts/check-slice-size.sh",
-    "start": "node --env-file=.env --watch src/backend",
+    "start": "node --env-file=.env --watch-path=src src/backend",
     "start:ui-catalog": "node --watch test/ui-catalog/server.js",
     "terraform:check": "terraform -chdir=terraform fmt -check -diff && terraform -chdir=terraform init -backend=false -input=false > /dev/null && terraform -chdir=terraform validate",
     "test": "npm run test:backend && npm run test:frontend",

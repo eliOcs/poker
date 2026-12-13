@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import * as fs from "fs";
 import path from "path";
 import stream from "stream";
@@ -107,6 +108,62 @@ export function getFilePath(url) {
 }
 
 // PNG, WebP and WOFF2 are compressed already: gzip makes them larger.
+/**
+ * Identifies the browser's files as they are now, so that a deploy that
+ * changes any of them moves every page to new URLs.
+ */
+export const ASSET_VERSION = hashFiles([
+  ...Object.values(staticFiles),
+  ...Object.values(frontendSourceFiles),
+  ...Object.values(sharedFiles),
+  ...Object.values(nodeModulesFiles),
+]);
+
+/** @param {string[]} filePaths */
+function hashFiles(filePaths) {
+  const hash = createHash("sha256");
+  for (const filePath of filePaths.toSorted()) {
+    hash.update(filePath).update(fs.readFileSync(filePath));
+  }
+  return hash.digest("base64url").slice(0, 16);
+}
+
+const VERSIONED_PATH = /^\/v\/([^/]+)(\/.*)$/;
+
+/**
+ * Finds the file a URL serves, and how long a browser may keep it. Files at
+ * the current version's URLs never change, so browsers keep them for a week.
+ * An older version's URL still serves the current file, for a page loaded
+ * before a deploy, but browsers must not keep it under that URL.
+ * @param {string} pathname
+ * @returns {{ filePath: string, cacheControl: string }|undefined}
+ */
+export function findStaticFile(pathname) {
+  const versioned = VERSIONED_PATH.exec(pathname);
+  const filePath = getFilePath(versioned?.[2] ?? pathname);
+  if (!filePath) return;
+  if (!versioned) return { filePath, cacheControl: "public, max-age=86400" };
+  return {
+    filePath,
+    cacheControl:
+      versioned[1] === ASSET_VERSION
+        ? "public, max-age=604800, immutable"
+        : "no-cache",
+  };
+}
+
+/**
+ * Points a page's references to modules and stylesheets at the current
+ * version, so everything they load relative to themselves follows.
+ * @param {string} html
+ */
+export function versionAssetUrls(html) {
+  return html.replaceAll(
+    /"\/(?=src\/|node_modules\/|app\.css")/g,
+    `"/v/${ASSET_VERSION}/`,
+  );
+}
+
 const compressibleTypes = new Set([
   ".html",
   ".js",
@@ -121,8 +178,9 @@ const compressibleTypes = new Set([
  * @param {import("http").IncomingMessage} req
  * @param {import("http").ServerResponse} res
  * @param {string} filePath
+ * @param {string} cacheControl
  */
-export async function respondWithFile(req, res, filePath) {
+export async function respondWithFile(req, res, filePath, cacheControl) {
   const ext = path.extname(filePath);
   const contentType = mimeTypes[ext];
   /** @type {Record<string, string>} */
@@ -135,7 +193,7 @@ export async function respondWithFile(req, res, filePath) {
 
   const etag = `"${stat.mtimeMs.toString(36)}"`;
   headers["etag"] = etag;
-  headers["cache-control"] = "public, max-age=86400";
+  headers["cache-control"] = cacheControl;
   if (req.headers["if-none-match"] === etag) {
     res.writeHead(304);
     res.end();

@@ -4,7 +4,11 @@ import http from "node:http";
 import { once } from "node:events";
 import { gunzipSync } from "node:zlib";
 import { respondWithPage } from "../../src/backend/page-html.js";
-import { getFilePath } from "../../src/backend/static-files.js";
+import {
+  ASSET_VERSION,
+  findStaticFile,
+  getFilePath,
+} from "../../src/backend/static-files.js";
 
 /**
  * Requests a page through a server that serves only that page.
@@ -100,6 +104,26 @@ test("previews every page with a large picture of a table", async (t) => {
     body.toString(),
     /<meta name="twitter:card" content="summary_large_image" \/>/,
   );
+});
+
+test("loads scripts and styles from the current version's URLs", async (t) => {
+  const page = (await fetchPage(t, "/")).body.toString();
+  const versionedUrls = [...page.matchAll(/"(\/v\/[^"]+)"/g)].map(
+    ([, url]) => url,
+  );
+
+  assert.ok(versionedUrls.includes(`/v/${ASSET_VERSION}/src/frontend/app.js`));
+  assert.ok(versionedUrls.includes(`/v/${ASSET_VERSION}/app.css`));
+  assert.ok(
+    versionedUrls.includes(`/v/${ASSET_VERSION}/node_modules/lit/index.js`),
+  );
+  for (const url of versionedUrls.filter((url) => !url.endsWith("/"))) {
+    assert.equal(
+      findStaticFile(url)?.cacheControl,
+      "public, max-age=604800, immutable",
+      url,
+    );
+  }
 });
 
 test("escapes the page's title", async (t) => {

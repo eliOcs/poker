@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { renderPageMetaTags } from "./page-meta-tags.js";
+import { versionAssetUrls } from "./static-files.js";
 
 /**
  * Serves the single-page app with the title and description of the page at
@@ -13,7 +14,7 @@ import { renderPageMetaTags } from "./page-meta-tags.js";
  */
 export async function respondWithPage(req, res, pathname, meta) {
   const template = await readFile("src/frontend/index.html", "utf8");
-  const html = template.replace(
+  const html = versionAssetUrls(template).replace(
     "<!-- page meta -->",
     renderPageMetaTags(pathname, meta),
   );

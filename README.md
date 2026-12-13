@@ -21,7 +21,7 @@ Requires Node.js 26+ and Git LFS (UI catalog baselines are LFS files).
 ```bash
 npm install            # also points Git at the shared hooks in .githooks/
 cp .env.example .env
-npm start              # http://localhost:3000, restarts on backend changes
+npm start              # http://localhost:3000, restarts on source changes
 ```
 
 Locally, sign-in emails are written to `EMAIL_SINK_DIR` as JSON files instead
@@ -133,7 +133,7 @@ All commands are npm scripts in [package.json](package.json). The ones you
 need daily:
 
 ```bash
-npm start               # dev server with --watch
+npm start               # dev server, restarts on source changes
 npm test                # backend + frontend unit tests
 npm run test:e2e        # Playwright end-to-end tests, except the stress tests
 npm run test:e2e:stress # the slow stress tests only
