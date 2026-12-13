@@ -53,6 +53,31 @@ For multi-hour runs that exceed local VRAM, see
 [terraform/README.md](terraform/README.md) to launch and tear down ephemeral AWS
 Spot GPU training with S3 checkpoint storage and automated runtime caps.
 
+### Refining a blueprint
+
+Play and grading use the same strategy without opponent memory. A model
+can beat its predecessor and still be easier to exploit, so we measure
+what a trained opponent can win. Charts help diagnose specific spots.
+
+`refine` compares legal actions on the same deal and learns from decisions
+reached in play. A KL penalty limits drift from the input policy. The
+output keeps the original advantage network and can be exported normally.
+
+The home-game blueprint (`7e365461`) refined v7 by blending 70% self-play with
+30% from training with loose calls and varied bet sizes (`--mode home-game`).
+It beat v7 by **3.69 BB/100** per seat over 4,000 paired deals with Node
+search enabled (95% interval +0.40 to +6.98). Keep the exact export used
+in a match because CUDA runs can differ even with the same seed.
+
+```bash
+.venv/bin/deepcfr refine --mode home-game --checkpoint runs/exp1/latest.pt \
+  --out runs/exp1/refined.pt --seed 42
+```
+
+Use `--mode response` to train an attacker with the target strategy frozen
+for all continuations. Compare its winnings against five copies of the
+target on fresh deals.
+
 ### Exporting a Blueprint
 
 Export the Strategy Network from a `.pt` checkpoint to the compact `.dcp` binary

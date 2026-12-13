@@ -126,6 +126,7 @@ class _TraversalParams(ctypes.Structure):
         ("open_limp_pct", ctypes.c_int32),
         ("sizing_jitter_pct", ctypes.c_int32),
         ("seed", ctypes.c_uint64),
+        ("on_policy", ctypes.c_int32),
     )
 
 
@@ -287,6 +288,7 @@ def _traversal_params(
     open_limp_pct: int,
     sizing_jitter_pct: int,
     seed: int,
+    on_policy: bool = False,
 ) -> _TraversalParams:
     if not (0 <= num_traversals <= _MAX_INT32):
         raise ValueError(f"num_traversals must be in 0..{_MAX_INT32}, got {num_traversals}")
@@ -319,6 +321,7 @@ def _traversal_params(
         open_limp_pct=open_limp_pct,
         sizing_jitter_pct=sizing_jitter_pct,
         seed=seed & 0xFFFFFFFFFFFFFFFF,
+        on_policy=int(on_policy),
     )
 
 
@@ -509,3 +512,32 @@ def stream_native_traversals(
         seed=seed,
     )
     return _stream_native_traversals(get_native_lib(), params, infer_fn, on_wave)
+
+
+def stream_policy_rollouts(
+    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    on_wave: Callable[[_SampleTriplet], None],
+    *,
+    num_traversals: int,
+    batch_size: int,
+    seed: int,
+    home_game: bool = False,
+) -> dict[str, int]:
+    """Compare every legal action, expanding only the sampled continuation at later decisions."""
+    params = _traversal_params(
+        num_traversals=num_traversals,
+        batch_size=batch_size,
+        stack_mode="variable",
+        min_stack_bb=20,
+        max_stack_bb=200,
+        max_nodes_per_hand=_MAX_INT32,
+        chance_branches=1,
+        turn_chance_branches=1,
+        open_limp_pct=25 if home_game else 0,
+        sizing_jitter_pct=25 if home_game else 0,
+        seed=seed,
+        on_policy=True,
+    )
+    return _stream_native_traversals(
+        get_native_lib(), params, infer_fn, lambda adv, _: on_wave(adv)
+    )

@@ -3,13 +3,19 @@
 import numpy as np
 import pytest
 
-from deepcfr.features import NLHE_FEATURE_DIM, POSTFLOP_EXTRA_OFFSET, SCALAR_OFFSET
+from deepcfr.features import (
+    NLHE_FEATURE_DIM,
+    POSTFLOP_EXTRA_OFFSET,
+    SCALAR_OFFSET,
+    STREET_OFFSET,
+)
 from deepcfr.games.cards import CardId, compute_hand_strength_pct, evaluate_7cards_batch
 from deepcfr.native import (
     eval_7cards_native,
     hand_strength_pct_native,
     run_native_traversals,
     stream_native_traversals,
+    stream_policy_rollouts,
 )
 
 
@@ -405,3 +411,36 @@ def test_native_loader_rejects_mismatched_params_abi(tmp_path, monkeypatch) -> N
     monkeypatch.setenv("DEEPCFR_NATIVE_LIB", str(stub_so))
     with pytest.raises(RuntimeError, match="TraversalParams is 1 bytes"):
         native.get_native_lib()
+
+
+def _fold_or_check(_features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+    return np.eye(masks.shape[1], dtype=np.float32)[masks.argmax(axis=1)]
+
+
+def test_policy_rollouts_value_raises_but_train_only_reached_decisions() -> None:
+    def check_wave(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+        _, masks, regrets = wave
+        # Everyone folds up to the big blind. Every raise would take the blinds instead.
+        assert len(regrets) == 5
+        np.testing.assert_array_equal(regrets[:, 0], 0)
+        np.testing.assert_allclose(regrets[:, 2:][masks[:, 2:]], 1.5)
+
+    stream_policy_rollouts(_fold_or_check, check_wave, num_traversals=12, batch_size=6, seed=3)
+
+
+def _call_or_open(_features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+    choices = np.where(masks[:, 1], 1, 2)
+    return np.eye(masks.shape[1], dtype=np.float32)[choices]
+
+
+def test_policy_rollouts_do_not_expand_deviations_into_training_decisions() -> None:
+    def check_wave(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+        features, masks, regrets = wave
+        streets = features[:, STREET_OFFSET : STREET_OFFSET + 4]
+        np.testing.assert_array_equal(streets.sum(axis=0), [6, 6, 6, 6])
+        np.testing.assert_array_equal(regrets[_call_or_open(features, masks).astype(bool)], 0)
+
+    stats = stream_policy_rollouts(
+        _call_or_open, check_wave, num_traversals=6, batch_size=6, seed=3
+    )
+    assert stats["adv_samples"] == 24
