@@ -108,6 +108,12 @@ test("escapes the page's title", async (t) => {
   assert.match(body.toString(), /<title>Sit &amp; Go \| Pluton Poker<\/title>/);
 });
 
+test("has the browser check for a newer page on every visit", async (t) => {
+  const { response } = await fetchPage(t, "/about");
+
+  assert.equal(response.headers["cache-control"], "no-cache");
+});
+
 test("answers 304 when the browser already has the page", async (t) => {
   const first = await fetchPage(t, "/about");
 

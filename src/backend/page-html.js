@@ -20,7 +20,7 @@ export async function respondWithPage(req, res, pathname, meta) {
   const etag = `"${createHash("sha1").update(html).digest("base64url")}"`;
   const headers = {
     "content-type": "text/html; charset=utf-8",
-    "cache-control": "public, max-age=86400",
+    "cache-control": "no-cache",
     etag,
     vary: "Accept-Encoding",
   };
