@@ -86,7 +86,7 @@ class ConcreteBatchAgent(Protocol):
     ) -> list[ConcreteAction]: ...
 
 
-def _prune_probs(probs: np.ndarray, cutoff: float) -> np.ndarray:
+def prune_probs(probs: np.ndarray, cutoff: float) -> np.ndarray:
     if cutoff <= 0.0:
         return probs
     kept = np.where(probs >= cutoff, probs, 0.0)
@@ -111,7 +111,7 @@ class NeuralConcreteAgent:
     def act_batch(self, states: list[NLHEState], rng: np.random.Generator) -> list[ConcreteAction]:
         legals = [st.legal_actions() for st in states]
         probs = self.policy.predict_batch_with_legals(states, legals)
-        pruned = _prune_probs(probs, self.prob_cutoff)
+        pruned = prune_probs(probs, self.prob_cutoff)
         chosen_ids = sample_abstract_actions(pruned, rng)
         return [
             abstract_action_to_concrete(st, act_id, legal)

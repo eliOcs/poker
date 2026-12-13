@@ -3,13 +3,20 @@
 import numpy as np
 import pytest
 
-from deepcfr.features import NLHE_FEATURE_DIM, POSTFLOP_EXTRA_OFFSET
+from deepcfr.features import (
+    NLHE_FEATURE_DIM,
+    POSTFLOP_EXTRA_OFFSET,
+    SCALAR_OFFSET,
+    SEAT_OFFSET,
+    STREET_OFFSET,
+)
 from deepcfr.games.cards import CardId, compute_hand_strength_pct, evaluate_7cards_batch
 from deepcfr.native import (
     eval_7cards_native,
     hand_strength_pct_native,
     run_native_traversals,
     stream_native_traversals,
+    stream_policy_rollouts,
 )
 
 
@@ -68,6 +75,24 @@ def test_native_traversal_batch_satisfies_cfr_invariants(chance_branches: int) -
 
     assert float(np.abs(sp[~sm]).max()) == 0.0
     assert np.allclose(sp.sum(axis=1), 1.0, atol=1e-5)
+
+
+@pytest.mark.parametrize("depth", [10, 150])
+def test_native_variable_deals_omit_standard_stacks_outside_the_range(depth: int) -> None:
+    def check_opening_stacks(features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+        opening = features[:, SCALAR_OFFSET + 6] == 0
+        np.testing.assert_allclose(features[opening, SCALAR_OFFSET + 3], np.log1p(depth) / 5)
+        return masks / masks.sum(axis=1, keepdims=True, dtype=np.float32)
+
+    run_native_traversals(
+        check_opening_stacks,
+        num_traversals=96,
+        batch_size=96,
+        stack_mode="variable",
+        min_stack_bb=depth,
+        max_stack_bb=depth,
+        seed=42,
+    )
 
 
 def test_native_traversal_propagates_callback_exception() -> None:
@@ -387,3 +412,91 @@ def test_native_loader_rejects_mismatched_params_abi(tmp_path, monkeypatch) -> N
     monkeypatch.setenv("DEEPCFR_NATIVE_LIB", str(stub_so))
     with pytest.raises(RuntimeError, match="TraversalParams is 1 bytes"):
         native.get_native_lib()
+
+
+def _fold_or_check(_features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+    return np.eye(masks.shape[1], dtype=np.float32)[masks.argmax(axis=1)]
+
+
+def test_policy_rollouts_value_raises_but_train_only_reached_decisions() -> None:
+    def check_wave(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+        _, masks, regrets = wave
+        # Everyone folds up to the big blind. Every raise would take the blinds instead.
+        assert len(regrets) == 5
+        np.testing.assert_array_equal(regrets[:, 0], 0)
+        np.testing.assert_allclose(regrets[:, 2:][masks[:, 2:]], 1.5)
+
+    stream_policy_rollouts(_fold_or_check, check_wave, num_traversals=12, batch_size=6, seed=3)
+
+
+def _call_or_open(_features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+    choices = np.where(masks[:, 1], 1, 2)
+    return np.eye(masks.shape[1], dtype=np.float32)[choices]
+
+
+def test_policy_rollouts_do_not_expand_deviations_into_training_decisions() -> None:
+    def check_wave(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+        features, masks, regrets = wave
+        streets = features[:, STREET_OFFSET : STREET_OFFSET + 4]
+        np.testing.assert_array_equal(streets.sum(axis=0), [6, 6, 6, 6])
+        np.testing.assert_array_equal(regrets[_call_or_open(features, masks).astype(bool)], 0)
+
+    stats = stream_policy_rollouts(
+        _call_or_open, check_wave, num_traversals=6, batch_size=6, seed=3
+    )
+    assert stats["adv_samples"] == 24
+
+
+def test_defense_faces_one_rotating_challenger_even_across_short_batches() -> None:
+    flops = []
+
+    def collect(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+        features, _, _ = wave
+        flops.extend(features[features[:, STREET_OFFSET + 1] == 1])
+
+    stream_policy_rollouts(
+        _call_or_open,
+        collect,
+        frozen=_fold_or_check,
+        single_opponent=True,
+        num_traversals=30,
+        batch_size=3,
+        seed=36,
+    )
+    active = np.array(flops)[:, SEAT_OFFSET + 2 : SEAT_OFFSET + 24 : 4]
+    np.testing.assert_array_equal(active.sum(axis=1), np.full(30, 5))
+    np.testing.assert_array_equal(active.sum(axis=0), [30, 24, 24, 24, 24, 24])
+
+
+def test_attack_plays_its_own_actions_against_five_frozen_opponents() -> None:
+    def check_wins(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+        features, masks, regrets = wave
+        # Only the small blind can limp and check down against the big blind.
+        streets = features[:, STREET_OFFSET : STREET_OFFSET + 4]
+        np.testing.assert_array_equal(streets.sum(axis=0), [5, 1, 1, 1])
+        np.testing.assert_array_equal(regrets[_call_or_open(features, masks).astype(bool)], 0)
+        np.testing.assert_allclose(regrets[masks[:, 2] & ~masks[:, 1], 0], np.full(4, -1.5))
+
+    stream_policy_rollouts(
+        _call_or_open,
+        check_wins,
+        frozen=_fold_or_check,
+        num_traversals=6,
+        batch_size=6,
+        seed=36,
+    )
+
+
+def test_frozen_policy_errors_propagate_to_the_trainer() -> None:
+    def unavailable(_features: np.ndarray, _masks: np.ndarray) -> np.ndarray:
+        raise RuntimeError("opponent failed")
+
+    with pytest.raises(RuntimeError, match="opponent failed"):
+        stream_policy_rollouts(
+            _call_or_open,
+            lambda _wave: None,
+            frozen=unavailable,
+            num_traversals=6,
+            batch_size=6,
+            seed=36,
+        )

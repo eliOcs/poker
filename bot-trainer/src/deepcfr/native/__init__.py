@@ -85,6 +85,7 @@ _NATIVE_SOURCES = tuple(
         "hand_state.hpp",
         "poker.hpp",
         "rng.hpp",
+        "traversal.hpp",
     )
 )
 
@@ -125,6 +126,9 @@ class _TraversalParams(ctypes.Structure):
         ("open_limp_pct", ctypes.c_int32),
         ("sizing_jitter_pct", ctypes.c_int32),
         ("seed", ctypes.c_uint64),
+        ("on_policy", ctypes.c_int32),
+        ("single_opponent", ctypes.c_int32),
+        ("frozen", _INFER_CB_TYPE),
     )
 
 
@@ -286,6 +290,7 @@ def _traversal_params(
     open_limp_pct: int,
     sizing_jitter_pct: int,
     seed: int,
+    on_policy: bool = False,
 ) -> _TraversalParams:
     if not (0 <= num_traversals <= _MAX_INT32):
         raise ValueError(f"num_traversals must be in 0..{_MAX_INT32}, got {num_traversals}")
@@ -318,6 +323,7 @@ def _traversal_params(
         open_limp_pct=open_limp_pct,
         sizing_jitter_pct=sizing_jitter_pct,
         seed=seed & 0xFFFFFFFFFFFFFFFF,
+        on_policy=int(on_policy),
     )
 
 
@@ -382,9 +388,12 @@ def _stream_native_traversals(
     params: _TraversalParams,
     infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
     wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None],
+    frozen: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
 ) -> _TraversalStats:
     errors: _CallbackErrors = []
     infer_cb = _infer_callback(infer_fn, errors)
+    if frozen is not None:
+        params.frozen = _infer_callback(frozen, errors)
     wave_cb = _wave_callback(wave_fn, errors)
     n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
     rc = lib.stream_traversals_c(
@@ -445,43 +454,6 @@ def _collect_native_traversals(
         lib.free_batch_result_c(handle)
 
 
-def _invoke_native_traversals(
-    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
-    wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None] | None,
-    *,
-    num_traversals: int,
-    batch_size: int,
-    stack_mode: StackMode,
-    min_stack_bb: float,
-    max_stack_bb: float,
-    max_nodes_per_hand: int,
-    chance_branches: Literal[1, 2],
-    turn_chance_branches: Literal[1, 2],
-    open_limp_pct: int,
-    sizing_jitter_pct: int,
-    seed: int,
-) -> tuple[_SampleTriplet, _SampleTriplet, _TraversalStats]:
-    params = _traversal_params(
-        num_traversals=num_traversals,
-        batch_size=batch_size,
-        stack_mode=stack_mode,
-        min_stack_bb=min_stack_bb,
-        max_stack_bb=max_stack_bb,
-        max_nodes_per_hand=max_nodes_per_hand,
-        chance_branches=chance_branches,
-        turn_chance_branches=turn_chance_branches,
-        open_limp_pct=open_limp_pct,
-        sizing_jitter_pct=sizing_jitter_pct,
-        seed=seed,
-    )
-    lib = get_native_lib()
-    if wave_fn is None:
-        return _collect_native_traversals(lib, params, infer_fn)
-    stats = _stream_native_traversals(lib, params, infer_fn, wave_fn)
-    empty = _empty_sample_triplet()
-    return empty, empty, stats
-
-
 def run_native_traversals(
     infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
     *,
@@ -498,9 +470,7 @@ def run_native_traversals(
     seed: int = 42,
 ) -> tuple[_SampleTriplet, _SampleTriplet, dict[str, int]]:
     """Run batched 6-max External-Sampling traversals in C++/OpenMP with GPU inference callback."""
-    return _invoke_native_traversals(
-        infer_fn,
-        None,
+    params = _traversal_params(
         num_traversals=num_traversals,
         batch_size=batch_size,
         stack_mode=stack_mode,
@@ -513,6 +483,7 @@ def run_native_traversals(
         sizing_jitter_pct=sizing_jitter_pct,
         seed=seed,
     )
+    return _collect_native_traversals(get_native_lib(), params, infer_fn)
 
 
 def stream_native_traversals(
@@ -532,9 +503,7 @@ def stream_native_traversals(
     seed: int = 42,
 ) -> dict[str, int]:
     """Stream each native traversal wave via zero-copy views so C++/NumPy RAM stays O(batch_size)."""
-    _, _, counts = _invoke_native_traversals(
-        infer_fn,
-        on_wave,
+    params = _traversal_params(
         num_traversals=num_traversals,
         batch_size=batch_size,
         stack_mode=stack_mode,
@@ -547,4 +516,36 @@ def stream_native_traversals(
         sizing_jitter_pct=sizing_jitter_pct,
         seed=seed,
     )
-    return counts
+    return _stream_native_traversals(get_native_lib(), params, infer_fn, on_wave)
+
+
+def stream_policy_rollouts(
+    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
+    on_wave: Callable[[_SampleTriplet], None],
+    *,
+    num_traversals: int,
+    batch_size: int,
+    seed: int,
+    home_game: bool = False,
+    frozen: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
+    single_opponent: bool = False,
+) -> dict[str, int]:
+    """Compare every legal action, expanding only the sampled continuation at later decisions."""
+    params = _traversal_params(
+        num_traversals=num_traversals,
+        batch_size=batch_size,
+        stack_mode="variable",
+        min_stack_bb=20,
+        max_stack_bb=200,
+        max_nodes_per_hand=_MAX_INT32,
+        chance_branches=1,
+        turn_chance_branches=1,
+        open_limp_pct=25 if home_game else 0,
+        sizing_jitter_pct=25 if home_game else 0,
+        seed=seed,
+        on_policy=True,
+    )
+    params.single_opponent = int(single_opponent)
+    return _stream_native_traversals(
+        get_native_lib(), params, infer_fn, lambda adv, _: on_wave(adv), frozen
+    )

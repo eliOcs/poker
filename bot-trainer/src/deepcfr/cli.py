@@ -23,7 +23,7 @@ from deepcfr.cli_args import (
     prob_cutoff_float,
     stack_bb_float,
 )
-from deepcfr.cli_train import configure_train_parser
+from deepcfr.cli_train import configure_refine_parser, configure_train_parser
 from deepcfr.evaluator import (
     NeuralAgent,
     evaluate_agents_head_to_head,
@@ -217,13 +217,15 @@ def _offtree_h2h_report(
         print(
             f"    {label:14s} ({r1.hands_played + r2.hands_played:5d} hands): "
             f"avg={avg_mbb:+7.1f} +/- {avg_ci:5.1f} mbb/h "
-            f"(1v5={r1.mbb_per_hand:+7.1f}, 5v1={r2.mbb_per_hand:+7.1f}, BB_1v5={r1.bb_seat_mbb:+7.1f})"
+            f"(1v5={r1.mbb_per_hand:+7.1f} +/- {r1.ci95_mbb:5.1f}, "
+            f"5v1={r2.mbb_per_hand:+7.1f}, BB_1v5={r1.bb_seat_mbb:+7.1f})"
         )
         h2h_out[label] = {
             "hands": r1.hands_played + r2.hands_played,
             "avg_mbb": avg_mbb,
             "avg_ci95": avg_ci,
             "mbb_1v5": r1.mbb_per_hand,
+            "ci95_mbb_1v5": r1.ci95_mbb,
             "mbb_5v1": r2.mbb_per_hand,
             "bb_1v5": r1.bb_seat_mbb,
         }
@@ -423,6 +425,9 @@ def main(argv: list[str] | None = None) -> None:
 
     p_tr = sub.add_parser("train", help="Train 6-max variable-stack NLHE Deep CFR bot on GPU")
     configure_train_parser(p_tr, default_dev)
+
+    refine = sub.add_parser("refine", help="Refine a checkpoint or train a response")
+    configure_refine_parser(refine, default_dev)
 
     p_ev = sub.add_parser(
         "eval", help="Evaluate trained checkpoint vs recreational bots, LBR & Acevedo MPT"

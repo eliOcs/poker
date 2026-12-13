@@ -53,6 +53,70 @@ For multi-hour runs that exceed local VRAM, see
 [terraform/README.md](terraform/README.md) to launch and tear down ephemeral AWS
 Spot GPU training with S3 checkpoint storage and automated runtime caps.
 
+### Refining a blueprint
+
+Play and grading use the same strategy without opponent memory. A model
+can beat its predecessor and still be easier to exploit, so we measure
+what a trained opponent can win. Charts help diagnose specific spots.
+
+`refine` compares legal actions on the same deal and learns from decisions
+reached in play. A KL penalty limits drift from the input policy. The
+output keeps the original advantage network and can be exported normally.
+
+The deployed home-game blueprint (SHA-256 prefix `7e365461`) blends two
+refinements of v7, 70% self-play and 30% training with loose calls and
+varied bet sizes (`--mode home-game`). With Node search at 100 BB it beat
+v7 by **3.69 BB/100** per seat over 4,000 paired deals (95% interval
++0.40 to +6.98). Keep the exact export because CUDA runs can differ even
+with the same seed.
+
+#### Testing a defense
+
+Train one attacker against five frozen copies of the target. Use `attack`
+so the attacker plays its own later streets. The older `response` mode
+uses the target's policy for later actions and can miss weaknesses that
+span multiple streets. During defense, the frozen attacker plays one seat
+per hand, rotating across hands. The other five play the evolving strategy.
+
+```bash
+run=runs/exp1
+refine_strategy() {
+  .venv/bin/deepcfr refine --preflop-weight 1 --kl-weight 0.009 "$@"
+}
+refine_strategy --mode attack --checkpoint "$run/latest.pt" \
+  --out "$run/attacker.pt" --traversals 3000000 --seed 991523
+refine_strategy --mode defend --checkpoint "$run/latest.pt" \
+  --adversary "$run/attacker.pt" --defense-weight 0.25 \
+  --out "$run/defender.pt" --traversals 3600000 --seed 72613
+```
+
+**Test with fresh attackers.** Retrain one per target with equal budgets
+and new seeds. For a quick check, run `eval-offtree` with the attacker
+as `--blueprint` and the target as `--baseline`. Divide the `1v5` score in
+mbb/hand by ten for BB/100. Lower attacker winnings indicate better
+resistance. These tests cannot certify GTO.
+
+The full update beat its training opponent but lost **49.48 BB/100** to
+a fresh attacker at 100 BB. Blending 25% of the learned weights with 75%
+of the deployed weights reduced losses under both seeds. Only seed 828791
+was held out from defense training. The native simulator measured attacker
+BB/100 on 120,000 paired deals per comparison with search disabled.
+
+| Stacks    | Attacker seed | Home-game blueprint | 25% update |
+| --------- | ------------: | ------------------: | ---------: |
+| 100 BB    |        991523 |               29.02 |      18.70 |
+| 100 BB    |        828791 |               22.94 |      17.87 |
+| 20–200 BB |        991523 |               18.89 |      12.23 |
+| 20–200 BB |        828791 |               16.48 |      11.80 |
+
+**Keep the 25% update experimental** (SHA-256 prefix `d2a7f8f6`). On the
+older `response` benchmark at 100 BB, attacker winnings fell from 12.94
+to 11.08 BB/100, still above the goal of less than 5. With Node search,
+the update scored +1.49 BB/100 per seat against the deployed model over
+1,200 paired deals (95% interval −4.89 to +7.86). That result is
+inconclusive. Test fresh attackers against the search-enabled strategy
+and reserve unseen deals for the final match.
+
 ### Exporting a Blueprint
 
 Export the Strategy Network from a `.pt` checkpoint to the compact `.dcp` binary

@@ -12,6 +12,7 @@ import torch
 from deepcfr.cli_args import (
     non_negative_float,
     non_negative_int,
+    parse_torch_device,
     percent_int,
     positive_float,
     positive_int,
@@ -27,6 +28,7 @@ from deepcfr.nlhe_train_config import (
     TraversalBackend,
     WarmStartCheckpoint,
 )
+from deepcfr.refine import Refinement, refine_strategy
 from deepcfr.train_state import TRAIN_STATE_FILENAME, IterLogDict, TrainSummaryDict
 from deepcfr.trainer_nlhe import (
     DistilledCheckpoints,
@@ -316,3 +318,44 @@ def configure_train_parser(p_tr: argparse.ArgumentParser, default_dev: str) -> N
     p_tr.add_argument("--sdcfr-snapshot-every", type=non_negative_int, default=0)
     p_tr.add_argument("--sdcfr-max-snapshots", type=positive_int, default=24)
     p_tr.set_defaults(func=_cmd_train)
+
+
+def _cmd_refine(args: argparse.Namespace) -> None:
+    cfg = Refinement(
+        traversals=args.traversals,
+        batch_size=args.batch_size,
+        seed=args.seed,
+        lr=args.lr,
+        kl_weight=args.kl_weight,
+        mode=args.mode,
+        preflop_weight=args.preflop_weight,
+        adversary=args.adversary,
+        defense_weight=args.defense_weight,
+    )
+    samples = refine_strategy(args.checkpoint, args.out, cfg, args.device)
+    print(f"Refined {samples:,} decisions from {args.checkpoint} -> {args.out}")
+
+
+def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -> None:
+    refine.add_argument("--checkpoint", type=Path, required=True)
+    refine.add_argument("--out", type=Path, required=True)
+    refine.add_argument(
+        "--mode",
+        choices=["self-play", "response", "home-game", "attack", "defend"],
+        default="self-play",
+    )
+    refine.add_argument("--adversary", help="Frozen challenger checkpoint for --mode defend")
+    refine.add_argument(
+        "--defense-weight",
+        type=unit_interval_float,
+        default=1.0,
+        help="Fraction of the learned defense to mix into the starting weights",
+    )
+    refine.add_argument("--preflop-weight", type=unit_interval_float, default=0.125)
+    refine.add_argument("--batch-size", type=positive_int, default=15_000)
+    refine.add_argument("--traversals", type=positive_int, default=2_400_000)
+    refine.add_argument("--lr", type=positive_float, default=5e-5)
+    refine.add_argument("--kl-weight", type=positive_float, default=0.045)
+    refine.add_argument("--seed", type=non_negative_int, default=42)
+    refine.add_argument("--device", type=parse_torch_device, default=default_dev)
+    refine.set_defaults(func=_cmd_refine)

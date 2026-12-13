@@ -12,11 +12,11 @@
 
 #include "deal.hpp"
 #include "features.hpp"
-#include "hand_eval.hpp"
 #include "hand_rules.hpp"
 #include "hand_state.hpp"
 #include "poker.hpp"
 #include "rng.hpp"
+#include "traversal.hpp"
 
 namespace fast_trav {
 namespace {
@@ -79,29 +79,18 @@ using NodeExpansion = std::variant<Unexpanded, SampledExpansion, TraverserExpans
 struct TreeNode {
   int32_t hand_idx{};
   int8_t traverser{};
+  int8_t challenger{};
+  bool rollout_only{};
   float value{};
   HandState state;
   NodeExpansion expansion;
 };
 
-using InferCallback = int32_t (*)(int32_t n, const float* feats, const uint8_t* masks, float* probs);
-using WaveCallback = int32_t (*)(int64_t adv_n, const float* adv_feats, const uint8_t* adv_masks,
-                                 const float* adv_regrets, int64_t strat_n, const float* strat_feats,
-                                 const uint8_t* strat_masks, const float* strat_probs);
-
-struct TraversalParams {
-  int32_t num_traversals;
-  int32_t batch_size;
-  int32_t stack_mode;
-  float min_stack_bb;
-  float max_stack_bb;
-  int32_t max_nodes_per_hand;
-  int32_t chance_branches;
-  int32_t turn_chance_branches;
-  int32_t open_limp_pct;
-  int32_t sizing_jitter_pct;
-  uint64_t seed;
-};
+bool valid_chance_branches(const TraversalParams& p) {
+  const int limit = p.on_policy != 0 ? 1 : MAX_BOARDS;
+  return p.chance_branches >= 1 && p.chance_branches <= limit && p.turn_chance_branches >= 1 &&
+         p.turn_chance_branches <= limit;
+}
 
 struct BatchResult {
   std::vector<float> adv_feats;
@@ -194,8 +183,7 @@ struct TreeGrowth {
   std::vector<TreeNode>& nodes;
   std::vector<int32_t>& hand_node_counts;
   std::vector<int32_t>& next_frontier;
-  int32_t max_nodes_per_hand;
-  int32_t chance_branches;
+  const TraversalParams& params;
 };
 
 struct PendingChanceSplit {
@@ -235,21 +223,26 @@ void encode_wave(const std::vector<DealData>& deals, const std::vector<TreeNode>
   }
 }
 
-TreeNode child_node(const HandState& parent_st, int32_t hand_idx, int8_t traverser, const DealData& deal,
-                    AbstractAction act, const int32_t* amounts) {
+TreeNode child_node(const TreeGrowth& g, int32_t nid, AbstractAction act, const int32_t* amounts) {
   TreeNode child{};
-  child.hand_idx = hand_idx;
-  child.traverser = traverser;
-  child.value = 0.0f;
-  child.expansion = Unexpanded{};
-  child.state = parent_st;
-  apply_abstract_action(child.state, deal, act, amounts);
+  const auto& parent = g.nodes[nid];
+  child.hand_idx = parent.hand_idx;
+  child.traverser = parent.traverser;
+  child.challenger = parent.challenger;
+  child.rollout_only = parent.rollout_only;
+  child.state = parent.state;
+  apply_abstract_action(child.state, g.deals[parent.state.deal_idx], act, amounts);
+  if (g.params.on_policy != 0 && is_folded_seat(child.state.seats[child.traverser])) {
+    TerminalPhase term{};
+    term.payoffs_bb[child.traverser] = -static_cast<float>(child.state.total_bets[child.traverser]) / BIG_BLIND;
+    child.state.phase = term;
+  }
   return child;
 }
 
 ChanceSplitKind child_split_kind(const TreeGrowth& g, const HandState& parent_st, const TreeNode& child) {
-  return chance_split_kind(parent_st, child.state, g.deals[parent_st.deal_idx], g.chance_branches,
-                           g.hand_node_counts[child.hand_idx], g.max_nodes_per_hand);
+  return chance_split_kind(parent_st, child.state, g.deals[parent_st.deal_idx], g.params.chance_branches,
+                           g.hand_node_counts[child.hand_idx], g.params.max_nodes_per_hand);
 }
 
 void expand_traverser_node(TreeGrowth& g, int32_t nid, const WaveRow& row, std::vector<float>& trav_feats_store) {
@@ -259,7 +252,6 @@ void expand_traverser_node(TreeGrowth& g, int32_t nid, const WaveRow& row, std::
 
   const HandState parent_st = g.nodes[nid].state;
   const int32_t h_idx = g.nodes[nid].hand_idx;
-  const int8_t trav_seat = g.nodes[nid].traverser;
   const DealData& deal = g.deals[parent_st.deal_idx];
   te.child_start = static_cast<int32_t>(g.nodes.size());
   PendingChanceSplit pending[NUM_ACTIONS];
@@ -267,7 +259,7 @@ void expand_traverser_node(TreeGrowth& g, int32_t nid, const WaveRow& row, std::
   for (const AbstractAction act : ALL_ABSTRACT_ACTIONS) {
     const int a = action_index(act);
     if (row.mask[a] == 0u) continue;
-    const TreeNode child = child_node(parent_st, h_idx, trav_seat, deal, act, row.amounts);
+    const TreeNode child = child_node(g, nid, act, row.amounts);
     const int32_t cid = static_cast<int32_t>(g.nodes.size());
     g.nodes.push_back(child);
     const ChanceSplitKind split_k = child_split_kind(g, parent_st, child);
@@ -301,8 +293,7 @@ void expand_sampled_node(TreeGrowth& g, int32_t nid, const WaveRow& row, Xoshiro
   const AbstractAction chosen = sample_legal_action(row.mask, row.probs, wave_rng);
   const HandState parent_st = g.nodes[nid].state;
   const DealData& deal = g.deals[parent_st.deal_idx];
-  const TreeNode child =
-      child_node(parent_st, g.nodes[nid].hand_idx, g.nodes[nid].traverser, deal, chosen, row.amounts);
+  const TreeNode child = child_node(g, nid, chosen, row.amounts);
   const int32_t cid = static_cast<int32_t>(g.nodes.size());
   g.nodes.push_back(child);
   g.nodes[nid].expansion = SampledExpansion{cid};
@@ -314,6 +305,14 @@ void expand_sampled_node(TreeGrowth& g, int32_t nid, const WaveRow& row, Xoshiro
   }
 }
 
+void sample_continuation(TreeGrowth& g, int32_t nid, const WaveRow& row, Xoshiro256PlusPlus& rng) {
+  const auto chosen = sample_legal_action(row.mask, row.probs, rng);
+  const auto& te = std::get<TraverserExpansion>(g.nodes[nid].expansion);
+  for (int j = 0; j < te.child_count; ++j) {
+    g.nodes[te.child_start + j].rollout_only = te.child_actions[j] != action_index(chosen);
+  }
+}
+
 void expand_wave_nodes(TreeGrowth& g, const WaveBuffers& wave, std::vector<float>& trav_feats_store, BatchResult* res,
                        Xoshiro256PlusPlus& wave_rng) {
   const int32_t n_act = static_cast<int32_t>(wave.active_ids.size());
@@ -321,27 +320,48 @@ void expand_wave_nodes(TreeGrowth& g, const WaveBuffers& wave, std::vector<float
     const int32_t nid = wave.active_ids[k];
     const WaveRow row(wave, k);
     const bool is_trav = (acting_seat(g.nodes[nid].state) == g.nodes[nid].traverser);
-    if (is_trav && g.hand_node_counts[g.nodes[nid].hand_idx] < g.max_nodes_per_hand) {
+    if (is_trav && !g.nodes[nid].rollout_only &&
+        g.hand_node_counts[g.nodes[nid].hand_idx] < g.params.max_nodes_per_hand) {
       expand_traverser_node(g, nid, row, trav_feats_store);
+      if (g.params.on_policy != 0) sample_continuation(g, nid, row, wave_rng);
       continue;
     }
-    if (!is_trav) record_strategy_sample(res, row);
+    if (!is_trav && g.params.on_policy == 0) record_strategy_sample(res, row);
     expand_sampled_node(g, nid, row, wave_rng);
   }
+}
+
+int32_t partition_by_policy(std::vector<int32_t>& ids, const std::vector<TreeNode>& nodes,
+                            const TraversalParams& params) {
+  if (params.frozen == nullptr) return static_cast<int32_t>(ids.size());
+  const auto split = std::partition(ids.begin(), ids.end(), [&](int32_t id) {
+    const auto& node = nodes[id];
+    const auto seat = acting_seat(node.state);
+    return params.single_opponent != 0 ? seat != node.challenger : seat == node.traverser;
+  });
+  return static_cast<int32_t>(split - ids.begin());
+}
+
+bool infer_rows(WaveBuffers& wave, InferCallback infer, size_t start, int32_t count) {
+  return count == 0 || infer(count, wave.feats.data() + (start * FEATURE_DIM),
+                             wave.masks.data() + (start * NUM_ACTIONS), wave.probs.data() + (start * NUM_ACTIONS)) == 0;
 }
 
 bool expand_wave_frontier(const std::vector<DealData>& deals, std::vector<TreeNode>& nodes,
                           std::vector<int32_t>& hand_node_counts, std::vector<int32_t>& frontier,
                           std::vector<int32_t>& next_frontier, WaveBuffers& wave, std::vector<float>& trav_feats_store,
-                          BatchResult* res, int32_t max_nodes_per_hand, int32_t chance_branches,
-                          Xoshiro256PlusPlus& wave_rng, InferCallback infer_cb) {
-  TreeGrowth g{deals, nodes, hand_node_counts, next_frontier, max_nodes_per_hand, chance_branches};
+                          BatchResult* res, const TraversalParams& params, Xoshiro256PlusPlus& wave_rng,
+                          InferCallback infer_cb) {
+  TreeGrowth g{deals, nodes, hand_node_counts, next_frontier, params};
   while (!frontier.empty()) {
     settle_terminal_nodes(frontier, nodes, wave.active_ids);
     const int32_t n_act = static_cast<int32_t>(wave.active_ids.size());
     if (n_act == 0) break;
+    const int32_t students = partition_by_policy(wave.active_ids, nodes, params);
     encode_wave(deals, nodes, wave);
-    if (infer_cb(n_act, wave.feats.data(), wave.masks.data(), wave.probs.data()) != 0) { return false; }
+    if (!infer_rows(wave, infer_cb, 0, students) || !infer_rows(wave, params.frozen, students, n_act - students)) {
+      return false;
+    }
     next_frontier.clear();
     expand_wave_nodes(g, wave, trav_feats_store, res, wave_rng);
     frontier.swap(next_frontier);
@@ -388,32 +408,13 @@ void backup_wave_values(std::vector<TreeNode>& nodes, const std::vector<float>& 
 
 extern "C" {
 
-void eval_7cards_c(const int32_t* cards, int32_t n, int32_t* out_scores) {
-#pragma omp parallel for schedule(static) if (n > 256)
-  for (int32_t i = 0; i < n; ++i) { out_scores[i] = eval_hand_5to7(cards + (static_cast<ptrdiff_t>(i) * 7), 7); }
-}
-
-float hand_strength_pct_c(int32_t c0, int32_t c1, const int32_t* vis_board, int32_t vis) {
-  if (vis_board == nullptr || vis < 3 || vis > 5 || c0 < 0 || c0 >= 52 || c1 < 0 || c1 >= 52) { std::abort(); }
-  uint8_t seen[52] = {0};
-  seen[c0] = 1;
-  if (seen[c1] != 0u) std::abort();
-  seen[c1] = 1;
-  for (int32_t i = 0; i < vis; ++i) {
-    const int32_t bc = vis_board[i];
-    if (bc < 0 || bc >= 52 || (seen[bc] != 0u)) std::abort();
-    seen[bc] = 1;
-  }
-  return compute_single_hand_strength_pct(c0, c1, vis_board, vis);
-}
-
 bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, WaveCallback wave_cb, BatchResult& res,
                          int64_t& total_adv, int64_t& total_strat) {
   const auto [num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand, chance_branches,
-              turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed] = params;
+              turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, on_policy, single_opponent, frozen] =
+      params;
   constexpr float MAX_STACK_BB = static_cast<float>(INT32_MAX / (16 * BIG_BLIND));
-  if (num_traversals < 0 || batch_size <= 0 || max_nodes_per_hand <= 0 || chance_branches < 1 ||
-      chance_branches > MAX_BOARDS || turn_chance_branches < 1 || turn_chance_branches > MAX_BOARDS ||
+  if (num_traversals < 0 || batch_size <= 0 || max_nodes_per_hand <= 0 || !valid_chance_branches(params) ||
       open_limp_pct < 0 || open_limp_pct > 100 || sizing_jitter_pct < 0 || sizing_jitter_pct > 100 ||
       (stack_mode != 0 && stack_mode != 1) || infer_cb == nullptr || !std::isfinite(min_stack_bb) ||
       !std::isfinite(max_stack_bb) || min_stack_bb <= 0.0f || min_stack_bb > max_stack_bb ||
@@ -461,6 +462,8 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
       TreeNode& tn = nodes[i];
       tn.hand_idx = i;
       tn.traverser = static_cast<int8_t>((hand_offset + i) % NUM_SEATS);
+      const int offset = 1 + ((hand_offset + i) % (NUM_SEATS - 1));
+      tn.challenger = static_cast<int8_t>((tn.traverser + offset) % NUM_SEATS);
       tn.value = 0.0f;
       tn.expansion = Unexpanded{};
       init_root_state(tn.state, deals[d_idx], d_idx);
@@ -471,7 +474,7 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
     hand_offset += cur_b;
 
     if (!expand_wave_frontier(deals, nodes, hand_node_counts, frontier, next_frontier, wave, trav_feats_store, &res,
-                              max_nodes_per_hand, chance_branches, wave_rng, infer_cb)) {
+                              params, wave_rng, infer_cb)) {
       return false;
     }
 

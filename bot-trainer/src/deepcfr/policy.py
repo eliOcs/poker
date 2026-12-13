@@ -122,6 +122,12 @@ def load_policy(
     mode: PolicyMode = "strategy",
 ) -> tuple[DeepCFRPolicy, CheckpointMetadata]:
     ckpt = torch.load(Path(path), map_location=device, weights_only=True)
+    return policy_from_checkpoint(ckpt, device=device, mode=mode)
+
+
+def policy_from_checkpoint(
+    ckpt: object, *, device: str | torch.device, mode: PolicyMode
+) -> tuple[DeepCFRPolicy, CheckpointMetadata]:
     if not isinstance(ckpt, dict):
         raise ValueError("checkpoint must be a mapping")
     version = ckpt.get("version")
