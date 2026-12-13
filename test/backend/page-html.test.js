@@ -126,6 +126,22 @@ test("loads scripts and styles from the current version's URLs", async (t) => {
   }
 });
 
+test("asks for every module the app imports at once, after the import map", async (t) => {
+  const page = (await fetchPage(t, "/")).body.toString();
+  const preloads = [
+    ...page.matchAll(/<link rel="modulepreload" href="([^"]+)"/g),
+  ].map(([, url]) => url);
+  const root = `/v/${ASSET_VERSION}`;
+
+  assert.ok(preloads.includes(`${root}/src/frontend/app-shell.js`));
+  assert.ok(preloads.includes(`${root}/src/shared/routes.js`));
+  assert.ok(preloads.includes(`${root}/node_modules/lit-html/lit-html.js`));
+  assert.ok(!preloads.includes(`${root}/src/frontend/avatar-maker.js`));
+  assert.ok(
+    page.indexOf("modulepreload") > page.indexOf('<script type="importmap">'),
+  );
+});
+
 test("escapes the page's title", async (t) => {
   const { body } = await fetchPage(t, "/sitngo/abc");
 

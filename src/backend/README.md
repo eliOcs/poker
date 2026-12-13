@@ -18,9 +18,11 @@ from URLs under `/v/<version>/`, a hash of every file the browser can load, and
 everything they load by relative URL follows. Those files never change at that
 URL, so browsers keep them for a week without asking, and a deploy that changes
 any file moves every page to new URLs. The version is computed at startup,
-which is why the dev server restarts on frontend changes too. Frontend files
-and Lit are served straight from the source tree and `node_modules`, so there
-is no build step.
+which is why the dev server restarts on frontend changes too. The page also
+lists every module its entry script imports statically as a `modulepreload`,
+so the browser fetches them all at once instead of one level of imports at a
+time; modules imported on demand stay out. Frontend files and Lit are served
+straight from the source tree and `node_modules`, so there is no build step.
 Every page is the same `index.html`, but the server writes each page's title,
 description and link-preview tags into it (`page-meta-tags.js`, from
 `src/shared/page-meta.js`): crawlers and chat apps read them without running
