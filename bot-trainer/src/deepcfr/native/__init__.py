@@ -85,6 +85,7 @@ _NATIVE_SOURCES = tuple(
         "hand_state.hpp",
         "poker.hpp",
         "rng.hpp",
+        "traversal.hpp",
     )
 )
 
@@ -445,43 +446,6 @@ def _collect_native_traversals(
         lib.free_batch_result_c(handle)
 
 
-def _invoke_native_traversals(
-    infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
-    wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None] | None,
-    *,
-    num_traversals: int,
-    batch_size: int,
-    stack_mode: StackMode,
-    min_stack_bb: float,
-    max_stack_bb: float,
-    max_nodes_per_hand: int,
-    chance_branches: Literal[1, 2],
-    turn_chance_branches: Literal[1, 2],
-    open_limp_pct: int,
-    sizing_jitter_pct: int,
-    seed: int,
-) -> tuple[_SampleTriplet, _SampleTriplet, _TraversalStats]:
-    params = _traversal_params(
-        num_traversals=num_traversals,
-        batch_size=batch_size,
-        stack_mode=stack_mode,
-        min_stack_bb=min_stack_bb,
-        max_stack_bb=max_stack_bb,
-        max_nodes_per_hand=max_nodes_per_hand,
-        chance_branches=chance_branches,
-        turn_chance_branches=turn_chance_branches,
-        open_limp_pct=open_limp_pct,
-        sizing_jitter_pct=sizing_jitter_pct,
-        seed=seed,
-    )
-    lib = get_native_lib()
-    if wave_fn is None:
-        return _collect_native_traversals(lib, params, infer_fn)
-    stats = _stream_native_traversals(lib, params, infer_fn, wave_fn)
-    empty = _empty_sample_triplet()
-    return empty, empty, stats
-
-
 def run_native_traversals(
     infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
     *,
@@ -498,9 +462,7 @@ def run_native_traversals(
     seed: int = 42,
 ) -> tuple[_SampleTriplet, _SampleTriplet, dict[str, int]]:
     """Run batched 6-max External-Sampling traversals in C++/OpenMP with GPU inference callback."""
-    return _invoke_native_traversals(
-        infer_fn,
-        None,
+    params = _traversal_params(
         num_traversals=num_traversals,
         batch_size=batch_size,
         stack_mode=stack_mode,
@@ -513,6 +475,7 @@ def run_native_traversals(
         sizing_jitter_pct=sizing_jitter_pct,
         seed=seed,
     )
+    return _collect_native_traversals(get_native_lib(), params, infer_fn)
 
 
 def stream_native_traversals(
@@ -532,9 +495,7 @@ def stream_native_traversals(
     seed: int = 42,
 ) -> dict[str, int]:
     """Stream each native traversal wave via zero-copy views so C++/NumPy RAM stays O(batch_size)."""
-    _, _, counts = _invoke_native_traversals(
-        infer_fn,
-        on_wave,
+    params = _traversal_params(
         num_traversals=num_traversals,
         batch_size=batch_size,
         stack_mode=stack_mode,
@@ -547,4 +508,4 @@ def stream_native_traversals(
         sizing_jitter_pct=sizing_jitter_pct,
         seed=seed,
     )
-    return counts
+    return _stream_native_traversals(get_native_lib(), params, infer_fn, on_wave)

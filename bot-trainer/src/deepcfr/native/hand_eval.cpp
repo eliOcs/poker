@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <array>
+#include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <optional>
 
 #include "poker.hpp"
@@ -341,5 +343,28 @@ int longest_straight_window(int rank_mask) {
   }
   return max_win;
 }
+
+extern "C" {
+
+void eval_7cards_c(const int32_t* cards, int32_t n, int32_t* out_scores) {
+#pragma omp parallel for schedule(static) if (n > 256)
+  for (int32_t i = 0; i < n; ++i) { out_scores[i] = eval_hand_5to7(cards + (static_cast<ptrdiff_t>(i) * 7), 7); }
+}
+
+float hand_strength_pct_c(int32_t c0, int32_t c1, const int32_t* vis_board, int32_t vis) {
+  if (vis_board == nullptr || vis < 3 || vis > 5 || c0 < 0 || c0 >= 52 || c1 < 0 || c1 >= 52) { std::abort(); }
+  uint8_t seen[52] = {0};
+  seen[c0] = 1;
+  if (seen[c1] != 0u) std::abort();
+  seen[c1] = 1;
+  for (int32_t i = 0; i < vis; ++i) {
+    const int32_t bc = vis_board[i];
+    if (bc < 0 || bc >= 52 || (seen[bc] != 0u)) std::abort();
+    seen[bc] = 1;
+  }
+  return compute_single_hand_strength_pct(c0, c1, vis_board, vis);
+}
+
+}  // extern "C"
 
 }  // namespace fast_trav
