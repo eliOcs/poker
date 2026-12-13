@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from deepcfr.features import NLHE_FEATURE_DIM, POSTFLOP_EXTRA_OFFSET
+from deepcfr.features import NLHE_FEATURE_DIM, POSTFLOP_EXTRA_OFFSET, SCALAR_OFFSET
 from deepcfr.games.cards import CardId, compute_hand_strength_pct, evaluate_7cards_batch
 from deepcfr.native import (
     eval_7cards_native,
@@ -68,6 +68,24 @@ def test_native_traversal_batch_satisfies_cfr_invariants(chance_branches: int) -
 
     assert float(np.abs(sp[~sm]).max()) == 0.0
     assert np.allclose(sp.sum(axis=1), 1.0, atol=1e-5)
+
+
+@pytest.mark.parametrize("depth", [10, 150])
+def test_native_variable_deals_omit_standard_stacks_outside_the_range(depth: int) -> None:
+    def check_opening_stacks(features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+        opening = features[:, SCALAR_OFFSET + 6] == 0
+        np.testing.assert_allclose(features[opening, SCALAR_OFFSET + 3], np.log1p(depth) / 5)
+        return masks / masks.sum(axis=1, keepdims=True, dtype=np.float32)
+
+    run_native_traversals(
+        check_opening_stacks,
+        num_traversals=96,
+        batch_size=96,
+        stack_mode="variable",
+        min_stack_bb=depth,
+        max_stack_bb=depth,
+        seed=42,
+    )
 
 
 def test_native_traversal_propagates_callback_exception() -> None:

@@ -80,7 +80,8 @@ void sample_initial_stacks(int32_t (&stacks)[NUM_SEATS], Xoshiro256PlusPlus& rng
     return;
   }
   const double r = rng.next_f64();
-  if (r < 0.25) {
+  const double log_standard = std::log(100.0F);
+  if (r < 0.25 && log_min <= log_standard && log_standard <= log_max) {
     std::fill(std::begin(stacks), std::end(stacks), 100 * BIG_BLIND);
   } else if (r < 0.50) {
     std::fill(std::begin(stacks), std::end(stacks), sample_stack_chips(rng, log_min, log_max));
