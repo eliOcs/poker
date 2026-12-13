@@ -13,7 +13,9 @@ export function loadPlayerAvatar(playerId, revision) {
   const cached = avatarRequests.get(key);
   if (cached) return cached;
 
-  const request = fetch(`/api/players/${encodeURIComponent(playerId)}/avatar`)
+  const request = fetch(
+    `/api/players/${encodeURIComponent(playerId)}/avatar?revision=${encodeURIComponent(revision)}`,
+  )
     .then(async (response) => {
       if (!response.ok) throw new Error("Unable to load player avatar");
       const data =

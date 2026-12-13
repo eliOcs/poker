@@ -103,6 +103,20 @@ describe("avatar routes", () => {
       );
       assert.equal(cachedResponse.status, 304);
 
+      /** @param {string} requested */
+      const cacheControlFor = async (requested) =>
+        (
+          await fetch(
+            `${origin}/api/players/${user.id}/avatar?revision=${requested}`,
+            { headers: { cookie: `phg=${user.id}` } },
+          )
+        ).headers.get("cache-control");
+      assert.match(String(await cacheControlFor(revision)), /immutable/);
+      assert.match(
+        String(await cacheControlFor("previous")),
+        /must-revalidate/,
+      );
+
       const removeResponse = await fetch(`${origin}/api/users/me`, {
         method: "PUT",
         headers: {

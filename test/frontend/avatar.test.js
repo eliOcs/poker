@@ -36,7 +36,8 @@ describe("phg-avatar", () => {
   it("fetches a player revision only once", async () => {
     let requestCount = 0;
     globalThis.fetch = async (url) => {
-      if (url !== "/api/players/player1/avatar") return originalFetch(url);
+      if (url !== "/api/players/player1/avatar?revision=revision-1")
+        return originalFetch(url);
       requestCount += 1;
       return {
         ok: true,
@@ -99,7 +100,8 @@ describe("phg-avatar", () => {
 
   it("loads and draws a configured player avatar", async () => {
     globalThis.fetch = async (url) => {
-      if (url !== "/api/players/player2/avatar") return originalFetch(url);
+      if (url !== "/api/players/player2/avatar?revision=revision-2")
+        return originalFetch(url);
       return {
         ok: true,
         json: async () => ({
@@ -132,7 +134,7 @@ describe("phg-avatar", () => {
   it("reports only the failure of the revision it still shows", async () => {
     let failSuperseded;
     globalThis.fetch = async (url) => {
-      if (url.endsWith("supersededplayer/avatar")) {
+      if (url.includes("/supersededplayer/avatar?")) {
         return new Promise((resolve) => {
           failSuperseded = () =>
             resolve({
@@ -141,7 +143,7 @@ describe("phg-avatar", () => {
             });
         });
       }
-      if (url.endsWith("failingplayer/avatar")) return { ok: false };
+      if (url.includes("/failingplayer/avatar?")) return { ok: false };
       return {
         ok: true,
         json: async () => ({ revision: "r2", avatar: DEFAULT_AVATAR }),

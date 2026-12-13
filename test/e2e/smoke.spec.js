@@ -85,6 +85,21 @@ test.describe("Poker Game Smoke Test", () => {
     const playerAvatar = player1.mySeat.locator("phg-avatar canvas");
     await expect(playerAvatar).toBeVisible();
     await expect(playerAvatar).toHaveAttribute("data-revision", /.+/);
+    const firstRevision = String(
+      await playerAvatar.getAttribute("data-revision"),
+    );
+    const player1AvatarSeenByPlayer2 = player2.game
+      .locator("phg-seat", { hasText: "Player 1" })
+      .locator("phg-avatar canvas");
+    await expect(player1AvatarSeenByPlayer2).toHaveAttribute(
+      "data-revision",
+      firstRevision,
+    );
+    await player1.saveSettings({ randomizeAvatar: true });
+    await expect(player1AvatarSeenByPlayer2).not.toHaveAttribute(
+      "data-revision",
+      firstRevision,
+    );
 
     const player1Email = "player1@example.com";
     const player1StackBeforeSignIn = await player1.getStack();

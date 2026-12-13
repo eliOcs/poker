@@ -151,7 +151,17 @@ function updateUserSettings(settings, updates) {
   return nextSettings;
 }
 
+/** @param {import('node:http').IncomingMessage} req */
+function requestedRevision(req) {
+  return new URL(String(req.url), "http://localhost").searchParams.get(
+    "revision",
+  );
+}
+
 /**
+ * A revision names one avatar for good, so its answer can be cached for good.
+ * The server keeps only the current avatar, though: answering an older
+ * revision with it must not be cached under that revision.
  * @param {import('node:http').IncomingMessage} req
  * @param {import('node:http').ServerResponse} res
  * @param {import('../shared/avatar.js').AvatarConfiguration} avatar
@@ -160,7 +170,10 @@ function respondWithAvatar(req, res, avatar) {
   const revision = getAvatarRevision(avatar);
   const etag = `"${revision}"`;
   const headers = {
-    "cache-control": "public, max-age=0, must-revalidate",
+    "cache-control":
+      requestedRevision(req) === revision
+        ? "public, max-age=31536000, immutable"
+        : "public, max-age=0, must-revalidate",
     etag,
   };
   if (req.headers["if-none-match"] === etag) {

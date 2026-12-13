@@ -91,7 +91,8 @@ describe("phg-player-profile", () => {
 
   it("passes the public avatar revision to the avatar renderer", async () => {
     globalThis.fetch = async (url) => {
-      if (url !== "/api/players/player2/avatar") return originalFetch(url);
+      if (url !== "/api/players/player2/avatar?revision=avatar-revision")
+        return originalFetch(url);
       return {
         ok: true,
         json: async () => ({
