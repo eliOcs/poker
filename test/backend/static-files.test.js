@@ -156,12 +156,28 @@ test("answers 304 when the browser already has the file", async (t) => {
   assert.equal(second.statusCode, 304);
 });
 
-test("compresses text files for browsers that accept gzip", async (t) => {
-  const response = await fetchFile(t, "src/frontend/app.css", {
-    "accept-encoding": "gzip, br",
-  });
+test("compresses text files and icons for browsers that accept gzip", async (t) => {
+  for (const file of ["src/frontend/app.css", "src/frontend/favicon.ico"]) {
+    const response = await fetchFile(t, file, {
+      "accept-encoding": "gzip, br",
+    });
 
-  assert.equal(response.headers["content-encoding"], "gzip");
+    assert.equal(response.headers["content-encoding"], "gzip", file);
+  }
+});
+
+test("sends already compressed formats as they are", async (t) => {
+  for (const file of [
+    "src/frontend/fonts/press-start-2p.woff2",
+    "src/frontend/icon-192.png",
+    "src/frontend/logo.webp",
+  ]) {
+    const response = await fetchFile(t, file, {
+      "accept-encoding": "gzip, br",
+    });
+
+    assert.equal(response.headers["content-encoding"], undefined, file);
+  }
 });
 
 test("logs a file that fails while it streams", async (t) => {

@@ -106,12 +106,13 @@ export function getFilePath(url) {
   );
 }
 
+// PNG, WebP and WOFF2 are compressed already: gzip makes them larger.
 const compressibleTypes = new Set([
   ".html",
   ".js",
   ".css",
   ".json",
-  ".woff2",
+  ".ico",
   ".txt",
   ".xml",
 ]);
