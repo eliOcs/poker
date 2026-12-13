@@ -79,6 +79,7 @@ using NodeExpansion = std::variant<Unexpanded, SampledExpansion, TraverserExpans
 struct TreeNode {
   int32_t hand_idx{};
   int8_t traverser{};
+  int8_t challenger{};
   bool rollout_only{};
   float value{};
   HandState state;
@@ -227,6 +228,7 @@ TreeNode child_node(const TreeGrowth& g, int32_t nid, AbstractAction act, const 
   const auto& parent = g.nodes[nid];
   child.hand_idx = parent.hand_idx;
   child.traverser = parent.traverser;
+  child.challenger = parent.challenger;
   child.rollout_only = parent.rollout_only;
   child.state = parent.state;
   apply_abstract_action(child.state, g.deals[parent.state.deal_idx], act, amounts);
@@ -329,6 +331,22 @@ void expand_wave_nodes(TreeGrowth& g, const WaveBuffers& wave, std::vector<float
   }
 }
 
+int32_t partition_by_policy(std::vector<int32_t>& ids, const std::vector<TreeNode>& nodes,
+                            const TraversalParams& params) {
+  if (params.frozen == nullptr) return static_cast<int32_t>(ids.size());
+  const auto split = std::partition(ids.begin(), ids.end(), [&](int32_t id) {
+    const auto& node = nodes[id];
+    const auto seat = acting_seat(node.state);
+    return params.single_opponent != 0 ? seat != node.challenger : seat == node.traverser;
+  });
+  return static_cast<int32_t>(split - ids.begin());
+}
+
+bool infer_rows(WaveBuffers& wave, InferCallback infer, size_t start, int32_t count) {
+  return count == 0 || infer(count, wave.feats.data() + (start * FEATURE_DIM),
+                             wave.masks.data() + (start * NUM_ACTIONS), wave.probs.data() + (start * NUM_ACTIONS)) == 0;
+}
+
 bool expand_wave_frontier(const std::vector<DealData>& deals, std::vector<TreeNode>& nodes,
                           std::vector<int32_t>& hand_node_counts, std::vector<int32_t>& frontier,
                           std::vector<int32_t>& next_frontier, WaveBuffers& wave, std::vector<float>& trav_feats_store,
@@ -339,8 +357,11 @@ bool expand_wave_frontier(const std::vector<DealData>& deals, std::vector<TreeNo
     settle_terminal_nodes(frontier, nodes, wave.active_ids);
     const int32_t n_act = static_cast<int32_t>(wave.active_ids.size());
     if (n_act == 0) break;
+    const int32_t students = partition_by_policy(wave.active_ids, nodes, params);
     encode_wave(deals, nodes, wave);
-    if (infer_cb(n_act, wave.feats.data(), wave.masks.data(), wave.probs.data()) != 0) { return false; }
+    if (!infer_rows(wave, infer_cb, 0, students) || !infer_rows(wave, params.frozen, students, n_act - students)) {
+      return false;
+    }
     next_frontier.clear();
     expand_wave_nodes(g, wave, trav_feats_store, res, wave_rng);
     frontier.swap(next_frontier);
@@ -390,7 +411,8 @@ extern "C" {
 bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, WaveCallback wave_cb, BatchResult& res,
                          int64_t& total_adv, int64_t& total_strat) {
   const auto [num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand, chance_branches,
-              turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, on_policy] = params;
+              turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, on_policy, single_opponent, frozen] =
+      params;
   constexpr float MAX_STACK_BB = static_cast<float>(INT32_MAX / (16 * BIG_BLIND));
   if (num_traversals < 0 || batch_size <= 0 || max_nodes_per_hand <= 0 || !valid_chance_branches(params) ||
       open_limp_pct < 0 || open_limp_pct > 100 || sizing_jitter_pct < 0 || sizing_jitter_pct > 100 ||
@@ -440,6 +462,8 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
       TreeNode& tn = nodes[i];
       tn.hand_idx = i;
       tn.traverser = static_cast<int8_t>((hand_offset + i) % NUM_SEATS);
+      const int offset = 1 + ((hand_offset + i) % (NUM_SEATS - 1));
+      tn.challenger = static_cast<int8_t>((tn.traverser + offset) % NUM_SEATS);
       tn.value = 0.0f;
       tn.expansion = Unexpanded{};
       init_root_state(tn.state, deals[d_idx], d_idx);

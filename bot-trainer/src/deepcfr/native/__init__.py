@@ -127,6 +127,8 @@ class _TraversalParams(ctypes.Structure):
         ("sizing_jitter_pct", ctypes.c_int32),
         ("seed", ctypes.c_uint64),
         ("on_policy", ctypes.c_int32),
+        ("single_opponent", ctypes.c_int32),
+        ("frozen", _INFER_CB_TYPE),
     )
 
 
@@ -386,9 +388,12 @@ def _stream_native_traversals(
     params: _TraversalParams,
     infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
     wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None],
+    frozen: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
 ) -> _TraversalStats:
     errors: _CallbackErrors = []
     infer_cb = _infer_callback(infer_fn, errors)
+    if frozen is not None:
+        params.frozen = _infer_callback(frozen, errors)
     wave_cb = _wave_callback(wave_fn, errors)
     n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
     rc = lib.stream_traversals_c(
@@ -522,6 +527,8 @@ def stream_policy_rollouts(
     batch_size: int,
     seed: int,
     home_game: bool = False,
+    frozen: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
+    single_opponent: bool = False,
 ) -> dict[str, int]:
     """Compare every legal action, expanding only the sampled continuation at later decisions."""
     params = _traversal_params(
@@ -538,6 +545,7 @@ def stream_policy_rollouts(
         seed=seed,
         on_policy=True,
     )
+    params.single_opponent = int(single_opponent)
     return _stream_native_traversals(
-        get_native_lib(), params, infer_fn, lambda adv, _: on_wave(adv)
+        get_native_lib(), params, infer_fn, lambda adv, _: on_wave(adv), frozen
     )

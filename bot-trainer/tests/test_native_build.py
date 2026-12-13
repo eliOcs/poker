@@ -53,7 +53,7 @@ def test_native_lib_env_override_loads_prebuilt_library_and_rejects_missing_path
         'extern "C" {\n'
         "void eval_7cards_c(const int*, int n, int* out) { for (int i = 0; i < n; ++i) out[i] = 424242; }\n"
         "float hand_strength_pct_c() { return 0.0f; }\n"
-        "long long traversal_params_size_c() { return 56; }\n"
+        "long long traversal_params_size_c() { return 64; }\n"
         "void* run_traversals_c() { return nullptr; }\n"
         "int stream_traversals_c() { return 0; }\n"
         "void get_batch_result_c() {}\n"

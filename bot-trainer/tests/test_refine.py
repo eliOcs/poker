@@ -95,3 +95,65 @@ def test_refine_rejects_empty_run_when_all_fold_to_traverser_in_big_blind(tmp_pa
                 "1",
             ]
         )
+
+
+def test_adversarial_round_keeps_target_and_attacker_frozen(tmp_path: Path) -> None:
+    source, attacker, defense = (
+        tmp_path / name for name in ("target.pt", "attack.pt", "defense.pt")
+    )
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=16, card_embed_dim=4, num_blocks=1
+    )
+    save_checkpoint(
+        source, strategy_net=net, advantage_net=net, config=NLHETrainConfig(), iteration=8
+    )
+    args = [
+        "refine",
+        "--checkpoint",
+        str(source),
+        "--device",
+        "cpu",
+        "--traversals",
+        "120",
+        "--batch-size",
+        "12",
+        "--preflop-weight",
+        "1",
+    ]
+    original = source.read_bytes()
+    main([*args, "--mode", "attack", "--out", str(attacker)])
+    frozen = attacker.read_bytes()
+    defend = [*args, "--mode", "defend", "--adversary", str(attacker)]
+    with pytest.raises(ValueError, match="separate output"):
+        main([*defend, "--out", str(attacker)])
+    main([*defend, "--out", str(defense)])
+    assert source.read_bytes() == original
+    assert attacker.read_bytes() == frozen
+    a, _ = load_policy(attacker)
+    d, _ = load_policy(defense)
+    assert not torch.equal(net.head.weight, a.model.head.weight)
+    assert not torch.equal(net.head.weight, d.model.head.weight)
+    assert not torch.equal(a.model.head.weight, d.model.head.weight)
+
+    damped = tmp_path / "damped.pt"
+    main([*defend, "--out", str(damped), "--defense-weight", "0.25"])
+    partial, _ = load_policy(damped)
+    torch.testing.assert_close(
+        partial.model.head.weight,
+        0.75 * net.head.weight + 0.25 * d.model.head.weight,
+        rtol=0,
+        atol=1e-7,
+    )
+
+
+def test_damping_only_applies_to_the_defender() -> None:
+    with pytest.raises(ValueError, match="--defense-weight"):
+        main(["refine", "--checkpoint", "in.pt", "--out", "out.pt", "--defense-weight", "0.25"])
+
+
+@pytest.mark.parametrize(
+    "options", [["--mode", "defend"], ["--mode", "attack", "--adversary", "a.pt"]]
+)
+def test_adversary_required_only_for_defense(options: list[str]) -> None:
+    with pytest.raises(ValueError, match="--adversary"):
+        main(["refine", "--checkpoint", "in.pt", "--out", "out.pt", *options])

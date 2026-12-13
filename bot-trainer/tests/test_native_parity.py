@@ -7,6 +7,7 @@ from deepcfr.features import (
     NLHE_FEATURE_DIM,
     POSTFLOP_EXTRA_OFFSET,
     SCALAR_OFFSET,
+    SEAT_OFFSET,
     STREET_OFFSET,
 )
 from deepcfr.games.cards import CardId, compute_hand_strength_pct, evaluate_7cards_batch
@@ -444,3 +445,58 @@ def test_policy_rollouts_do_not_expand_deviations_into_training_decisions() -> N
         _call_or_open, check_wave, num_traversals=6, batch_size=6, seed=3
     )
     assert stats["adv_samples"] == 24
+
+
+def test_defense_faces_one_rotating_challenger_even_across_short_batches() -> None:
+    flops = []
+
+    def collect(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+        features, _, _ = wave
+        flops.extend(features[features[:, STREET_OFFSET + 1] == 1])
+
+    stream_policy_rollouts(
+        _call_or_open,
+        collect,
+        frozen=_fold_or_check,
+        single_opponent=True,
+        num_traversals=30,
+        batch_size=3,
+        seed=36,
+    )
+    active = np.array(flops)[:, SEAT_OFFSET + 2 : SEAT_OFFSET + 24 : 4]
+    np.testing.assert_array_equal(active.sum(axis=1), np.full(30, 5))
+    np.testing.assert_array_equal(active.sum(axis=0), [30, 24, 24, 24, 24, 24])
+
+
+def test_attack_plays_its_own_actions_against_five_frozen_opponents() -> None:
+    def check_wins(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+        features, masks, regrets = wave
+        # Only the small blind can limp and check down against the big blind.
+        streets = features[:, STREET_OFFSET : STREET_OFFSET + 4]
+        np.testing.assert_array_equal(streets.sum(axis=0), [5, 1, 1, 1])
+        np.testing.assert_array_equal(regrets[_call_or_open(features, masks).astype(bool)], 0)
+        np.testing.assert_allclose(regrets[masks[:, 2] & ~masks[:, 1], 0], np.full(4, -1.5))
+
+    stream_policy_rollouts(
+        _call_or_open,
+        check_wins,
+        frozen=_fold_or_check,
+        num_traversals=6,
+        batch_size=6,
+        seed=36,
+    )
+
+
+def test_frozen_policy_errors_propagate_to_the_trainer() -> None:
+    def unavailable(_features: np.ndarray, _masks: np.ndarray) -> np.ndarray:
+        raise RuntimeError("opponent failed")
+
+    with pytest.raises(RuntimeError, match="opponent failed"):
+        stream_policy_rollouts(
+            _call_or_open,
+            lambda _wave: None,
+            frozen=unavailable,
+            num_traversals=6,
+            batch_size=6,
+            seed=36,
+        )

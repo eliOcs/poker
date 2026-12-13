@@ -329,6 +329,8 @@ def _cmd_refine(args: argparse.Namespace) -> None:
         kl_weight=args.kl_weight,
         mode=args.mode,
         preflop_weight=args.preflop_weight,
+        adversary=args.adversary,
+        defense_weight=args.defense_weight,
     )
     samples = refine_strategy(args.checkpoint, args.out, cfg, args.device)
     print(f"Refined {samples:,} decisions from {args.checkpoint} -> {args.out}")
@@ -338,7 +340,16 @@ def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -
     refine.add_argument("--checkpoint", type=Path, required=True)
     refine.add_argument("--out", type=Path, required=True)
     refine.add_argument(
-        "--mode", choices=["self-play", "response", "home-game"], default="self-play"
+        "--mode",
+        choices=["self-play", "response", "home-game", "attack", "defend"],
+        default="self-play",
+    )
+    refine.add_argument("--adversary", help="Frozen challenger checkpoint for --mode defend")
+    refine.add_argument(
+        "--defense-weight",
+        type=unit_interval_float,
+        default=1.0,
+        help="Fraction of the learned defense to mix into the starting weights",
     )
     refine.add_argument("--preflop-weight", type=unit_interval_float, default=0.125)
     refine.add_argument("--batch-size", type=positive_int, default=15_000)

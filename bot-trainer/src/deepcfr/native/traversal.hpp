@@ -23,6 +23,8 @@ struct TraversalParams {
   int32_t sizing_jitter_pct;
   uint64_t seed;
   int32_t on_policy;
+  int32_t single_opponent;
+  InferCallback frozen;
 };
 
 }  // namespace fast_trav

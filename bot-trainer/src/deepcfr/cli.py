@@ -217,13 +217,15 @@ def _offtree_h2h_report(
         print(
             f"    {label:14s} ({r1.hands_played + r2.hands_played:5d} hands): "
             f"avg={avg_mbb:+7.1f} +/- {avg_ci:5.1f} mbb/h "
-            f"(1v5={r1.mbb_per_hand:+7.1f}, 5v1={r2.mbb_per_hand:+7.1f}, BB_1v5={r1.bb_seat_mbb:+7.1f})"
+            f"(1v5={r1.mbb_per_hand:+7.1f} +/- {r1.ci95_mbb:5.1f}, "
+            f"5v1={r2.mbb_per_hand:+7.1f}, BB_1v5={r1.bb_seat_mbb:+7.1f})"
         )
         h2h_out[label] = {
             "hands": r1.hands_played + r2.hands_played,
             "avg_mbb": avg_mbb,
             "avg_ci95": avg_ci,
             "mbb_1v5": r1.mbb_per_hand,
+            "ci95_mbb_1v5": r1.ci95_mbb,
             "mbb_5v1": r2.mbb_per_hand,
             "bb_1v5": r1.bb_seat_mbb,
         }

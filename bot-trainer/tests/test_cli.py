@@ -350,6 +350,7 @@ def test_cli_leduc_verify_export_eval_and_h2h_subcommands(
     assert set(report["pools"]) == {"concrete_station", "home_game_short_5_15"}
     assert set(report["h2h"]) == {"fixed_100bb", "var_20_200bb", "short_5_15bb"}
     assert report["h2h"]["fixed_100bb"]["avg_mbb"] == pytest.approx(0.0)
+    assert report["h2h"]["fixed_100bb"]["ci95_mbb_1v5"] == 0.0
     assert report["acevedo"]["mean_l1"] == pytest.approx(0.65919373, abs=1e-6)
 
     eo_quiet = run_cli(

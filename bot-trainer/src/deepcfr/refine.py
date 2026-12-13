@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import asdict, dataclass
+from functools import partial
 from pathlib import Path
 from typing import Literal
 
@@ -16,7 +17,7 @@ from deepcfr.games.nlhe6max_state import NUM_SEATS
 from deepcfr.native import stream_policy_rollouts
 from deepcfr.networks import masked_softmax
 from deepcfr.offtree_eval import prune_probs
-from deepcfr.policy import policy_from_checkpoint
+from deepcfr.policy import load_policy, policy_from_checkpoint
 from deepcfr.serve import PROB_CUTOFF
 from deepcfr.train_state import atomic_torch_save
 from deepcfr.training_reservoirs import compute_infoset_regret_scale
@@ -29,8 +30,10 @@ class Refinement:
     seed: int
     lr: float
     kl_weight: float
-    mode: Literal["self-play", "response", "home-game"]
+    mode: Literal["self-play", "response", "home-game", "attack", "defend"]
     preflop_weight: float
+    adversary: str | None = None
+    defense_weight: float = 1.0
 
 
 def policy_loss(
@@ -49,7 +52,13 @@ def policy_loss(
 
 
 def refine_strategy(checkpoint: Path, out: Path, cfg: Refinement, device: torch.device) -> int:
-    if out.resolve() == checkpoint.resolve():
+    if (cfg.mode == "defend") != bool(cfg.adversary):
+        raise ValueError("--adversary must be supplied exactly for --mode defend")
+    if cfg.defense_weight != 1 and cfg.mode != "defend":
+        raise ValueError("--defense-weight requires --mode defend")
+    if out.resolve() == checkpoint.resolve() or (
+        cfg.adversary and out.resolve() == Path(cfg.adversary).resolve()
+    ):
         raise ValueError("refinement requires a separate output checkpoint")
     payload = torch.load(checkpoint, map_location="cpu", weights_only=True)
     policy, _ = policy_from_checkpoint(payload, device=device, mode="strategy")
@@ -60,6 +69,11 @@ def refine_strategy(checkpoint: Path, out: Path, cfg: Refinement, device: torch.
         for key, tensor in weights.items():
             tensor.lerp_(additional[key], 0.30)
         stats = {key: value + extra[key] for key, value in stats.items()}
+    if cfg.defense_weight != 1:
+        start = payload["strategy_state_dict"]
+        weights = {
+            key: torch.lerp(start[key], value, cfg.defense_weight) for key, value in weights.items()
+        }
     payload["strategy_state_dict"] = weights
     payload["refinement"] = {**asdict(cfg), **stats}
     atomic_torch_save(payload, out)
@@ -70,8 +84,13 @@ def _train(
     anchor: torch.nn.Module, cfg: Refinement, device: torch.device, *, loose: bool
 ) -> tuple[dict[str, torch.Tensor], dict[str, int]]:
     student = copy.deepcopy(anchor).requires_grad_(True).train()
-    opponent = anchor if cfg.mode == "response" else student
-    average = None if cfg.mode == "response" else torch.optim.swa_utils.AveragedModel(student)
+    rollout_policy = anchor if cfg.mode == "response" else student
+    frozen = anchor if cfg.mode == "attack" else None
+    if cfg.adversary:
+        frozen = load_policy(cfg.adversary, device=device)[0].model
+    average = (
+        None if cfg.mode in ("response", "attack") else torch.optim.swa_utils.AveragedModel(student)
+    )
     use_cuda = device.type == "cuda"
     amp = use_cuda and torch.cuda.is_bf16_supported()
     optimizer = torch.optim.AdamW(student.parameters(), lr=cfg.lr, fused=use_cuda)
@@ -79,11 +98,14 @@ def _train(
     batch_number = 0
 
     @torch.inference_mode()
-    def infer(features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+    def predict(model: torch.nn.Module, features: np.ndarray, masks: np.ndarray) -> np.ndarray:
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
-            logits = opponent(torch.from_numpy(features).to(device))
+            logits = model(torch.from_numpy(features).to(device))
         probs = masked_softmax(logits.float(), torch.from_numpy(masks).to(device))
-        strategy = prune_probs(probs.cpu().numpy(), PROB_CUTOFF)
+        return prune_probs(probs.cpu().numpy(), PROB_CUTOFF)
+
+    def infer(features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+        strategy = predict(rollout_policy, features, masks)
         if loose and batch_number % 4 == 0:
             position = (batch_number // 4) % NUM_SEATS
             caller = (features[:, POSITION_OFFSET + position] > 0) & masks[:, ACT_CHECK_CALL]
@@ -129,6 +151,8 @@ def _train(
         batch_size=cfg.batch_size,
         seed=cfg.seed,
         home_game=loose,
+        frozen=partial(predict, frozen) if frozen is not None else None,
+        single_opponent=cfg.mode == "defend",
     )
     if not stats["adv_samples"]:
         raise ValueError("no decisions sampled, increase --traversals")
