@@ -1,4 +1,5 @@
 import { html, LitElement } from "lit";
+import { assetUrl } from "./asset-url.js";
 import { ICONS } from "./icons.js";
 
 class NavigationDrawer extends LitElement {
@@ -48,7 +49,11 @@ class NavigationDrawer extends LitElement {
             rel="noopener noreferrer"
             aria-label="Open Pluton Poker homepage in a new tab"
           >
-            <img class="drawer-home-logo" src="/logo.webp" alt="Pluton Poker" />
+            <img
+              class="drawer-home-logo"
+              src=${assetUrl("/logo.webp")}
+              alt="Pluton Poker"
+            />
           </a>
           <hr class="drawer-section-divider" />
           <div class="drawer-section drawer-main">${this.mainItems}</div>

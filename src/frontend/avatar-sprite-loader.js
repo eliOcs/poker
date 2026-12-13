@@ -10,6 +10,7 @@ import {
   getSpriteId,
   getSpritePath,
 } from "../shared/avatar-sprite-files.js";
+import { assetUrl } from "./asset-url.js";
 
 /**
  * @typedef {import('../shared/avatar-sprite-files.js').SpriteReference} SpriteReference
@@ -85,7 +86,7 @@ function loadSpriteImage(sprite) {
   const cachedPromise = spriteImagePromises.get(id);
   if (cachedPromise) return cachedPromise;
 
-  const url = new URL(getSpritePath(sprite), window.location.origin);
+  const url = new URL(assetUrl(getSpritePath(sprite)));
   const promise = loadImage(url)
     .then((image) => {
       spriteImages.set(id, image);

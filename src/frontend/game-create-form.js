@@ -3,6 +3,7 @@ import {
   estimateTournamentDurationMinutes,
   TOURNAMENT_SPEED_PRESETS,
 } from "../shared/tournament.js";
+import { assetUrl } from "./asset-url.js";
 import { renderTooltip } from "./tooltip.js";
 
 /** @typedef {NonNullable<import('zod').input<typeof import('../backend/game-requests.js').TournamentRequest>["seats"]>} TableSize */
@@ -25,7 +26,7 @@ export function renderCreatePage(intro, content) {
   return html`
     <main class="main">
       <section class="panel">
-        <img src="logo.webp" alt="Pluton Poker" class="logo" />
+        <img src=${assetUrl("/logo.webp")} alt="Pluton Poker" class="logo" />
         <p>${intro}</p>
         ${content}
       </section>
