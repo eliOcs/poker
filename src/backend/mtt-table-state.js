@@ -1,4 +1,5 @@
 import * as PokerGame from "./poker/game.js";
+import * as TableLog from "./poker/table-log.js";
 import * as ActionClock from "./poker/action-clock.js";
 import * as Seat from "./poker/seat.js";
 import * as Tournament from "../shared/tournament.js";
@@ -19,6 +20,7 @@ export function applyTournamentStateToTable(tournament, game) {
     throw new Error("managed tournament state requires an MTT table");
   }
 
+  const levelChanged = game.tournament.level !== tournament.level;
   const blinds = /** @type {(typeof tournament.blindLevels)[number]} */ (
     tournament.blindLevels.find(({ level }) => level === tournament.level)
   );
@@ -28,6 +30,7 @@ export function applyTournamentStateToTable(tournament, game) {
     big: blinds.big,
   };
   game.tournament.level = tournament.level;
+  if (levelChanged) TableLog.logBlinds(game, tournament.level);
   game.tournament.levelTicks = tournament.levelTicks;
   game.tournament.breakPhase = { ...tournament.breakPhase };
   game.tournament.startTime = tournament.startedAt ?? undefined;

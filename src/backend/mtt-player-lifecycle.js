@@ -1,4 +1,5 @@
 import * as Seat from "./poker/seat.js";
+import * as TableLog from "./poker/table-log.js";
 import { seatEntries } from "./poker/seat-index.js";
 
 /**
@@ -60,6 +61,7 @@ export function eliminateBustedEntrants(game, bustedEntrants, activeBefore) {
     .forEach(({ seat, entrant, seatIndex }, index) => {
       const finishPosition = activeBefore - index;
       seat.bustedPosition = finishPosition;
+      TableLog.logPlace(game, seatIndex, finishPosition);
       seat.stack = 0;
       seat.bet = 0;
       Seat.sitOut(seat);

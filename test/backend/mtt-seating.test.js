@@ -45,9 +45,10 @@ describe("mtt entrant populations", () => {
     );
   });
 
-  it("keeps a player's avatar when seating and moving them", () => {
+  it("keeps a player's avatar when seating and moving them, and logs the move at both tables", () => {
     const from = PokerGame.create({ seats: 2 });
     const to = PokerGame.create({ seats: 2 });
+    to.tableName = "Table 2";
     const entrant = {
       ...createEntrant("p1", "registered", 0),
       avatarRevision: "rev1",
@@ -59,6 +60,20 @@ describe("mtt entrant populations", () => {
 
     assert.equal(seatView(to, 0).player?.avatarRevision, "rev1");
     assert.equal(seatView(from, 1).empty, true);
+    assert.deepEqual(
+      [from.tableLog.at(-1), to.tableLog.at(-1)].map(
+        ({ kind, seat, tableName, change }) => ({
+          kind,
+          seat,
+          tableName,
+          change,
+        }),
+      ),
+      [
+        { kind: "move", seat: 1, tableName: "Table 2", change: undefined },
+        { kind: "seat", seat: 0, tableName: undefined, change: "join" },
+      ],
+    );
   });
 });
 

@@ -2,10 +2,13 @@ import { html, LitElement } from "lit";
 import { formatAmount } from "./currency.js";
 import { ICONS } from "./icons.js";
 import { formatCard, splitCard } from "../shared/cards.js";
+import { formatCurrency } from "../shared/currency.js";
+import { formatPosition } from "./seat-utils.js";
 
 /**
  * @typedef {import("../backend/poker/table-log.js").TableLogEntry} TableLogEntry
- * @typedef {Exclude<TableLogEntry, { kind: "hand" | "board" }>} SpokenEntry
+ * @typedef {Exclude<TableLogEntry, { kind: "hand" | "board" | "blinds" }>} SpokenEntry
+ * @typedef {Extract<TableLogEntry, { kind: "blinds" }>} BlindsEntry
  */
 
 const STREET_NAMES = { flop: "Flop", turn: "Turn", river: "River" };
@@ -29,26 +32,52 @@ const ACTION_VERBS = {
 };
 
 /**
+ * What each kind of entry says after its speaker's name.
+ * @type {{ [Kind in SpokenEntry["kind"]]: (entry: Extract<SpokenEntry, { kind: Kind }>, displayBigBlind: number | undefined) => unknown }}
+ */
+const WORDS = {
+  chat: (entry) => entry.message,
+  emote: (entry) => html`<span class="table-chat__emoji">${entry.emoji}</span>`,
+  action: (entry, displayBigBlind) => {
+    if (!("amount" in entry)) return ACTION_VERBS[entry.action];
+    const wager = `${ACTION_VERBS[entry.action]} ${formatAmount(entry.amount, displayBigBlind)}`;
+    return entry.allIn ? `${wager}, all-in` : wager;
+  },
+  win: (entry, displayBigBlind) => {
+    const won = `wins ${formatAmount(entry.amount, displayBigBlind)}`;
+    return entry.hand ? `${won} with ${entry.hand}` : won;
+  },
+  seat: (entry, displayBigBlind) =>
+    entry.change === "buyIn"
+      ? `buys in for ${formatAmount(entry.amount, displayBigBlind)}`
+      : SEAT_CHANGES[entry.change],
+  place: (entry) =>
+    entry.place === 1
+      ? "wins the tournament"
+      : `finishes ${formatPosition(entry.place)}`,
+  move: (entry) => `moves to ${entry.tableName}`,
+};
+
+/**
  * @param {SpokenEntry} entry
  * @param {number | undefined} displayBigBlind
  */
 function renderWords(entry, displayBigBlind) {
-  if (entry.kind === "chat") return entry.message;
-  if (entry.kind === "emote") {
-    return html`<span class="table-chat__emoji">${entry.emoji}</span>`;
-  }
-  if (entry.kind === "seat") {
-    return entry.change === "buyIn"
-      ? `buys in for ${formatAmount(entry.amount, displayBigBlind)}`
-      : SEAT_CHANGES[entry.change];
-  }
-  if (entry.kind === "win") {
-    const won = `wins ${formatAmount(entry.amount, displayBigBlind)}`;
-    return entry.hand ? `${won} with ${entry.hand}` : won;
-  }
-  if (!("amount" in entry)) return ACTION_VERBS[entry.action];
-  const wager = `${ACTION_VERBS[entry.action]} ${formatAmount(entry.amount, displayBigBlind)}`;
-  return entry.allIn ? `${wager}, all-in` : wager;
+  // Each wording takes the entries of the kind that selects it.
+  const words =
+    /** @type {(entry: SpokenEntry, displayBigBlind: number | undefined) => unknown} */ (
+      WORDS[entry.kind]
+    );
+  return words(entry, displayBigBlind);
+}
+
+/**
+ * Blinds read in chips, since big blinds would only restate the level.
+ * @param {BlindsEntry} entry
+ */
+function describeBlinds({ level, small, big, ante }) {
+  const blinds = `Level ${level}: blinds ${formatCurrency(small)}/${formatCurrency(big)}`;
+  return ante ? `${blinds}, ante ${formatCurrency(ante)}` : blinds;
 }
 
 /** @param {import("../shared/cards.js").Card} card */
@@ -67,6 +96,11 @@ function renderCard(card) {
 function renderEntry(entry, displayBigBlind) {
   if (entry.kind === "hand") {
     return html`<li class="table-chat__hand">Hand #${entry.handNumber}</li>`;
+  }
+  if (entry.kind === "blinds") {
+    return html`<li class="table-chat__announcement">
+      ${describeBlinds(entry)}
+    </li>`;
   }
   if (entry.kind === "board") {
     return html`<li class="table-chat__board">

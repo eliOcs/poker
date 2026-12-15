@@ -240,6 +240,20 @@ const TableLogEntry = z.discriminatedUnion("kind", [
     }),
   ]),
   z.object({
+    id: z.int().positive(),
+    kind: z.literal("blinds"),
+    level: count,
+    small: cents,
+    big: cents,
+    ante: cents,
+  }),
+  z.object({ ...speakerFields, kind: z.literal("place"), place: count }),
+  z.object({
+    ...speakerFields,
+    kind: z.literal("move"),
+    tableName: z.string(),
+  }),
+  z.object({
     ...speakerFields,
     kind: z.literal("win"),
     amount: cents,

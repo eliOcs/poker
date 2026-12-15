@@ -67,6 +67,14 @@
     color: var(--color-success);
   }
 
+  .table-chat__announcement,
+  .table-chat__entry--place,
+  .table-chat__entry--place .table-chat__speaker,
+  .table-chat__entry--move,
+  .table-chat__entry--move .table-chat__speaker {
+    color: var(--color-warning);
+  }
+
   .table-chat__card {
     color: var(--color-fg-white);
   }

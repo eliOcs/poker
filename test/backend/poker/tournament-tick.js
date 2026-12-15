@@ -105,6 +105,12 @@ describe("tournament-tick", () => {
       assert.equal(result.levelChanged, true);
       assert.equal(result.completedLevel, 1);
       assert.equal(spectatorView(game).tournament.level, 2);
+      assert.deepEqual(game.tableLog.at(-1), {
+        id: game.tableLog.length,
+        kind: "blinds",
+        level: 2,
+        ...game.blinds,
+      });
       assert.equal(
         spectatorView(game).tournament.timeToNextLevel,
         spectatorView(game).tournament.levelDurationTicks,

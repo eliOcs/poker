@@ -7,11 +7,42 @@ import {
   entrantView,
 } from "./mtt-test-context.js";
 import { seatView } from "./poker/test-helpers.js";
+import { applyTournamentStateToTable } from "../../src/backend/mtt-table-state.js";
 
 describe("mtt player lifecycle", () => {
   const ctx = createMttContext();
   beforeEach(() => ctx.setup());
   afterEach(() => ctx.teardown());
+
+  it("logs the blinds at each table once the tournament level rises", () => {
+    const tournamentId = ctx.manager.createTournament({
+      owner: createUser("owner", "Owner"),
+      buyIn: 500,
+      tableSize: 6,
+    });
+    ctx.manager.registerPlayer(tournamentId, createUser("p2", "P2"));
+    ctx.manager.startTournament(tournamentId, "owner");
+    const tournament = ctx.manager.getTournament(tournamentId);
+    assert.ok(tournament);
+    const table = ctx.games.get(tournament.tables[0].tableId);
+    assert.ok(table);
+
+    tournament.level = 2;
+    applyTournamentStateToTable(tournament, table);
+    applyTournamentStateToTable(tournament, table);
+
+    assert.deepEqual(
+      table.tableLog.filter((entry) => entry.kind === "blinds"),
+      [
+        {
+          id: table.tableLog.length,
+          kind: "blinds",
+          level: 2,
+          ...table.blinds,
+        },
+      ],
+    );
+  });
 
   it("orders simultaneous eliminations by seat and cleans up their seats", () => {
     const tournamentId = ctx.manager.createTournament({
@@ -68,6 +99,15 @@ describe("mtt player lifecycle", () => {
     }
     assert.equal(seatView(table, lowerSeatIndex).empty, true);
     assert.equal(seatView(table, higherSeatIndex).empty, true);
+    assert.deepEqual(
+      table.tableLog
+        .filter((entry) => entry.kind === "place")
+        .map(({ seat, place }) => [seat, place]),
+      [
+        [lowerSeatIndex, 5],
+        [higherSeatIndex, 4],
+      ],
+    );
   });
 
   it("keeps a chip-positive sitting-out player active and synchronized", () => {

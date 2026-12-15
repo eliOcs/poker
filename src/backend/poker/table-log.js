@@ -11,7 +11,9 @@ import * as Seat from "./seat.js";
  * @typedef {{ kind: "board", street: "flop" | "turn" | "river", cards: import('./deck.js').Card[] }} BoardEvent - cards are the whole board so far
  * @typedef {Speaker & { kind: "win", amount: Cents, hand: string | undefined }} WinEvent - hand is the winning hand, unless the others folded
  * @typedef {(Speaker & { kind: "seat", change: "join" | "leave" | "sitOut" | "sitIn" }) | (Speaker & { kind: "seat", change: "buyIn", amount: Cents })} SeatEvent
- * @typedef {TalkEvent | ActionEvent | HandEvent | BoardEvent | WinEvent | SeatEvent} TableLogEvent
+ * @typedef {{ kind: "blinds", level: number, small: Cents, big: Cents, ante: Cents }} BlindsEvent
+ * @typedef {(Speaker & { kind: "place", place: number }) | (Speaker & { kind: "move", tableName: string })} TournamentSeatEvent - place 1 wins the tournament
+ * @typedef {TalkEvent | ActionEvent | HandEvent | BoardEvent | WinEvent | SeatEvent | BlindsEvent | TournamentSeatEvent} TableLogEvent
  * @typedef {TableLogEvent & { id: number }} TableLogEntry
  */
 
@@ -53,6 +55,36 @@ export function logBuyIn(game, seat, amount) {
     change: "buyIn",
     amount,
   });
+}
+
+/**
+ * @param {{ blinds: import('./game.js').Blinds, tableLog: TableLogEntry[] }} game
+ * @param {number} level - the tournament level the blinds belong to
+ */
+export function logBlinds(game, level) {
+  append(game.tableLog, { kind: "blinds", level, ...game.blinds });
+}
+
+/**
+ * Logs where a player finished a tournament, before they leave the table.
+ * @param {{ seats: import('./seat.js').Seat[], tableLog: TableLogEntry[] }} game
+ * @param {SeatIndex} seat
+ * @param {number} place
+ */
+export function logPlace(game, seat, place) {
+  const { player } = Seat.occupiedAt(game.seats, seat);
+  append(game.tableLog, { seat, name: player.name, kind: "place", place });
+}
+
+/**
+ * Logs a tournament moving a player away, before they leave the table.
+ * @param {{ seats: import('./seat.js').Seat[], tableLog: TableLogEntry[] }} game
+ * @param {SeatIndex} seat
+ * @param {string} tableName - the table they move to
+ */
+export function logMove(game, seat, tableName) {
+  const { player } = Seat.occupiedAt(game.seats, seat);
+  append(game.tableLog, { seat, name: player.name, kind: "move", tableName });
 }
 
 /**

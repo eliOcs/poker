@@ -1,4 +1,5 @@
 import * as Seat from "./poker/seat.js";
+import * as TableLog from "./poker/table-log.js";
 import { findSeatIndex, seatEntries } from "./poker/seat-index.js";
 
 /**
@@ -177,6 +178,12 @@ export function movePlayer(
   movedSeat.disconnected = false;
 
   destinationGame.seats[destinationSeatIndex] = movedSeat;
+  TableLog.logSeatChange(destinationGame, destinationSeatIndex, "join");
+  TableLog.logMove(
+    sourceGame,
+    sourceSeatIndex,
+    /** @type {string} */ (destinationGame.tableName),
+  );
   sourceGame.seats[sourceSeatIndex] = Seat.empty();
 
   entrant.state = {

@@ -593,12 +593,22 @@ export function endHand(game) {
     if (!seat.empty && seat.stack === 0) Seat.sitOut(seat);
   }
   if (game.tournament?.kind === "sitngo") {
-    const contenders = game.seats
-      .filter((seat) => !seat.empty)
-      .map((seat) => ({ ...seat, startingStack: seat.totalInvested, seat }));
+    const contenders = game.seats.flatMap((seat, index) =>
+      seat.empty
+        ? []
+        : [
+            {
+              ...seat,
+              startingStack: seat.totalInvested,
+              seat,
+              index: seatIndex(index),
+            },
+          ],
+    );
     for (const { contender, position } of placeBusts(contenders)) {
       contender.seat.bustedPosition = position;
       TournamentSummary.recordElimination(game, contender.seat, position);
+      TableLog.logPlace(game, contender.index, position);
     }
   }
 

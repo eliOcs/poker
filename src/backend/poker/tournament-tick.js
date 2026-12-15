@@ -5,6 +5,7 @@
 
 import { startBreak, tickClock, ticksToNextLevel } from "./tournament-clock.js";
 import { ticksToSeconds } from "../../shared/duration.js";
+import * as TableLog from "./table-log.js";
 
 /**
  * @typedef {import('./game.js').Game} Game
@@ -79,6 +80,7 @@ export function tick(game) {
 
   if (clockResult.levelChanged) {
     syncBlinds(game, game.tournament);
+    TableLog.logBlinds(game, game.tournament.level);
   }
 
   return result;

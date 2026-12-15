@@ -37,6 +37,11 @@ const PLAY = [
   { id: 10, kind: "seat", seat: 0, name: "Alice", change: "sitOut" },
   { id: 11, kind: "seat", seat: 0, name: "Alice", change: "sitIn" },
   { id: 12, kind: "seat", seat: 2, name: "Bob", change: "leave" },
+  { id: 13, kind: "blinds", level: 3, small: 25, big: 50, ante: 0 },
+  { id: 14, kind: "blinds", level: 4, small: 50, big: 100, ante: 10 },
+  { id: 15, kind: "place", seat: 3, name: "Cy", place: 3 },
+  { id: 16, kind: "place", seat: 0, name: "Alice", place: 1 },
+  { id: 17, kind: "move", seat: 1, name: "Dee", tableName: "Table 2" },
 ];
 
 describe("phg-table-chat", () => {
@@ -67,6 +72,11 @@ describe("phg-table-chat", () => {
       "Alice: sits out",
       "Alice: sits back in",
       "Bob: leaves the table",
+      "Level 3: blinds $0.25/$0.50",
+      "Level 4: blinds $0.50/$1, ante $0.10",
+      "Cy: finishes 3rd",
+      "Alice: wins the tournament",
+      "Dee: moves to Table 2",
     ]);
   });
 
@@ -82,6 +92,11 @@ describe("phg-table-chat", () => {
       "Alice: sits out",
       "Alice: sits back in",
       "Bob: leaves the table",
+      "Level 3: blinds $0.25/$0.50",
+      "Level 4: blinds $0.50/$1, ante $0.10",
+      "Cy: finishes 3rd",
+      "Alice: wins the tournament",
+      "Dee: moves to Table 2",
     ]);
   });
 });

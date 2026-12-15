@@ -143,6 +143,10 @@ describe("mtt-manager table collapse", () => {
     assert.equal(lobby.entryPeriodOpen, false);
     assert.equal(ownerEntrant.status, "winner");
     assert.equal(ownerEntrant.finishPosition, 1);
+    const places = finalTable.tableLog.flatMap((entry) =>
+      entry.kind === "place" ? [`${entry.name} ${entry.place}`] : [],
+    );
+    assert.deepEqual(places, [`${finalBustSeat.player.name} 2`, "Owner 1"]);
     assert.equal(
       entrantView(ctx.manager, tournamentId, finalBustSeat.player.id)
         .finishPosition,

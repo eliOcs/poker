@@ -135,6 +135,7 @@ export function autoStartNextHand(game) {
     game.running = false;
     const winnerSeat = Seat.occupiedAt(game.seats, winnerIndex);
     Seat.sitOut(winnerSeat);
+    TableLog.logPlace(game, winnerIndex, 1);
     TournamentSummary.finalizeTournament(game, winnerIndex);
     return handData;
   }

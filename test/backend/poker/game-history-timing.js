@@ -178,6 +178,15 @@ describe("game history timing", () => {
 
     assert.strictEqual(spectatorView(sitAndGo).tournament.winner, 1);
     assert.deepStrictEqual(
+      sitAndGo.tableLog
+        .filter((entry) => entry.kind === "place")
+        .map(({ seat, place }) => [seat, place]),
+      [
+        [0, 2],
+        [1, 1],
+      ],
+    );
+    assert.deepStrictEqual(
       endedHands.map(({ historyHand }) => ({
         gameNumber: historyHand?.game_number,
         winners: historyHand?.pots.flatMap((pot) =>

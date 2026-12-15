@@ -5,6 +5,7 @@ import {
 import * as ActionClock from "./poker/action-clock.js";
 import * as TournamentSummary from "./poker/tournament-summary.js";
 import * as logger from "./logger.js";
+import * as TableLog from "./poker/table-log.js";
 
 /**
  * @param {import('./mtt.js').ManagedTournament} tournament
@@ -44,6 +45,7 @@ export function finishTournament(
     applyTournamentStateToTable(tournament, game);
     if (game.tournament && winnerSeat.tableId === table.tableId) {
       game.tournament.winner = winnerSeat.seatIndex;
+      TableLog.logPlace(game, winnerSeat.seatIndex, 1);
     }
     delete game.startingNextHand;
     delete game.countdown;
