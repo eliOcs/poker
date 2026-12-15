@@ -1,7 +1,8 @@
 import { html, LitElement } from "lit";
 import { formatAmount } from "./currency.js";
 import { ICONS } from "./icons.js";
-import { formatCard, splitCard } from "../shared/cards.js";
+import { RANK_DISPLAY, splitCard } from "../shared/cards.js";
+import { SUIT_ICONS } from "./suit-icon.js";
 import { formatCurrency } from "../shared/currency.js";
 import { formatPosition } from "./seat-utils.js";
 
@@ -82,10 +83,11 @@ function describeBlinds({ level, small, big, ante }) {
 
 /** @param {import("../shared/cards.js").Card} card */
 function renderCard(card) {
-  const red = "hd".includes(splitCard(card)[1]);
+  const [rank, suit] = splitCard(card);
+  const red = "hd".includes(suit);
   return html` <span
     class="table-chat__card ${red ? "table-chat__card--red" : ""}"
-    >${formatCard(card)}</span
+    >${RANK_DISPLAY[rank]}${SUIT_ICONS[suit]}</span
   >`;
 }
 

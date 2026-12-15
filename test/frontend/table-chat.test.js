@@ -53,9 +53,14 @@ describe("phg-table-chat", () => {
         .displayBigBlind=${displayBigBlind}
       ></phg-table-chat>`,
     );
-    return [...chat.querySelectorAll("li")].map((li) =>
-      li.textContent.replace(/\s+/g, " ").trim(),
-    );
+    // What a screen reader says: the suits it hears, not their drawings.
+    return [...chat.querySelectorAll("li")].map((li) => {
+      const line = /** @type {Element} */ (li.cloneNode(true));
+      for (const hidden of line.querySelectorAll('[aria-hidden="true"]')) {
+        hidden.remove();
+      }
+      return line.textContent.replace(/\s+/g, " ").trim();
+    });
   }
 
   it("marks where each hand starts and says what each player did and won, and who came and went", async () => {
