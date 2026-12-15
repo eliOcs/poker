@@ -120,11 +120,13 @@
     font: inherit;
     font-size: var(--font-md);
     background: var(--color-bg-medium);
-    border: 2px solid var(--color-fg-muted);
+    border: 3px solid var(--color-bg-dark);
     outline: none;
   }
 
-  .table-chat__talk input:focus-visible {
-    border-color: var(--color-fg-white);
+  /* As in the settings, focus outlines the field in the border buttons
+     leave to the background, so its face stays as tall as theirs. */
+  .table-chat__talk input:focus {
+    border-color: var(--color-secondary);
   }
 }
