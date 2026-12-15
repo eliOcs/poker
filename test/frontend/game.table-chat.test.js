@@ -145,11 +145,44 @@ describe("phg-game table chat", () => {
       expect(log.scrollTop + log.clientHeight).to.equal(log.scrollHeight);
 
       log.scrollTop = 0;
+      log.dispatchEvent(new Event("scroll"));
       element.tableLog = [...element.tableLog, entry(31)];
       await element.updateComplete;
       await chat().updateComplete;
       expect(log.scrollTop).to.equal(0);
     });
+  });
+
+  it("stays at the end of the log as its text rewraps", async () => {
+    // A hidden page skips rendering updates, which report resizes.
+    const originalResizeObserver = window.ResizeObserver;
+    let resized;
+    window.ResizeObserver = class {
+      constructor(callback) {
+        resized = callback;
+      }
+      observe() {}
+      disconnect() {}
+    };
+    try {
+      await renderTable();
+      element.tableLog = Array.from({ length: 30 }, (_, i) => ({
+        id: i + 1,
+        kind: "chat",
+        seat: 1,
+        message: "a line long enough to wrap once the panel narrows",
+      }));
+      await click(element, "Open chat");
+      const log = chat().querySelector(".table-chat__log");
+      chat().style.width = "200px";
+      expect(log.scrollTop + log.clientHeight).to.be.below(log.scrollHeight);
+
+      resized();
+
+      expect(log.scrollTop + log.clientHeight).to.equal(log.scrollHeight);
+    } finally {
+      window.ResizeObserver = originalResizeObserver;
+    }
   });
 
   it("leaves decisions to the action panel, without chat or emote buttons", async () => {

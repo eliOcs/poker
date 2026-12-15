@@ -78,16 +78,37 @@ export class TableChat extends LitElement {
     this._followsLog = true;
   }
 
-  willUpdate() {
-    const log = this.querySelector(".table-chat__log");
-    this._followsLog =
-      !log ||
-      log.scrollHeight - log.scrollTop - log.clientHeight <= FOLLOW_SLACK_PX;
+  get _log() {
+    return /** @type {HTMLElement} */ (this.querySelector(".table-chat__log"));
+  }
+
+  firstUpdated() {
+    // The log grows without an update too: its text rewraps as the font
+    // loads or the panel resizes.
+    this._resizes = new ResizeObserver(() => {
+      this._follow();
+    });
+    this._resizes.observe(this._log);
+    this._resizes.observe(/** @type {Element} */ (this._log.firstElementChild));
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    this._resizes?.disconnect();
   }
 
   updated() {
-    const log = this.querySelector(".table-chat__log");
-    if (log && this._followsLog) log.scrollTop = log.scrollHeight;
+    this._follow();
+  }
+
+  _follow() {
+    if (this._followsLog) this._log.scrollTop = this._log.scrollHeight;
+  }
+
+  _trackFollowing() {
+    const log = this._log;
+    this._followsLog =
+      log.scrollHeight - log.scrollTop - log.clientHeight <= FOLLOW_SLACK_PX;
   }
 
   /** @param {string} type */
@@ -146,9 +167,13 @@ export class TableChat extends LitElement {
       >
         ${ICONS.close}
       </button>
-      <ol class="table-chat__log" aria-live="polite">
-        ${this.entries.map((entry) => renderEntry(entry, this.displayBigBlind))}
-      </ol>
+      <div class="table-chat__log" @scroll=${this._trackFollowing}>
+        <ol aria-live="polite">
+          ${this.entries.map((entry) =>
+            renderEntry(entry, this.displayBigBlind),
+          )}
+        </ol>
+      </div>
       ${this._renderTalk()}
     </section>`;
   }
