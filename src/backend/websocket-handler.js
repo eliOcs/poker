@@ -203,8 +203,10 @@ export function getSeatStateBefore(game, player) {
  */
 export function processPokerAction(game, player, message) {
   const { action } = message;
-  const { seatIndex, seatBefore, betBefore, currentBetBefore } =
-    getSeatStateBefore(game, player);
+  const { seatIndex, seatBefore, currentBetBefore } = getSeatStateBefore(
+    game,
+    player,
+  );
 
   if (
     BETTING_ACTIONS.includes(action) &&
@@ -220,15 +222,7 @@ export function processPokerAction(game, player, message) {
     seatIndex !== undefined &&
     seatBefore
   ) {
-    const seatAfter = Seat.occupiedAt(game.seats, seatIndex);
-    recordBettingAction(
-      game,
-      player.id,
-      action,
-      seatAfter,
-      betBefore,
-      currentBetBefore,
-    );
+    recordBettingAction(game, seatIndex, action, currentBetBefore);
   }
 
   recordCardDecision(game, player, action, seatBefore, actionResult);

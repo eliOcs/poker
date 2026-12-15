@@ -2,7 +2,6 @@ import * as Seat from "./seat.js";
 import * as Actions from "./actions.js";
 import * as Betting from "./betting.js";
 import * as ActionClock from "./action-clock.js";
-import * as HandHistory from "./hand-history/index.js";
 import * as PreAction from "./pre-action.js";
 import { recordBettingAction } from "./hand-history/record.js";
 
@@ -23,7 +22,7 @@ export function actForAbsentPlayer(game, seatIndex) {
   const seat = Seat.occupiedAt(game.seats, seatIndex);
   const action = seat.bet === game.hand.currentBet ? "check" : "fold";
   Actions[action](game, { seat: seatIndex });
-  HandHistory.recordAction(game.id, seat.player.id, action);
+  recordBettingAction(game, seatIndex, action, game.hand.currentBet);
 }
 
 /**
@@ -57,7 +56,6 @@ export function executePreActions(game) {
     if (!seat.preAction) break;
 
     const { preAction } = seat;
-    const betBefore = seat.bet;
     const currentBetBefore = game.hand.currentBet;
     const resolved = PreAction.resolvePreAction(preAction, game, seatIndex);
     PreAction.clearPreAction(seat);
@@ -66,15 +64,7 @@ export function executePreActions(game) {
 
     Actions[resolved.action](game, resolved.args);
 
-    const seatAfter = Seat.occupiedAt(game.seats, seatIndex);
-    recordBettingAction(
-      game,
-      seatAfter.player.id,
-      resolved.action,
-      seatAfter,
-      betBefore,
-      currentBetBefore,
-    );
+    recordBettingAction(game, seatIndex, resolved.action, currentBetBefore);
 
     ActionClock.reset(game.actionClock);
   }
