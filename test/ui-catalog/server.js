@@ -40,6 +40,7 @@ const routes = {
   "/test-cases/table-sizes.js": "test/ui-catalog/test-cases/table-sizes.js",
   "/test-cases/game-bots.js": "test/ui-catalog/test-cases/game-bots.js",
   "/test-cases/action-panel.js": "test/ui-catalog/test-cases/action-panel.js",
+  "/test-cases/game-chat.js": "test/ui-catalog/test-cases/game-chat.js",
   "/test-cases/mtt-lobby.js": "test/ui-catalog/test-cases/mtt-lobby.js",
   "/test-cases/mtt-lobby-fixtures.js":
     "test/ui-catalog/test-cases/mtt-lobby-fixtures.js",
@@ -70,6 +71,7 @@ const routes = {
   "/styles/card.css": "src/frontend/styles/card.css",
   "/styles/chips.css": "src/frontend/styles/chips.css",
   "/styles/action-panel.css": "src/frontend/styles/action-panel.css",
+  "/styles/table-chat.css": "src/frontend/styles/table-chat.css",
   "/styles/currency-slider.css": "src/frontend/styles/currency-slider.css",
   "/styles/ranking-panel.css": "src/frontend/styles/ranking-panel.css",
   "/styles/hand-rankings-panel.css":

@@ -29,6 +29,20 @@ export const ICONS = {
       fill="currentColor"
     />
   </svg>`,
+  chat: svg`<svg
+    width="1em"
+    height="1em"
+    viewBox="0 0 16 16"
+    fill="none"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <path
+      d="M3 2h10v1H3zM2 3h1v7H2zm11 0h1v7h-1zM3 10h2v1H3zm4 0h6v1H7zm-2 0h1v3H5zm1 1h1v1H6z"
+      fill="currentColor"
+    />
+    <path d="M4 5h2v2H4zm3 0h2v2H7zm3 0h2v2h-2z" fill="currentColor" />
+  </svg>`,
   pencil: svg`<svg
     width="1em"
     height="1em"

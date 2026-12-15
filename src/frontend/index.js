@@ -30,6 +30,7 @@ import * as GameModals from "./game-modal-actions.js";
 import { renderInfoBar } from "./game-info-bar.js";
 import { titleTabAfterTable } from "./table-title.js";
 import { renderActionPanel } from "./game-action-panel.js";
+import { renderTableChat, TableChatController } from "./game-table-chat.js";
 
 /** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void }} SeatElement */
 /** @typedef {import("../backend/game-routes.js").UserResponse} User */
@@ -64,6 +65,7 @@ export class Game extends LitElement {
       actionPending: { type: Boolean },
       game: { type: Object },
       socialAction: { type: Object },
+      tableLog: { type: Array },
       user: { type: Object },
       showRanking: { type: Boolean },
       showHandRankings: { type: Boolean },
@@ -96,6 +98,9 @@ export class Game extends LitElement {
     this.game = undefined;
     /** @type {SocialMessage | undefined} */
     this.socialAction = undefined;
+    /** @type {import("../backend/poker/table-log.js").TableLogEntry[]} */
+    this.tableLog = [];
+    this.tableChat = new TableChatController(this);
     /** @type {User | undefined} */
     this.user = undefined;
     this.showRanking = false;
@@ -466,7 +471,10 @@ export class Game extends LitElement {
             </div>
           </div>
         </phg-table-layout>
-        ${renderActionPanel(this, game, seatInfo, canSit)}
+        <div id="controls">
+          ${renderTableChat(this)}
+          ${renderActionPanel(this, game, seatInfo, canSit)}
+        </div>
         ${renderInfoBar(game, this.gameKind, () => {
           GameModals.openTournamentLevels(this);
         })}

@@ -64,6 +64,8 @@ const TEST_CASES = [
   "game-bots-feedback-waiting",
   "game-bots-feedback-folded",
   "game-bots-waiting-for-turn",
+  "game-chat",
+  "game-chat-closed",
 
   // Action panel states
   "action-all-in",
@@ -233,6 +235,14 @@ async function prepareTestCase(testCase, page, component) {
       Object.assign(element, state);
       await element.updateComplete;
     }, componentState);
+  }
+
+  const chatOpen = { "game-chat": true, "game-chat-closed": false }[testCase];
+  if (chatOpen !== undefined) {
+    await component.evaluate(async (element, open) => {
+      element.tableChat.setOpen(open);
+      await element.updateComplete;
+    }, chatOpen);
   }
 
   if (testCase === "game-amounts-bb") {

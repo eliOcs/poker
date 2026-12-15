@@ -123,6 +123,10 @@ clearance across sizes, orientations and history.
 - The action panel reserves a fixed height. Waiting, acting and reconnecting
   never resize the table, so cards and buttons do not shift under the player's
   finger.
+- The table chat, with the table's log, shares the action panel's row. Where
+  the screen is wide enough it docks beside the actions, open unless the
+  player closed it, which the browser remembers. Elsewhere it would cover the
+  actions, so it opens only when asked and never remembers being open.
 
 ## Accidental presses
 

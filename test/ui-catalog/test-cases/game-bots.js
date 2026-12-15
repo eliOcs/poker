@@ -35,6 +35,7 @@ function botTableView(game) {
       game,
       gameConnectionStatus: "connected",
       socialAction: undefined,
+      tableLog: [],
       user: undefined,
     },
     { kind: "bots", tableId: "test123" },

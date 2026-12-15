@@ -38,6 +38,7 @@ import {
 import { TABLE_SIZE_TEST_CASES } from "./test-cases/table-sizes.js";
 import { BOT_TABLE_TEST_CASES } from "./test-cases/game-bots.js";
 import { ACTION_PANEL_TEST_CASES } from "./test-cases/action-panel.js";
+import { CHAT_TEST_CASES } from "./test-cases/game-chat.js";
 import { MTT_LOBBY_TEST_CASES } from "./test-cases/mtt-lobby.js";
 
 // === GAME TEST CASES ===
@@ -497,6 +498,7 @@ export const TEST_CASES = {
   ...TABLE_SIZE_TEST_CASES,
   ...BOT_TABLE_TEST_CASES,
   ...ACTION_PANEL_TEST_CASES,
+  ...CHAT_TEST_CASES,
   ...EMAIL_TEST_CASES,
   ...LINK_PREVIEW_TEST_CASES,
   ...HISTORY_TEST_CASES,

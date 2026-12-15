@@ -32,6 +32,7 @@ export function gameView(gameState, appOverrides = {}) {
       game: gameState,
       gameConnectionStatus: "connected",
       socialAction: undefined,
+      tableLog: [],
       user: undefined,
       ...appOverrides,
     },
@@ -46,6 +47,7 @@ export function mttTableView(gameState, mttView, appOverrides = {}) {
       game: gameState,
       gameConnectionStatus: "connected",
       socialAction: undefined,
+      tableLog: [],
       user: undefined,
       _mttView: mttView,
       ...appOverrides,
@@ -66,6 +68,7 @@ export function gameViewWithToast(
     game: gameState,
     gameConnectionStatus: "connected",
     socialAction: undefined,
+    tableLog: [],
     user: undefined,
   };
   return html`${renderToastStack(app, false)}${renderGameView(app, {

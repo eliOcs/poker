@@ -111,6 +111,7 @@ export function renderGameView(app, liveRoute) {
       }
       .game=${app.game}
       .socialAction=${app.socialAction}
+      .tableLog=${app.tableLog}
       .user=${app.user}
     ></phg-game
     >${renderProfileSettingsModal(app)}${renderProfileSignInModal(

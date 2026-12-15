@@ -30,6 +30,7 @@
 
   phg-table-layout {
     grid-row: 2;
+    grid-column: 1;
   }
 
   @media (width >= 1000px) and (height >= 600px) {
@@ -49,7 +50,71 @@
 
   phg-action-panel {
     grid-row: 3;
+    grid-column: 1;
     justify-self: center;
+  }
+
+  /* The chat covers the actions until docked beside them. */
+  #controls {
+    display: contents;
+  }
+
+  .table-chat-toggle {
+    z-index: 5;
+    display: flex;
+    grid-row: 2;
+    grid-column: 1;
+    place-self: end start;
+    margin: var(--space-md);
+    padding: var(--space-md);
+    color: var(--color-fg-medium);
+    cursor: pointer;
+    background: var(--color-bg-dark);
+    border: 2px solid var(--color-bg-light);
+  }
+
+  .table-chat-toggle:hover {
+    color: var(--color-fg-white);
+  }
+
+  .table-chat-toggle svg {
+    width: 20px;
+    height: 20px;
+  }
+
+  phg-table-chat {
+    z-index: 5;
+    grid-row: 3;
+    grid-column: 1;
+    justify-self: center;
+    width: min(560px, calc(100vw - 2 * var(--space-md)));
+    height: var(--action-panel-height);
+    margin-bottom: var(--space-sm);
+  }
+
+  @media (width >= 1100px) and (height >= 600px) {
+    #controls {
+      position: relative;
+      display: flex;
+      grid-row: 3;
+      gap: var(--space-lg);
+      align-items: flex-end;
+      justify-content: center;
+      min-width: 0;
+      padding-inline: var(--space-md);
+    }
+
+    #controls > .table-chat-toggle {
+      position: absolute;
+      bottom: var(--space-sm);
+      left: var(--space-md);
+      margin: 0;
+    }
+
+    phg-table-chat {
+      flex: 0 1 420px;
+      width: auto;
+    }
   }
 
   @media (width >= 1280px) and (height >= 900px) and (orientation: landscape) {
@@ -64,8 +129,12 @@
       grid-row: 3;
     }
 
-    phg-action-panel {
+    #controls {
       grid-row: 5;
+    }
+
+    phg-action-panel,
+    phg-table-chat {
       margin-bottom: 0;
     }
   }
@@ -76,7 +145,8 @@
       grid-template-rows: 28px minmax(0, 1fr);
     }
 
-    phg-action-panel {
+    phg-action-panel,
+    phg-table-chat {
       grid-column: 2;
       grid-row: 2;
       align-self: center;
@@ -84,6 +154,10 @@
       max-height: 360px;
       min-height: 0;
       margin-bottom: 0;
+    }
+
+    phg-table-chat {
+      width: 100%;
     }
 
     phg-action-panel .action-row {

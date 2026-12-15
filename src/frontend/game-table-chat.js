@@ -1,0 +1,76 @@
+import { html } from "lit";
+import { ICONS } from "./icons.js";
+import "./table-chat.js";
+
+/** Wide enough to dock the chat beside the actions rather than over them. */
+export const DOCKED_CHAT_QUERY = "(width >= 1100px) and (height >= 600px)";
+const DOCKED_CHAT_CLOSED_KEY = "tableChatClosed";
+
+/**
+ * Whether the table chat shows. Docked beside the actions, it stays as the
+ * player last left it in this browser. Over the actions, where it hides them,
+ * it shows only when asked.
+ */
+export class TableChatController {
+  /** @param {import("lit").ReactiveControllerHost} host */
+  constructor(host) {
+    this.host = host;
+    this.docked = matchMedia(DOCKED_CHAT_QUERY);
+    this.dockedOpen = localStorage.getItem(DOCKED_CHAT_CLOSED_KEY) !== "true";
+    this.sheetOpen = false;
+    this._relayout = () => {
+      host.requestUpdate();
+    };
+    host.addController(this);
+  }
+
+  hostConnected() {
+    this.docked.addEventListener("change", this._relayout);
+  }
+
+  hostDisconnected() {
+    this.docked.removeEventListener("change", this._relayout);
+  }
+
+  get open() {
+    return this.docked.matches ? this.dockedOpen : this.sheetOpen;
+  }
+
+  /** @param {boolean} open */
+  setOpen(open) {
+    if (!this.docked.matches) {
+      this.sheetOpen = open;
+    } else if (open) {
+      this.dockedOpen = true;
+      localStorage.removeItem(DOCKED_CHAT_CLOSED_KEY);
+    } else {
+      this.dockedOpen = false;
+      localStorage.setItem(DOCKED_CHAT_CLOSED_KEY, "true");
+    }
+    this.host.requestUpdate();
+  }
+}
+
+/** @param {import("./index.js").Game} host */
+export function renderTableChat(host) {
+  const chat = host.tableChat;
+  if (!chat.open) {
+    return html`<button
+      type="button"
+      class="table-chat-toggle"
+      aria-label="Open chat"
+      title="Open chat"
+      @click=${() => {
+        chat.setOpen(true);
+      }}
+    >
+      ${ICONS.chat}
+    </button>`;
+  }
+  return html`<phg-table-chat
+    .entries=${host.tableLog}
+    @close-table-chat=${() => {
+      chat.setOpen(false);
+    }}
+  ></phg-table-chat>`;
+}
