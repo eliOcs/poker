@@ -1,3 +1,4 @@
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -9,7 +10,7 @@ from deepcfr.games.abstraction import ACT_FOLD, NUM_ACTIONS
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import load_policy, save_checkpoint
-from deepcfr.refine import policy_loss
+from deepcfr.refine import Refinement, policy_loss, refine_strategy
 
 
 def test_policy_gradient_favors_profitable_legal_actions_and_penalizes_drift() -> None:
@@ -24,6 +25,18 @@ def test_policy_gradient_favors_profitable_legal_actions_and_penalizes_drift() -
     drift = torch.tensor([[1.0, 0.0, 0.0]])
     assert policy_loss(logits, reference, legal, neutral, kl_weight=1.0) == 0
     assert policy_loss(drift, reference, legal, neutral, kl_weight=1.0) > 0
+    assert (
+        policy_loss(
+            drift, reference, legal, neutral, kl_weight=0.0, prev_logits=reference, prox_weight=0.5
+        )
+        > 0
+    )
+    assert (
+        policy_loss(
+            drift, reference, legal, neutral, kl_weight=0.0, prev_logits=drift, prox_weight=0.5
+        )
+        == 0
+    )
 
 
 def test_refine_preserves_reference_and_advantage_and_writes_repeatable_strategy(
@@ -157,3 +170,52 @@ def test_damping_only_applies_to_the_defender() -> None:
 def test_adversary_required_only_for_defense(options: list[str]) -> None:
     with pytest.raises(ValueError, match="--adversary"):
         main(["refine", "--checkpoint", "in.pt", "--out", "out.pt", *options])
+
+
+def test_proximal_kl_limits_per_wave_policy_drift(tmp_path: Path) -> None:
+    source, no_prox, with_prox, cli_out = (
+        tmp_path / name for name in ("start.pt", "no_prox.pt", "with_prox.pt", "cli.pt")
+    )
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=16, card_embed_dim=4, num_blocks=1
+    )
+    save_checkpoint(
+        source, strategy_net=net, advantage_net=net, config=NLHETrainConfig(), iteration=4
+    )
+    base_cfg = Refinement(
+        traversals=96,
+        batch_size=24,
+        seed=7,
+        lr=1e-3,
+        kl_weight=0.025,
+        mode="self-play",
+        preflop_weight=1.0,
+        minibatch_size=4,
+    )
+    refine_strategy(source, no_prox, replace(base_cfg, prox_weight=0.0), torch.device("cpu"))
+    refine_strategy(source, with_prox, replace(base_cfg, prox_weight=2.0), torch.device("cpu"))
+    unconstrained, _ = load_policy(no_prox)
+    proximal, _ = load_policy(with_prox)
+    drift_no_prox = (unconstrained.model.head.weight - net.head.weight).norm().item()
+    drift_with_prox = (proximal.model.head.weight - net.head.weight).norm().item()
+    assert 0.0 < drift_with_prox < drift_no_prox
+
+    main(
+        [
+            "refine",
+            "--checkpoint",
+            str(source),
+            "--device",
+            "cpu",
+            "--traversals",
+            "24",
+            "--batch-size",
+            "12",
+            "--prox-weight",
+            "0.15",
+            "--out",
+            str(cli_out),
+        ]
+    )
+    cli_payload = torch.load(cli_out, map_location="cpu", weights_only=True)
+    assert cli_payload["refinement"]["prox_weight"] == 0.15

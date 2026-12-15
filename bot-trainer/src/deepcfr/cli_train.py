@@ -331,6 +331,7 @@ def _cmd_refine(args: argparse.Namespace) -> None:
         preflop_weight=args.preflop_weight,
         adversary=args.adversary,
         defense_weight=args.defense_weight,
+        prox_weight=args.prox_weight,
     )
     samples = refine_strategy(args.checkpoint, args.out, cfg, args.device)
     print(f"Refined {samples:,} decisions from {args.checkpoint} -> {args.out}")
@@ -356,6 +357,12 @@ def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -
     refine.add_argument("--traversals", type=positive_int, default=2_400_000)
     refine.add_argument("--lr", type=positive_float, default=5e-5)
     refine.add_argument("--kl-weight", type=positive_float, default=0.045)
+    refine.add_argument(
+        "--prox-weight",
+        type=non_negative_float,
+        default=0.0,
+        help="Proximal KL weight toward the pre-wave policy",
+    )
     refine.add_argument("--seed", type=non_negative_int, default=42)
     refine.add_argument("--device", type=parse_torch_device, default=default_dev)
     refine.set_defaults(func=_cmd_refine)
