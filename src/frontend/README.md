@@ -126,8 +126,8 @@ clearance across sizes, orientations and history.
 - The table chat, with the table's log and the line to talk, shares the action
   panel's row. Where the screen is wide enough it docks beside the actions,
   open unless the player closed it, which the browser remembers. Elsewhere it
-  would cover the actions, so it opens only when asked and never remembers
-  being open.
+  would cover the actions, so it opens only when asked, closes as the
+  player's turn starts, and never remembers being open.
 
 ## Accidental presses
 

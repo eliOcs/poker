@@ -28,16 +28,20 @@ describe("phg-game table chat", () => {
   let element;
   let sent;
 
-  async function renderTable({ seated = true } = {}) {
-    const ownSeat = { ...mockOccupiedSeat, isActing: false, actions: TALK };
-    element = await fixture(html`<phg-game game-id="test123"></phg-game>`);
-    element.game = createMockGameState({
-      hand: { phase: "preflop", currentBet: 50, actingSeat: 1 },
-      seats: [
-        seated ? ownSeat : mockOpponentSeat,
-        { ...mockOpponentSeat, isActing: true },
-      ],
+  /** The player sits at seat 0 unless only watching. */
+  function tableView({ seated = true, actingSeat = 1 } = {}) {
+    const ownSeat = { ...mockOccupiedSeat, actions: TALK };
+    return createMockGameState({
+      hand: { phase: "preflop", currentBet: 50, actingSeat },
+      seats: [seated ? ownSeat : mockOpponentSeat, mockOpponentSeat].map(
+        (seat, index) => ({ ...seat, isActing: index === actingSeat }),
+      ),
     });
+  }
+
+  async function renderTable({ seated = true } = {}) {
+    element = await fixture(html`<phg-game game-id="test123"></phg-game>`);
+    element.game = tableView({ seated });
     element.tableLog = TABLE_LOG;
     sent = [];
     element.addEventListener("game-action", (event) => sent.push(event.detail));
@@ -121,6 +125,17 @@ describe("phg-game table chat", () => {
       expect(findButton(element, "Open chat")).to.exist;
     });
 
+    it("closes as the player's turn starts, and stays if reopened in it", async () => {
+      element.game = tableView({ actingSeat: 0 });
+      await element.updateComplete;
+      expect(chat()).to.equal(null);
+
+      await click(element, "Open chat");
+      element.game = tableView({ actingSeat: 0 });
+      await element.updateComplete;
+      expect(chat()).to.exist;
+    });
+
     it("keeps following the log, unless scrolled back to read", async () => {
       const log = chat().querySelector(".table-chat__log");
       const entry = (id) => ({ id, kind: "chat", seat: 1, message: `${id}` });
@@ -163,6 +178,16 @@ describe("phg-game table chat", () => {
       layout.dispatchEvent(
         new MediaQueryListEvent("change", { matches: true }),
       );
+      await element.updateComplete;
+
+      expect(chat()).to.exist;
+    });
+
+    it("stays open on the player's turn, as it covers nothing", async () => {
+      layout.matches = true;
+      await renderTable();
+
+      element.game = tableView({ actingSeat: 0 });
       await element.updateComplete;
 
       expect(chat()).to.exist;

@@ -36,6 +36,11 @@ export class TableChatController {
     return this.docked.matches ? this.dockedOpen : this.sheetOpen;
   }
 
+  /** The sheet covers the actions, so the player's turn closes it. */
+  closeSheet() {
+    this.sheetOpen = false;
+  }
+
   /** @param {boolean} open */
   setOpen(open) {
     if (!this.docked.matches) {

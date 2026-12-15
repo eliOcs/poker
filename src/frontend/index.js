@@ -48,6 +48,19 @@ function findWinningCards(seats) {
   return undefined;
 }
 
+/**
+ * @param {PlayerView | undefined} previous
+ * @param {PlayerView} game
+ */
+function ownTurnStarted(previous, game) {
+  const own = findOwnSeat(game.seats);
+  return (
+    own !== undefined &&
+    game.hand.actingSeat === own.index &&
+    previous?.hand.actingSeat !== own.index
+  );
+}
+
 export class Game extends LitElement {
   createRenderRoot() {
     return this;
@@ -299,6 +312,9 @@ export class Game extends LitElement {
       titleTabAfterTable(this);
     }
     if (!changedProperties.has("game") || !this.game) return;
+    if (ownTurnStarted(changedProperties.get("game"), this.game)) {
+      this.tableChat.closeSheet();
+    }
     if (this.game.hand.collectingBets) {
       const bets = this.game.seats
         .map((s, i) => ({ index: i, bet: s.empty ? 0 : s.bet }))
