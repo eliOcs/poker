@@ -404,6 +404,12 @@ void backup_wave_values(std::vector<TreeNode>& nodes, const std::vector<float>& 
   }
 }
 
+float mean_root_payoff(const std::vector<TreeNode>& nodes, int32_t count) {
+  double sum = 0.0;
+  for (int32_t i = 0; i < count; ++i) sum += static_cast<double>(nodes[i].value);
+  return static_cast<float>(sum / static_cast<double>(count));
+}
+
 }  // namespace
 
 extern "C" {
@@ -481,8 +487,9 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
     res.nodes_visited += static_cast<int64_t>(nodes.size());
     backup_wave_values(nodes, trav_feats_store, &res);
     if (wave_cb != nullptr) {
+      const float mean_root_bb = mean_root_payoff(nodes, cur_b);
       if (wave_cb(res.adv_count, res.adv_feats.data(), res.adv_masks.data(), res.adv_regrets.data(), res.strat_count,
-                  res.strat_feats.data(), res.strat_masks.data(), res.strat_probs.data()) != 0) {
+                  res.strat_feats.data(), res.strat_masks.data(), res.strat_probs.data(), mean_root_bb) != 0) {
         return false;
       }
       total_adv += res.adv_count;

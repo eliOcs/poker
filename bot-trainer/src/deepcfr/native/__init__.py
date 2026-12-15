@@ -66,6 +66,7 @@ _WAVE_CB_TYPE = ctypes.CFUNCTYPE(
     _F32_PTR,
     _U8_PTR,
     _F32_PTR,
+    ctypes.c_float,
 )
 _SampleTriplet = tuple[np.ndarray, np.ndarray, np.ndarray]
 
@@ -357,7 +358,9 @@ def _infer_callback(
 
 
 def _wave_callback(
-    wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None], errors: _CallbackErrors
+    wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None],
+    errors: _CallbackErrors,
+    on_wave_ev: Callable[[float], None] | None = None,
 ) -> CCallback:
     def _wave_cb(
         adv_n: int,
@@ -368,8 +371,11 @@ def _wave_callback(
         strat_f: CPointer[ctypes.c_float],
         strat_m: CPointer[ctypes.c_uint8],
         strat_p: CPointer[ctypes.c_float],
+        mean_root_bb: float,
     ) -> int:
         try:
+            if on_wave_ev is not None:
+                on_wave_ev(float(mean_root_bb))
             wave_fn(
                 _view_sample_triplet(int(adv_n), adv_f, adv_m, adv_r, copy=False),
                 _view_sample_triplet(int(strat_n), strat_f, strat_m, strat_p, copy=False),
@@ -389,12 +395,13 @@ def _stream_native_traversals(
     infer_fn: Callable[[np.ndarray, np.ndarray], np.ndarray],
     wave_fn: Callable[[_SampleTriplet, _SampleTriplet], None],
     frozen: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
+    on_wave_ev: Callable[[float], None] | None = None,
 ) -> _TraversalStats:
     errors: _CallbackErrors = []
     infer_cb = _infer_callback(infer_fn, errors)
     if frozen is not None:
         params.frozen = _infer_callback(frozen, errors)
-    wave_cb = _wave_callback(wave_fn, errors)
+    wave_cb = _wave_callback(wave_fn, errors, on_wave_ev)
     n_nodes, adv_n, strat_n = ctypes.c_int64(), ctypes.c_int64(), ctypes.c_int64()
     rc = lib.stream_traversals_c(
         ctypes.byref(params),
@@ -529,6 +536,7 @@ def stream_policy_rollouts(
     home_game: bool = False,
     frozen: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
     single_opponent: bool = False,
+    on_wave_ev: Callable[[float], None] | None = None,
 ) -> dict[str, int]:
     """Compare every legal action, expanding only the sampled continuation at later decisions."""
     params = _traversal_params(
@@ -547,5 +555,5 @@ def stream_policy_rollouts(
     )
     params.single_opponent = int(single_opponent)
     return _stream_native_traversals(
-        get_native_lib(), params, infer_fn, lambda adv, _: on_wave(adv), frozen
+        get_native_lib(), params, infer_fn, lambda adv, _: on_wave(adv), frozen, on_wave_ev
     )

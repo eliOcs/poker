@@ -500,3 +500,49 @@ def test_frozen_policy_errors_propagate_to_the_trainer() -> None:
             batch_size=6,
             seed=36,
         )
+
+
+def _always_open(_features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+    choices = np.where(masks[:, 2], 2, 1)
+    return np.eye(masks.shape[1], dtype=np.float32)[choices]
+
+
+def test_policy_rollouts_report_mean_root_payoff_per_wave() -> None:
+    sym_evs: list[float] = []
+    stream_policy_rollouts(
+        _fold_or_check,
+        lambda _wave: None,
+        num_traversals=12,
+        batch_size=6,
+        seed=3,
+        on_wave_ev=sym_evs.append,
+    )
+    np.testing.assert_allclose(sym_evs, [0.0, 0.0], atol=1e-5)
+
+    # Against 5 folding opponents, an opener wins 1.5 BB from LJ/HJ/CO/BTN, 1.0 BB from SB,
+    # and 0.5 BB in BB -> (4 * 1.5 + 1.0 + 0.5) / 6 = 1.25 BB per traversal.
+    asym_evs: list[float] = []
+    stream_policy_rollouts(
+        _always_open,
+        lambda _wave: None,
+        frozen=_fold_or_check,
+        num_traversals=6,
+        batch_size=6,
+        seed=36,
+        on_wave_ev=asym_evs.append,
+    )
+    np.testing.assert_allclose(asym_evs, [1.25], atol=1e-5)
+
+    # Symmetrically, 5 folding defenders facing 1 rotating opener lose 1.25 / 5 = -0.25 BB each.
+    def_evs: list[float] = []
+    stream_policy_rollouts(
+        _fold_or_check,
+        lambda _wave: None,
+        frozen=_always_open,
+        single_opponent=True,
+        num_traversals=30,
+        batch_size=30,
+        seed=36,
+        on_wave_ev=def_evs.append,
+    )
+    np.testing.assert_allclose(def_evs, [-0.25], atol=1e-5)

@@ -8,7 +8,7 @@ namespace fast_trav {
 using InferCallback = int32_t (*)(int32_t n, const float* feats, const uint8_t* masks, float* probs);
 using WaveCallback = int32_t (*)(int64_t adv_n, const float* adv_feats, const uint8_t* adv_masks,
                                  const float* adv_regrets, int64_t strat_n, const float* strat_feats,
-                                 const uint8_t* strat_masks, const float* strat_probs);
+                                 const uint8_t* strat_masks, const float* strat_probs, float mean_root_bb);
 
 struct TraversalParams {
   int32_t num_traversals;

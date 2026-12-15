@@ -1,8 +1,9 @@
-"""Regularized strategy improvement by self-play or response to a frozen opponent."""
+"""Regularized strategy improvement and adaptive minimax pool defense."""
 
 from __future__ import annotations
 
 import copy
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from functools import partial
 from pathlib import Path
@@ -22,6 +23,12 @@ from deepcfr.serve import PROB_CUTOFF
 from deepcfr.train_state import atomic_torch_save
 from deepcfr.training_reservoirs import compute_infoset_regret_scale
 
+_CHALLENGER_EV_MARGIN_BB100 = 1.5
+_NEUTRALIZED_THRESHOLD_BB100 = 1.0
+_NEUTRALIZED_SELF_WEIGHT = 0.60
+_EV_EMA_ALPHA = 0.35
+_SEATS_PER_DEFENDER = NUM_SEATS - 1
+
 
 @dataclass(frozen=True, slots=True)
 class Refinement:
@@ -32,9 +39,10 @@ class Refinement:
     kl_weight: float
     mode: Literal["self-play", "response", "home-game", "attack", "defend"]
     preflop_weight: float
-    adversary: str | None = None
+    adversaries: tuple[str, ...] = ()
     defense_weight: float = 1.0
     prox_weight: float = 0.0
+    self_play_floor: float = 0.0
     minibatch_size: int = 4096
 
 
@@ -60,15 +68,80 @@ def policy_loss(
     return total.mean()
 
 
-def refine_strategy(checkpoint: Path, out: Path, cfg: Refinement, device: torch.device) -> int:
-    if (cfg.mode == "defend") != bool(cfg.adversary):
+def minimax_pool_weights(challenger_evs: Sequence[float], self_floor: float) -> list[float]:
+    if not challenger_evs:
+        raise ValueError("minimax_pool_weights requires at least one challenger EV")
+    raw = [max(ev, 0.0) + _CHALLENGER_EV_MARGIN_BB100 for ev in challenger_evs]
+    total = sum(raw)
+    if self_floor <= 0.0:
+        self_weight = 0.0
+    elif max(challenger_evs) <= _NEUTRALIZED_THRESHOLD_BB100:
+        self_weight = max(self_floor, _NEUTRALIZED_SELF_WEIGHT)
+    else:
+        self_weight = self_floor
+    rem = 1.0 - self_weight
+    return [self_weight, *(rem * score / total for score in raw)]
+
+
+class OpponentPool:
+    """Adaptive minimax opponent selector across self-play and frozen challengers."""
+
+    def __init__(
+        self,
+        student: torch.nn.Module,
+        challengers: Sequence[torch.nn.Module],
+        self_floor: float,
+        seed: int,
+    ) -> None:
+        self._student = student
+        self._challengers = challengers
+        self._self_floor = self_floor
+        self._rng = np.random.default_rng(seed)
+        self._evs: list[float | None] = [None] * len(challengers)
+        self._active_idx = 1
+
+    def current_model(self) -> torch.nn.Module:
+        return self._student if self._active_idx == 0 else self._challengers[self._active_idx - 1]
+
+    def record_wave_ev(self, mean_root_bb: float) -> None:
+        if self._active_idx == 0:
+            return
+        challenger_bb100 = -float(_SEATS_PER_DEFENDER * 100) * mean_root_bb
+        slot = self._active_idx - 1
+        prev = self._evs[slot]
+        self._evs[slot] = (
+            challenger_bb100
+            if prev is None
+            else (1.0 - _EV_EMA_ALPHA) * prev + _EV_EMA_ALPHA * challenger_bb100
+        )
+
+    def select_next(self) -> None:
+        for idx, ev in enumerate(self._evs):
+            if ev is None:
+                self._active_idx = idx + 1
+                return
+        measured = [ev for ev in self._evs if ev is not None]
+        weights = minimax_pool_weights(measured, self._self_floor)
+        self._active_idx = int(self._rng.choice(len(weights), p=weights))
+
+
+def _validate_refinement(checkpoint: Path, out: Path, cfg: Refinement) -> None:
+    if (cfg.mode == "defend") != bool(cfg.adversaries):
         raise ValueError("--adversary must be supplied exactly for --mode defend")
     if cfg.defense_weight != 1 and cfg.mode != "defend":
         raise ValueError("--defense-weight requires --mode defend")
-    if out.resolve() == checkpoint.resolve() or (
-        cfg.adversary and out.resolve() == Path(cfg.adversary).resolve()
-    ):
+    if cfg.self_play_floor > 0.0 and cfg.mode != "defend":
+        raise ValueError("--self-play-floor requires --mode defend")
+    if cfg.self_play_floor >= 1.0:
+        raise ValueError("--self-play-floor must be < 1.0")
+    out_resolved = out.resolve()
+    blocked = [checkpoint.resolve(), *(Path(path).resolve() for path in cfg.adversaries)]
+    if out_resolved in blocked:
         raise ValueError("refinement requires a separate output checkpoint")
+
+
+def refine_strategy(checkpoint: Path, out: Path, cfg: Refinement, device: torch.device) -> int:
+    _validate_refinement(checkpoint, out, cfg)
     payload = torch.load(checkpoint, map_location="cpu", weights_only=True)
     policy, _ = policy_from_checkpoint(payload, device=device, mode="strategy")
     anchor = policy.model.requires_grad_(False)
@@ -87,6 +160,30 @@ def refine_strategy(checkpoint: Path, out: Path, cfg: Refinement, device: torch.
     payload["refinement"] = {**asdict(cfg), **stats}
     atomic_torch_save(payload, out)
     return stats["adv_samples"]
+
+
+def _build_opponent_hooks(
+    anchor: torch.nn.Module,
+    student: torch.nn.Module,
+    cfg: Refinement,
+    device: torch.device,
+    predict: Callable[[torch.nn.Module, np.ndarray, np.ndarray], np.ndarray],
+) -> tuple[
+    Callable[[np.ndarray, np.ndarray], np.ndarray] | None,
+    OpponentPool | None,
+]:
+    if cfg.mode == "attack":
+        return partial(predict, anchor), None
+    if not cfg.adversaries:
+        return None, None
+    challengers = [
+        load_policy(path, device=device)[0].model.requires_grad_(False).eval()
+        for path in cfg.adversaries
+    ]
+    if len(challengers) == 1 and cfg.self_play_floor == 0.0:
+        return partial(predict, challengers[0]), None
+    pool = OpponentPool(student, challengers, cfg.self_play_floor, cfg.seed)
+    return (lambda feats, masks: predict(pool.current_model(), feats, masks)), pool
 
 
 def _apply_wave_update(
@@ -142,9 +239,6 @@ def _train(
     student = copy.deepcopy(anchor).requires_grad_(True).train()
     prev_net = copy.deepcopy(anchor).requires_grad_(False).eval() if cfg.prox_weight > 0.0 else None
     rollout_policy = anchor if cfg.mode == "response" else student
-    frozen = anchor if cfg.mode == "attack" else None
-    if cfg.adversary:
-        frozen = load_policy(cfg.adversary, device=device)[0].model
     average = (
         None if cfg.mode in ("response", "attack") else torch.optim.swa_utils.AveragedModel(student)
     )
@@ -156,10 +250,16 @@ def _train(
 
     @torch.inference_mode()
     def predict(model: torch.nn.Module, features: np.ndarray, masks: np.ndarray) -> np.ndarray:
+        was_training = model.training
+        model.eval()
         with torch.autocast(device.type, dtype=torch.bfloat16, enabled=amp):
             logits = model(torch.from_numpy(features).to(device))
+        if was_training:
+            model.train()
         probs = masked_softmax(logits.float(), torch.from_numpy(masks).to(device))
         return prune_probs(probs.cpu().numpy(), PROB_CUTOFF)
+
+    frozen_fn, pool = _build_opponent_hooks(anchor, student, cfg, device, predict)
 
     def infer(features: np.ndarray, masks: np.ndarray) -> np.ndarray:
         strategy = predict(rollout_policy, features, masks)
@@ -176,6 +276,8 @@ def _train(
         _apply_wave_update(
             wave, student, anchor, prev_net, optimizer, average, cfg, device, rng, amp=amp
         )
+        if pool is not None:
+            pool.select_next()
 
     stats = stream_policy_rollouts(
         infer,
@@ -184,8 +286,9 @@ def _train(
         batch_size=cfg.batch_size,
         seed=cfg.seed,
         home_game=loose,
-        frozen=partial(predict, frozen) if frozen is not None else None,
+        frozen=frozen_fn,
         single_opponent=cfg.mode == "defend",
+        on_wave_ev=pool.record_wave_ev if pool is not None else None,
     )
     if not stats["adv_samples"]:
         raise ValueError("no decisions sampled, increase --traversals")

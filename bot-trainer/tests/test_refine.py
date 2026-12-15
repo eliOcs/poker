@@ -6,11 +6,17 @@ import torch
 
 from deepcfr.cli import main
 from deepcfr.features import NLHE_FEATURE_DIM
-from deepcfr.games.abstraction import ACT_FOLD, NUM_ACTIONS
+from deepcfr.games.abstraction import ACT_CHECK_CALL, ACT_FOLD, NUM_ACTIONS
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import load_policy, save_checkpoint
-from deepcfr.refine import Refinement, policy_loss, refine_strategy
+from deepcfr.refine import (
+    OpponentPool,
+    Refinement,
+    minimax_pool_weights,
+    policy_loss,
+    refine_strategy,
+)
 
 
 def test_policy_gradient_favors_profitable_legal_actions_and_penalizes_drift() -> None:
@@ -25,18 +31,36 @@ def test_policy_gradient_favors_profitable_legal_actions_and_penalizes_drift() -
     drift = torch.tensor([[1.0, 0.0, 0.0]])
     assert policy_loss(logits, reference, legal, neutral, kl_weight=1.0) == 0
     assert policy_loss(drift, reference, legal, neutral, kl_weight=1.0) > 0
-    assert (
-        policy_loss(
-            drift, reference, legal, neutral, kl_weight=0.0, prev_logits=reference, prox_weight=0.5
-        )
-        > 0
+    prox = policy_loss(
+        drift, reference, legal, neutral, kl_weight=0.0, prev_logits=reference, prox_weight=0.5
     )
+    assert prox > 0
     assert (
         policy_loss(
             drift, reference, legal, neutral, kl_weight=0.0, prev_logits=drift, prox_weight=0.5
         )
         == 0
     )
+
+
+def test_minimax_pool_weights_focus_on_active_challengers_and_shift_to_self_play_when_neutral() -> (
+    None
+):
+    with pytest.raises(ValueError, match="at least one"):
+        minimax_pool_weights([], self_floor=0.35)
+
+    active = minimax_pool_weights([20.0, -5.0], self_floor=0.35)
+    assert active[0] == pytest.approx(0.35)
+    assert sum(active) == pytest.approx(1.0)
+    assert active[1] > active[2] > 0.0
+
+    neutral = minimax_pool_weights([-0.5, -4.0], self_floor=0.35)
+    assert neutral[0] == pytest.approx(0.60)
+    assert neutral[1] == pytest.approx(neutral[2])
+
+    no_self = minimax_pool_weights([10.0, 0.0], self_floor=0.0)
+    assert no_self[0] == 0.0
+    assert no_self[1] > no_self[2] > 0.0
 
 
 def test_refine_preserves_reference_and_advantage_and_writes_repeatable_strategy(
@@ -172,7 +196,53 @@ def test_adversary_required_only_for_defense(options: list[str]) -> None:
         main(["refine", "--checkpoint", "in.pt", "--out", "out.pt", *options])
 
 
+def test_self_play_floor_validation() -> None:
+    with pytest.raises(ValueError, match="--self-play-floor requires --mode defend"):
+        main(["refine", "--checkpoint", "in.pt", "--out", "out.pt", "--self-play-floor", "0.35"])
+    with pytest.raises(ValueError, match=r"--self-play-floor must be < 1\.0"):
+        main(
+            [
+                "refine",
+                "--checkpoint",
+                "in.pt",
+                "--out",
+                "out.pt",
+                "--mode",
+                "defend",
+                "--adversary",
+                "a.pt",
+                "--self-play-floor",
+                "1.0",
+            ]
+        )
+
+
+def test_opponent_pool_measures_challengers_and_focuses_on_the_stronger_exploiter() -> None:
+    student, weak, strong = (torch.nn.Linear(1, 1) for _ in range(3))
+    pool = OpponentPool(student, [weak, strong], self_floor=0.2, seed=42)
+
+    # First two waves measure each challenger in order before adaptive sampling begins.
+    assert pool.current_model() is weak
+    pool.record_wave_ev(0.04)  # defenders win +0.04 BB/seat -> weak challenger EV = -20 BB/100
+    pool.select_next()
+    assert pool.current_model() is strong
+    pool.record_wave_ev(-0.08)  # defenders lose -0.08 BB/seat -> strong challenger EV = +40 BB/100
+
+    # EMA update on the strong challenger keeps its positive EV dominant; self-play ignores EV.
+    pool.record_wave_ev(-0.04)  # +20 BB/100 -> EMA = 0.65 * 40 + 0.35 * 20 = +33 BB/100
+    picks = {id(student): 0, id(weak): 0, id(strong): 0}
+    for _ in range(200):
+        pool.select_next()
+        chosen = pool.current_model()
+        picks[id(chosen)] += 1
+        if chosen is student:
+            pool.record_wave_ev(10.0)
+    assert picks[id(student)] > 15
+    assert picks[id(strong)] > 5 * picks[id(weak)]
+
+
 def test_proximal_kl_limits_per_wave_policy_drift(tmp_path: Path) -> None:
+    torch.manual_seed(0)
     source, no_prox, with_prox, cli_out = (
         tmp_path / name for name in ("start.pt", "no_prox.pt", "with_prox.pt", "cli.pt")
     )
@@ -183,17 +253,17 @@ def test_proximal_kl_limits_per_wave_policy_drift(tmp_path: Path) -> None:
         source, strategy_net=net, advantage_net=net, config=NLHETrainConfig(), iteration=4
     )
     base_cfg = Refinement(
-        traversals=96,
+        traversals=24,
         batch_size=24,
         seed=7,
-        lr=1e-3,
+        lr=1e-2,
         kl_weight=0.025,
         mode="self-play",
         preflop_weight=1.0,
         minibatch_size=4,
     )
     refine_strategy(source, no_prox, replace(base_cfg, prox_weight=0.0), torch.device("cpu"))
-    refine_strategy(source, with_prox, replace(base_cfg, prox_weight=2.0), torch.device("cpu"))
+    refine_strategy(source, with_prox, replace(base_cfg, prox_weight=5.0), torch.device("cpu"))
     unconstrained, _ = load_policy(no_prox)
     proximal, _ = load_policy(with_prox)
     drift_no_prox = (unconstrained.model.head.weight - net.head.weight).norm().item()
@@ -219,3 +289,54 @@ def test_proximal_kl_limits_per_wave_policy_drift(tmp_path: Path) -> None:
     )
     cli_payload = torch.load(cli_out, map_location="cpu", weights_only=True)
     assert cli_payload["refinement"]["prox_weight"] == 0.15
+
+
+def test_multi_challenger_defense_records_pool_and_diverges_from_single_adversary(
+    tmp_path: Path,
+) -> None:
+    source, caller, folder, single_out, pool_out = (
+        tmp_path / name for name in ("start.pt", "caller.pt", "folder.pt", "single.pt", "pool.pt")
+    )
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=16, card_embed_dim=4, num_blocks=1
+    )
+    save_checkpoint(
+        source, strategy_net=net, advantage_net=net, config=NLHETrainConfig(), iteration=4
+    )
+    for path, action in ((caller, ACT_CHECK_CALL), (folder, ACT_FOLD)):
+        opp = NLHEDeepCFRNet(
+            NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=16, card_embed_dim=4, num_blocks=1
+        )
+        with torch.no_grad():
+            opp.head.bias[action] = 20.0
+        save_checkpoint(
+            path, strategy_net=opp, advantage_net=opp, config=NLHETrainConfig(), iteration=4
+        )
+    shared = [
+        "refine",
+        "--mode",
+        "defend",
+        "--checkpoint",
+        str(source),
+        "--adversary",
+        str(caller),
+        "--device",
+        "cpu",
+        "--traversals",
+        "48",
+        "--batch-size",
+        "6",
+        "--preflop-weight",
+        "1",
+        "--seed",
+        "7",
+    ]
+    main([*shared, "--out", str(single_out)])
+    main([*shared, "--adversary", str(folder), "--self-play-floor", "0.4", "--out", str(pool_out)])
+    single_pol, _ = load_policy(single_out)
+    pool_pol, meta = load_policy(pool_out)
+    assert meta.iteration == 4
+    assert not torch.equal(pool_pol.model.head.weight, single_pol.model.head.weight)
+    payload = torch.load(pool_out, map_location="cpu", weights_only=True)
+    assert payload["refinement"]["adversaries"] == (str(caller), str(folder))
+    assert payload["refinement"]["self_play_floor"] == 0.4

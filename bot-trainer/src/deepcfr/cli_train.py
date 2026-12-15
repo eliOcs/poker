@@ -329,9 +329,10 @@ def _cmd_refine(args: argparse.Namespace) -> None:
         kl_weight=args.kl_weight,
         mode=args.mode,
         preflop_weight=args.preflop_weight,
-        adversary=args.adversary,
+        adversaries=tuple(args.adversary or ()),
         defense_weight=args.defense_weight,
         prox_weight=args.prox_weight,
+        self_play_floor=args.self_play_floor,
     )
     samples = refine_strategy(args.checkpoint, args.out, cfg, args.device)
     print(f"Refined {samples:,} decisions from {args.checkpoint} -> {args.out}")
@@ -345,7 +346,11 @@ def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -
         choices=["self-play", "response", "home-game", "attack", "defend"],
         default="self-play",
     )
-    refine.add_argument("--adversary", help="Frozen challenger checkpoint for --mode defend")
+    refine.add_argument(
+        "--adversary",
+        action="append",
+        help="Frozen challenger checkpoint for --mode defend (repeat for a challenger pool)",
+    )
     refine.add_argument(
         "--defense-weight",
         type=unit_interval_float,
@@ -361,7 +366,13 @@ def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -
         "--prox-weight",
         type=non_negative_float,
         default=0.0,
-        help="Proximal KL weight toward the pre-wave policy",
+        help="Proximal KL weight toward the pre-wave policy (Variational KL-MMD)",
+    )
+    refine.add_argument(
+        "--self-play-floor",
+        type=unit_interval_float,
+        default=0.0,
+        help="Minimum self-play wave share during --mode defend",
     )
     refine.add_argument("--seed", type=non_negative_int, default=42)
     refine.add_argument("--device", type=parse_torch_device, default=default_dev)
