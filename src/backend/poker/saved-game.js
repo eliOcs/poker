@@ -190,6 +190,17 @@ const RebuyDecision = z.object({
   clock: ActionClock,
 });
 
+const speakerFields = {
+  id: z.int().positive(),
+  seat: SeatIndex,
+  name: unset(z.string()),
+};
+
+const TableLogEntry = z.discriminatedUnion("kind", [
+  z.object({ ...speakerFields, kind: z.literal("chat"), message: z.string() }),
+  z.object({ ...speakerFields, kind: z.literal("emote"), emoji: z.string() }),
+]);
+
 const gameFields = {
   id: z.string().min(1),
   running: z.boolean(),
@@ -208,6 +219,7 @@ const gameFields = {
   }),
   handNumber: count,
   actionClock: ActionClock,
+  tableLog: z.array(TableLogEntry).default([]),
 };
 
 /**

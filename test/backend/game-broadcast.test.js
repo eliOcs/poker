@@ -3,6 +3,8 @@ import assert from "node:assert";
 import { createGameBroadcaster } from "../../src/backend/game-broadcast.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
+import * as TableLog from "../../src/backend/poker/table-log.js";
+import { FIRST_SEAT } from "../../src/backend/poker/seat-index.js";
 import { createMttContext, createUser } from "./mtt-test-context.js";
 
 /** @typedef {import("ws").WebSocket & { sent: unknown[], terminated: boolean }} SocketStub */
@@ -28,6 +30,16 @@ function createWs() {
 }
 
 const SEND_QUEUE_LIMIT = 256 * 1024;
+
+/** @param {unknown} message */
+function isTableLogMessage(message) {
+  return (
+    typeof message === "object" &&
+    message !== null &&
+    "type" in message &&
+    (message.type === "tableLog" || message.type === "tableLogEntries")
+  );
+}
 
 /**
  * @param {unknown} view - a table view a player was sent
@@ -126,6 +138,45 @@ describe("game broadcaster", () => {
       }).recipients,
       2,
     );
+  });
+
+  it("sends everyone at a table its whole log once, then only what is added", () => {
+    const game = PokerGame.create({ kind: "cash" });
+    game.seats[0] = Seat.occupied({ id: "p1", name: "Alice" }, 1000);
+    /** @param {string} message */
+    const chat = (message) =>
+      TableLog.append(game.tableLog, {
+        kind: "chat",
+        seat: FIRST_SEAT,
+        name: "Alice",
+        message,
+      });
+    const { sockets, broadcaster } = broadcasterFor(
+      {
+        player: { userId: "p1", gameId: game.id },
+        spectator: { userId: "p2", gameId: game.id },
+      },
+      NO_TOURNAMENTS,
+      new Map([[game.id, game]]),
+    );
+
+    chat("hi");
+    broadcaster.broadcastGameStateMessage(game.id);
+    const [hi] = game.tableLog;
+    chat("gl");
+    broadcaster.broadcastGameStateMessage(game.id);
+    const gl = game.tableLog.at(-1);
+    broadcaster.broadcastGameStateMessage(game.id);
+
+    for (const socket of [sockets.player, sockets.spectator]) {
+      assert.deepEqual(
+        socket?.sent.filter((message) => isTableLogMessage(message)),
+        [
+          { type: "tableLog", entries: [hi] },
+          { type: "tableLogEntries", entries: [gl] },
+        ],
+      );
+    }
   });
 
   it("refuses to broadcast the state of a table that is gone", () => {

@@ -8,6 +8,7 @@ export function createApp(path = "/cash/testgame") {
     toasts: [],
     game: undefined,
     socialAction: undefined,
+    tableLog: [],
     gameConnectionStatus: "disconnected",
     gameActionPending: false,
     _pendingGameActionId: undefined,

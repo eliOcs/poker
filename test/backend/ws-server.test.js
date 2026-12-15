@@ -143,7 +143,10 @@ describe("ws-server", () => {
           `ws://127.0.0.1:${port}/cash/${game.id}`,
           `phg=${user.id}`,
         );
-        assert.strictEqual(result.messages.length, 1);
+        assert.deepStrictEqual(
+          result.messages.map((message) => message.type),
+          [undefined, "tableLog"],
+        );
       },
     );
   });

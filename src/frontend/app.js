@@ -68,6 +68,7 @@ export class App extends LitElement {
       game: { type: Object },
       // Latest social websocket message for live game view
       socialAction: { type: Object },
+      tableLog: { type: Array },
       gameConnectionStatus: { type: String },
       gameActionPending: { type: Boolean },
       // History route params (triggers tasks)
@@ -99,6 +100,8 @@ export class App extends LitElement {
     this.game = undefined;
     /** @type {import('../backend/ws-json.js').SocialMessage | undefined} */
     this.socialAction = undefined;
+    /** @type {import('../backend/poker/table-log.js').TableLogEntry[]} */
+    this.tableLog = [];
     /** @type {"disconnected" | "connecting" | "connected"} */
     this.gameConnectionStatus = "disconnected";
     this.gameActionPending = false;

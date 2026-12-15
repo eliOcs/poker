@@ -3,6 +3,7 @@ import * as Player from "./poker/player.js";
 import * as PokerGame from "./poker/game.js";
 import playerView from "./poker/player-view.js";
 import { sendWebSocketJson } from "./ws-json.js";
+import { deliverTableLog } from "./table-log-delivery.js";
 
 /**
  * @typedef {import('./user.js').User} UserType
@@ -144,5 +145,6 @@ export function sendInitialGameView(
   broadcastGameMessage,
 ) {
   sendWebSocketJson(ws, conn, playerView(game, player));
+  deliverTableLog(ws, conn, game);
   PokerGame.ensureGameTick(game, broadcastGameMessage);
 }

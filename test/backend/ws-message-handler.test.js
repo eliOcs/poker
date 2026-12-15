@@ -375,6 +375,19 @@ describe("ws-message-handler", () => {
     assert.equal(ctx.ws.sent.filter(({ error }) => error).length, 4);
   });
 
+  it("logs table talk under the speaker's seat and name", () => {
+    const ctx = createHandlerContext();
+    ctx.game.seats[2] = Seat.occupied(ctx.player, 1_000);
+
+    ctx.handler(JSON.stringify({ action: "chat", message: "nice hand" }));
+    ctx.handler(JSON.stringify({ action: "emote", emoji: "😂" }));
+
+    assert.deepEqual(ctx.game.tableLog, [
+      { id: 1, kind: "chat", seat: 2, name: "Player 1", message: "nice hand" },
+      { id: 2, kind: "emote", seat: 2, name: "Player 1", emoji: "😂" },
+    ]);
+  });
+
   it("ignores table talk and pre-actions from a player without a seat", () => {
     const ctx = createHandlerContext();
 
@@ -383,6 +396,7 @@ describe("ws-message-handler", () => {
 
     assert.deepEqual(ctx.broadcasts, []);
     assert.deepEqual(ctx.ws.sent, []);
+    assert.deepEqual(ctx.game.tableLog, []);
   });
 
   it("sets and clears a pre-action while another player acts", () => {

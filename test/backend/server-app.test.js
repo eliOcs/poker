@@ -145,7 +145,8 @@ describe("server app", () => {
     /** @type {number[]} */
     const countdowns = [];
     learner.on("message", (data) => {
-      countdowns.push(JSON.parse(String(data)).countdown);
+      const message = JSON.parse(String(data));
+      if (!("type" in message)) countdowns.push(message.countdown);
     });
 
     for (let i = 0; i < 150 && new Set(countdowns).size < 2; i++) {

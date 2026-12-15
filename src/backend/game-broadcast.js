@@ -1,6 +1,7 @@
 import playerView from "./poker/player-view.js";
 import * as Player from "./poker/player.js";
 import { sendWebSocketJson } from "./ws-json.js";
+import { deliverTableLog } from "./table-log-delivery.js";
 
 /**
  * @typedef {import('./user.js').User} UserType
@@ -66,6 +67,7 @@ export function createGameBroadcaster(
    * @returns {BroadcastStats}
    */
   function broadcastToGameClients(gameId, buildMessage) {
+    const game = games.get(gameId);
     let recipients = 0;
     let maxPayloadBytes = 0;
     forEachGameClient(gameId, (ws, conn) => {
@@ -77,6 +79,7 @@ export function createGameBroadcaster(
       if (!sent) return;
       recipients += 1;
       maxPayloadBytes = Math.max(maxPayloadBytes, payloadBytes);
+      if (game) deliverTableLog(ws, conn, game);
     });
     return { recipients, maxPayloadBytes };
   }

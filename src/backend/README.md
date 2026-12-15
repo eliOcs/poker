@@ -56,6 +56,11 @@ emotes), and hand-recorded notifications.
 
 The server sends the full game view every time rather than diffs, which keeps
 clients stateless: a client that reconnects simply receives the current view.
+The table log is the exception. It keeps a table's latest chat, emotes and
+events for everyone there, spectators included, and is saved with the table.
+Each connection receives the whole log once, then only entries added since:
+the log changes far less often than it would be resent with every view. A
+connection that reconnects starts over with the whole log.
 A heartbeat closes dead connections.
 
 **Rate limiting.** HTTP requests and WebSocket actions share one budget per

@@ -1,0 +1,30 @@
+import { TABLE_LOG_LIMIT } from "../../shared/table-log.js";
+
+/**
+ * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
+ * @typedef {{ seat: SeatIndex, name: string | undefined }} Speaker
+ * @typedef {(Speaker & { kind: "chat", message: string }) | (Speaker & { kind: "emote", emoji: string })} TableLogEvent
+ * @typedef {TableLogEvent & { id: number }} TableLogEntry
+ */
+
+/**
+ * Adds an event to the log. Ids count up for as long as the table lives, so
+ * a connection knows what it has been sent by the last id.
+ * @param {TableLogEntry[]} log
+ * @param {TableLogEvent} event
+ */
+export function append(log, event) {
+  log.push({ ...event, id: (log.at(-1)?.id ?? 0) + 1 });
+  if (log.length > TABLE_LOG_LIMIT) {
+    log.splice(0, log.length - TABLE_LOG_LIMIT);
+  }
+}
+
+/**
+ * @param {TableLogEntry[]} log
+ * @param {number} id
+ * @returns {TableLogEntry[]}
+ */
+export function entriesAfter(log, id) {
+  return log.filter((entry) => entry.id > id);
+}

@@ -2,6 +2,7 @@ import * as Seat from "./poker/seat.js";
 import * as z from "zod";
 import * as Player from "./poker/player.js";
 import * as PokerGame from "./poker/game.js";
+import * as TableLog from "./poker/table-log.js";
 import { canSetPreAction } from "./poker/pre-action.js";
 import { createLog, emitLog, getSessionPlayerLogContext } from "./logger.js";
 import { applyGameAction } from "./websocket-handler.js";
@@ -48,6 +49,13 @@ function handleSocialAction(game, user, message, broadcastGameMessage, gameId) {
   const seatIndex = PokerGame.findPlayerSeatIndex(game, player);
   if (seatIndex === undefined) return;
 
+  const speaker = { seat: seatIndex, name: player.name };
+  TableLog.append(
+    game.tableLog,
+    message.action === "chat"
+      ? { ...speaker, kind: "chat", message: message.message }
+      : { ...speaker, kind: "emote", emoji: message.emoji },
+  );
   broadcastGameMessage({ type: "social", gameId, seat: seatIndex, ...message });
 }
 

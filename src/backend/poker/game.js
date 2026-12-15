@@ -142,6 +142,7 @@ export { processGameFlow } from "./game-flow.js";
  * @property {BetCollection} [collectingBets]
  * @property {import('../logger.js').Log} [handLog] - Deferred hand-level log record for the current hand
  * @property {import('../mtt-rebuys.js').RebuyDecision} [pendingRebuyDecision] - Concurrent post-hand MTT rebuy decisions
+ * @property {import('./table-log.js').TableLogEntry[]} tableLog - What happened at the table lately, as its players read it
  */
 
 /**
@@ -227,6 +228,7 @@ export function create(options = {}) {
     hand: createHand(),
     handNumber: 0,
     actionClock: ActionClock.create(),
+    tableLog: [],
   };
   if (options.kind === "mtt") {
     return { ...base, kind: "mtt", tournamentId: options.tournamentId };

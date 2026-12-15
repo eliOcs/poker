@@ -8,6 +8,7 @@ import { formatCurrency } from "../shared/currency.js";
 import * as Audio from "./audio.js";
 import { showToast } from "./app-toasts.js";
 import { findOwnSeatIndex } from "./seat-utils.js";
+import { TABLE_LOG_LIMIT } from "../shared/table-log.js";
 
 /**
  * @typedef {import('./app.js').App} App
@@ -237,6 +238,14 @@ const typedMessageHandlers = {
     resolvePendingGameAction(app, message.actionId);
   },
   social: handleSocialMessage,
+  tableLog: (app, message) => {
+    app.tableLog = message.entries;
+  },
+  tableLogEntries: (app, message) => {
+    app.tableLog = [...app.tableLog, ...message.entries].slice(
+      -TABLE_LOG_LIMIT,
+    );
+  },
   history: (app) => {
     if (isHistoryRouteForTableId(app.path, app._activeGameId)) {
       app._historyListRefreshNonce += 1;
@@ -313,6 +322,7 @@ export function connectToGame(app, path) {
   app._activeGamePath = path;
   if (!isSameGame) {
     app.game = undefined;
+    app.tableLog = [];
     app._reconnectAttempt = 0;
   }
   app._awaitingGameSnapshot = true;
@@ -428,6 +438,7 @@ export function disconnectFromGame(app) {
   app._reconnectAttempt = 0;
   app._awaitingGameSnapshot = false;
   app.game = undefined;
+  app.tableLog = [];
   app.socialAction = undefined;
   app.gameConnectionStatus = "disconnected";
   resetPendingGameAction(app);

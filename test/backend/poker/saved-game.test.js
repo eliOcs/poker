@@ -14,7 +14,11 @@ import {
   saveLeavingMemory,
 } from "../../../src/backend/poker/saved-game.js";
 import { createHeadsUpGame, runClock, spectatorView } from "./test-helpers.js";
-import { FIRST_SEAT } from "../../../src/backend/poker/seat-index.js";
+import {
+  FIRST_SEAT,
+  seatIndex,
+} from "../../../src/backend/poker/seat-index.js";
+import * as TableLog from "../../../src/backend/poker/table-log.js";
 import * as Actions from "../../../src/backend/poker/actions.js";
 import { shouldTickBeRunning } from "../../../src/backend/poker/game-tick.js";
 import { createTempDataDir, restoreDataDir } from "../temp-data-dir.js";
@@ -28,6 +32,18 @@ function sitAndGo() {
     bustedPosition: 2,
   };
   game.handNumber = 7;
+  TableLog.append(game.tableLog, {
+    kind: "chat",
+    seat: FIRST_SEAT,
+    name: "Alice",
+    message: "gg",
+  });
+  TableLog.append(game.tableLog, {
+    kind: "emote",
+    seat: seatIndex(2),
+    name: undefined,
+    emoji: "😂",
+  });
   return game;
 }
 
@@ -174,6 +190,16 @@ describe("saved games", () => {
       "tournament.level",
     ],
   ];
+
+  it("restores a table saved before it kept a log with an empty log", async () => {
+    const game = sitAndGo();
+    saveGame(game);
+    const saved = JSON.parse(await readFile(savedFile(game.id), "utf8"));
+    delete saved.game.tableLog;
+    await writeFile(savedFile(game.id), JSON.stringify(saved));
+
+    assert.deepEqual(loadSavedGame(game.id)?.tableLog, []);
+  });
 
   it("restores a table saved before seats kept their betting, presence and who sees their cards", async () => {
     const game = sitAndGo();
