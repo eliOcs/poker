@@ -41,6 +41,18 @@ export const ICONS = {
       d="M6 2h12v2h-12zM4 4h2v2h-2zM18 4h2v2h-2zM2 6h2v16h-2zM20 6h2v12h-2zM7 11h2v2h-2zM11 11h2v2h-2zM15 11h2v2h-2zM18 18h2v2h-2zM4 20h14v2h-14z"
     />
   </svg>`,
+  chatClose: svg`<svg
+    width="1em"
+    height="1em"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <path
+      d="M6 2h12v2h-12zM4 4h2v2h-2zM18 4h2v2h-2zM2 6h2v16h-2zM20 6h2v12h-2zM18 18h2v2h-2zM4 20h14v2h-14zM7 7h2v2h-2zM9 9h2v2h-2zM11 11h2v2h-2zM13 13h2v2h-2zM15 15h2v2h-2zM15 7h2v2h-2zM13 9h2v2h-2zM9 13h2v2h-2zM7 15h2v2h-2z"
+    />
+  </svg>`,
   emote: svg`<svg
     width="1em"
     height="1em"

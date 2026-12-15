@@ -288,7 +288,7 @@ export class PokerPlayerActions extends PokerPlayerBase {
       return await use(chat);
     } finally {
       if (opened) {
-        await chat
+        await this.game
           .getByRole("button", { name: "Close chat" })
           .click({ timeout });
       }

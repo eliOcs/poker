@@ -62,22 +62,41 @@ export class TableChatController {
  */
 export function renderTableChat(host, canTalk) {
   const chat = host.tableChat;
-  if (!chat.open) {
-    return html`<button
-      type="button"
-      class="table-chat-toggle"
-      aria-label="Open chat"
-      title="Open chat"
-      @click=${() => {
-        chat.setOpen(true);
-      }}
-    >
-      ${ICONS.chat}
-    </button>`;
-  }
+  const docked = chat.docked.matches;
+  // Over the actions, the toggle stays beside the sheet to close it again.
+  // Docked, the chat closes itself and the toggle brings it back.
+  return html`${docked && chat.open ? "" : renderToggle(chat)}
+  ${chat.open ? renderChat(host, canTalk, docked) : ""}`;
+}
+
+/** @param {TableChatController} chat */
+function renderToggle(chat) {
+  const label = chat.open ? "Close chat" : "Open chat";
+  return html`<button
+    type="button"
+    class="table-chat-toggle"
+    aria-label=${label}
+    aria-expanded=${chat.open}
+    title=${label}
+    @click=${() => {
+      chat.setOpen(!chat.open);
+    }}
+  >
+    ${chat.open ? ICONS.chatClose : ICONS.chat}
+  </button>`;
+}
+
+/**
+ * @param {import("./index.js").Game} host
+ * @param {boolean} canTalk
+ * @param {boolean} closable
+ */
+function renderChat(host, canTalk, closable) {
+  const chat = host.tableChat;
   return html`<phg-table-chat
     .entries=${host.tableLog}
     .canTalk=${canTalk}
+    .closable=${closable}
     .displayBigBlind=${host.displayBigBlind}
     @close-table-chat=${() => {
       chat.setOpen(false);

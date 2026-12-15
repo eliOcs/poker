@@ -118,11 +118,17 @@ describe("phg-game table chat", () => {
       expect(sent).to.deep.equal([]);
     });
 
-    it("closes back to its button", async () => {
-      await click(chat(), "Close chat");
+    it("keeps its button beside it, to close it again", async () => {
+      expect(findButton(chat(), "Close chat")).to.equal(undefined);
+      const toggle = findButton(element, "Close chat");
+      expect(toggle.getAttribute("aria-expanded")).to.equal("true");
+
+      await click(element, "Close chat");
 
       expect(chat()).to.equal(null);
-      expect(findButton(element, "Open chat")).to.exist;
+      expect(
+        findButton(element, "Open chat").getAttribute("aria-expanded"),
+      ).to.equal("false");
     });
 
     it("closes as the player's turn starts, and stays if reopened in it", async () => {
@@ -226,9 +232,10 @@ describe("phg-game table chat", () => {
       expect(chat()).to.exist;
     });
 
-    it("stays as the player last left it", async () => {
+    it("closes itself, and stays as the player last left it", async () => {
       layout.matches = true;
       await renderTable();
+      expect(findButton(element, "Open chat")).to.equal(undefined);
       await click(chat(), "Close chat");
 
       await renderTable();
