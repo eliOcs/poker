@@ -5,6 +5,7 @@ import * as HandHistory from "./poker/hand-history/index.js";
 import {
   classifyAllInAction,
   recordBettingAction,
+  recordShownCards,
 } from "./poker/hand-history/record.js";
 import * as ActionClock from "./poker/action-clock.js";
 import * as PokerGame from "./poker/game.js";
@@ -229,7 +230,7 @@ export function processPokerAction(game, player, message) {
     recordBettingAction(game, seatIndex, action, currentBetBefore);
   }
 
-  recordCardDecision(game, player, action, seatBefore, actionResult);
+  recordCardDecision(game, seatIndex, action, actionResult);
 
   return handlePostAction(action, game);
 }
@@ -238,22 +239,23 @@ export function processPokerAction(game, player, message) {
  * Records a show or muck that took effect right away. One held until the hand
  * ends is recorded then.
  * @param {Game} game
- * @param {PlayerType} player
+ * @param {SeatIndex | undefined} seatIndex - the sender's seat, if seated
  * @param {string} action
- * @param {OccupiedSeat|undefined} seat
  * @param {unknown} actionResult - the cards a show revealed
  */
-function recordCardDecision(game, player, action, seat, actionResult) {
-  if (!seat) return;
+function recordCardDecision(game, seatIndex, action, actionResult) {
+  if (seatIndex === undefined) return;
   if (
     SHOW_CARD_ACTIONS.includes(action) &&
     Array.isArray(actionResult) &&
     actionResult.length > 0
   ) {
-    HandHistory.recordShowdown(game.id, player.id, actionResult, true);
+    recordShownCards(game, seatIndex, actionResult);
   }
-  if (action === "muck" && seat.disclosure.kind === "mucked") {
-    HandHistory.recordShowdown(game.id, player.id, seat.cards, false);
+  if (action !== "muck") return;
+  const seat = Seat.occupiedAt(game.seats, seatIndex);
+  if (seat.disclosure.kind === "mucked") {
+    HandHistory.recordShowdown(game.id, seat.player.id, seat.cards, false);
   }
 }
 

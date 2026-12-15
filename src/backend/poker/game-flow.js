@@ -5,6 +5,8 @@ import * as ActionClock from "./action-clock.js";
 import * as Seat from "./seat.js";
 import * as HandHistory from "./hand-history/index.js";
 import * as TableLog from "./table-log.js";
+import { recordShownCards } from "./hand-history/record.js";
+import { seatEntries } from "./seat-index.js";
 import HandRankings from "./hand-rankings.js";
 import { RUNOUT_DELAY_TICKS } from "./game-constants.js";
 import {
@@ -142,9 +144,7 @@ function handleFoldWin(game) {
  * @param {import('./seat-index.js').SeatIndex} seat
  */
 function showWinnerCards(game, seat) {
-  const { player } = Seat.occupiedAt(game.seats, seat);
-  const cards = Actions.showBothCards(game, { seat });
-  HandHistory.recordShowdown(game.id, player.id, cards, true);
+  recordShownCards(game, seat, Actions.showBothCards(game, { seat }));
 }
 
 /**
@@ -154,8 +154,11 @@ function showWinnerCards(game, seat) {
  */
 function finishHand(game) {
   Actions.endHand(game);
-  for (const { seat, shows, cards } of Actions.resolvePendingShows(game)) {
-    HandHistory.recordShowdown(game.id, seat.player.id, cards, shows);
+  for (const { index, seat, shows, cards } of Actions.resolvePendingShows(
+    game,
+  )) {
+    if (shows) recordShownCards(game, index, cards);
+    else HandHistory.recordShowdown(game.id, seat.player.id, cards, false);
   }
 }
 
@@ -163,9 +166,9 @@ function finishHand(game) {
  * @param {Game} game
  */
 function recordShowdownCards(game) {
-  for (const seat of game.seats) {
+  for (const [index, seat] of seatEntries(game.seats)) {
     if (Seat.isInHand(seat) && seat.cards.length > 0) {
-      HandHistory.recordShowdown(game.id, seat.player.id, seat.cards, true);
+      recordShownCards(game, index, seat.cards);
     }
   }
 }

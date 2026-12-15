@@ -42,6 +42,7 @@ const PLAY = [
   { id: 15, kind: "place", seat: 3, name: "Cy", place: 3 },
   { id: 16, kind: "place", seat: 0, name: "Alice", place: 1 },
   { id: 17, kind: "move", seat: 1, name: "Dee", tableName: "Table 2" },
+  { id: 18, kind: "show", seat: 2, name: "Bob", cards: ["As", "Kh"] },
 ];
 
 describe("phg-table-chat", () => {
@@ -82,6 +83,7 @@ describe("phg-table-chat", () => {
       "Cy: finishes 3rd",
       "Alice: wins the tournament",
       "Dee: moves to Table 2",
+      "Bob: shows A♠ K♥",
     ]);
   });
 
@@ -102,6 +104,7 @@ describe("phg-table-chat", () => {
       "Cy: finishes 3rd",
       "Alice: wins the tournament",
       "Dee: moves to Table 2",
+      "Bob: shows A♠ K♥",
     ]);
   });
 });

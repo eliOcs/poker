@@ -136,6 +136,16 @@ describe("logging play at the table", () => {
         hand: undefined,
       },
     ]);
+
+    processPokerAction(game, alice, { action: "showBothCards" });
+
+    assert.deepEqual(game.tableLog.at(-1), {
+      id: game.tableLog.length,
+      seat: 0,
+      name: "Alice",
+      kind: "show",
+      cards: Seat.occupiedAt(game.seats, 0).cards,
+    });
   });
 
   it("logs each street of a runout, then the winning hand, leaving out an uncalled bet", () => {
@@ -157,6 +167,12 @@ describe("logging play at the table", () => {
         ["turn", 4],
         ["river", 5],
       ],
+    );
+    assert.deepEqual(
+      game.tableLog
+        .filter((entry) => entry.kind === "show" || entry.kind === "win")
+        .map(({ kind, name }) => `${name} ${kind}`),
+      ["Alice show", "Bob show", "Alice win"],
     );
     assert.deepEqual(
       game.tableLog.filter((entry) => entry.kind === "win"),

@@ -1,7 +1,12 @@
 import * as Seat from "./seat.js";
 import * as Deck from "./deck.js";
 import * as Betting from "./betting.js";
-import { findSeatIndex, nextSeatIndex, seatIndex } from "./seat-index.js";
+import {
+  findSeatIndex,
+  nextSeatIndex,
+  seatEntries,
+  seatIndex,
+} from "./seat-index.js";
 import * as TableLog from "./table-log.js";
 import { invalidateCallPreActions } from "./pre-action.js";
 import { snapToStep } from "../../shared/snap-to-step.js";
@@ -403,11 +408,11 @@ export function toggleShowCard(game, { seat, card }) {
  * are revealed, a hand with none chosen is mucked. A player still deciding
  * through the show-or-muck menu keeps deciding after the hand.
  * @param {Game} game
- * @returns {{ seat: OccupiedSeat, shows: boolean, cards: import('./deck.js').Card[] }[]}
+ * @returns {{ index: SeatIndex, seat: OccupiedSeat, shows: boolean, cards: import('./deck.js').Card[] }[]}
  */
 export function resolvePendingShows(game) {
   const results = [];
-  for (const seat of game.seats) {
+  for (const [index, seat] of seatEntries(game.seats)) {
     if (seat.empty) continue;
     const { disclosure } = seat;
     if (disclosure.kind === "choosing") {
@@ -417,10 +422,10 @@ export function resolvePendingShows(game) {
       Seat.showsAnyCard(disclosure.show)
     ) {
       const cards = revealHoleCards(seat, disclosure.show);
-      results.push({ seat, shows: true, cards });
+      results.push({ index, seat, shows: true, cards });
     } else if (disclosure.kind === "held") {
       seat.disclosure = { kind: "mucked" };
-      results.push({ seat, shows: false, cards: seat.cards });
+      results.push({ index, seat, shows: false, cards: seat.cards });
     }
   }
   return results;

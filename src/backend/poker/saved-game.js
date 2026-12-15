@@ -248,6 +248,7 @@ const TableLogEntry = z.discriminatedUnion("kind", [
     ante: cents,
   }),
   z.object({ ...speakerFields, kind: z.literal("place"), place: count }),
+  z.object({ ...speakerFields, kind: z.literal("show"), cards: z.array(Card) }),
   z.object({
     ...speakerFields,
     kind: z.literal("move"),

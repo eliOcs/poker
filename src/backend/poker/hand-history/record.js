@@ -61,3 +61,20 @@ export function recordBettingAction(game, seatIndex, action, currentBetBefore) {
     allIn,
   });
 }
+
+/**
+ * Records the cards a player shows, to hand history and the table log
+ * @param {Game} game
+ * @param {SeatIndex} seatIndex
+ * @param {import('../deck.js').Card[]} cards
+ */
+export function recordShownCards(game, seatIndex, cards) {
+  const { player } = Seat.occupiedAt(game.seats, seatIndex);
+  HandHistory.recordShowdown(game.id, player.id, cards, true);
+  TableLog.append(game.tableLog, {
+    seat: seatIndex,
+    name: player.name,
+    kind: "show",
+    cards: [...cards],
+  });
+}

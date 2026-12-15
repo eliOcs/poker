@@ -57,6 +57,7 @@ const WORDS = {
       ? "wins the tournament"
       : `finishes ${formatPosition(entry.place)}`,
   move: (entry) => `moves to ${entry.tableName}`,
+  show: (entry) => html`shows${entry.cards.map(renderCard)}`,
 };
 
 /**

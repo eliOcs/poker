@@ -374,6 +374,16 @@ describe("websocket-handler", () => {
     });
   });
 
+  it("lets a seated player leave the table", () => {
+    const game = createTestGame({ seats: 3 });
+    const alice = { id: "p1", name: "Alice" };
+    processPokerAction(game, alice, { action: "sit" });
+
+    processPokerAction(game, alice, { action: "leave" });
+
+    assert.equal(seatView(game, 0).empty, true);
+  });
+
   describe("buying in during a hand", () => {
     const alice = { id: "p1", name: "Alice" };
     const bob = { id: "p2", name: "Bob" };

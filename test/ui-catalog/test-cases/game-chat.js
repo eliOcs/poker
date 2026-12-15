@@ -40,11 +40,12 @@ const TABLE_LOG = [
     amount: 525,
     hand: undefined,
   },
-  { id: 12, kind: "chat", seat: 0, name: "You", message: "nh" },
-  { id: 13, kind: "emote", seat: 1, name: "Alice", emoji: "😂" },
-  { id: 14, kind: "seat", seat: 1, name: "Alice", change: "sitOut" },
-  { id: 15, kind: "blinds", level: 2, small: 25, big: 50, ante: 0 },
-  { id: 16, kind: "hand", handNumber: 42 },
+  { id: 12, kind: "show", seat: 2, name: undefined, cards: ["Ah", "Jc"] },
+  { id: 13, kind: "chat", seat: 0, name: "You", message: "nh" },
+  { id: 14, kind: "emote", seat: 1, name: "Alice", emoji: "😂" },
+  { id: 15, kind: "seat", seat: 1, name: "Alice", change: "sitOut" },
+  { id: 16, kind: "blinds", level: 2, small: 25, big: 50, ante: 0 },
+  { id: 17, kind: "hand", handNumber: 42 },
 ];
 
 const chatTable = () =>
