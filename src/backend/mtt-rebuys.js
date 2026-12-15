@@ -1,4 +1,5 @@
 import * as Seat from "./poker/seat.js";
+import * as TableLog from "./poker/table-log.js";
 import {
   collectBustedEntrants,
   eliminateBustedEntrants,
@@ -103,6 +104,7 @@ export function resolveRebuyDecision(tournament, game, playerId, resolution) {
     seat.bet = 0;
     seat.presence = { kind: "playing" };
     delete seat.bustedPosition;
+    TableLog.logBuyIn(game, entry.seatIndex, tournament.initialStack);
   }
 
   entry.resolution = resolution;

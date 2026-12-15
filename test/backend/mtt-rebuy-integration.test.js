@@ -183,6 +183,14 @@ describe("mtt rebuy integration", () => {
     dispatchManagedAction(ctx, game, rebuySeat.player, "rebuy");
 
     assert.equal(acceptedRebuys(ctx.manager, tournament.id), 1);
+    assert.deepEqual(game.tableLog.at(-1), {
+      id: game.tableLog.length,
+      seat: rebuySeatIndex,
+      name: rebuySeat.player.name,
+      kind: "seat",
+      change: "buyIn",
+      amount: Tournament.INITIAL_STACK,
+    });
     assert.equal(
       seatView(game, rebuySeatIndex).stack,
       Tournament.INITIAL_STACK,

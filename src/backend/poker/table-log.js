@@ -1,4 +1,5 @@
 import { TABLE_LOG_LIMIT } from "../../shared/table-log.js";
+import * as Seat from "./seat.js";
 
 /**
  * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
@@ -9,7 +10,8 @@ import { TABLE_LOG_LIMIT } from "../../shared/table-log.js";
  * @typedef {{ kind: "hand", handNumber: number }} HandEvent
  * @typedef {{ kind: "board", street: "flop" | "turn" | "river", cards: import('./deck.js').Card[] }} BoardEvent - cards are the whole board so far
  * @typedef {Speaker & { kind: "win", amount: Cents, hand: string | undefined }} WinEvent - hand is the winning hand, unless the others folded
- * @typedef {TalkEvent | ActionEvent | HandEvent | BoardEvent | WinEvent} TableLogEvent
+ * @typedef {(Speaker & { kind: "seat", change: "join" | "leave" | "sitOut" | "sitIn" }) | (Speaker & { kind: "seat", change: "buyIn", amount: Cents })} SeatEvent
+ * @typedef {TalkEvent | ActionEvent | HandEvent | BoardEvent | WinEvent | SeatEvent} TableLogEvent
  * @typedef {TableLogEvent & { id: number }} TableLogEntry
  */
 
@@ -24,6 +26,33 @@ export function append(log, event) {
   if (log.length > TABLE_LOG_LIMIT) {
     log.splice(0, log.length - TABLE_LOG_LIMIT);
   }
+}
+
+/**
+ * Logs a change to who plays at the table, before a player leaves it.
+ * @param {{ seats: import('./seat.js').Seat[], tableLog: TableLogEntry[] }} game
+ * @param {SeatIndex} seat
+ * @param {"join" | "leave" | "sitOut" | "sitIn"} change
+ */
+export function logSeatChange(game, seat, change) {
+  const { player } = Seat.occupiedAt(game.seats, seat);
+  append(game.tableLog, { seat, name: player.name, kind: "seat", change });
+}
+
+/**
+ * @param {{ seats: import('./seat.js').Seat[], tableLog: TableLogEntry[] }} game
+ * @param {SeatIndex} seat
+ * @param {Cents} amount
+ */
+export function logBuyIn(game, seat, amount) {
+  const { player } = Seat.occupiedAt(game.seats, seat);
+  append(game.tableLog, {
+    seat,
+    name: player.name,
+    kind: "seat",
+    change: "buyIn",
+    amount,
+  });
 }
 
 /**

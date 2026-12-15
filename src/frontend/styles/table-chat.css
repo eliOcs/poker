@@ -56,6 +56,8 @@
 
   .table-chat__entry--action,
   .table-chat__entry--action .table-chat__speaker,
+  .table-chat__entry--seat,
+  .table-chat__entry--seat .table-chat__speaker,
   .table-chat__hand {
     color: var(--color-fg-muted);
   }

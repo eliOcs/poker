@@ -1,7 +1,8 @@
 import * as Seat from "./seat.js";
 import * as Deck from "./deck.js";
 import * as Betting from "./betting.js";
-import { findSeatIndex, nextSeatIndex } from "./seat-index.js";
+import { findSeatIndex, nextSeatIndex, seatIndex } from "./seat-index.js";
+import * as TableLog from "./table-log.js";
 import { invalidateCallPreActions } from "./pre-action.js";
 import { snapToStep } from "../../shared/snap-to-step.js";
 import * as ActionClock from "./action-clock.js";
@@ -152,6 +153,7 @@ export function sit(game, { seat: requestedSeat, player }) {
   // Tournament players get their stack immediately and are ready to play.
   const seatObj = Seat.occupied(player, 0, true);
   game.seats[seat] = seatObj;
+  TableLog.logSeatChange(game, seatIndex(seat), "join");
 
   if (game.tournament) {
     seatObj.stack = game.tournament.initialStack;
@@ -181,6 +183,7 @@ export function buyIn(game, { seat, amount }) {
   }
   Seat.addBuyIn(occupiedSeat, game.blinds.big * amount);
   occupiedSeat.presence = { kind: "playing" };
+  TableLog.logBuyIn(game, seat, game.blinds.big * amount);
   if (handInProgress) {
     occupiedSeat.betting = "folded";
   }
@@ -637,9 +640,10 @@ export function moveButton(game) {
  * @param {Game} game
  */
 function applyPendingSitOuts(game) {
-  for (const seat of game.seats) {
+  for (const [index, seat] of game.seats.entries()) {
     if (!seat.empty && seat.presence.kind === "sitting-out-after-hand") {
       Seat.sitOut(seat);
+      TableLog.logSeatChange(game, seatIndex(index), "sitOut");
     }
   }
 }
@@ -665,6 +669,7 @@ export function sitOut(game, { seat }) {
 
   if (game.hand.phase === "waiting" || seatObj.betting === "folded") {
     Seat.sitOut(seatObj);
+    TableLog.logSeatChange(game, seat, "sitOut");
   } else {
     seatObj.presence = { kind: "sitting-out-after-hand" };
   }
@@ -715,6 +720,7 @@ export function sitIn(game, { seat }) {
   const phase = game.hand.phase;
   if (phase !== "waiting" && Seat.isInHand(seatObj)) {
     seatObj.presence = { kind: "playing" };
+    TableLog.logSeatChange(game, seat, "sitIn");
     return;
   }
   if (seatObj.stack === 0) {
@@ -723,6 +729,7 @@ export function sitIn(game, { seat }) {
 
   postMissedBigBlind(game, seatObj);
   seatObj.presence = { kind: "playing" };
+  TableLog.logSeatChange(game, seat, "sitIn");
 
   // If sitting in during an active hand, mark as folded so the player
   // isn't included in the current hand's betting rounds (they have no cards).
@@ -745,6 +752,7 @@ export function leave(game, { seat }) {
     throw new Error("must be sitting out to leave");
   }
 
+  TableLog.logSeatChange(game, seat, "leave");
   game.seats[seat] = Seat.empty();
 }
 

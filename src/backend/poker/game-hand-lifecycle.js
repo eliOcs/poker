@@ -2,7 +2,8 @@ import * as Actions from "./actions.js";
 import * as HandHistory from "./hand-history/index.js";
 import * as Seat from "./seat.js";
 import * as TournamentSummary from "./tournament-summary.js";
-import { findSeatIndex } from "./seat-index.js";
+import { findSeatIndex, seatIndex } from "./seat-index.js";
+import * as TableLog from "./table-log.js";
 import { HAND_COUNTDOWN_TICKS } from "./game-constants.js";
 
 /**
@@ -16,9 +17,10 @@ import { HAND_COUNTDOWN_TICKS } from "./game-constants.js";
  * @param {Game} game
  */
 export function sitOutDisconnectedPlayers(game) {
-  for (const seat of game.seats) {
+  for (const [index, seat] of game.seats.entries()) {
     if (!seat.empty && seat.disconnected && !Seat.isSittingOut(seat)) {
       Seat.sitOut(seat);
+      TableLog.logSeatChange(game, seatIndex(index), "sitOut");
     }
   }
 }

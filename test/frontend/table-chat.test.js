@@ -32,6 +32,11 @@ const PLAY = [
     hand: "Pair of Jacks",
   },
   { id: 7, kind: "win", seat: 0, name: "Alice", amount: 150, hand: undefined },
+  { id: 8, kind: "seat", seat: 3, name: "Cy", change: "join" },
+  { id: 9, kind: "seat", seat: 3, name: "Cy", change: "buyIn", amount: 5000 },
+  { id: 10, kind: "seat", seat: 0, name: "Alice", change: "sitOut" },
+  { id: 11, kind: "seat", seat: 0, name: "Alice", change: "sitIn" },
+  { id: 12, kind: "seat", seat: 2, name: "Bob", change: "leave" },
 ];
 
 describe("phg-table-chat", () => {
@@ -48,7 +53,7 @@ describe("phg-table-chat", () => {
     );
   }
 
-  it("marks where each hand starts and says what each player did and won", async () => {
+  it("marks where each hand starts and says what each player did and won, and who came and went", async () => {
     expect(await lines(undefined)).to.deep.equal([
       "Hand #12",
       "Alice: folds",
@@ -57,6 +62,11 @@ describe("phg-table-chat", () => {
       "Turn: J♥ 10♦ 5♣ 2♠",
       "Bob: wins $26.50 with Pair of Jacks",
       "Alice: wins $1.50",
+      "Cy: joins the table",
+      "Cy: buys in for $50",
+      "Alice: sits out",
+      "Alice: sits back in",
+      "Bob: leaves the table",
     ]);
   });
 
@@ -67,6 +77,11 @@ describe("phg-table-chat", () => {
       "Turn: J♥ 10♦ 5♣ 2♠",
       "Bob: wins 53 BB with Pair of Jacks",
       "Alice: wins 3 BB",
+      "Cy: joins the table",
+      "Cy: buys in for 100 BB",
+      "Alice: sits out",
+      "Alice: sits back in",
+      "Bob: leaves the table",
     ]);
   });
 });

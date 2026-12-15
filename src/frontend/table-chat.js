@@ -13,6 +13,13 @@ const STREET_NAMES = { flop: "Flop", turn: "Turn", river: "River" };
 /** Within this many pixels of the end, the log follows new entries. */
 const FOLLOW_SLACK_PX = 8;
 
+const SEAT_CHANGES = {
+  join: "joins the table",
+  leave: "leaves the table",
+  sitOut: "sits out",
+  sitIn: "sits back in",
+};
+
 const ACTION_VERBS = {
   fold: "folds",
   check: "checks",
@@ -29,6 +36,11 @@ function renderWords(entry, displayBigBlind) {
   if (entry.kind === "chat") return entry.message;
   if (entry.kind === "emote") {
     return html`<span class="table-chat__emoji">${entry.emoji}</span>`;
+  }
+  if (entry.kind === "seat") {
+    return entry.change === "buyIn"
+      ? `buys in for ${formatAmount(entry.amount, displayBigBlind)}`
+      : SEAT_CHANGES[entry.change];
   }
   if (entry.kind === "win") {
     const won = `wins ${formatAmount(entry.amount, displayBigBlind)}`;

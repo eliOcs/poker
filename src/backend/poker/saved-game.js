@@ -226,6 +226,19 @@ const TableLogEntry = z.discriminatedUnion("kind", [
     street: z.enum(["flop", "turn", "river"]),
     cards: z.array(Card),
   }),
+  z.discriminatedUnion("change", [
+    z.object({
+      ...speakerFields,
+      kind: z.literal("seat"),
+      change: z.enum(["join", "leave", "sitOut", "sitIn"]),
+    }),
+    z.object({
+      ...speakerFields,
+      kind: z.literal("seat"),
+      change: z.literal("buyIn"),
+      amount: cents,
+    }),
+  ]),
   z.object({
     ...speakerFields,
     kind: z.literal("win"),
