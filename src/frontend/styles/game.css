@@ -90,6 +90,15 @@
     width: min(560px, calc(100vw - 2 * var(--space-md)));
     height: var(--action-panel-height);
     margin-bottom: var(--space-sm);
+
+    /* Over the actions, the chat rises like a sheet, as the drawer slides. */
+    animation: table-chat-rise 0.2s ease;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    phg-table-chat {
+      animation: none;
+    }
   }
 
   @media (width >= 1100px) and (height >= 600px) {
@@ -114,6 +123,7 @@
     phg-table-chat {
       flex: 0 1 420px;
       width: auto;
+      animation: none;
     }
   }
 
@@ -241,5 +251,11 @@
 
   .emote-grid button:hover {
     border-color: var(--color-fg-muted);
+  }
+}
+
+@keyframes table-chat-rise {
+  from {
+    transform: translateY(100%);
   }
 }
