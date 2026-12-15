@@ -58,8 +58,15 @@
     color: var(--color-warning);
   }
 
+  /* A card on its side: the face of a table card, rank beside suit. */
   .table-chat__card {
-    color: var(--color-fg-white);
+    display: inline-flex;
+    gap: 1px;
+    align-items: center;
+    padding: 1px 3px;
+    color: var(--color-bg-dark);
+    line-height: 1;
+    background: var(--color-fg-white);
   }
 
   .table-chat__card--red {
@@ -70,7 +77,6 @@
   .table-chat__card svg {
     width: 1em;
     height: 1em;
-    vertical-align: text-bottom;
   }
 
   .table-chat__card .suit-name {
