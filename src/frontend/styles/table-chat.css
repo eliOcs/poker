@@ -5,37 +5,19 @@
     min-height: 0;
   }
 
-  /* The close button takes a column of its own, so the log's scrollbar
-     runs beside it rather than under it. */
   .table-chat {
-    display: grid;
-    grid-template-rows: minmax(0, 1fr);
-    grid-template-columns: minmax(0, 1fr) auto;
-    gap: var(--space-md) 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--space-md);
     height: 100%;
     padding: var(--space-md);
     background: var(--color-bg-dark);
     border: 2px solid var(--color-bg-light);
   }
 
-  .table-chat__close {
-    display: flex;
-    grid-area: 1 / 2;
-    align-self: start;
-    margin: calc(-1 * var(--space-md)) calc(-1 * var(--space-md)) 0 0;
-    padding: var(--space-md);
-    color: var(--color-fg-muted);
-    cursor: pointer;
-    background: none;
-    border: 0;
-  }
-
-  .table-chat__close:hover {
-    color: var(--color-fg-white);
-  }
-
   .table-chat__log {
-    grid-area: 1 / 1;
+    flex: 1;
+    min-height: 0;
     padding-right: var(--space-sm);
     overflow-y: auto;
     color: var(--color-fg-medium);
@@ -127,7 +109,6 @@
 
   .table-chat__talk {
     display: flex;
-    grid-column: 1 / -1;
     gap: var(--space-sm);
   }
 

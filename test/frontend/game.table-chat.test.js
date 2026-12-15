@@ -232,11 +232,10 @@ describe("phg-game table chat", () => {
       expect(chat()).to.exist;
     });
 
-    it("closes itself, and stays as the player last left it", async () => {
+    it("stays as the player last left it", async () => {
       layout.matches = true;
       await renderTable();
-      expect(findButton(element, "Open chat")).to.equal(undefined);
-      await click(chat(), "Close chat");
+      await click(element, "Close chat");
 
       await renderTable();
       expect(chat()).to.equal(null);

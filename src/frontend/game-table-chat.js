@@ -61,12 +61,9 @@ export class TableChatController {
  * @param {boolean} canTalk
  */
 export function renderTableChat(host, canTalk) {
-  const chat = host.tableChat;
-  const docked = chat.docked.matches;
-  // Over the actions, the toggle stays beside the sheet to close it again.
-  // Docked, the chat closes itself and the toggle brings it back.
-  return html`${docked && chat.open ? "" : renderToggle(chat)}
-  ${chat.open ? renderChat(host, canTalk, docked) : ""}`;
+  // The toggle stays above the chat's corner, to close it again.
+  return html`${renderToggle(host.tableChat)}
+  ${host.tableChat.open ? renderChat(host, canTalk) : ""}`;
 }
 
 /** @param {TableChatController} chat */
@@ -89,18 +86,12 @@ function renderToggle(chat) {
 /**
  * @param {import("./index.js").Game} host
  * @param {boolean} canTalk
- * @param {boolean} closable
  */
-function renderChat(host, canTalk, closable) {
-  const chat = host.tableChat;
+function renderChat(host, canTalk) {
   return html`<phg-table-chat
     .entries=${host.tableLog}
     .canTalk=${canTalk}
-    .closable=${closable}
     .displayBigBlind=${host.displayBigBlind}
-    @close-table-chat=${() => {
-      chat.setOpen(false);
-    }}
     @table-chat-send=${(
       /** @type {CustomEvent<{ message: string }>} */ event,
     ) => {

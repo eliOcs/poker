@@ -131,7 +131,6 @@ export class TableChat extends LitElement {
       entries: { type: Array },
       canTalk: { type: Boolean },
       displayBigBlind: { type: Number },
-      closable: { type: Boolean },
     };
   }
 
@@ -140,8 +139,6 @@ export class TableChat extends LitElement {
     /** @type {TableLogEntry[]} */
     this.entries = [];
     this.canTalk = false;
-    /** Whether the chat offers its own close button. */
-    this.closable = false;
     /**
      * Amounts show in big blinds of this size, or in dollars without one.
      * @type {number | undefined}
@@ -226,24 +223,8 @@ export class TableChat extends LitElement {
     </form>`;
   }
 
-  _renderClose() {
-    if (!this.closable) return "";
-    return html`<button
-      type="button"
-      class="table-chat__close"
-      aria-label="Close chat"
-      title="Close chat"
-      @click=${() => {
-        this._dispatch("close-table-chat");
-      }}
-    >
-      ${ICONS.close}
-    </button>`;
-  }
-
   render() {
     return html`<section class="table-chat" aria-label="Table chat">
-      ${this._renderClose()}
       <div class="table-chat__log" @scroll=${this._trackFollowing}>
         <ol aria-live="polite">
           ${this.entries.map((entry) =>

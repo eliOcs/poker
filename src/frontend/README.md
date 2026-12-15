@@ -124,10 +124,11 @@ clearance across sizes, orientations and history.
   never resize the table, so cards and buttons do not shift under the player's
   finger.
 - The table chat, with the table's log and the line to talk, shares the action
-  panel's row. Where the screen is wide enough it docks beside the actions,
-  open unless the player closed it, which the browser remembers. Elsewhere it
-  would cover the actions, so it opens only when asked, with its button
-  staying beside it to close it again, closes as the player's turn starts,
+  panel's row, and its button stays above its corner to open and close it.
+  Where the screen is wide enough it docks in a column of its own beside the
+  actions, so neither moves as it opens or closes, open unless the player
+  closed it, which the browser remembers. Elsewhere it would cover the
+  actions, so it opens only when asked, closes as the player's turn starts,
   and never remembers being open.
 
 ## Accidental presses
