@@ -1,9 +1,11 @@
 import * as HandHistory from "./index.js";
 import * as Seat from "../seat.js";
+import * as TableLog from "../table-log.js";
 
 /**
  * @typedef {import('../game.js').Game} Game
  * @typedef {import('../seat-index.js').SeatIndex} SeatIndex
+ * @typedef {"fold" | "check" | "call" | "bet" | "raise" | "allIn"} BettingAction
  */
 
 /**
@@ -27,33 +29,35 @@ export function classifyAllInAction(_betBefore, currentBet, finalBet) {
 }
 
 /**
- * Records a betting action, once it has been taken, to hand history
+ * Records a betting action, once it has been taken, to hand history and the
+ * table log
  * @param {Game} game
  * @param {SeatIndex} seatIndex
- * @param {string} action
+ * @param {BettingAction} action
  * @param {number} currentBetBefore - The current bet BEFORE the action was executed
  */
 export function recordBettingAction(game, seatIndex, action, currentBetBefore) {
   const seat = Seat.occupiedAt(game.seats, seatIndex);
   const playerId = seat.player.id;
+  const speaker = { seat: seatIndex, name: seat.player.name };
 
   if (action === "fold" || action === "check") {
     HandHistory.recordAction(game.id, playerId, action);
+    TableLog.append(game.tableLog, { ...speaker, kind: "action", action });
     return;
   }
 
-  if (action === "allIn") {
-    const historyAction = classifyAllInAction(0, currentBetBefore, seat.bet);
-    HandHistory.recordAction(game.id, playerId, historyAction, seat.bet, true);
-    return;
-  }
-
-  // call, bet, raise
-  HandHistory.recordAction(
-    game.id,
-    playerId,
-    action,
-    seat.bet,
-    seat.betting === "all-in",
-  );
+  const wager =
+    action === "allIn"
+      ? classifyAllInAction(0, currentBetBefore, seat.bet)
+      : action;
+  const allIn = action === "allIn" || seat.betting === "all-in";
+  HandHistory.recordAction(game.id, playerId, wager, seat.bet, allIn);
+  TableLog.append(game.tableLog, {
+    ...speaker,
+    kind: "action",
+    action: wager,
+    amount: seat.bet,
+    allIn,
+  });
 }

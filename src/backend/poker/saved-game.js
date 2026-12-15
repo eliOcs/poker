@@ -196,9 +196,30 @@ const speakerFields = {
   name: unset(z.string()),
 };
 
+const ActionEntry = z.discriminatedUnion("action", [
+  z.object({
+    ...speakerFields,
+    kind: z.literal("action"),
+    action: z.enum(["fold", "check"]),
+  }),
+  z.object({
+    ...speakerFields,
+    kind: z.literal("action"),
+    action: z.enum(["call", "bet", "raise"]),
+    amount: cents,
+    allIn: z.boolean(),
+  }),
+]);
+
 const TableLogEntry = z.discriminatedUnion("kind", [
   z.object({ ...speakerFields, kind: z.literal("chat"), message: z.string() }),
   z.object({ ...speakerFields, kind: z.literal("emote"), emoji: z.string() }),
+  ActionEntry,
+  z.object({
+    id: z.int().positive(),
+    kind: z.literal("hand"),
+    handNumber: count,
+  }),
 ]);
 
 const gameFields = {

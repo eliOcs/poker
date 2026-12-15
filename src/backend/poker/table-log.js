@@ -2,8 +2,12 @@ import { TABLE_LOG_LIMIT } from "../../shared/table-log.js";
 
 /**
  * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
+ * @typedef {import('./types.js').Cents} Cents
  * @typedef {{ seat: SeatIndex, name: string | undefined }} Speaker
- * @typedef {(Speaker & { kind: "chat", message: string }) | (Speaker & { kind: "emote", emoji: string })} TableLogEvent
+ * @typedef {(Speaker & { kind: "chat", message: string }) | (Speaker & { kind: "emote", emoji: string })} TalkEvent
+ * @typedef {(Speaker & { kind: "action", action: "fold" | "check" }) | (Speaker & { kind: "action", action: "call" | "bet" | "raise", amount: Cents, allIn: boolean })} ActionEvent - amount is the bet the player stands at on the street
+ * @typedef {{ kind: "hand", handNumber: number }} HandEvent
+ * @typedef {TalkEvent | ActionEvent | HandEvent} TableLogEvent
  * @typedef {TableLogEvent & { id: number }} TableLogEntry
  */
 

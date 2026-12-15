@@ -50,6 +50,25 @@
     color: var(--color-fg-white);
   }
 
+  .table-chat__entry--action,
+  .table-chat__entry--action .table-chat__speaker,
+  .table-chat__hand {
+    color: var(--color-fg-muted);
+  }
+
+  .table-chat__hand {
+    display: flex;
+    gap: var(--space-md);
+    align-items: center;
+  }
+
+  .table-chat__hand::before,
+  .table-chat__hand::after {
+    content: "";
+    flex: 1;
+    border-top: 2px solid var(--color-bg-light);
+  }
+
   .table-chat__emoji,
   .table-chat__emote {
     font-size: calc(var(--font-md) * 1.5);

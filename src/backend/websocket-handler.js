@@ -42,6 +42,7 @@ import { finalizeFinishedHand } from "./poker/game-hand-lifecycle.js";
  *   : never} SeatedActionFor
  */
 
+/** @type {import('./poker/hand-history/record.js').BettingAction[]} */
 export const BETTING_ACTIONS = [
   "check",
   "call",
@@ -50,6 +51,13 @@ export const BETTING_ACTIONS = [
   "fold",
   "allIn",
 ];
+
+/**
+ * @param {string} action
+ * @returns {action is import('./poker/hand-history/record.js').BettingAction}
+ */
+const isBettingAction = (action) =>
+  BETTING_ACTIONS.some((betting) => betting === action);
 
 export const SHOW_CARD_ACTIONS = ["showCard1", "showCard2", "showBothCards"];
 
@@ -168,7 +176,7 @@ export function handlePostAction(action, game) {
   const handler = POST_ACTION_HANDLERS[action];
   if (handler) {
     return handler(game);
-  } else if (BETTING_ACTIONS.includes(action)) {
+  } else if (isBettingAction(action)) {
     return handleBettingAction(game);
   }
   return;
@@ -209,7 +217,7 @@ export function processPokerAction(game, player, message) {
   );
 
   if (
-    BETTING_ACTIONS.includes(action) &&
+    isBettingAction(action) &&
     seatIndex === PokerBetting.actingSeatIndex(game) &&
     PokerBetting.isTurnPending(game)
   ) {
@@ -217,11 +225,7 @@ export function processPokerAction(game, player, message) {
   }
   const actionResult = runPlayerAction(game, player, message, seatIndex);
 
-  if (
-    BETTING_ACTIONS.includes(action) &&
-    seatIndex !== undefined &&
-    seatBefore
-  ) {
+  if (isBettingAction(action) && seatIndex !== undefined && seatBefore) {
     recordBettingAction(game, seatIndex, action, currentBetBefore);
   }
 

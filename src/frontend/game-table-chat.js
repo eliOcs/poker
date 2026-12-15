@@ -78,6 +78,7 @@ export function renderTableChat(host, canTalk) {
   return html`<phg-table-chat
     .entries=${host.tableLog}
     .canTalk=${canTalk}
+    .displayBigBlind=${host.displayBigBlind}
     @close-table-chat=${() => {
       chat.setOpen(false);
     }}

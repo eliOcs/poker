@@ -3,6 +3,7 @@ import * as Actions from "./actions.js";
 import * as ActionClock from "./action-clock.js";
 import * as HandHistory from "./hand-history/index.js";
 import * as Seat from "./seat.js";
+import * as TableLog from "./table-log.js";
 import * as TournamentSummary from "./tournament-summary.js";
 import { tick, shouldTickBeRunning } from "./game-tick.js";
 import { createLog, emitLog } from "../logger.js";
@@ -262,6 +263,10 @@ export function startHand(game) {
 
   delete game.winnerMessage;
   game.handNumber++;
+  TableLog.append(game.tableLog, {
+    kind: "hand",
+    handNumber: game.handNumber,
+  });
   Actions.startHand(game);
 
   if (game.tournament && !game.tournament.startTime) {

@@ -1,22 +1,50 @@
 import { html, LitElement } from "lit";
+import { formatAmount } from "./currency.js";
 import { ICONS } from "./icons.js";
 
-/** @typedef {import("../backend/poker/table-log.js").TableLogEntry} TableLogEntry */
+/**
+ * @typedef {import("../backend/poker/table-log.js").TableLogEntry} TableLogEntry
+ * @typedef {Exclude<TableLogEntry, { kind: "hand" }>} SpokenEntry
+ */
 
 /** Within this many pixels of the end, the log follows new entries. */
 const FOLLOW_SLACK_PX = 8;
 
-/** @param {TableLogEntry} entry */
-function renderEntry(entry) {
-  return html`<li class="table-chat__entry">
+const ACTION_VERBS = {
+  fold: "folds",
+  check: "checks",
+  call: "calls",
+  bet: "bets",
+  raise: "raises to",
+};
+
+/**
+ * @param {SpokenEntry} entry
+ * @param {number | undefined} displayBigBlind
+ */
+function renderWords(entry, displayBigBlind) {
+  if (entry.kind === "chat") return entry.message;
+  if (entry.kind === "emote") {
+    return html`<span class="table-chat__emoji">${entry.emoji}</span>`;
+  }
+  if (!("amount" in entry)) return ACTION_VERBS[entry.action];
+  const wager = `${ACTION_VERBS[entry.action]} ${formatAmount(entry.amount, displayBigBlind)}`;
+  return entry.allIn ? `${wager}, all-in` : wager;
+}
+
+/**
+ * @param {TableLogEntry} entry
+ * @param {number | undefined} displayBigBlind
+ */
+function renderEntry(entry, displayBigBlind) {
+  if (entry.kind === "hand") {
+    return html`<li class="table-chat__hand">Hand #${entry.handNumber}</li>`;
+  }
+  return html`<li class="table-chat__entry table-chat__entry--${entry.kind}">
     <span class="table-chat__speaker"
       >${entry.name ?? `Seat ${entry.seat + 1}`}:</span
     >
-    ${
-      entry.kind === "chat"
-        ? entry.message
-        : html`<span class="table-chat__emoji">${entry.emoji}</span>`
-    }
+    ${renderWords(entry, displayBigBlind)}
   </li>`;
 }
 
@@ -33,6 +61,7 @@ export class TableChat extends LitElement {
     return {
       entries: { type: Array },
       canTalk: { type: Boolean },
+      displayBigBlind: { type: Number },
     };
   }
 
@@ -41,6 +70,11 @@ export class TableChat extends LitElement {
     /** @type {TableLogEntry[]} */
     this.entries = [];
     this.canTalk = false;
+    /**
+     * Amounts show in big blinds of this size, or in dollars without one.
+     * @type {number | undefined}
+     */
+    this.displayBigBlind = undefined;
     this._followsLog = true;
   }
 
@@ -113,7 +147,7 @@ export class TableChat extends LitElement {
         ${ICONS.close}
       </button>
       <ol class="table-chat__log" aria-live="polite">
-        ${this.entries.map(renderEntry)}
+        ${this.entries.map((entry) => renderEntry(entry, this.displayBigBlind))}
       </ol>
       ${this._renderTalk()}
     </section>`;

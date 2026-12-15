@@ -44,6 +44,21 @@ function sitAndGo() {
     name: undefined,
     emoji: "😂",
   });
+  TableLog.append(game.tableLog, { kind: "hand", handNumber: 7 });
+  TableLog.append(game.tableLog, {
+    kind: "action",
+    seat: FIRST_SEAT,
+    name: "Alice",
+    action: "raise",
+    amount: 400,
+    allIn: false,
+  });
+  TableLog.append(game.tableLog, {
+    kind: "action",
+    seat: seatIndex(2),
+    name: undefined,
+    action: "fold",
+  });
   return game;
 }
 
