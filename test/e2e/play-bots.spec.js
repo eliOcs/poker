@@ -33,6 +33,14 @@ test("plays hands against bots at a private table", async ({
   }).toPass({ timeout: 30_000, intervals: [100] });
   expect(gradedWhileWaiting).toBe(true);
 
+  // The table chat follows the play, with nobody to talk to.
+  await player1.withTableChat(async (chat) => {
+    await expect(chat).toContainText(/Hand #\d+/);
+    await expect(chat).toContainText(/:\s+(checks|calls)/);
+    await expect(chat).toContainText(/:\s+wins\s/);
+    await expect(chat.getByRole("textbox", { name: "Message" })).toHaveCount(0);
+  });
+
   // Someone else with the link gets a table of their own, not this one.
   const tableUrl = page.url();
   await player2.page.goto(tableUrl);
