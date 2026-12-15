@@ -1,5 +1,6 @@
 import { expect } from "@open-wc/testing";
 import { MockWebSocket } from "./fixtures/index.js";
+import { createApp } from "./fixtures/app-websocket.js";
 import {
   connectToGame,
   reconnectIfNeeded,
@@ -7,32 +8,6 @@ import {
   sendToGame,
 } from "../../src/frontend/app-websocket.js";
 import { maybeRedirectMttRoute } from "../../src/frontend/app-mtt-routing.js";
-
-function createApp(path = "/cash/testgame") {
-  return {
-    path,
-    toasts: [],
-    game: null,
-    socialAction: null,
-    gameConnectionStatus: "disconnected",
-    gameActionPending: false,
-    _pendingGameActionId: null,
-    _pendingGameActionTimeoutId: undefined,
-    _activeGameId: null,
-    _activeGamePath: null,
-    _socket: null,
-    _socketHealthCheck: null,
-    _reconnectTimeoutId: undefined,
-    _reconnectAttempt: 0,
-    _awaitingGameSnapshot: false,
-    _mttView: null,
-    _historyListRefreshNonce: 0,
-    _intentionalSocketCloses: new WeakSet(),
-    _setMttLobbyOverride(allowMttLobby) {
-      this._allowMttLobby = allowMttLobby;
-    },
-  };
-}
 
 /**
  * A table view with no one acting, for tests that only care about other fields.

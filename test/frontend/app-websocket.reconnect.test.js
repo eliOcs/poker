@@ -1,37 +1,12 @@
 import { expect } from "@open-wc/testing";
 import { MockWebSocket } from "./fixtures/index.js";
+import { createApp } from "./fixtures/app-websocket.js";
 import { createFakeClock } from "./fake-clock.js";
 import { WS_CLOSE_GAME_NOT_FOUND } from "../../src/shared/ws-close-codes.js";
 import {
   connectToGame,
   resumeConnectionIfNeeded,
 } from "../../src/frontend/app-websocket.js";
-
-function createApp(path = "/learn/bots/bot123") {
-  return {
-    path,
-    toasts: [],
-    game: undefined,
-    socialAction: undefined,
-    gameConnectionStatus: "disconnected",
-    gameActionPending: false,
-    _pendingGameActionId: undefined,
-    _pendingGameActionTimeoutId: undefined,
-    _activeGameId: undefined,
-    _activeGamePath: undefined,
-    _socket: undefined,
-    _socketHealthCheck: undefined,
-    _reconnectTimeoutId: undefined,
-    _reconnectAttempt: 0,
-    _awaitingGameSnapshot: false,
-    _mttView: undefined,
-    _historyListRefreshNonce: 0,
-    _intentionalSocketCloses: new WeakSet(),
-    _setMttLobbyOverride(allowMttLobby) {
-      this._allowMttLobby = allowMttLobby;
-    },
-  };
-}
 
 describe("app-websocket reconnection and missing games", () => {
   const OriginalWebSocket = globalThis.WebSocket;
@@ -115,7 +90,7 @@ describe("app-websocket reconnection and missing games", () => {
     it(`after two overlapping resume checks, answering ${answered.join(" then ")} leaves ${connections} connection(s)`, () => {
       const clock = createFakeClock();
       try {
-        const app = createApp();
+        const app = createApp("/learn/bots/bot123");
         connectToGame(app, app.path);
         const socket = MockWebSocket.instances[0];
         resumeConnectionIfNeeded(app);
