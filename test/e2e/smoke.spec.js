@@ -439,6 +439,16 @@ for (const { name, roll, revealedIndexes, decisionSeat = 0 } of [
       .evaluateAll((elements) => elements.map((element) => element.card));
     expect(cards).toHaveLength(2);
 
+    // Sitting out, the observer starts no next hand that would clear the
+    // cards shown at this one's end before they can be checked.
+    await observingPlayer.openDrawer();
+    await observingPlayer.game.getByRole("button", { name: "Sit Out" }).click();
+    await observingPlayer.openDrawer();
+    await expect(
+      observingPlayer.game.getByRole("button", { name: "Sitting Out" }),
+    ).toBeVisible();
+    await observingPlayer.closeDrawer();
+
     await player1.act("fold");
     await expect(decidingPlayer.cardDecisionButtons).toHaveCount(4);
     expect(await decidingPlayer.isMyTurn()).toBe(false);
