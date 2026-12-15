@@ -112,10 +112,16 @@
     border-top: 2px solid var(--color-bg-light);
   }
 
-  .table-chat__emoji,
-  .table-chat__emote {
+  .table-chat__emoji {
     font-size: calc(var(--font-md) * 1.5);
     line-height: 1;
+  }
+
+  /* Whole pixels of the icon's 12-pixel grid keep its edges sharp. */
+  .table-chat__emote svg {
+    display: block;
+    width: 24px;
+    height: 24px;
   }
 
   .table-chat__talk {

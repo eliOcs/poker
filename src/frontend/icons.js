@@ -32,16 +32,26 @@ export const ICONS = {
   chat: svg`<svg
     width="1em"
     height="1em"
-    viewBox="0 0 16 16"
-    fill="none"
+    viewBox="0 0 24 24"
+    fill="currentColor"
     xmlns="http://www.w3.org/2000/svg"
     aria-hidden="true"
   >
     <path
-      d="M3 2h10v1H3zM2 3h1v7H2zm11 0h1v7h-1zM3 10h2v1H3zm4 0h6v1H7zm-2 0h1v3H5zm1 1h1v1H6z"
-      fill="currentColor"
+      d="M6 2h12v2h-12zM4 4h2v2h-2zM18 4h2v2h-2zM2 6h2v16h-2zM20 6h2v12h-2zM7 11h2v2h-2zM11 11h2v2h-2zM15 11h2v2h-2zM18 18h2v2h-2zM4 20h14v2h-14z"
     />
-    <path d="M4 5h2v2H4zm3 0h2v2H7zm3 0h2v2h-2z" fill="currentColor" />
+  </svg>`,
+  emote: svg`<svg
+    width="1em"
+    height="1em"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <path
+      d="M22 24H10v-2h12v2Zm-12-2H8V12h2v10Zm14 0h-2V10h2v12Zm-6-2h-4v-2h4v2Zm-4-2h-2v-2h2v2Zm6 0h-2v-2h2v2ZM6 16H2v-2h4v2Zm-4-2H0V2h2v12Zm12 0h-2v-2h2v2Zm6 0h-2v-2h2v2ZM6 12H4v-2h2v2Zm4-2H6V8h4v2Zm12 0H12V8h10v2ZM6 6H4V4h2v2Zm6 0h-2V4h2v2Zm4 0h-2V2h2v4Zm-2-4H2V0h12v2Z"
+    />
   </svg>`,
   pencil: svg`<svg
     width="1em"

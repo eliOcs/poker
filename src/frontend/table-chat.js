@@ -218,7 +218,7 @@ export class TableChat extends LitElement {
           this._dispatch("open-emote-picker");
         }}
       >
-        🙂
+        ${ICONS.emote}
       </button>
     </form>`;
   }
