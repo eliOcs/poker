@@ -46,6 +46,18 @@ function sitAndGo() {
   });
   TableLog.append(game.tableLog, { kind: "hand", handNumber: 7 });
   TableLog.append(game.tableLog, {
+    kind: "board",
+    street: "flop",
+    cards: ["Ac", "Kd", "9h"],
+  });
+  TableLog.append(game.tableLog, {
+    kind: "win",
+    seat: FIRST_SEAT,
+    name: "Alice",
+    amount: 800,
+    hand: undefined,
+  });
+  TableLog.append(game.tableLog, {
     kind: "action",
     seat: FIRST_SEAT,
     name: "Alice",

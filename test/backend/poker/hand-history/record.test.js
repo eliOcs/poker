@@ -2,7 +2,11 @@ import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import * as Game from "../../../../src/backend/poker/game.js";
 import * as HandHistory from "../../../../src/backend/poker/hand-history/index.js";
-import { openTurn } from "../../../../src/backend/poker/game-flow.js";
+import {
+  dealRunoutStreet,
+  finishCollectBets,
+  openTurn,
+} from "../../../../src/backend/poker/game-flow.js";
 import { processPokerAction } from "../../../../src/backend/websocket-handler.js";
 import * as Seat from "../../../../src/backend/poker/seat.js";
 import { actForAbsentPlayer } from "../../../../src/backend/poker/game-runtime-helpers.js";
@@ -86,6 +90,116 @@ describe("logging play at the table", () => {
       },
       { id: 3, kind: "action", seat: 2, name: undefined, action: "check" },
     ]);
+  });
+
+  /** Alice on the button acts first, then Bob. */
+  function startAliceAndBob(aliceStack = 10000) {
+    game = createHeadsUpGame();
+    game.seats[0] = Seat.occupied({ id: "alice", name: "Alice" }, aliceStack);
+    game.seats[2] = Seat.occupied({ id: "bob", name: "Bob" }, 10000);
+    Game.startHand(game);
+    openTurn(game);
+    const alice = Seat.occupiedAt(game.seats, 0).player;
+    const bob = Seat.occupiedAt(game.seats, 2).player;
+    return { alice, bob };
+  }
+
+  it("logs the board as it is dealt, and the pot the last player left takes", () => {
+    const { alice, bob } = startAliceAndBob();
+    processPokerAction(game, alice, { action: "call" });
+    openTurn(game);
+    processPokerAction(game, bob, { action: "check" });
+    finishCollectBets(game);
+    openTurn(game);
+    processPokerAction(game, bob, { action: "fold" });
+
+    assert.deepEqual(game.tableLog.slice(-3), [
+      {
+        id: game.tableLog.length - 2,
+        kind: "board",
+        street: "flop",
+        cards: game.board.cards,
+      },
+      {
+        id: game.tableLog.length - 1,
+        kind: "action",
+        seat: 2,
+        name: "Bob",
+        action: "fold",
+      },
+      {
+        id: game.tableLog.length,
+        kind: "win",
+        seat: 0,
+        name: "Alice",
+        amount: 2 * game.blinds.big,
+        hand: undefined,
+      },
+    ]);
+  });
+
+  it("logs each street of a runout, then the winning hand, leaving out an uncalled bet", () => {
+    const { alice, bob } = startAliceAndBob(20000);
+    game.seats[0].cards = ["As", "Ah"];
+    game.seats[2].cards = ["2c", "3d"];
+    game.deck = ["Ac", "Kd", "9h", "7s", "Jh"];
+    processPokerAction(game, alice, { action: "allIn" });
+    openTurn(game);
+    processPokerAction(game, bob, { action: "call" });
+    finishCollectBets(game);
+    for (let street = 0; street < 4; street++) dealRunoutStreet(game);
+
+    const boards = game.tableLog.filter((entry) => entry.kind === "board");
+    assert.deepEqual(
+      boards.map(({ street, cards }) => [street, cards.length]),
+      [
+        ["flop", 3],
+        ["turn", 4],
+        ["river", 5],
+      ],
+    );
+    assert.deepEqual(
+      game.tableLog.filter((entry) => entry.kind === "win"),
+      [
+        {
+          id: game.tableLog.length,
+          kind: "win",
+          seat: 0,
+          name: "Alice",
+          amount: 20000,
+          hand: "Three As",
+        },
+      ],
+    );
+  });
+
+  it("logs one win for all the pots a player takes", () => {
+    game = createHeadsUpGame();
+    game.seats[0] = Seat.occupied({ id: "alice", name: "Alice" }, 20000);
+    game.seats[2] = Seat.occupied({ id: "bob", name: "Bob" }, 10000);
+    game.seats[4] = Seat.occupied({ id: "carol", name: "Carol" }, 5000);
+    Game.startHand(game);
+    openTurn(game);
+    game.seats[0].cards = ["As", "Ah"];
+    game.seats[2].cards = ["2c", "3d"];
+    game.seats[4].cards = ["4c", "5d"];
+    game.deck = ["Ac", "Kd", "9h", "7s", "Jh"];
+    for (const action of ["allIn", "call", "call"]) {
+      if (action === "call") openTurn(game);
+      const { hand, seats } = spectatorView(game);
+      const acting = seats[hand.actingSeat];
+      assert.ok(acting && !acting.empty);
+      processPokerAction(game, acting.player, { action });
+    }
+    finishCollectBets(game);
+    for (let street = 0; street < 4; street++) dealRunoutStreet(game);
+
+    assert.deepEqual(
+      game.tableLog
+        .filter((entry) => entry.kind === "win")
+        .map(({ name, amount, hand }) => ({ name, amount, hand })),
+      [{ name: "Alice", amount: 25000, hand: "Three As" }],
+    );
   });
 
   it("logs the fold the clock makes for a player who did not act", () => {

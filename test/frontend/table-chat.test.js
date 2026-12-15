@@ -22,6 +22,16 @@ const PLAY = [
     amount: 1250,
     allIn: true,
   },
+  { id: 5, kind: "board", street: "turn", cards: ["Jh", "Td", "5c", "2s"] },
+  {
+    id: 6,
+    kind: "win",
+    seat: 2,
+    name: "Bob",
+    amount: 2650,
+    hand: "Pair of Jacks",
+  },
+  { id: 7, kind: "win", seat: 0, name: "Alice", amount: 150, hand: undefined },
 ];
 
 describe("phg-table-chat", () => {
@@ -38,12 +48,15 @@ describe("phg-table-chat", () => {
     );
   }
 
-  it("marks where each hand starts and says what each player did", async () => {
+  it("marks where each hand starts and says what each player did and won", async () => {
     expect(await lines(undefined)).to.deep.equal([
       "Hand #12",
       "Alice: folds",
       "Seat 2: raises to $4",
       "Bob: calls $12.50, all-in",
+      "Turn: J♥ 10♦ 5♣ 2♠",
+      "Bob: wins $26.50 with Pair of Jacks",
+      "Alice: wins $1.50",
     ]);
   });
 
@@ -51,6 +64,9 @@ describe("phg-table-chat", () => {
     expect((await lines(50)).slice(2)).to.deep.equal([
       "Seat 2: raises to 8 BB",
       "Bob: calls 25 BB, all-in",
+      "Turn: J♥ 10♦ 5♣ 2♠",
+      "Bob: wins 53 BB with Pair of Jacks",
+      "Alice: wins 3 BB",
     ]);
   });
 });

@@ -4,6 +4,7 @@ import * as Actions from "./actions.js";
 import * as ActionClock from "./action-clock.js";
 import * as Seat from "./seat.js";
 import * as HandHistory from "./hand-history/index.js";
+import * as TableLog from "./table-log.js";
 import HandRankings from "./hand-rankings.js";
 import { RUNOUT_DELAY_TICKS } from "./game-constants.js";
 import {
@@ -42,6 +43,47 @@ function getWinnerInfo(game, potResults) {
     ),
   );
   return { winnerSeat, seatIndex: winnerIndex, amount, handRank, isSplit };
+}
+
+/**
+ * @param {Game} game
+ * @param {import('./seat-index.js').SeatIndex} seat
+ * @param {number} amount
+ * @param {string} [hand]
+ */
+function logWin(game, seat, amount, hand) {
+  const { player } = Seat.occupiedAt(game.seats, seat);
+  TableLog.append(game.tableLog, {
+    kind: "win",
+    seat,
+    name: player.name,
+    amount,
+    hand,
+  });
+}
+
+/**
+ * Logs what each winner takes across the pots they won at showdown. A pot
+ * without a winning hand only returns an uncalled bet, so it is no win.
+ * @param {Game} game
+ * @param {import('./showdown.js').PotResult[]} potResults
+ */
+function logShowdownWins(game, potResults) {
+  /** @type {Map<import('./seat-index.js').SeatIndex, { amount: number, hand: string }>} */
+  const wins = new Map();
+  for (const { winningHand, awards } of potResults) {
+    if (!winningHand) continue;
+    for (const { seat, amount } of awards) {
+      const won = wins.get(seat);
+      wins.set(seat, {
+        amount: (won?.amount ?? 0) + amount,
+        hand: won?.hand ?? HandRankings.formatHand(winningHand),
+      });
+    }
+  }
+  for (const [seat, { amount, hand }] of wins) {
+    logWin(game, seat, amount, hand);
+  }
 }
 
 /**
@@ -86,6 +128,7 @@ function handleFoldWin(game) {
   ];
 
   logHandEnded(game, winnerName, "fold", result.amount);
+  logWin(game, result.winner, result.amount);
 
   finishHand(game);
   if (!Actions.offersCardChoice(game)) {
@@ -153,6 +196,7 @@ function handleShowdown(game) {
     amount: winnerInfo.amount,
   };
   logHandEnded(game, winnerName, winnerInfo.handRank, winnerInfo.amount);
+  logShowdownWins(game, potResults);
 
   game.pendingHandHistory = potResults;
   finishHand(game);
@@ -179,11 +223,24 @@ const STREET_HANDLERS = {
 };
 
 /**
- * @param {Game["hand"]["phase"]} phase
+ * Deals the street after the current one and records it.
+ * @param {Game} game
+ * @returns {"flop" | "turn" | "river"} the street dealt
  */
-function getStreetHandler(phase) {
+function dealNextStreet(game) {
   // Bets are collected and runouts dealt only on a street before the river.
-  return STREET_HANDLERS[/** @type {"preflop" | "flop" | "turn"} */ (phase)];
+  const handler =
+    STREET_HANDLERS[
+      /** @type {"preflop" | "flop" | "turn"} */ (game.hand.phase)
+    ];
+  runAll(handler.deal(game));
+  HandHistory.recordStreet(game.id, handler.next, handler.getCards(game));
+  TableLog.append(game.tableLog, {
+    kind: "board",
+    street: handler.next,
+    cards: [...game.board.cards],
+  });
+  return handler.next;
 }
 
 /**
@@ -236,10 +293,7 @@ export function finishCollectBets(game) {
     return;
   }
 
-  const handler = getStreetHandler(phase);
-  runAll(handler.deal(game));
-  HandHistory.recordStreet(game.id, handler.next, handler.getCards(game));
-  Betting.startBettingRound(game, handler.next);
+  Betting.startBettingRound(game, dealNextStreet(game));
   return processGameFlow(game);
 }
 
@@ -253,10 +307,7 @@ export function dealRunoutStreet(game) {
     return handleShowdown(game);
   }
 
-  const handler = getStreetHandler(phase);
-  runAll(handler.deal(game));
-  HandHistory.recordStreet(game.id, handler.next, handler.getCards(game));
-  game.hand.phase = handler.next;
+  game.hand.phase = dealNextStreet(game);
 
   game.runout = { delayTicks: RUNOUT_DELAY_TICKS };
   return;

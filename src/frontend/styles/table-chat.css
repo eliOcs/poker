@@ -60,6 +60,19 @@
     color: var(--color-fg-muted);
   }
 
+  .table-chat__entry--win,
+  .table-chat__entry--win .table-chat__speaker {
+    color: var(--color-success);
+  }
+
+  .table-chat__card {
+    color: var(--color-fg-white);
+  }
+
+  .table-chat__card--red {
+    color: var(--color-error);
+  }
+
   .table-chat__hand {
     display: flex;
     gap: var(--space-md);

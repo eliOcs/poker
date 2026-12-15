@@ -1,11 +1,14 @@
 import { html, LitElement } from "lit";
 import { formatAmount } from "./currency.js";
 import { ICONS } from "./icons.js";
+import { formatCard, splitCard } from "../shared/cards.js";
 
 /**
  * @typedef {import("../backend/poker/table-log.js").TableLogEntry} TableLogEntry
- * @typedef {Exclude<TableLogEntry, { kind: "hand" }>} SpokenEntry
+ * @typedef {Exclude<TableLogEntry, { kind: "hand" | "board" }>} SpokenEntry
  */
+
+const STREET_NAMES = { flop: "Flop", turn: "Turn", river: "River" };
 
 /** Within this many pixels of the end, the log follows new entries. */
 const FOLLOW_SLACK_PX = 8;
@@ -27,9 +30,22 @@ function renderWords(entry, displayBigBlind) {
   if (entry.kind === "emote") {
     return html`<span class="table-chat__emoji">${entry.emoji}</span>`;
   }
+  if (entry.kind === "win") {
+    const won = `wins ${formatAmount(entry.amount, displayBigBlind)}`;
+    return entry.hand ? `${won} with ${entry.hand}` : won;
+  }
   if (!("amount" in entry)) return ACTION_VERBS[entry.action];
   const wager = `${ACTION_VERBS[entry.action]} ${formatAmount(entry.amount, displayBigBlind)}`;
   return entry.allIn ? `${wager}, all-in` : wager;
+}
+
+/** @param {import("../shared/cards.js").Card} card */
+function renderCard(card) {
+  const red = "hd".includes(splitCard(card)[1]);
+  return html` <span
+    class="table-chat__card ${red ? "table-chat__card--red" : ""}"
+    >${formatCard(card)}</span
+  >`;
 }
 
 /**
@@ -39,6 +55,11 @@ function renderWords(entry, displayBigBlind) {
 function renderEntry(entry, displayBigBlind) {
   if (entry.kind === "hand") {
     return html`<li class="table-chat__hand">Hand #${entry.handNumber}</li>`;
+  }
+  if (entry.kind === "board") {
+    return html`<li class="table-chat__board">
+      ${STREET_NAMES[entry.street]}:${entry.cards.map(renderCard)}
+    </li>`;
   }
   return html`<li class="table-chat__entry table-chat__entry--${entry.kind}">
     <span class="table-chat__speaker"

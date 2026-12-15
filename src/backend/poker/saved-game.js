@@ -220,6 +220,18 @@ const TableLogEntry = z.discriminatedUnion("kind", [
     kind: z.literal("hand"),
     handNumber: count,
   }),
+  z.object({
+    id: z.int().positive(),
+    kind: z.literal("board"),
+    street: z.enum(["flop", "turn", "river"]),
+    cards: z.array(Card),
+  }),
+  z.object({
+    ...speakerFields,
+    kind: z.literal("win"),
+    amount: cents,
+    hand: unset(z.string()),
+  }),
 ]);
 
 const gameFields = {
