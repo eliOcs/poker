@@ -800,7 +800,7 @@ function getOccupiedSeatActions(game, seat, seatIndex, playerSeatIndex) {
     actions.push({ action: "callClock" });
   }
 
-  if (hasTableTalk(game) && Betting.actingSeatIndex(game) !== seatIndex) {
+  if (hasTableTalk(game)) {
     actions.push({ action: "emote" });
     actions.push({ action: "chat" });
   }

@@ -6,9 +6,6 @@ export async function verifyGameScenario(testCase, component) {
     await expect(checkFold).toBeVisible();
     await expect(checkFold.locator("input")).not.toBeChecked();
     await expect(
-      component.getByRole("button", { name: "Emote", exact: true }),
-    ).toBeVisible();
-    await expect(
       component.locator('phg-seat[data-seat="1"] .clock-countdown'),
     ).toHaveText("45s");
   }

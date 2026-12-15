@@ -4,8 +4,6 @@ const TICK_MS = 100;
 const ARMING_MS = 40;
 
 const RAISE = { action: "raise", min: 400, max: 5000, step: 25 };
-const SOCIAL = [{ action: "emote" }, { action: "chat" }];
-
 /** @param {Element} panel @param {RegExp} label */
 function button(panel, label) {
   const match = [...panel.querySelectorAll("button")].find((candidate) =>
@@ -81,11 +79,10 @@ describe("action panel slots", () => {
     expect(bettingSlots(panel)).to.deep.equal(["", "Check", "Bet $2"]);
   });
 
-  it("keeps the betting row at the bottom, below social and clock buttons", async () => {
+  it("keeps the betting row at the bottom, below the clock button", async () => {
     const { panel } = await renderPanel([
       { action: "callClock" },
       { action: "preAction", callAmount: 0 },
-      ...SOCIAL,
     ]);
     expect(panel.lastElementChild?.classList.contains("betting-row")).to.equal(
       true,
@@ -173,14 +170,9 @@ describe("action panel arming", () => {
   });
 
   it("ignores a press that began before the button appeared", async () => {
-    const { panel, sent } = await renderPanel(SOCIAL);
-    button(panel, /^Chat$/).dispatchEvent(
-      new PointerEvent("pointerdown", { bubbles: true }),
-    );
-    await serverSends(panel, [
-      { action: "preAction", callAmount: 0 },
-      ...SOCIAL,
-    ]);
+    const { panel, sent } = await renderPanel([]);
+    panel.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }));
+    await serverSends(panel, [{ action: "preAction", callAmount: 0 }]);
     await aTimeout(ARMING_MS);
 
     button(panel, /Check \/ Fold/).dispatchEvent(

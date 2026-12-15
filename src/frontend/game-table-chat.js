@@ -51,8 +51,11 @@ export class TableChatController {
   }
 }
 
-/** @param {import("./index.js").Game} host */
-export function renderTableChat(host) {
+/**
+ * @param {import("./index.js").Game} host
+ * @param {boolean} canTalk
+ */
+export function renderTableChat(host, canTalk) {
   const chat = host.tableChat;
   if (!chat.open) {
     return html`<button
@@ -69,8 +72,17 @@ export function renderTableChat(host) {
   }
   return html`<phg-table-chat
     .entries=${host.tableLog}
+    .canTalk=${canTalk}
     @close-table-chat=${() => {
       chat.setOpen(false);
+    }}
+    @table-chat-send=${(
+      /** @type {CustomEvent<{ message: string }>} */ event,
+    ) => {
+      host.send({ action: "chat", message: event.detail.message });
+    }}
+    @open-emote-picker=${() => {
+      host.openEmotePicker();
     }}
   ></phg-table-chat>`;
 }

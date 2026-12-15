@@ -17,6 +17,25 @@ function createPlayer() {
 }
 
 describe("Player View", function () {
+  it("offers the acting player table talk alongside their decision", function () {
+    const g = Game.create({ seats: 2 });
+    const p1 = createPlayer();
+    Actions.sit(g, { seat: 0, player: p1 });
+    Actions.sit(g, { seat: 1, player: createPlayer() });
+    g.hand = {
+      phase: "flop",
+      collectedPot: 10,
+      currentBet: 0,
+      turn: { seat: 0, open: true },
+      lastRaiseSize: 0,
+    };
+
+    const actions = playerView(g, p1).seats[0].actions.map((a) => a.action);
+
+    assert.ok(actions.includes("check") && actions.includes("chat"));
+    assert.ok(actions.includes("emote"));
+  });
+
   describe("callClock action", function () {
     it("should appear on waiting player's seat when opponent is acting too long", function () {
       const g = Game.create({ seats: 2 });

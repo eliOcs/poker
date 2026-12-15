@@ -20,7 +20,10 @@ function renderEntry(entry) {
   </li>`;
 }
 
-/** The table's log, for everyone at the table to read. */
+/**
+ * The table's log and, for a seated player, the line to talk to the table.
+ * Sending is left to the table, which knows the connection.
+ */
 export class TableChat extends LitElement {
   createRenderRoot() {
     return this;
@@ -29,6 +32,7 @@ export class TableChat extends LitElement {
   static get properties() {
     return {
       entries: { type: Array },
+      canTalk: { type: Boolean },
     };
   }
 
@@ -36,6 +40,7 @@ export class TableChat extends LitElement {
     super();
     /** @type {TableLogEntry[]} */
     this.entries = [];
+    this.canTalk = false;
     this._followsLog = true;
   }
 
@@ -56,6 +61,44 @@ export class TableChat extends LitElement {
     this.dispatchEvent(new CustomEvent(type, { detail, bubbles: true }));
   }
 
+  /** @param {SubmitEvent & { currentTarget: HTMLFormElement }} event */
+  _send(event) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const message = /** @type {HTMLInputElement} */ (
+      form.elements.namedItem("message")
+    ).value.trim();
+    if (!message) return;
+    this._dispatch("table-chat-send", { message });
+    form.reset();
+  }
+
+  _renderTalk() {
+    if (!this.canTalk) return "";
+    return html`<form class="table-chat__talk" @submit=${this._send}>
+      <input
+        name="message"
+        aria-label="Message"
+        placeholder="Say something..."
+        maxlength="100"
+        autocomplete="off"
+        enterkeyhint="send"
+      />
+      <button type="submit" class="button button--action">Send</button>
+      <button
+        type="button"
+        class="button table-chat__emote"
+        aria-label="Emote"
+        title="Emote"
+        @click=${() => {
+          this._dispatch("open-emote-picker");
+        }}
+      >
+        🙂
+      </button>
+    </form>`;
+  }
+
   render() {
     return html`<section class="table-chat" aria-label="Table chat">
       <button
@@ -72,6 +115,7 @@ export class TableChat extends LitElement {
       <ol class="table-chat__log" aria-live="polite">
         ${this.entries.map(renderEntry)}
       </ol>
+      ${this._renderTalk()}
     </section>`;
   }
 }

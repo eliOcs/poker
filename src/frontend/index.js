@@ -24,7 +24,6 @@ import {
   renderHandRankingsModal,
   renderTournamentLevelsModal,
   renderEmoteModal,
-  renderChatModal,
 } from "./game-modals.js";
 import * as GameModals from "./game-modal-actions.js";
 import { renderInfoBar } from "./game-info-bar.js";
@@ -71,7 +70,6 @@ export class Game extends LitElement {
       showHandRankings: { type: Boolean },
       showTournamentLevels: { type: Boolean },
       showEmotePicker: { type: Boolean },
-      showChat: { type: Boolean },
       volume: { type: Number },
       vibration: { type: Boolean },
       _drawerOpen: { type: Boolean, state: true },
@@ -107,7 +105,6 @@ export class Game extends LitElement {
     this.showHandRankings = false;
     this.showTournamentLevels = false;
     this.showEmotePicker = false;
-    this.showChat = false;
     this.volume = 0.75; // Default, will be overwritten by user settings
     this.vibration = true;
     this._drawerOpen = false;
@@ -195,22 +192,6 @@ export class Game extends LitElement {
 
   closeEmotePicker() {
     this.showEmotePicker = false;
-  }
-
-  openChat() {
-    this.showChat = true;
-  }
-
-  closeChat() {
-    this.showChat = false;
-  }
-
-  /** @param {string} message */
-  sendChat(message) {
-    const trimmed = message.trim();
-    if (!trimmed) return;
-    this.send({ action: "chat", message: trimmed });
-    this.showChat = false;
   }
 
   _ownSeat() {
@@ -472,7 +453,11 @@ export class Game extends LitElement {
           </div>
         </phg-table-layout>
         <div id="controls">
-          ${renderTableChat(this)}
+          ${renderTableChat(
+            this,
+            this.connectionStatus === "connected" &&
+              seatInfo.actions.some(({ action }) => action === "chat"),
+          )}
           ${renderActionPanel(this, game, seatInfo, canSit)}
         </div>
         ${renderInfoBar(game, this.gameKind, () => {
@@ -480,7 +465,6 @@ export class Game extends LitElement {
         })}
         ${renderRankingModal(this)} ${renderHandRankingsModal(this)}
         ${renderTournamentLevelsModal(this)} ${renderEmoteModal(this)}
-        ${renderChatModal(this)}
       </div>
     `;
   }

@@ -42,6 +42,11 @@ export class PokerPlayerActions extends PokerPlayerBase {
    */
   async hasAction(actionName) {
     if (!(await this.isConnected())) return false;
+    if (actionName === "emote" || actionName === "chat") {
+      return await this.withTableChat((chat) =>
+        chat.getByRole("textbox", { name: "Message" }).isVisible(),
+      ).catch(() => false);
+    }
     if (actionName === "call") {
       return await this.actionPanel
         .getByRole("button", { name: /^Call\s+\$/ })
@@ -267,35 +272,61 @@ export class PokerPlayerActions extends PokerPlayerBase {
   }
 
   /**
-   * Send an emote via the emote picker modal
+   * Uses the table chat, opening it first where it is closed, as on a phone
+   * screen where it covers the actions, and closing it again afterwards.
+   * @template T
+   * @param {(chat: import('@playwright/test').Locator) => Promise<T>} use
+   * @param {{timeout?: number}} [options]
+   * @returns {Promise<T>}
+   */
+  async withTableChat(use, { timeout = 5000 } = {}) {
+    const openButton = this.game.getByRole("button", { name: "Open chat" });
+    const opened = await openButton.isVisible();
+    if (opened) await openButton.click({ timeout });
+    const chat = this.game.locator("phg-table-chat");
+    try {
+      return await use(chat);
+    } finally {
+      if (opened) {
+        await chat
+          .getByRole("button", { name: "Close chat" })
+          .click({ timeout });
+      }
+    }
+  }
+
+  /**
+   * Send an emote via the table chat's emote picker
    * @param {string} emoji - The emoji to send
    * @param {{timeout?: number}} [options]
    */
   async emote(emoji, { timeout = 5000 } = {}) {
-    await this.actionPanel
-      .getByRole("button", { name: "Emote" })
-      .click({ timeout });
-    await this.game.locator(".emote-grid").waitFor({ timeout });
-    await this.game
-      .locator(".emote-grid button", {
-        hasText: emoji,
-      })
-      .click({ timeout });
+    await this.withTableChat(
+      async (chat) => {
+        await chat.getByRole("button", { name: "Emote" }).click({ timeout });
+        await this.game
+          .locator(".emote-grid button", { hasText: emoji })
+          .click({ timeout });
+      },
+      { timeout },
+    );
   }
 
   /**
-   * Send a chat message via the chat modal
+   * Send a chat message via the table chat
    * @param {string} message - The message to send
    * @param {{timeout?: number}} [options]
    */
   async chat(message, { timeout = 5000 } = {}) {
-    await this.actionPanel
-      .getByRole("button", { name: "Chat" })
-      .click({ timeout });
-    const input = this.game.locator("#chat-input");
-    await input.waitFor({ timeout });
-    await input.fill(message, { timeout });
-    await this.game.getByRole("button", { name: "Send" }).click({ timeout });
+    await this.withTableChat(
+      async (chat) => {
+        await chat
+          .getByRole("textbox", { name: "Message" })
+          .fill(message, { timeout });
+        await chat.getByRole("button", { name: "Send" }).click({ timeout });
+      },
+      { timeout },
+    );
   }
 
   /**

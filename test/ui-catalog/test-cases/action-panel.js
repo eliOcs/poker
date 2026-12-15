@@ -129,8 +129,8 @@ export const ACTION_PANEL_TEST_CASES = {
       }),
     ),
 
-  // Emote + Call Clock actions (waiting with clock available)
-  "action-emote-and-clock": () =>
+  // Call Clock action (waiting with clock available)
+  "action-call-clock": () =>
     gameView(
       createGame({
         button: 0,

@@ -50,8 +50,30 @@
     color: var(--color-fg-white);
   }
 
-  .table-chat__emoji {
+  .table-chat__emoji,
+  .table-chat__emote {
     font-size: calc(var(--font-md) * 1.5);
     line-height: 1;
+  }
+
+  .table-chat__talk {
+    display: flex;
+    gap: var(--space-sm);
+  }
+
+  .table-chat__talk input {
+    flex: 1;
+    min-width: 0;
+    padding: var(--space-md);
+    color: var(--color-fg-white);
+    font: inherit;
+    font-size: var(--font-md);
+    background: var(--color-bg-medium);
+    border: 2px solid var(--color-fg-muted);
+    outline: none;
+  }
+
+  .table-chat__talk input:focus-visible {
+    border-color: var(--color-fg-white);
   }
 }

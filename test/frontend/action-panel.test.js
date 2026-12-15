@@ -480,7 +480,7 @@ describe("phg-action-panel", () => {
       ).to.deep.equal(["??", "??"]);
     });
 
-    it("keeps Call the clock in a game-action row separate from social actions", async () => {
+    it("keeps Call the clock in a game-action row", async () => {
       element.game = createMockGameState({
         hand: {
           phase: "flop",
@@ -493,11 +493,7 @@ describe("phg-action-panel", () => {
             ...mockOccupiedSeat,
             isActing: false,
             bet: 5000,
-            actions: [
-              { action: "callClock" },
-              { action: "emote" },
-              { action: "chat" },
-            ],
+            actions: [{ action: "callClock" }],
           },
           { ...mockOpponentSeat, isActing: true, bet: 5000 },
           { ...mockEmptySeat, actions: [{ action: "sit", seat: 2 }] },
@@ -511,12 +507,6 @@ describe("phg-action-panel", () => {
       const actionPanel = element.querySelector("phg-action-panel");
       await actionPanel.updateComplete;
 
-      const socialRow = actionPanel.querySelector(".social-action-row");
-      expect(socialRow).to.exist;
-      expect(socialRow.textContent).to.include("Emote");
-      expect(socialRow.textContent).to.include("Chat");
-      expect(socialRow.textContent).to.not.include("Call the clock");
-
       const callClockButton = findButtonByText(actionPanel, "Call the clock");
       expect(callClockButton).to.exist;
       const callClockIcon = callClockButton.querySelector(".button__icon svg");
@@ -529,11 +519,10 @@ describe("phg-action-panel", () => {
       ).to.equal(true);
       const callClockRow = callClockButton.closest(".action-row");
       expect(callClockRow).to.exist;
-      expect(callClockRow).to.not.equal(socialRow);
       expect(callClockRow.classList.contains("game-action-row")).to.equal(true);
     });
 
-    it("keeps Start Game in a game-action row separate from social actions", async () => {
+    it("keeps Start Game in a game-action row", async () => {
       element.game = createMockGameState({
         hand: {
           phase: "waiting",
@@ -544,11 +533,7 @@ describe("phg-action-panel", () => {
           {
             ...mockOccupiedSeat,
             isActing: false,
-            actions: [
-              { action: "start" },
-              { action: "emote" },
-              { action: "chat" },
-            ],
+            actions: [{ action: "start" }],
           },
           mockOpponentSeat,
           { ...mockEmptySeat, actions: [{ action: "sit", seat: 2 }] },
@@ -566,12 +551,6 @@ describe("phg-action-panel", () => {
       expect(startButton).to.exist;
       const startRow = startButton.closest(".action-row");
       expect(startRow).to.exist;
-
-      const socialRow = actionPanel.querySelector(".social-action-row");
-      expect(socialRow).to.exist;
-      expect(startRow).to.not.equal(socialRow);
-      expect(socialRow.textContent).to.include("Emote");
-      expect(socialRow.textContent).to.include("Chat");
       expect(startRow.classList.contains("game-action-row")).to.equal(true);
     });
   });

@@ -4,6 +4,9 @@ import { findOwnSeat } from "./seat-utils.js";
 
 /** @typedef {import("../backend/poker/player-view.js").PlayerView} PlayerView */
 
+/** Actions the table chat offers rather than the action panel. */
+const TABLE_TALK = new Set(["chat", "emote"]);
+
 /** @param {import('./index.js').Game} host */
 function registerTournament(host) {
   host.dispatchEvent(
@@ -62,7 +65,11 @@ function getPreActionProps(game) {
 export function renderActionPanel(host, game, seatInfo, canSit) {
   const pre = getPreActionProps(game);
   return html`<phg-action-panel
-    .actions=${host.connectionStatus === "connected" ? seatInfo.actions : []}
+    .actions=${
+      host.connectionStatus === "connected"
+        ? seatInfo.actions.filter(({ action }) => !TABLE_TALK.has(action))
+        : []
+    }
     .seatIndex=${seatInfo.seatIndex}
     .smallBlind=${game.blinds.small}
     .bigBlind=${game.blinds.big}
@@ -88,7 +95,5 @@ export function renderActionPanel(host, game, seatInfo, canSit) {
     @register-tournament=${() => {
       registerTournament(host);
     }}
-    @open-emote-picker=${host.openEmotePicker}
-    @open-chat=${host.openChat}
   ></phg-action-panel>`;
 }

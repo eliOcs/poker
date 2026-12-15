@@ -1,5 +1,4 @@
 import { fixture, expect, html } from "@open-wc/testing";
-import { sendKeys } from "@web/test-runner-commands";
 import {
   createMockGameState,
   mockOccupiedSeat,
@@ -30,106 +29,14 @@ function createSocialGame() {
   });
 }
 
-/**
- * @param {Element} root
- * @param {string} label
- */
-const findButton = (root, label) =>
-  [...root.querySelectorAll("button")].find(
-    (button) =>
-      button.textContent.trim() === label ||
-      button.getAttribute("aria-label") === label,
-  );
-
-describe("phg-game chat and emotes", () => {
+describe("phg-game table talk bubbles", () => {
   let element;
-  let sent;
 
   beforeEach(async () => {
     element = await fixture(html`<phg-game game-id="test123"></phg-game>`);
     element.game = createSocialGame();
-    sent = [];
-    element.addEventListener("game-action", (event) => sent.push(event.detail));
     await element.updateComplete;
     await element.querySelector("phg-action-panel").updateComplete;
-  });
-
-  const dialog = (label) =>
-    element.querySelector(`phg-modal dialog[aria-label="${label}"]`);
-
-  async function openChat() {
-    findButton(element.querySelector("phg-action-panel"), "Chat").click();
-    await element.updateComplete;
-    return /** @type {HTMLTextAreaElement} */ (
-      dialog("Chat").querySelector('textarea[name="message"]')
-    );
-  }
-
-  async function pressEnter() {
-    await sendKeys({ press: "Enter" });
-    await element.updateComplete;
-  }
-
-  it("sends a trimmed chat message on Enter and closes the chat", async () => {
-    const input = await openChat();
-    expect(dialog("Chat").open).to.equal(true);
-    input.focus();
-    await sendKeys({ type: "  nice hand  " });
-
-    await pressEnter();
-
-    expect(sent).to.deep.equal([{ action: "chat", message: "nice hand" }]);
-    expect(dialog("Chat")).to.equal(null);
-  });
-
-  it("sends with the Send button", async () => {
-    const input = await openChat();
-    input.value = "gg";
-
-    findButton(dialog("Chat"), "Send").click();
-    await element.updateComplete;
-
-    expect(sent).to.deep.equal([{ action: "chat", message: "gg" }]);
-  });
-
-  it("keeps a new line on Shift+Enter instead of sending", async () => {
-    const input = await openChat();
-    input.focus();
-    await sendKeys({ type: "first line" });
-
-    await sendKeys({ down: "Shift" });
-    await pressEnter();
-    await sendKeys({ up: "Shift" });
-
-    expect(input.value).to.equal("first line\n");
-    expect(sent).to.deep.equal([]);
-    expect(dialog("Chat").open).to.equal(true);
-  });
-
-  it("sends nothing for a blank message and keeps the chat open", async () => {
-    const input = await openChat();
-    input.focus();
-    await sendKeys({ type: "   " });
-
-    await pressEnter();
-
-    expect(sent).to.deep.equal([]);
-    expect(dialog("Chat").open).to.equal(true);
-  });
-
-  it("closes the chat and the emote picker without sending", async () => {
-    await openChat();
-    findButton(dialog("Chat"), "Close").click();
-    await element.updateComplete;
-    expect(dialog("Chat")).to.equal(null);
-
-    findButton(element.querySelector("phg-action-panel"), "Emote").click();
-    await element.updateComplete;
-    findButton(dialog("Emote"), "Close").click();
-    await element.updateComplete;
-
-    expect(dialog("Emote")).to.equal(null);
-    expect(sent).to.deep.equal([]);
   });
 
   describe("from other players", () => {

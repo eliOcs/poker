@@ -70,7 +70,7 @@ const TEST_CASES = [
   // Action panel states
   "action-all-in",
   "action-fold-or-all-in",
-  "action-emote-and-clock",
+  "action-call-clock",
   "action-show-cards",
   "action-pre-fold-and-call",
   "action-tournament-winner",

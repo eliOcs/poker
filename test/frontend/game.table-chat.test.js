@@ -1,5 +1,12 @@
 import { fixture, expect, html } from "@open-wc/testing";
-import { createMockGameState, mockOccupiedSeat } from "./setup.js";
+import { sendKeys } from "@web/test-runner-commands";
+import {
+  createMockGameState,
+  mockOccupiedSeat,
+  mockOpponentSeat,
+} from "./setup.js";
+
+const TALK = [{ action: "emote" }, { action: "chat" }];
 
 const TABLE_LOG = [
   { id: 1, kind: "chat", seat: 1, name: "Alice", message: "good luck" },
@@ -12,22 +19,33 @@ const TABLE_LOG = [
  */
 const findButton = (root, label) =>
   [...root.querySelectorAll("button")].find(
-    (button) => button.getAttribute("aria-label") === label,
+    (button) =>
+      button.textContent.trim() === label ||
+      button.getAttribute("aria-label") === label,
   );
 
 describe("phg-game table chat", () => {
   let element;
+  let sent;
 
-  async function renderTable() {
+  async function renderTable({ seated = true } = {}) {
+    const ownSeat = { ...mockOccupiedSeat, isActing: false, actions: TALK };
     element = await fixture(html`<phg-game game-id="test123"></phg-game>`);
     element.game = createMockGameState({
-      seats: [{ ...mockOccupiedSeat, isActing: false, actions: [] }],
+      hand: { phase: "preflop", currentBet: 50, actingSeat: 1 },
+      seats: [
+        seated ? ownSeat : mockOpponentSeat,
+        { ...mockOpponentSeat, isActing: true },
+      ],
     });
     element.tableLog = TABLE_LOG;
+    sent = [];
+    element.addEventListener("game-action", (event) => sent.push(event.detail));
     await element.updateComplete;
   }
 
   const chat = () => element.querySelector("phg-table-chat");
+  const input = () => chat().querySelector('input[name="message"]');
 
   async function click(root, label) {
     findButton(root, label).click();
@@ -64,6 +82,38 @@ describe("phg-game table chat", () => {
       ).to.deep.equal(["Alice: good luck", "Seat 3: 😂"]);
     });
 
+    it("sends a trimmed message on Enter and clears the line", async () => {
+      input().focus();
+      await sendKeys({ type: "  nice hand  " });
+      await sendKeys({ press: "Enter" });
+
+      expect(sent).to.deep.equal([{ action: "chat", message: "nice hand" }]);
+      expect(input().value).to.equal("");
+    });
+
+    it("sends nothing for a blank message", async () => {
+      input().value = "   ";
+      await click(chat(), "Send");
+
+      expect(sent).to.deep.equal([]);
+    });
+
+    it("sends the emote picked from the chat and closes the picker", async () => {
+      await click(chat(), "Emote");
+      await click(element.querySelector(".emote-grid"), "😎");
+
+      expect(sent).to.deep.equal([{ action: "emote", emoji: "😎" }]);
+      expect(element.querySelector(".emote-grid")).to.equal(null);
+    });
+
+    it("closes the emote picker without sending", async () => {
+      await click(chat(), "Emote");
+      await click(element.querySelector("phg-modal"), "Close");
+
+      expect(element.querySelector(".emote-grid")).to.equal(null);
+      expect(sent).to.deep.equal([]);
+    });
+
     it("closes back to its button", async () => {
       await click(chat(), "Close chat");
 
@@ -85,6 +135,23 @@ describe("phg-game table chat", () => {
       await chat().updateComplete;
       expect(log.scrollTop).to.equal(0);
     });
+  });
+
+  it("leaves decisions to the action panel, without chat or emote buttons", async () => {
+    await renderTable();
+    const actionPanel = element.querySelector("phg-action-panel");
+    await actionPanel.updateComplete;
+
+    expect(findButton(actionPanel, "Emote")).to.equal(undefined);
+    expect(actionPanel.textContent).to.include("Waiting for your turn...");
+  });
+
+  it("lets a spectator read but not talk", async () => {
+    await renderTable({ seated: false });
+    await click(element, "Open chat");
+
+    expect(chat().querySelectorAll("li")).to.have.length(2);
+    expect(input()).to.equal(null);
   });
 
   describe("docked beside the actions", () => {

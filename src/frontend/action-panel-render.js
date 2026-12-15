@@ -236,53 +236,6 @@ function renderCallClockButton(panel) {
   </button>`;
 }
 
-/** @param {ActionPanel} panel */
-function renderEmoteButton(panel) {
-  return html`<button
-    type="button"
-    class="button button--secondary button--full-width"
-    data-intent="emote"
-    @click=${() =>
-      panel.dispatchEvent(
-        new CustomEvent("open-emote-picker", {
-          bubbles: true,
-        }),
-      )}
-  >
-    Emote
-  </button>`;
-}
-
-/** @param {ActionPanel} panel */
-function renderChatButton(panel) {
-  return html`<button
-    type="button"
-    class="button button--secondary button--full-width"
-    data-intent="chat"
-    @click=${() =>
-      panel.dispatchEvent(
-        new CustomEvent("open-chat", {
-          bubbles: true,
-        }),
-      )}
-  >
-    Chat
-  </button>`;
-}
-
-/**
- * @param {ActionPanel} panel
- * @param {ActionMap} actionMap
- */
-function renderSocialRow(panel, actionMap) {
-  const socialButtons = [];
-  if (actionMap.emote) socialButtons.push(renderEmoteButton(panel));
-  if (actionMap.chat) socialButtons.push(renderChatButton(panel));
-  return socialButtons.length > 0
-    ? html`<div class="action-row social-action-row">${socialButtons}</div>`
-    : undefined;
-}
-
 /**
  * @param {ActionPanel} panel
  * @param {ActionMap} actionMap
@@ -296,10 +249,7 @@ function renderWaitingActions(panel, actionMap) {
   const decisions =
     renderFixedActions(panel, actionMap) ??
     renderPreActionButtons(panel, actionMap.preAction);
-  return html`${renderSocialRow(panel, actionMap)}${callClock}${renderShowButtons(
-    panel,
-    actionMap,
-  )}${decisions}`;
+  return html`${callClock}${renderShowButtons(panel, actionMap)}${decisions}`;
 }
 
 /**
@@ -308,9 +258,8 @@ function renderWaitingActions(panel, actionMap) {
  */
 function renderStart(panel, actionMap) {
   const showButtons = renderShowButtons(panel, actionMap);
-  const socialRow = renderSocialRow(panel, actionMap);
   return html`
-    ${socialRow}${showButtons}
+    ${showButtons}
     <div class="action-row game-action-row">
       <button
         type="button"

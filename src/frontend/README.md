@@ -123,10 +123,11 @@ clearance across sizes, orientations and history.
 - The action panel reserves a fixed height. Waiting, acting and reconnecting
   never resize the table, so cards and buttons do not shift under the player's
   finger.
-- The table chat, with the table's log, shares the action panel's row. Where
-  the screen is wide enough it docks beside the actions, open unless the
-  player closed it, which the browser remembers. Elsewhere it would cover the
-  actions, so it opens only when asked and never remembers being open.
+- The table chat, with the table's log and the line to talk, shares the action
+  panel's row. Where the screen is wide enough it docks beside the actions,
+  open unless the player closed it, which the browser remembers. Elsewhere it
+  would cover the actions, so it opens only when asked and never remembers
+  being open.
 
 ## Accidental presses
 
@@ -136,7 +137,7 @@ decision the player did not see.
 
 - **Decisions keep their place.** Fold, check or call, and bet or raise each
   own a slot in the bottom row, and a pre-action sits in the slot of the
-  action it stands for. Social and clock buttons go above, where the bet
+  action it stands for. The clock button goes above, where the bet
   presets and slider appear on the player's turn, so a stray press there only
   moves the amount. A slot with nothing to offer stays empty rather than
   letting its neighbours widen. Stacked slots in short landscape keep one
