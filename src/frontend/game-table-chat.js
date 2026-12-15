@@ -62,8 +62,7 @@ export class TableChatController {
  */
 export function renderTableChat(host, canTalk) {
   // The toggle stays above the chat's corner, to close it again.
-  return html`${renderToggle(host.tableChat)}
-  ${host.tableChat.open ? renderChat(host, canTalk) : ""}`;
+  return html`${renderToggle(host.tableChat)} ${renderChat(host, canTalk)}`;
 }
 
 /** @param {TableChatController} chat */
@@ -88,7 +87,11 @@ function renderToggle(chat) {
  * @param {boolean} canTalk
  */
 function renderChat(host, canTalk) {
+  // Closed, the chat stays in the page, hidden, so it can slide away.
+  const closed = !host.tableChat.open;
   return html`<phg-table-chat
+    ?hidden=${closed}
+    ?inert=${closed}
     .entries=${host.tableLog}
     .canTalk=${canTalk}
     .displayBigBlind=${host.displayBigBlind}

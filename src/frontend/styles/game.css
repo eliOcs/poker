@@ -94,13 +94,28 @@
     height: var(--action-panel-height);
     margin-bottom: var(--space-sm);
 
-    /* Over the actions, the chat rises like a sheet, as the drawer slides. */
-    animation: table-chat-rise 0.2s ease;
+    /* The chat rises from the bottom and sinks back as it fades, as the
+       drawer slides. Display switches only once it is out of sight. */
+    transition:
+      translate 0.2s ease,
+      opacity 0.2s ease,
+      display 0.2s allow-discrete;
+
+    @starting-style {
+      translate: 0 100%;
+      opacity: 0;
+    }
+  }
+
+  phg-table-chat[hidden] {
+    display: none;
+    translate: 0 100%;
+    opacity: 0;
   }
 
   @media (prefers-reduced-motion: reduce) {
     phg-table-chat {
-      animation: none;
+      transition: none;
     }
   }
 
@@ -132,7 +147,6 @@
       grid-area: 1 / 1;
       justify-self: stretch;
       width: auto;
-      animation: none;
     }
 
     #controls > phg-action-panel {
@@ -268,11 +282,5 @@
 
   .emote-grid button:hover {
     border-color: var(--color-fg-muted);
-  }
-}
-
-@keyframes table-chat-rise {
-  from {
-    transform: translateY(100%);
   }
 }

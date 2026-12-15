@@ -125,7 +125,8 @@ describe("phg-game table chat", () => {
 
       await click(element, "Close chat");
 
-      expect(chat()).to.equal(null);
+      expect(chat().hidden).to.equal(true);
+      expect(chat().inert).to.equal(true);
       expect(
         findButton(element, "Open chat").getAttribute("aria-expanded"),
       ).to.equal("false");
@@ -134,12 +135,12 @@ describe("phg-game table chat", () => {
     it("closes as the player's turn starts, and stays if reopened in it", async () => {
       element.game = tableView({ actingSeat: 0 });
       await element.updateComplete;
-      expect(chat()).to.equal(null);
+      expect(chat().hidden).to.equal(true);
 
       await click(element, "Open chat");
       element.game = tableView({ actingSeat: 0 });
       await element.updateComplete;
-      expect(chat()).to.exist;
+      expect(chat().hidden).to.equal(false);
     });
 
     it("keeps following the log, unless scrolled back to read", async () => {
@@ -211,7 +212,7 @@ describe("phg-game table chat", () => {
   describe("docked beside the actions", () => {
     it("is open by default, and docks open as the window widens", async () => {
       await renderTable();
-      expect(chat()).to.equal(null);
+      expect(chat().hidden).to.equal(true);
 
       layout.matches = true;
       layout.dispatchEvent(
@@ -219,7 +220,7 @@ describe("phg-game table chat", () => {
       );
       await element.updateComplete;
 
-      expect(chat()).to.exist;
+      expect(chat().hidden).to.equal(false);
     });
 
     it("stays open on the player's turn, as it covers nothing", async () => {
@@ -229,7 +230,7 @@ describe("phg-game table chat", () => {
       element.game = tableView({ actingSeat: 0 });
       await element.updateComplete;
 
-      expect(chat()).to.exist;
+      expect(chat().hidden).to.equal(false);
     });
 
     it("stays as the player last left it", async () => {
@@ -238,11 +239,11 @@ describe("phg-game table chat", () => {
       await click(element, "Close chat");
 
       await renderTable();
-      expect(chat()).to.equal(null);
+      expect(chat().hidden).to.equal(true);
       await click(element, "Open chat");
 
       await renderTable();
-      expect(chat()).to.exist;
+      expect(chat().hidden).to.equal(false);
     });
   });
 });
