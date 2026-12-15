@@ -1,6 +1,6 @@
 import { html, LitElement } from "lit";
-import { RANK_DISPLAY, SUIT_SYMBOLS } from "../shared/cards.js";
-import { SUIT_GRID, getSuitRects, getSuitSize } from "../shared/suit-pixels.js";
+import { RANK_DISPLAY } from "../shared/cards.js";
+import { SUIT_ICONS } from "./suit-icon.js";
 
 /** @typedef {import("../backend/poker/deck.js").Rank} Rank */
 /** @typedef {import("../backend/poker/deck.js").Suit} Suit */
@@ -32,34 +32,6 @@ function renderRank(rank) {
   if (rank === "*") return WILDCARD;
   return rank && RANK_DISPLAY[rank];
 }
-
-/**
- * The suit in pixels, keeping its symbol as text for screen readers.
- * @param {Suit} suit
- */
-function createSuitIcon(suit) {
-  const { columns, rows } = getSuitSize(suit);
-  const left = (columns - SUIT_GRID) / 2;
-  const top = (rows - SUIT_GRID) / 2;
-  // Snapping each row separately makes opposite edges uneven at fractional scales.
-  const path = getSuitRects(suit)
-    .map(([x, y, width, height]) => `M${x} ${y}h${width}v${height}H${x}Z`)
-    .join("");
-  return html`<svg
-      viewBox="${left} ${top} ${SUIT_GRID} ${SUIT_GRID}"
-      aria-hidden="true"
-    >
-      <path d=${path} fill="currentColor" /></svg
-    ><span class="suit-name">${SUIT_SYMBOLS[suit]}</span>`;
-}
-
-/** @type {Record<Suit, import("lit").TemplateResult>} */
-const SUIT_ICONS = {
-  h: createSuitIcon("h"),
-  d: createSuitIcon("d"),
-  c: createSuitIcon("c"),
-  s: createSuitIcon("s"),
-};
 
 /** @param {Suit | "*"} suit */
 function renderSuit(suit) {
