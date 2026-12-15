@@ -1,4 +1,4 @@
-test/ui-catalog/ui-catalog.test.js-snapshots/*.png filter=lfs diff=lfs merge=lfs -text
+test/ui-catalog/ui-catalog.test.js-snapshots/*.png filter=lfs diff=lfs merge=lfs -text linguist-generated
 package-lock.json linguist-generated
 bot-trainer/uv.lock linguist-generated
 doc/deps-*.svg linguist-generated

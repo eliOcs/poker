@@ -19,7 +19,7 @@ npm run test:ui-catalog:docker
 
 Inspect updated images before running the comparison. Remove obsolete snapshots explicitly; filtered updates preserve unrelated files.
 
-Baselines live in `ui-catalog.test.js-snapshots/` (Git LFS); failure artifacts are written to `test-results/ui-catalog/` at the repository root.
+Baselines live in `ui-catalog.test.js-snapshots/` (Git LFS); failure artifacts are written to `test-results/ui-catalog/` at the repository root. They are marked generated, so they do not count toward a commit's size: a layout change can touch every baseline, and they are reviewed as images rather than as lines.
 
 ## Rendering constraints
 
