@@ -65,7 +65,10 @@
     grid-row: 2;
     grid-column: 1;
     place-self: end start;
+
+    /* Over the chat's left edge, wherever the centered chat starts. */
     margin: var(--space-md);
+    margin-left: max(var(--space-md), calc((100% - 560px) / 2));
     padding: var(--space-md);
     color: var(--color-fg-medium);
     cursor: pointer;
@@ -87,7 +90,7 @@
     grid-row: 3;
     grid-column: 1;
     justify-self: center;
-    width: min(560px, calc(100vw - 2 * var(--space-md)));
+    width: min(560px, calc(100% - 2 * var(--space-md)));
     height: var(--action-panel-height);
     margin-bottom: var(--space-sm);
 
@@ -127,6 +130,7 @@
 
     phg-table-chat {
       grid-area: 1 / 1;
+      justify-self: stretch;
       width: auto;
       animation: none;
     }
@@ -177,6 +181,10 @@
 
     phg-table-chat {
       width: 100%;
+    }
+
+    .table-chat-toggle {
+      margin-left: var(--space-md);
     }
 
     phg-action-panel .action-row {
