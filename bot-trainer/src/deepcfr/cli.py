@@ -23,7 +23,11 @@ from deepcfr.cli_args import (
     prob_cutoff_float,
     stack_bb_float,
 )
-from deepcfr.cli_train import configure_refine_parser, configure_train_parser
+from deepcfr.cli_train import (
+    configure_equilibrium_parser,
+    configure_refine_parser,
+    configure_train_parser,
+)
 from deepcfr.evaluator import (
     NeuralAgent,
     evaluate_agents_head_to_head,
@@ -428,6 +432,11 @@ def main(argv: list[str] | None = None) -> None:
 
     refine = sub.add_parser("refine", help="Refine a checkpoint or train a response")
     configure_refine_parser(refine, default_dev)
+
+    eq = sub.add_parser(
+        "equilibrium", help="Run iterated Variational KL-MMD PSRO against a growing challenger pool"
+    )
+    configure_equilibrium_parser(eq, default_dev)
 
     p_ev = sub.add_parser(
         "eval", help="Evaluate trained checkpoint vs recreational bots, LBR & Acevedo MPT"

@@ -114,8 +114,58 @@ older `response` benchmark at 100 BB, attacker winnings fell from 12.94
 to 11.08 BB/100, still above the goal of less than 5. With Node search,
 the update scored +1.49 BB/100 per seat against the deployed model over
 1,200 paired deals (95% interval −4.89 to +7.86). That result is
-inconclusive. Test fresh attackers against the search-enabled strategy
-and reserve unseen deals for the final match.
+inconclusive.
+
+#### Iterated equilibrium training (`equilibrium`)
+
+Defending against one frozen attacker with a small fixed KL penalty causes
+specialization (Rock-Paper-Scissors reversal), while pure on-policy self-play
+leaves off-policy blind spots (such as over-folding to river jams).
+`deepcfr equilibrium` resolves both by iterating **Variational KL-MMD PSRO**:
+
+1. Train a fresh full-hand challenger (`--mode attack`) against the current
+   defender and append it to a growing challenger league.
+2. Defend against an adaptive minimax mixture of self-play and all prior
+   challengers (`--mode defend` with repeatable `--adversary`,
+   `--self-play-floor`, and a proximal KL trust region `--prox-weight` toward
+   the pre-wave policy). Wave opponent weights update online from native
+   per-wave root payoffs, shifting mass back to self-play once challengers are
+   neutralized so old challengers are not over-exploited.
+3. Move the KL anchor forward to each round's averaged defender while gently
+   increasing `kl_weight` and decaying `lr`.
+
+```bash
+.venv/bin/deepcfr equilibrium \
+  --checkpoint runs/qualification/balanced.pt \
+  --out-dir runs/eq_r8 \
+  --rounds 8 --seed 52000
+```
+
+An 8-round run from the deployed home-game blueprint (export SHA-256 prefix
+`e9c3d129`, using disjoint training seeds) substantially reduced held-out
+attacker winnings across all tested seeds and stack depths on 120,000 paired
+deals without search:
+
+| Benchmark                             | Home-game blueprint | 25% update | 8-round `equilibrium` |
+| ------------------------------------- | ------------------: | ---------: | --------------------: |
+| Fresh `attack` `991523`, 100 BB       |               29.02 |      18.70 |             **10.70** |
+| Fresh `attack` `828791`, 100 BB       |               22.94 |      17.87 |             **10.37** |
+| Fresh `attack` `314159`, 100 BB       |                   — |          — |              **8.58** |
+| Fresh `attack` `991523`, 20–200 BB    |               18.89 |      12.23 |              **6.53** |
+| Fresh `attack` `828791`, 20–200 BB    |               16.48 |      11.80 |              **5.81** |
+| Fresh `attack` `314159`, 20–200 BB    |                   — |          — |              **5.17** |
+| Legacy `response` `154529`, 100 BB    |               12.94 |      11.08 |              **2.66** |
+| Legacy `response` `154529`, 20–200 BB |                8.98 |       9.15 |              **1.70** |
+
+Head-to-head against the deployed home-game blueprint, the 8-round model won
+**+10.70 ± 1.10 BB/100** at 100 BB and **+8.22 ± 0.91 BB/100** at 20–200 BB
+without search (120,000 paired deals each), and **+10.51 ± 9.07 BB/100** per
+seat with live Node turn and river search enabled (2,400 paired deals at
+100 BB, 0 timeouts across 16,517 requests). Without any chart supervision,
+Acevedo 100 BB preflop `mean_L1` improved from 0.314 to **0.282**, with
+`BB_VS_BTN_OPEN` participation rising from 34.1% to **41.4%** and
+`BB_VS_LJ_OPEN` from 14.4% to **21.4%**. Test fresh attackers against the
+search-enabled strategy and reserve unseen deals before any production rollout.
 
 ### Exporting a Blueprint
 

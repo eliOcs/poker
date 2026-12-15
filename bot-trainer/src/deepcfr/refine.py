@@ -1,4 +1,4 @@
-"""Regularized strategy improvement and adaptive minimax pool defense."""
+"""Regularized strategy improvement, adaptive minimax pool defense, and iterated PSRO equilibrium."""
 
 from __future__ import annotations
 
@@ -44,6 +44,22 @@ class Refinement:
     prox_weight: float = 0.0
     self_play_floor: float = 0.0
     minibatch_size: int = 4096
+
+
+@dataclass(frozen=True, slots=True)
+class EquilibriumConfig:
+    rounds: int = 6
+    attack_traversals: int = 2_400_000
+    defend_traversals: int = 4_200_000
+    batch_size: int = 15_000
+    lr: float = 5e-5
+    lr_decay: float = 0.90
+    attack_kl_weight: float = 0.009
+    kl_base: float = 0.025
+    kl_step: float = 0.003
+    prox_weight: float = 0.15
+    self_play_floor: float = 0.35
+    seed: int = 51_000
 
 
 def policy_loss(
@@ -294,3 +310,63 @@ def _train(
         raise ValueError("no decisions sampled, increase --traversals")
     result = average.module if average is not None else student
     return dict(result.cpu().state_dict()), stats
+
+
+def _ignore_round(_round_idx: int, _attack_samples: int, _defend_samples: int) -> None:
+    return None
+
+
+def run_equilibrium(
+    checkpoint: Path,
+    out_dir: Path,
+    cfg: EquilibriumConfig,
+    device: torch.device,
+    *,
+    on_round: Callable[[int, int, int], None] = _ignore_round,
+) -> Path:
+    """Iterated Variational KL-MMD PSRO against a growing league of full-hand challengers."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    current = checkpoint
+    challengers: list[str] = []
+    for round_idx in range(1, cfg.rounds + 1):
+        challenger_path = out_dir / f"challenger_r{round_idx:02d}.pt"
+        defender_path = out_dir / f"defender_r{round_idx:02d}.pt"
+        attack_samples = refine_strategy(
+            current,
+            challenger_path,
+            Refinement(
+                traversals=cfg.attack_traversals,
+                batch_size=cfg.batch_size,
+                seed=cfg.seed + 100 * round_idx,
+                lr=cfg.lr,
+                kl_weight=cfg.attack_kl_weight,
+                mode="attack",
+                preflop_weight=1.0,
+            ),
+            device,
+        )
+        challengers.append(str(challenger_path))
+        defend_samples = refine_strategy(
+            current,
+            defender_path,
+            Refinement(
+                traversals=cfg.defend_traversals,
+                batch_size=cfg.batch_size,
+                seed=cfg.seed + 10_000 + 100 * round_idx,
+                lr=cfg.lr * (cfg.lr_decay ** (round_idx - 1)),
+                kl_weight=cfg.kl_base + cfg.kl_step * (round_idx - 1),
+                mode="defend",
+                preflop_weight=1.0,
+                adversaries=tuple(challengers),
+                prox_weight=cfg.prox_weight,
+                self_play_floor=cfg.self_play_floor,
+            ),
+            device,
+        )
+        on_round(round_idx, attack_samples, defend_samples)
+        current = defender_path
+
+    latest = out_dir / "latest.pt"
+    payload = torch.load(current, map_location="cpu", weights_only=True)
+    atomic_torch_save(payload, latest)
+    return latest

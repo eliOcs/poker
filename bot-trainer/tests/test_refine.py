@@ -11,11 +11,13 @@ from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import load_policy, save_checkpoint
 from deepcfr.refine import (
+    EquilibriumConfig,
     OpponentPool,
     Refinement,
     minimax_pool_weights,
     policy_loss,
     refine_strategy,
+    run_equilibrium,
 )
 
 
@@ -340,3 +342,79 @@ def test_multi_challenger_defense_records_pool_and_diverges_from_single_adversar
     payload = torch.load(pool_out, map_location="cpu", weights_only=True)
     assert payload["refinement"]["adversaries"] == (str(caller), str(folder))
     assert payload["refinement"]["self_play_floor"] == 0.4
+
+
+def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
+    tmp_path: Path,
+) -> None:
+    source = tmp_path / "start.pt"
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=16, card_embed_dim=4, num_blocks=1
+    )
+    save_checkpoint(
+        source, strategy_net=net, advantage_net=net, config=NLHETrainConfig(), iteration=4
+    )
+    out_dir = tmp_path / "eq"
+    main(
+        [
+            "equilibrium",
+            "--checkpoint",
+            str(source),
+            "--out-dir",
+            str(out_dir),
+            "--device",
+            "cpu",
+            "--rounds",
+            "2",
+            "--attack-traversals",
+            "24",
+            "--defend-traversals",
+            "48",
+            "--batch-size",
+            "6",
+            "--lr",
+            "0.0001",
+            "--lr-decay",
+            "0.5",
+            "--kl-base",
+            "0.02",
+            "--kl-step",
+            "0.01",
+            "--prox-weight",
+            "0.15",
+            "--self-play-floor",
+            "0.4",
+            "--seed",
+            "7",
+        ]
+    )
+    c1, c2 = out_dir / "challenger_r01.pt", out_dir / "challenger_r02.pt"
+    d1_path, d2_path = out_dir / "defender_r01.pt", out_dir / "defender_r02.pt"
+    d1_meta = torch.load(d1_path, map_location="cpu", weights_only=True)["refinement"]
+    d2_meta = torch.load(d2_path, map_location="cpu", weights_only=True)["refinement"]
+    assert d1_meta["adversaries"] == (str(c1),)
+    assert d2_meta["adversaries"] == (str(c1), str(c2))
+    assert d1_meta["kl_weight"] == pytest.approx(0.02)
+    assert d2_meta["kl_weight"] == pytest.approx(0.03)
+    assert d1_meta["lr"] == pytest.approx(1e-4)
+    assert d2_meta["lr"] == pytest.approx(5e-5)
+    assert d2_meta["prox_weight"] == pytest.approx(0.15)
+    assert d2_meta["self_play_floor"] == pytest.approx(0.4)
+
+    d1, _ = load_policy(d1_path)
+    d2, _ = load_policy(d2_path)
+    latest, meta = load_policy(out_dir / "latest.pt")
+    assert meta.iteration == 4
+    assert not torch.equal(d1.model.head.weight, net.head.weight)
+    assert not torch.equal(d2.model.head.weight, d1.model.head.weight)
+    torch.testing.assert_close(latest.model.state_dict(), d2.model.state_dict())
+
+    quiet_dir = tmp_path / "eq_quiet"
+    quiet_latest = run_equilibrium(
+        source,
+        quiet_dir,
+        EquilibriumConfig(rounds=1, attack_traversals=12, defend_traversals=24, batch_size=6),
+        torch.device("cpu"),
+    )
+    assert quiet_latest == quiet_dir / "latest.pt"
+    assert quiet_latest.is_file()

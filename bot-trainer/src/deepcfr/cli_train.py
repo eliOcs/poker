@@ -28,7 +28,7 @@ from deepcfr.nlhe_train_config import (
     TraversalBackend,
     WarmStartCheckpoint,
 )
-from deepcfr.refine import Refinement, refine_strategy
+from deepcfr.refine import EquilibriumConfig, Refinement, refine_strategy, run_equilibrium
 from deepcfr.train_state import TRAIN_STATE_FILENAME, IterLogDict, TrainSummaryDict
 from deepcfr.trainer_nlhe import (
     DistilledCheckpoints,
@@ -338,6 +338,34 @@ def _cmd_refine(args: argparse.Namespace) -> None:
     print(f"Refined {samples:,} decisions from {args.checkpoint} -> {args.out}")
 
 
+def _cmd_equilibrium(args: argparse.Namespace) -> None:
+    cfg = EquilibriumConfig(
+        rounds=args.rounds,
+        attack_traversals=args.attack_traversals,
+        defend_traversals=args.defend_traversals,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        lr_decay=args.lr_decay,
+        attack_kl_weight=args.attack_kl_weight,
+        kl_base=args.kl_base,
+        kl_step=args.kl_step,
+        prox_weight=args.prox_weight,
+        self_play_floor=args.self_play_floor,
+        seed=args.seed,
+    )
+    latest = run_equilibrium(
+        args.checkpoint,
+        args.out_dir,
+        cfg,
+        args.device,
+        on_round=lambda r, a_n, d_n: print(
+            f"round {r}/{cfg.rounds} | attack_samples={a_n:,} | defend_samples={d_n:,}",
+            flush=True,
+        ),
+    )
+    print(f"Equilibrium blueprint saved to {latest}")
+
+
 def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -> None:
     refine.add_argument("--checkpoint", type=Path, required=True)
     refine.add_argument("--out", type=Path, required=True)
@@ -377,3 +405,22 @@ def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -
     refine.add_argument("--seed", type=non_negative_int, default=42)
     refine.add_argument("--device", type=parse_torch_device, default=default_dev)
     refine.set_defaults(func=_cmd_refine)
+
+
+def configure_equilibrium_parser(eq: argparse.ArgumentParser, default_dev: str) -> None:
+    eq.add_argument("--checkpoint", type=Path, required=True)
+    eq.add_argument("--out-dir", type=Path, required=True)
+    eq.add_argument("--rounds", type=positive_int, default=6)
+    eq.add_argument("--attack-traversals", type=positive_int, default=2_400_000)
+    eq.add_argument("--defend-traversals", type=positive_int, default=4_200_000)
+    eq.add_argument("--batch-size", type=positive_int, default=15_000)
+    eq.add_argument("--lr", type=positive_float, default=5e-5)
+    eq.add_argument("--lr-decay", type=unit_interval_float, default=0.90)
+    eq.add_argument("--attack-kl-weight", type=positive_float, default=0.009)
+    eq.add_argument("--kl-base", type=positive_float, default=0.025)
+    eq.add_argument("--kl-step", type=non_negative_float, default=0.003)
+    eq.add_argument("--prox-weight", type=non_negative_float, default=0.15)
+    eq.add_argument("--self-play-floor", type=unit_interval_float, default=0.35)
+    eq.add_argument("--seed", type=non_negative_int, default=51_000)
+    eq.add_argument("--device", type=parse_torch_device, default=default_dev)
+    eq.set_defaults(func=_cmd_equilibrium)
