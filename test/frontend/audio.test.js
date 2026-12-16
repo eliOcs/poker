@@ -15,14 +15,19 @@ class RecordingAudioContext {
   }
 
   /** @param {ArrayBuffer} clip */
+  /** @param {ArrayBuffer} clip - as many seconds long as its first byte */
   async decodeAudioData(clip) {
-    return { bytes: [...new Uint8Array(clip)] };
+    const bytes = [...new Uint8Array(clip)];
+    return { bytes, duration: bytes[0] };
   }
 
   createBufferSource() {
     const source = {
       connect: (node) => (source.output = node),
-      start: () => this.clips.push(source),
+      start: (time) => {
+        source.startTime = time;
+        this.clips.push(source);
+      },
     };
     return source;
   }
@@ -115,6 +120,20 @@ describe("audio", () => {
     const [{ buffer, output }] = context.clips;
     expect([buffer.bytes, output.levels]).to.deep.equal([[1, 2], [0.5]]);
     expect(output.output).to.equal(context.destination);
+  });
+
+  it("plays voice clips that come together one after another", async () => {
+    const context = RecordingAudioContext.instance;
+    context.currentTime += 100;
+
+    await Audio.playVoiceClip(Uint8Array.of(3).buffer);
+    await Audio.playVoiceClip(Uint8Array.of(2).buffer);
+    context.currentTime += 10;
+    await Audio.playVoiceClip(Uint8Array.of(1).buffer);
+
+    expect(
+      context.clips.map(({ startTime }) => startTime - context.currentTime),
+    ).to.deep.equal([-10, -7, 0]);
   });
 
   it("stays silent at zero volume", async () => {

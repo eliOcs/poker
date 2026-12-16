@@ -2,6 +2,8 @@
 let audioContext = undefined;
 let volume = 0.75;
 let vibrationEnabled = true;
+/** When the voice clip playing now ends, for the next to wait its turn. */
+let voiceClipsEnd = 0;
 
 /** @param {number} v */
 export function setVolume(v) {
@@ -72,7 +74,8 @@ export function playClockSound() {
 }
 
 /**
- * Plays a voice clip another player recorded at the table.
+ * Plays a voice clip another player recorded at the table, once the clips
+ * before it have played: players who talk at once are heard in turn.
  * @param {ArrayBuffer} clip
  */
 export async function playVoiceClip(clip) {
@@ -85,7 +88,9 @@ export async function playVoiceClip(clip) {
   gainNode.gain.setValueAtTime(volume, ctx.currentTime);
   source.connect(gainNode);
   gainNode.connect(ctx.destination);
-  source.start();
+  const startTime = Math.max(ctx.currentTime, voiceClipsEnd);
+  source.start(startTime);
+  voiceClipsEnd = startTime + source.buffer.duration;
 }
 
 export function resume() {
