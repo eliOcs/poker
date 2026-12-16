@@ -261,6 +261,25 @@ describe("phg-game table chat", () => {
       expect(byteLength).to.be.below(MAX_VOICE_CLIP_BYTES);
     });
 
+    it("records while Space is held on the mic, however often it repeats", async () => {
+      microphone = installFakeMicrophone();
+      await renderTable();
+      await click(element, "Open chat");
+      const mic = findButton(chat(), "Hold to talk");
+      const key = (type, key, repeat = false) =>
+        mic.dispatchEvent(new KeyboardEvent(type, { key, repeat }));
+
+      key("keydown", "a");
+      key("keydown", " ");
+      key("keydown", " ", true);
+      await waitUntil(() => microphone.open);
+      const clip = oneEvent(element, "game-action");
+      key("keyup", " ");
+
+      expect([...new Uint8Array((await clip).detail)]).to.deep.equal([9, 9]);
+      expect(microphone.recorders).to.have.length(1);
+    });
+
     it("sends nothing when let go before the microphone opens", async () => {
       microphone = installFakeMicrophone();
       await renderTable();

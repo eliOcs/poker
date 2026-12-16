@@ -211,6 +211,16 @@ export class TableChat extends LitElement {
     this._dispatch("voice-talk-stop");
   }
 
+  /**
+   * Space or Enter, held on the focused button, talks as a press does.
+   * @param {KeyboardEvent} event
+   */
+  _talkKey(event) {
+    if (event.key !== " " && event.key !== "Enter") return;
+    if (event.type === "keyup") this._stopTalking();
+    else if (!event.repeat) this._startTalking();
+  }
+
   _renderMic() {
     return html`<button
       type="button"
@@ -225,6 +235,8 @@ export class TableChat extends LitElement {
       @pointerleave=${this._stopTalking}
       @pointercancel=${this._stopTalking}
       @blur=${this._stopTalking}
+      @keydown=${this._talkKey}
+      @keyup=${this._talkKey}
       @contextmenu=${(/** @type {Event} */ event) => {
         event.preventDefault();
       }}
