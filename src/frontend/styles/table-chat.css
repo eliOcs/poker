@@ -62,8 +62,11 @@
   .table-chat__card {
     display: inline-flex;
     gap: 1px;
-    align-items: center;
-    padding: 1px 3px;
+    align-items: flex-start;
+
+    /* The font keeps the bottom eighth of its line for descenders, which
+       ranks never use, so the top gets that eighth too. */
+    padding: calc(1px + 0.125em) 3px 1px;
     color: var(--color-bg-dark);
     line-height: 1;
     background: var(--color-fg-white);
@@ -73,10 +76,11 @@
     color: var(--color-error);
   }
 
-  /* The pixel font's suit symbols are far smaller than its letters. */
+  /* The pixel font's suit symbols are far smaller than its letters, so
+     the suit is drawn as tall as the rank's capitals instead. */
   .table-chat__card svg {
-    width: 1em;
-    height: 1em;
+    width: 0.875em;
+    height: 0.875em;
   }
 
   .table-chat__card .suit-name {
