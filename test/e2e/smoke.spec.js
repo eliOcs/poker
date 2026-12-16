@@ -164,6 +164,18 @@ test.describe("Poker Game Smoke Test", () => {
     await expect(chatBubble).toHaveText(chat.value);
     await expect(player1.game.locator(".chat-bubble")).toHaveText(chat.value);
 
+    // The talk reaches everyone's table chat, the spectator's too, who
+    // reads it but cannot talk.
+    for (const reader of [player1, player3]) {
+      await reader.withTableChat(async (log) => {
+        await expect(log).toContainText(/Player 2:\s+😎/);
+        await expect(log).toContainText(`Player 2: ${chat.value}`);
+      });
+    }
+    await player3.withTableChat((log) =>
+      expect(log.getByRole("textbox", { name: "Message" })).toHaveCount(0),
+    );
+
     await player1.act("call");
     await player2.act("check");
 
@@ -237,6 +249,13 @@ test.describe("Poker Game Smoke Test", () => {
     // Wait for all-in runout to complete (5 board cards)
     await expect(boardCards).toHaveCount(5);
 
+    // The showdown reaches the table chat: both hands, then the winner's.
+    await player1.withTableChat(async (log) => {
+      await expect(log).toContainText(/Player 1:\s+shows/);
+      await expect(log).toContainText(/Player 2:\s+shows/);
+      await expect(log).toContainText(/wins \$[\d.]+ with /);
+    });
+
     // === DISCONNECT / CALL CLOCK / RECONNECT ===
     await expect(boardCards).toHaveCount(0);
 
@@ -305,6 +324,13 @@ test.describe("Poker Game Smoke Test", () => {
 
     // P3 sees they are sitting out (sat out automatically when disconnected)
     expect(await player3.isSittingOut()).toBeTruthy();
+
+    // The new page gets the table chat as it stood, with the fold the clock
+    // made for P3 while away.
+    await player3.withTableChat(async (log) => {
+      await expect(log).toContainText(/Hand #4\b/);
+      await expect(log).toContainText(/Player 3:\s+folds/);
+    });
 
     // P3 sits in while the hand is in progress
     await player3.sitIn();
