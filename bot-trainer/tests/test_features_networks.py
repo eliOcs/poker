@@ -6,6 +6,7 @@ import numpy as np
 import pytest
 import torch
 
+from deepcfr.cli import main as cli_main
 from deepcfr.features import (
     NLHE_FEATURE_DIM,
     V6_EXTRA_OFFSET,
@@ -387,3 +388,55 @@ def test_dealt_table_size_feature_distinguishes_heads_up_from_folded_six_max() -
     assert encode_state(six_max)[V6_EXTRA_OFFSET + 5] == pytest.approx(0.0)
     assert encode_state(four_handed)[V6_EXTRA_OFFSET + 5] == pytest.approx(0.5)
     assert encode_state(heads_up)[V6_EXTRA_OFFSET + 5] == pytest.approx(1.0)
+
+
+def test_expand_checkpoint_zero_pads_trailing_feature_without_altering_outputs(
+    tmp_path: Path,
+) -> None:
+    torch.manual_seed(0)
+    old_dim = NLHE_FEATURE_DIM - 1
+    old_net = NLHEDeepCFRNet(old_dim, NUM_ACTIONS, hidden_dim=16, card_embed_dim=4, num_blocks=1)
+    src, dst = tmp_path / "old.pt", tmp_path / "new.pt"
+    save_checkpoint(
+        src, strategy_net=old_net, advantage_net=old_net, config=NLHETrainConfig(), iteration=9
+    )
+    orig_bytes = src.read_bytes()
+
+    cli_main(["expand-checkpoint", "--checkpoint", str(src), "--out", str(dst)])
+    assert src.read_bytes() == orig_bytes
+
+    strat, meta = load_policy(dst, device="cpu", mode="strategy")
+    adv, _ = load_policy(dst, device="cpu", mode="advantage")
+    assert meta.feature_dim == NLHE_FEATURE_DIM and meta.iteration == 9
+    assert float(strat.model.bet_fc1.weight[:, -1].detach().abs().max()) == 0.0
+    assert float(adv.model.bet_fc1.weight[:, -1].detach().abs().max()) == 0.0
+
+    holes = [(CardId(2 * s), CardId(2 * s + 1)) for s in range(6)]
+    board = (CardId(12), CardId(13), CardId(14), CardId(15), CardId(16))
+    hu = deal_hand(button=0, stacks=[10_000, 0, 10_000, 0, 0, 0], hole=holes, board=board)
+    feat = encode_state(hu)
+    with torch.no_grad():
+        old_logits = old_net(torch.from_numpy(feat[:old_dim])[None, :])
+        new_logits = strat.model(torch.from_numpy(feat)[None, :])
+    torch.testing.assert_close(new_logits, old_logits)
+
+    with pytest.raises(ValueError, match="separate output"):
+        cli_main(["expand-checkpoint", "--checkpoint", str(src), "--out", str(src)])
+    with pytest.raises(ValueError, match="cannot be expanded"):
+        cli_main(["expand-checkpoint", "--checkpoint", str(dst), "--out", str(tmp_path / "x.pt")])
+
+    base = torch.load(src, map_location="cpu", weights_only=True)
+    bad_sd = {**base["strategy_state_dict"], "bet_fc1.weight": torch.zeros((16, 1))}
+    for idx, (payload, pattern) in enumerate(
+        [
+            ([], "arch metadata"),
+            ({**base, "advantage_state_dict": None}, "missing advantage_state_dict"),
+            ({**base, "strategy_state_dict": bad_sd}, "bet_fc1.weight width"),
+        ]
+    ):
+        bad = tmp_path / f"exp_bad_{idx}.pt"
+        torch.save(payload, bad)
+        with pytest.raises(ValueError, match=pattern):
+            cli_main(
+                ["expand-checkpoint", "--checkpoint", str(bad), "--out", str(tmp_path / "o.pt")]
+            )

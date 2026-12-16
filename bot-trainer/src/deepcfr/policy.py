@@ -175,3 +175,38 @@ def policy_from_checkpoint(
         num_blocks=num_blocks,
     )
     return DeepCFRPolicy(net, mode=mode, device=device), meta
+
+
+def _pad_bet_input(state_dict: dict[str, object], old_dim: int, pad_cols: int) -> dict[str, object]:
+    weight = state_dict.get("bet_fc1.weight")
+    if not isinstance(weight, torch.Tensor) or weight.ndim != 2 or weight.shape[1] != old_dim - 7:
+        raise ValueError(f"checkpoint bet_fc1.weight width does not match feature_dim {old_dim}")
+    zeros = torch.zeros((weight.shape[0], pad_cols), dtype=weight.dtype)
+    return {**state_dict, "bet_fc1.weight": torch.cat([weight, zeros], dim=1)}
+
+
+def expand_checkpoint_features(src: str | Path, dst: str | Path) -> tuple[int, int]:
+    """Zero-pad bet_fc1.weight columns so an older checkpoint matches NLHE_FEATURE_DIM."""
+    src_path, dst_path = Path(src), Path(dst)
+    if src_path.resolve() == dst_path.resolve():
+        raise ValueError("expand-checkpoint requires a separate output checkpoint")
+    ckpt = torch.load(src_path, map_location="cpu", weights_only=True)
+    if not isinstance(ckpt, dict) or not isinstance(ckpt.get("arch"), dict):
+        raise ValueError("checkpoint must be a mapping with arch metadata")
+    arch = dict(ckpt["arch"])
+    old_dim = _require_pos_int(arch, "feature_dim")
+    if old_dim >= NLHE_FEATURE_DIM:
+        raise ValueError(
+            f"checkpoint feature_dim {old_dim} cannot be expanded to {NLHE_FEATURE_DIM}"
+        )
+    pad_cols = NLHE_FEATURE_DIM - old_dim
+    upgraded = {**ckpt, "arch": {**arch, "feature_dim": NLHE_FEATURE_DIM}}
+    for key in ("strategy_state_dict", "advantage_state_dict"):
+        sd = ckpt.get(key)
+        if not isinstance(sd, dict):
+            raise ValueError(f"checkpoint is missing {key}")
+        upgraded[key] = _pad_bet_input(sd, old_dim, pad_cols)
+    policy_from_checkpoint(upgraded, device="cpu", mode="strategy")
+    policy_from_checkpoint(upgraded, device="cpu", mode="advantage")
+    atomic_torch_save(upgraded, dst_path)
+    return old_dim, NLHE_FEATURE_DIM

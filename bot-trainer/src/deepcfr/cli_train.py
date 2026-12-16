@@ -28,6 +28,7 @@ from deepcfr.nlhe_train_config import (
     TraversalBackend,
     WarmStartCheckpoint,
 )
+from deepcfr.policy import expand_checkpoint_features
 from deepcfr.refine import EquilibriumConfig, Refinement, refine_strategy, run_equilibrium
 from deepcfr.train_state import TRAIN_STATE_FILENAME, IterLogDict, TrainSummaryDict
 from deepcfr.trainer_nlhe import (
@@ -368,6 +369,11 @@ def _cmd_equilibrium(args: argparse.Namespace) -> None:
     print(f"Equilibrium blueprint saved to {latest}")
 
 
+def _cmd_expand_checkpoint(args: argparse.Namespace) -> None:
+    old_dim, new_dim = expand_checkpoint_features(args.checkpoint, args.out)
+    print(f"Expanded {args.checkpoint} ({old_dim} -> {new_dim} features) -> {args.out}")
+
+
 def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -> None:
     refine.add_argument("--checkpoint", type=Path, required=True)
     refine.add_argument("--out", type=Path, required=True)
@@ -433,3 +439,9 @@ def configure_equilibrium_parser(eq: argparse.ArgumentParser, default_dev: str) 
     eq.add_argument("--seed", type=non_negative_int, default=51_000)
     eq.add_argument("--device", type=parse_torch_device, default=default_dev)
     eq.set_defaults(func=_cmd_equilibrium)
+
+
+def configure_expand_parser(expand: argparse.ArgumentParser) -> None:
+    expand.add_argument("--checkpoint", type=Path, required=True)
+    expand.add_argument("--out", type=Path, required=True)
+    expand.set_defaults(func=_cmd_expand_checkpoint)

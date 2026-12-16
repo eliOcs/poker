@@ -25,6 +25,7 @@ from deepcfr.cli_args import (
 )
 from deepcfr.cli_train import (
     configure_equilibrium_parser,
+    configure_expand_parser,
     configure_refine_parser,
     configure_train_parser,
 )
@@ -437,6 +438,11 @@ def main(argv: list[str] | None = None) -> None:
         "equilibrium", help="Run iterated Variational KL-MMD PSRO against a growing challenger pool"
     )
     configure_equilibrium_parser(eq, default_dev)
+
+    expand = sub.add_parser(
+        "expand-checkpoint", help="Zero-pad an older checkpoint to the current feature layout"
+    )
+    configure_expand_parser(expand)
 
     p_ev = sub.add_parser(
         "eval", help="Evaluate trained checkpoint vs recreational bots, LBR & Acevedo MPT"
