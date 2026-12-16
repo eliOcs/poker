@@ -115,13 +115,13 @@ extractAgyFindings() {
   ' <"$events" >"$output"
 }
 
-provider=${REVIEW_PROVIDER:-claude}
+provider=${REVIEW_PROVIDER:-codex}
 case "$provider" in
   claude) runReview=reviewWithClaude extractFindings=extractClaudeFindings ;;
   codex) runReview=reviewWithCodex extractFindings=true ;;
   agy) runReview=reviewWithAgy extractFindings=extractAgyFindings ;;
   *)
-    echo "Unknown REVIEW_PROVIDER '$provider': use claude, codex or agy" >&2
+    echo "Unknown REVIEW_PROVIDER '$provider': use codex, claude or agy" >&2
     exit 1
     ;;
 esac
