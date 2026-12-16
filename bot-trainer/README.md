@@ -146,26 +146,39 @@ An 8-round run from the deployed home-game blueprint (export SHA-256 prefix
 attacker winnings across all tested seeds and stack depths on 120,000 paired
 deals without search:
 
-| Benchmark                             | Home-game blueprint | 25% update | 8-round `equilibrium` |
-| ------------------------------------- | ------------------: | ---------: | --------------------: |
-| Fresh `attack` `991523`, 100 BB       |               29.02 |      18.70 |             **10.70** |
-| Fresh `attack` `828791`, 100 BB       |               22.94 |      17.87 |             **10.37** |
-| Fresh `attack` `314159`, 100 BB       |                   — |          — |              **8.58** |
-| Fresh `attack` `991523`, 20–200 BB    |               18.89 |      12.23 |              **6.53** |
-| Fresh `attack` `828791`, 20–200 BB    |               16.48 |      11.80 |              **5.81** |
-| Fresh `attack` `314159`, 20–200 BB    |                   — |          — |              **5.17** |
-| Legacy `response` `154529`, 100 BB    |               12.94 |      11.08 |              **2.66** |
-| Legacy `response` `154529`, 20–200 BB |                8.98 |       9.15 |              **1.70** |
+| Benchmark                             | Home-game blueprint | 25% update | 8-round 6-max | 8-round 6-max + HU |
+| ------------------------------------- | ------------------: | ---------: | ------------: | -----------------: |
+| Fresh `attack` `991523`, 100 BB       |               29.02 |      18.70 |         10.70 |           **6.18** |
+| Fresh `attack` `828791`, 100 BB       |               22.94 |      17.87 |         10.37 |           **2.68** |
+| Fresh `attack` `314159`, 100 BB       |                   — |          — |          8.58 |           **7.45** |
+| Fresh `attack` `991523`, 20–200 BB    |               18.89 |      12.23 |          6.53 |           **3.38** |
+| Fresh `attack` `828791`, 20–200 BB    |               16.48 |      11.80 |          5.81 |           **3.09** |
+| Fresh `attack` `314159`, 20–200 BB    |                   — |          — |          5.17 |           **4.10** |
+| Legacy `response` `154529`, 100 BB    |               12.94 |      11.08 |      **2.66** |                  — |
+| Legacy `response` `154529`, 20–200 BB |                8.98 |       9.15 |      **1.70** |                  — |
 
-Head-to-head against the deployed home-game blueprint, the 8-round model won
-**+10.70 ± 1.10 BB/100** at 100 BB and **+8.22 ± 0.91 BB/100** at 20–200 BB
+Head-to-head against the deployed home-game blueprint, the 8-round 6-max model
+won **+10.70 ± 1.10 BB/100** at 100 BB and **+8.22 ± 0.91 BB/100** at 20–200 BB
 without search (120,000 paired deals each), and **+10.51 ± 9.07 BB/100** per
 seat with live Node turn and river search enabled (2,400 paired deals at
 100 BB, 0 timeouts across 16,517 requests). Without any chart supervision,
 Acevedo 100 BB preflop `mean_L1` improved from 0.314 to **0.282**, with
 `BB_VS_BTN_OPEN` participation rising from 34.1% to **41.4%** and
-`BB_VS_LJ_OPEN` from 14.4% to **21.4%**. Test fresh attackers against the
-search-enabled strategy and reserve unseen deals before any production rollout.
+`BB_VS_LJ_OPEN` from 14.4% to **21.4%**.
+
+Adding the `dealt_players` table-size feature (zero-padded via
+`deepcfr expand-checkpoint` when warm-starting older checkpoints) and running
+per-format `equilibrium` (`--hu-attack-traversals` and `--hu-defend-traversals`)
+trains separate 6-max and heads-up challenger leagues with independent opponent
+pools and a warmed-up HU KL anchor (`--hu-kl-warmup`). In an 8-round run
+(export SHA-256 prefix `8e55af1b`), wide-range HU postflop play transferred into
+6-max, cutting mean held-out 6-max attacker winnings across all three seeds from
+9.60 to **5.44 BB/100** at 100 BB and 5.72 to **3.52 BB/100** at 20–200 BB
+while staying even in 6-max H2H vs pure 6-max (−0.24 ± 1.38 / −0.70 ± 1.12) and
+winning **+43.49 ± 3.84 BB/100** (100 BB) in heads-up vs the deployed model
+(reducing fresh HU attacker `777001` from 572.02 to **96.16 BB/100**). Test
+fresh attackers against the search-enabled strategy and reserve unseen deals
+before any production rollout.
 
 ### Exporting a Blueprint
 
