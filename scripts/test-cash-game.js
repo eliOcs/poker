@@ -84,6 +84,7 @@ async function createBot(browser, origin, index, statePath) {
   const context = await browser.newContext({
     baseURL: origin,
     storageState: existsSync(statePath) ? statePath : undefined,
+    permissions: ["microphone"],
   });
   context.setDefaultTimeout(5000);
   const page = await context.newPage();
@@ -175,6 +176,11 @@ async function main() {
     // Let our signal handlers drain the player queues before closing Chromium.
     handleSIGINT: false,
     handleSIGTERM: false,
+    // A fake microphone, which beeps, for the bots to talk at the table with.
+    args: [
+      "--use-fake-device-for-media-stream",
+      "--use-fake-ui-for-media-stream",
+    ],
   });
   /** @type {PokerPlayer[]} */
   const bots = [];

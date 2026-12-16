@@ -294,6 +294,25 @@ export class PokerPlayerActions extends PokerPlayerBase {
   }
 
   /**
+   * Hold the table chat's mic to talk, from a fake microphone
+   * @param {number} ms - How long to hold it
+   * @param {{timeout?: number}} [options]
+   */
+  async talk(ms, { timeout = 5000 } = {}) {
+    await this.withTableChat(
+      async (chat) => {
+        await chat
+          .getByRole("button", { name: "Hold to talk" })
+          .hover({ timeout });
+        await this.page.mouse.down();
+        await this.page.waitForTimeout(ms);
+        await this.page.mouse.up();
+      },
+      { timeout },
+    );
+  }
+
+  /**
    * Send an emote via the table chat's emote picker
    * @param {string} emoji - The emoji to send
    * @param {{timeout?: number}} [options]

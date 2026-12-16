@@ -187,12 +187,7 @@ test.describe("Poker Game Smoke Test", () => {
         return audio;
       };
     });
-    await player2.withTableChat(async (chat) => {
-      await chat.getByRole("button", { name: "Hold to talk" }).hover();
-      await player2.page.mouse.down();
-      await player2.page.waitForTimeout(1000);
-      await player2.page.mouse.up();
-    });
+    await player2.talk(1000);
     await expect
       .poll(() =>
         player1.page.evaluate(() => /** @type {any} */ (window).heard),

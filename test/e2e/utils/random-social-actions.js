@@ -9,6 +9,8 @@ const MESSAGES = [
   "That was a tough decision!",
   "I came for the cards, stayed for the company.",
 ];
+/** How long a player holds the mic, in milliseconds. */
+const TALK_LENGTHS = [1000, 2000, 3000];
 
 /**
  * @param {import('./poker-player.js').PokerPlayer} player
@@ -26,10 +28,11 @@ export async function takeRandomSocialAction(
 
   const available = [];
   if (await player.hasAction("emote")) available.push("emote");
-  if (await player.hasAction("chat")) available.push("chat");
+  // A player who can chat can talk too, from the browser's fake microphone.
+  if (await player.hasAction("chat")) available.push("talk", "chat");
   if (available.length === 0) return null;
   const action = available[Math.floor(random() * available.length)];
-  const values = action === "emote" ? EMOTES : MESSAGES;
+  const values = { emote: EMOTES, talk: TALK_LENGTHS, chat: MESSAGES }[action];
   const value = values[Math.floor(random() * values.length)];
   await player[action](value, { timeout: 1000 });
   return { action, value };
