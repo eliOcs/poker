@@ -7,6 +7,16 @@ const SLICE_MS = 250;
 const STOP_AT_BYTES = MAX_VOICE_CLIP_BYTES - 16 * 1024;
 
 /**
+ * Most browsers clean up a voice this way by default; asking makes sure each
+ * one that can does, so every player sounds about as clear and as loud.
+ */
+const VOICE_PROCESSING = {
+  noiseSuppression: true,
+  autoGainControl: true,
+  echoCancellation: true,
+};
+
+/**
  * Records the microphone while the player holds the talk button, and sends
  * the table each clip, once it ends, as a game action of its own. The
  * microphone is open only while recording.
@@ -45,7 +55,9 @@ export class VoiceTalk {
 
   /** @param {() => boolean} held - whether the player still holds the button */
   async _record(held) {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: VOICE_PROCESSING,
+    });
     // The first press is often over by the time the player allows the
     // microphone, and what it would record then is no clip at all.
     if (!held()) {

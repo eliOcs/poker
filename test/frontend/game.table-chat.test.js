@@ -250,6 +250,13 @@ describe("phg-game table chat", () => {
         "false",
         false,
       ]);
+      expect(microphone.asked, "a voice cleaned up").to.deep.equal({
+        audio: {
+          noiseSuppression: true,
+          autoGainControl: true,
+          echoCancellation: true,
+        },
+      });
 
       await fire("pointerdown");
       await waitUntil(() => microphone.open);

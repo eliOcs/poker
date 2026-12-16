@@ -13,6 +13,8 @@ export function installFakeMicrophone({ refuse = false } = {}) {
   const microphone = {
     open: false,
     recorders: [],
+    /** @type {MediaStreamConstraints | undefined} what the page asked for */
+    asked: undefined,
     /** @param {number} bytes - as many as the recorder hands over at once */
     say: (bytes) =>
       microphone.recorders.at(-1).ondataavailable({
@@ -26,7 +28,9 @@ export function installFakeMicrophone({ refuse = false } = {}) {
   Object.defineProperty(Navigator.prototype, "mediaDevices", {
     configurable: true,
     get: () => ({
-      async getUserMedia() {
+      /** @param {MediaStreamConstraints} constraints */
+      async getUserMedia(constraints) {
+        microphone.asked = constraints;
         if (refuse) throw new DOMException("denied", "NotAllowedError");
         microphone.open = true;
         return { getTracks: () => [track] };
