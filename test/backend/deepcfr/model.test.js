@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { NLHE_FEATURE_DIM } from "../../../src/backend/deepcfr/features.js";
 import {
   decideRequest,
   loadPolicyModel,
@@ -75,6 +76,15 @@ const CORRUPTED = [
   [
     "another set of actions",
     (dcp) => encoded({ ...dcp, header: { ...dcp.header, numActions: 9 } }),
+    /Unsupported DCP interface/,
+  ],
+  [
+    "an unsupported feature dimension",
+    (dcp) =>
+      encoded({
+        ...dcp,
+        header: { ...dcp.header, featureDim: NLHE_FEATURE_DIM - 2 },
+      }),
     /Unsupported DCP interface/,
   ],
   [
@@ -161,5 +171,23 @@ describe("bot engine policy models", () => {
         }),
       /Non-finite model logit/,
     );
+  });
+
+  it("loads a prior 220-feature blueprint by reading its prefix on heads-up requests", () => {
+    const legacy = load(
+      encoded(syntheticDcp({ featureDim: NLHE_FEATURE_DIM - 1 })),
+    );
+    const result = decideRequest(legacy, {
+      id: 1,
+      button: 0,
+      stacks: [10000, 0, 10000, 0, 0, 0],
+      seat: 0,
+      hole: ["As", "Kd"],
+      board: [],
+      actions: [],
+    });
+
+    assert.equal(legacy.featureDim, NLHE_FEATURE_DIM - 1);
+    assert.ok(result.strategy.length > 0);
   });
 });

@@ -54,7 +54,7 @@ const HISTORY_OFFSET = 94;
 const POSTFLOP_EXTRA_OFFSET = HISTORY_OFFSET + HIST_SLOTS * HIST_FEAT_DIM;
 const POSTFLOP_EXTRA_DIM = 9;
 const V6_EXTRA_OFFSET = POSTFLOP_EXTRA_OFFSET + POSTFLOP_EXTRA_DIM;
-const V6_EXTRA_DIM = 5;
+const V6_EXTRA_DIM = 6;
 export const NLHE_FEATURE_DIM = V6_EXTRA_OFFSET + V6_EXTRA_DIM;
 
 const STRAIGHT_WINDOWS = [
@@ -383,6 +383,8 @@ function writeScalarFeatures(out, state, hero) {
   out[V6_EXTRA_OFFSET + 2] = sixMax;
   out[V6_EXTRA_OFFSET + 3] = Number(isPreflopAggressor(state.aggressors, hero));
   out[V6_EXTRA_OFFSET + 4] = Number(isLastAggressor(state.aggressors, hero));
+  const dealtPlayers = state.initialStacks.filter((stack) => stack > 0).length;
+  out[V6_EXTRA_OFFSET + 5] = (NUM_SEATS - dealtPlayers) / (NUM_SEATS - 2);
 }
 
 /**

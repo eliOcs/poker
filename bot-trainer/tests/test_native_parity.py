@@ -10,6 +10,7 @@ from deepcfr.features import (
     SCALAR_OFFSET,
     SEAT_OFFSET,
     STREET_OFFSET,
+    V6_EXTRA_OFFSET,
 )
 from deepcfr.games.cards import CardId, compute_hand_strength_pct, evaluate_7cards_batch
 from deepcfr.native import (
@@ -556,6 +557,7 @@ def test_heads_up_rollouts_deal_btn_sb_vs_bb_and_match_analytical_payoffs() -> N
         pos = feats[:, POSITION_OFFSET : POSITION_OFFSET + 6].argmax(axis=1)
         seen_pos.update(pos.tolist())
         seen_live.update(np.round(feats[:, SCALAR_OFFSET + 8] * 6).astype(int).tolist())
+        assert np.allclose(feats[:, V6_EXTRA_OFFSET + 5], 1.0)
         on_flop = feats[:, STREET_OFFSET + 1] > 0.5
         flop_order.extend(
             zip(pos[on_flop].tolist(), feats[on_flop, SCALAR_OFFSET + 11].tolist(), strict=True)
@@ -587,7 +589,9 @@ def test_heads_up_rollouts_deal_btn_sb_vs_bb_and_match_analytical_payoffs() -> N
 
     def record_root_live(f: np.ndarray, m: np.ndarray) -> np.ndarray:
         if not root_live:
-            root_live.update(np.round(f[:, SCALAR_OFFSET + 8] * 6).astype(int).tolist())
+            live = np.round(f[:, SCALAR_OFFSET + 8] * 6).astype(int)
+            root_live.update(live.tolist())
+            np.testing.assert_allclose(f[:, V6_EXTRA_OFFSET + 5], (6 - live) / 4.0)
         return _fold_or_check(f, m)
 
     stream_policy_rollouts(

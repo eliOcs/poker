@@ -386,6 +386,11 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
   encode_bet_context(st, deal, hero, table, out);
   encode_equity_features(hole, vis, table.live_opps, out);
   encode_aggressor_flags(st, hero, out);
+  int dealt_players = 0;
+  for (const int32_t stack : deal.initial_stacks) {
+    if (stack > 0) dealt_players++;
+  }
+  out[V6_EXTRA_OFFSET + 5] = static_cast<float>(NUM_SEATS - dealt_players) / static_cast<float>(NUM_SEATS - 2);
   encode_seats(st, hero, out);
   encode_legal_action_features(mask, amounts, out);
   encode_history(st, hero, out);

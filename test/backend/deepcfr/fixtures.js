@@ -35,9 +35,10 @@ function floatCount(tensor) {
  * @param {number} hiddenDim
  * @param {number} cardEmbedDim
  * @param {number} numBlocks
+ * @param {number} featureDim
  * @returns {TensorSpec[]}
  */
-function tensorSpecs(hiddenDim, cardEmbedDim, numBlocks) {
+function tensorSpecs(hiddenDim, cardEmbedDim, numBlocks, featureDim) {
   const cardOut = cardEmbedDim * 2;
   /** @type {TensorSpec[]} */
   const tensors = [
@@ -50,7 +51,7 @@ function tensorSpecs(hiddenDim, cardEmbedDim, numBlocks) {
     { name: "card_branch.fc2.bias", shape: [cardOut] },
     { name: "card_branch.norm.weight", shape: [cardOut] },
     { name: "card_branch.norm.bias", shape: [cardOut] },
-    { name: "bet_fc1.weight", shape: [hiddenDim, NLHE_FEATURE_DIM - 7] },
+    { name: "bet_fc1.weight", shape: [hiddenDim, featureDim - 7] },
     { name: "bet_fc1.bias", shape: [hiddenDim] },
     { name: "bet_fc2.weight", shape: [hiddenDim, hiddenDim] },
     { name: "bet_fc2.bias", shape: [hiddenDim] },
@@ -80,7 +81,7 @@ function tensorSpecs(hiddenDim, cardEmbedDim, numBlocks) {
 
 /**
  * A small policy network in the DCP layout the engine loads.
- * @param {{ hiddenDim?: number, cardEmbedDim?: number, numBlocks?: number, iteration?: number, headBias?: EightBiases }} [opts]
+ * @param {{ hiddenDim?: number, cardEmbedDim?: number, numBlocks?: number, iteration?: number, featureDim?: number, headBias?: EightBiases }} [opts]
  * @returns {Dcp}
  */
 export function syntheticDcp({
@@ -88,16 +89,17 @@ export function syntheticDcp({
   cardEmbedDim = 8,
   numBlocks = 1,
   iteration = 7,
+  featureDim = NLHE_FEATURE_DIM,
   headBias,
 } = {}) {
-  const tensors = tensorSpecs(hiddenDim, cardEmbedDim, numBlocks);
+  const tensors = tensorSpecs(hiddenDim, cardEmbedDim, numBlocks, featureDim);
   const totalFloats = tensors.reduce((sum, t) => sum + floatCount(t), 0);
   return {
     header: {
       formatVersion: 1,
       dtype: "float32",
       iteration,
-      featureDim: NLHE_FEATURE_DIM,
+      featureDim,
       numActions: 8,
       hiddenDim,
       cardEmbedDim,

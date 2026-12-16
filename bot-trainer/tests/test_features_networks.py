@@ -6,7 +6,12 @@ import numpy as np
 import pytest
 import torch
 
-from deepcfr.features import NLHE_FEATURE_DIM, encode_state, encode_states_batch
+from deepcfr.features import (
+    NLHE_FEATURE_DIM,
+    V6_EXTRA_OFFSET,
+    encode_state,
+    encode_states_batch,
+)
 from deepcfr.games.abstraction import (
     ACT_CHECK_CALL,
     ACT_FOLD,
@@ -14,7 +19,8 @@ from deepcfr.games.abstraction import (
     NUM_ACTIONS,
     AbstractActionId,
 )
-from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
+from deepcfr.games.cards import CardId
+from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand, sample_random_hands
 from deepcfr.games.nlhe6max_state import NLHEState
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching, train_network
 from deepcfr.nlhe_train_config import NLHETrainConfig
@@ -368,3 +374,16 @@ def test_encoder_network_and_checkpoint_reject_invalid_inputs(tmp_path: Path) ->
         torch.save(payload, bad_path)
         with pytest.raises(ValueError, match=pattern):
             load_policy(bad_path, device="cpu", mode="strategy")
+
+
+def test_dealt_table_size_feature_distinguishes_heads_up_from_folded_six_max() -> None:
+    holes = [(CardId(2 * s), CardId(2 * s + 1)) for s in range(6)]
+    board = (CardId(12), CardId(13), CardId(14), CardId(15), CardId(16))
+    six_max = deal_hand(button=0, stacks=[10_000] * 6, hole=holes, board=board)
+    for _ in range(4):
+        six_max = apply_abstract_action(six_max, ACT_FOLD)
+    four_handed = deal_hand(button=0, stacks=[10_000] * 4 + [0, 0], hole=holes, board=board)
+    heads_up = deal_hand(button=0, stacks=[10_000, 0, 10_000, 0, 0, 0], hole=holes, board=board)
+    assert encode_state(six_max)[V6_EXTRA_OFFSET + 5] == pytest.approx(0.0)
+    assert encode_state(four_handed)[V6_EXTRA_OFFSET + 5] == pytest.approx(0.5)
+    assert encode_state(heads_up)[V6_EXTRA_OFFSET + 5] == pytest.approx(1.0)

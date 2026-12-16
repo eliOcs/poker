@@ -43,7 +43,7 @@ HISTORY_OFFSET = 94
 POSTFLOP_EXTRA_OFFSET = HISTORY_OFFSET + (HIST_SLOTS * HIST_FEAT_DIM)
 POSTFLOP_EXTRA_DIM = 9
 V6_EXTRA_OFFSET = POSTFLOP_EXTRA_OFFSET + POSTFLOP_EXTRA_DIM
-V6_EXTRA_DIM = 5
+V6_EXTRA_DIM = 6
 NLHE_FEATURE_DIM = V6_EXTRA_OFFSET + V6_EXTRA_DIM
 
 _LOG_SCALE = 5.0
@@ -339,6 +339,8 @@ def encode_state(
         if not isinstance(state.aggressors, NoAggressor) and state.aggressors.last == hero
         else 0.0
     )
+    dealt_players = sum(1 for st in state.initial_stacks if st > 0)
+    out[V6_EXTRA_OFFSET + 5] = (NUM_SEATS - dealt_players) / float(NUM_SEATS - 2)
 
     out[SEAT_OFFSET:LEGAL_ACTION_OFFSET] = _seat_features(state, hero, bb)
     out[LEGAL_ACTION_OFFSET:HISTORY_OFFSET] = _legal_action_features(legal_set, bb)

@@ -42,6 +42,12 @@ import { at } from "./at.js";
 
 const DCP_MAGIC = Buffer.from("DEEPCFR1", "ascii");
 const DCP_FORMAT_VERSION = 1;
+// Keep reading the prior 220-feature layout (missing only the trailing dealt-table-size feature)
+// so deployed blueprints keep loading until a 221-feature blueprint replaces them.
+const SUPPORTED_FEATURE_DIMS = new Set([
+  NLHE_FEATURE_DIM - 1,
+  NLHE_FEATURE_DIM,
+]);
 const FIXED_TENSOR_COUNT = 21;
 const TENSORS_PER_BLOCK = 6;
 const LAYER_NORM_EPS = 1e-5;
@@ -166,7 +172,7 @@ function parseHeader(raw) {
   }
   const featureDim = parseIntField(h.featureDim, "featureDim");
   const numActions = parseIntField(h.numActions, "numActions");
-  if (featureDim !== NLHE_FEATURE_DIM || numActions !== NUM_ACTIONS) {
+  if (!SUPPORTED_FEATURE_DIMS.has(featureDim) || numActions !== NUM_ACTIONS) {
     throw new Error(`Unsupported DCP interface (${featureDim}, ${numActions})`);
   }
   if (!Array.isArray(h.tensors)) throw new Error("Missing DCP tensor table");

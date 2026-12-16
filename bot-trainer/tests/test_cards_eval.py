@@ -88,6 +88,12 @@ def test_three_pairs_uses_third_pair_rank_as_kicker() -> None:
     assert evaluate_hand_5to7(three_pair_j) > evaluate_hand_5to7(three_pair_t)
 
 
+def test_five_card_quads_breaks_ties_by_kicker() -> None:
+    quads_a = [parse_card(s) for s in ["9s", "9h", "9d", "9c", "As"]]
+    quads_k = [parse_card(s) for s in ["9s", "9h", "9d", "9c", "Ks"]]
+    assert evaluate_hand_5to7(quads_a) > evaluate_hand_5to7(quads_k)
+
+
 def test_canonicalization_suit_isomorphism() -> None:
     hole = np.array(
         [

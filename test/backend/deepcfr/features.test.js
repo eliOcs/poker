@@ -10,6 +10,7 @@ const HIGH_CARD = 7;
 const STRAIGHT_DRAW_OUTS = 17;
 const FLUSH_SUIT_BLOCKER = 205;
 const NUT_FLUSH_DRAW = 206;
+const SHORT_HANDED_TABLE = 213;
 
 const BUTTON = 0;
 const BIG_BLIND = 1;
@@ -73,6 +74,36 @@ describe("bot engine features", () => {
       const features = encodeHeadsUp(BIG_BLIND, hole, board);
 
       assert.equal(features[NUT_FLUSH_DRAW], nutDraw);
+    });
+  }
+
+  for (const [label, stacks, seat, actions, expected] of /** @type {const} */ ([
+    ["heads-up", [10000, 10000, 0, 0, 0, 0], BUTTON, [], 1],
+    ["4-handed", [10000, 10000, 10000, 10000, 0, 0], 3, [], 0.5],
+    [
+      "6-max folded to 2 live seats",
+      [10000, 10000, 10000, 10000, 10000, 10000],
+      1,
+      [{ type: "fold" }, { type: "fold" }, { type: "fold" }, { type: "fold" }],
+      0,
+    ],
+  ])) {
+    it(`encodes dealt table size as ${expected} for ${label}`, () => {
+      const { state } = reconstructStateFromRequest({
+        id: 1,
+        button: BUTTON,
+        stacks: [...stacks],
+        seat,
+        hole: ["Ah", "Kd"],
+        board: [],
+        actions: [...actions],
+      });
+      const features = encodeState(
+        state,
+        computeLegalActions(state),
+      ).betFeatures;
+
+      assert.equal(features[SHORT_HANDED_TABLE], expected);
     });
   }
 });
