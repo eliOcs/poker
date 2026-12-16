@@ -30,7 +30,7 @@ export { processGameFlow } from "./game-flow.js";
  * @typedef {import('./seat.js').Seat} Seat
  * @typedef {import('./seat.js').Player} PlayerType
  * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
- * @typedef {{ type: "gameState", gameId: string } | { type: "history", gameId: string, event: "handRecorded", handNumber: number } | { type: "social", gameId: string, action: "chat", seat: SeatIndex, message: string } | { type: "social", gameId: string, action: "emote", seat: SeatIndex, emoji: string } | { type: "handEnded", game: Game, handNumber: number, potResults: import('./showdown.js').PotResult[], historyHand: import('./hand-history/index.js').OHHHand }} BroadcastMessage
+ * @typedef {{ type: "gameState", gameId: string } | { type: "history", gameId: string, event: "handRecorded", handNumber: number } | { type: "social", gameId: string, action: "chat", seat: SeatIndex, message: string } | { type: "social", gameId: string, action: "emote", seat: SeatIndex, emoji: string } | { type: "voice", gameId: string, seat: SeatIndex, speakerId: string, clip: Buffer } | { type: "handEnded", game: Game, handNumber: number, potResults: import('./showdown.js').PotResult[], historyHand: import('./hand-history/index.js').OHHHand }} BroadcastMessage
  * @typedef {(message: BroadcastMessage) => { recipients: number, maxPayloadBytes: number }} BroadcastHandler
  */
 

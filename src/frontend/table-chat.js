@@ -132,6 +132,7 @@ export class TableChat extends LitElement {
       entries: { type: Array },
       canTalk: { type: Boolean },
       displayBigBlind: { type: Number },
+      _talking: { state: true },
     };
   }
 
@@ -146,6 +147,7 @@ export class TableChat extends LitElement {
      */
     this.displayBigBlind = undefined;
     this._followsLog = true;
+    this._talking = false;
   }
 
   get _log() {
@@ -198,6 +200,35 @@ export class TableChat extends LitElement {
     form.reset();
   }
 
+  _startTalking() {
+    this._talking = true;
+    this._dispatch("voice-talk-start");
+  }
+
+  _stopTalking() {
+    this._talking = false;
+    this._dispatch("voice-talk-stop");
+  }
+
+  _renderMic() {
+    return html`<button
+      type="button"
+      class="button table-chat__emote table-chat__mic ${
+        this._talking ? "button--danger" : ""
+      }"
+      aria-label="Hold to talk"
+      aria-pressed=${this._talking}
+      title="Hold to talk"
+      @pointerdown=${this._startTalking}
+      @pointerup=${this._stopTalking}
+      @pointerleave=${this._stopTalking}
+      @pointercancel=${this._stopTalking}
+      @blur=${this._stopTalking}
+    >
+      ${ICONS.mic}
+    </button>`;
+  }
+
   _renderTalk() {
     if (!this.canTalk) return "";
     return html`<form class="table-chat__talk" @submit=${this._send}>
@@ -221,6 +252,7 @@ export class TableChat extends LitElement {
       >
         ${ICONS.emote}
       </button>
+      ${this._renderMic()}
     </form>`;
   }
 

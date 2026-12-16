@@ -10,6 +10,11 @@ import { RateLimitError } from "./rate-limit.js";
 import { sendWebSocketJson } from "./ws-json.js";
 import { ClientMessage, MessageEnvelope } from "./client-message.js";
 
+/** A burst of clips would back up slow listeners until they were dropped. */
+const VOICE_CLIP_INTERVAL_MS = 2_000;
+/** @type {WeakMap<UserType, number>} when each player may send a clip again */
+const nextVoiceClipAt = new WeakMap();
+
 /**
  * @typedef {import('./user.js').User} UserType
  * @typedef {import('./poker/game.js').Game} Game
@@ -156,6 +161,40 @@ function sendActionError(ws, conn, actionId, message) {
 }
 
 /**
+ * Plays a seated player's voice clip to the rest of the table.
+ * @param {Buffer} clip
+ * @param {{ game: Game|undefined, gameId: string|undefined, user: UserType, log: Log, broadcastGameMessage: WebSocketServerParams["broadcastGameMessage"] }} context
+ */
+function dispatchVoiceClip(
+  clip,
+  { game, gameId, user, log, broadcastGameMessage },
+) {
+  log.context.action = { name: "voice", bytes: clip.length };
+  if (!game || !gameId) {
+    throw new Error(
+      "game actions are unavailable on tournament lobby connections",
+    );
+  }
+  if (!PokerGame.hasTableTalk(game)) {
+    throw new Error("this table has no voice chat");
+  }
+  const seat = PokerGame.findPlayerSeatIndex(game, Player.fromUser(user));
+  if (seat === undefined) return;
+  if (Date.now() < (nextVoiceClipAt.get(user) ?? 0)) {
+    throw new Error("wait a moment before talking again");
+  }
+  nextVoiceClipAt.set(user, Date.now() + VOICE_CLIP_INTERVAL_MS);
+
+  log.context.broadcast = broadcastGameMessage({
+    type: "voice",
+    gameId,
+    seat,
+    speakerId: user.id,
+    clip,
+  });
+}
+
+/**
  * Dispatches a WebSocket action and updates the log context accordingly.
  * @param {{
  *   game: Game,
@@ -236,7 +275,7 @@ function dispatchGameAction({
  *   broadcastGameStateMessage: WebSocketServerParams["broadcastGameStateMessage"],
  *   handleManagedTableAction?: WebSocketServerParams["handleManagedTableAction"],
  * }} params
- * @returns {(rawMessage: import("ws").RawData) => void}
+ * @returns {(rawMessage: import("ws").RawData, isBinary: boolean) => void}
  */
 export function createMessageHandler({
   ws,
@@ -251,7 +290,7 @@ export function createMessageHandler({
   broadcastGameStateMessage,
   handleManagedTableAction = () => false,
 }) {
-  return (rawMessage) => {
+  return (rawMessage, isBinary) => {
     const log = createLog("ws_action");
     /** @type {string|undefined} */
     let actionId;
@@ -265,6 +304,18 @@ export function createMessageHandler({
       log.context.rateLimit = actionRateLimiter.check(playerRateLimitKey, {
         source: "ws-action",
       });
+
+      if (isBinary) {
+        const clip = /** @type {Buffer} */ (rawMessage);
+        dispatchVoiceClip(clip, {
+          game,
+          gameId,
+          user,
+          log,
+          broadcastGameMessage,
+        });
+        return;
+      }
 
       const data = JSON.parse(getRawMessageText(rawMessage));
       ({ actionId } = parseMessage(MessageEnvelope, data));

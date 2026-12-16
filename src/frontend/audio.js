@@ -71,6 +71,23 @@ export function playClockSound() {
   playBeep(ctx, 1319, now + 0.24, 0.08, 0.2);
 }
 
+/**
+ * Plays a voice clip another player recorded at the table.
+ * @param {ArrayBuffer} clip
+ */
+export async function playVoiceClip(clip) {
+  const ctx = getContext();
+  if (ctx.state === "suspended" || volume === 0) return;
+
+  const source = ctx.createBufferSource();
+  source.buffer = await ctx.decodeAudioData(clip);
+  const gainNode = ctx.createGain();
+  gainNode.gain.setValueAtTime(volume, ctx.currentTime);
+  source.connect(gainNode);
+  gainNode.connect(ctx.destination);
+  source.start();
+}
+
 export function resume() {
   const ctx = getContext();
   if (ctx.state === "suspended") {

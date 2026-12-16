@@ -30,6 +30,7 @@ import { renderInfoBar } from "./game-info-bar.js";
 import { titleTabAfterTable } from "./table-title.js";
 import { renderActionPanel } from "./game-action-panel.js";
 import { renderTableChat, TableChatController } from "./game-table-chat.js";
+import { VoiceTalk } from "./voice-talk.js";
 
 /** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void }} SeatElement */
 /** @typedef {import("../backend/game-routes.js").UserResponse} User */
@@ -112,6 +113,7 @@ export class Game extends LitElement {
     /** @type {import("../backend/poker/table-log.js").TableLogEntry[]} */
     this.tableLog = [];
     this.tableChat = new TableChatController(this);
+    this.voiceTalk = new VoiceTalk(this);
     /** @type {User | undefined} */
     this.user = undefined;
     this.showRanking = false;

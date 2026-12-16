@@ -1,4 +1,6 @@
-import { fixture, expect, html } from "@open-wc/testing";
+import { fixture, expect, html, oneEvent, waitUntil } from "@open-wc/testing";
+import { installFakeMicrophone } from "./fixtures/microphone.js";
+import { MAX_VOICE_CLIP_BYTES } from "../../src/shared/voice-clip.js";
 import { sendKeys } from "@web/test-runner-commands";
 import {
   createMockGameState,
@@ -207,6 +209,65 @@ describe("phg-game table chat", () => {
 
     expect(chat().querySelectorAll("li")).to.have.length(2);
     expect(input()).to.equal(null);
+    expect(findButton(chat(), "Hold to talk")).to.equal(undefined);
+  });
+
+  describe("holding the mic", () => {
+    let microphone;
+
+    afterEach(() => {
+      microphone.restore();
+    });
+
+    it("records while the mic is held, up to a clip the server takes, and sends it", async () => {
+      microphone = installFakeMicrophone();
+      await renderTable();
+      await click(element, "Open chat");
+      const mic = findButton(chat(), "Hold to talk");
+      const fire = async (type) => {
+        mic.dispatchEvent(new PointerEvent(type));
+        await chat().updateComplete;
+      };
+
+      await fire("pointerdown");
+      await waitUntil(() => microphone.open);
+      const pressed = mic.getAttribute("aria-pressed");
+      const clip = oneEvent(element, "game-action");
+      await fire("pointerup");
+      const sent = [...new Uint8Array((await clip).detail)];
+      await fire("pointerleave");
+
+      const released = mic.getAttribute("aria-pressed");
+      expect([pressed, sent, released, microphone.open]).to.deep.equal([
+        "true",
+        [9, 9],
+        "false",
+        false,
+      ]);
+
+      await fire("pointerdown");
+      await waitUntil(() => microphone.open);
+      const longClip = oneEvent(element, "game-action");
+      while (microphone.recorders[1].state === "recording") {
+        microphone.say(8 * 1024);
+      }
+      const { byteLength } = (await longClip).detail;
+      expect(byteLength).to.be.below(MAX_VOICE_CLIP_BYTES);
+    });
+
+    it("asks for the microphone when the player has denied it", async () => {
+      microphone = installFakeMicrophone({ refuse: true });
+      await renderTable();
+      await click(element, "Open chat");
+      const toast = oneEvent(element, "toast");
+      const mic = findButton(chat(), "Hold to talk");
+      mic.dispatchEvent(new PointerEvent("pointerdown"));
+      mic.dispatchEvent(new PointerEvent("pointerup"));
+
+      expect((await toast).detail.message).to.equal(
+        "Allow the microphone to talk",
+      );
+    });
   });
 
   describe("docked beside the actions", () => {

@@ -65,6 +65,18 @@ export const ICONS = {
       d="M22 24H10v-2h12v2Zm-12-2H8V12h2v10Zm14 0h-2V10h2v12Zm-6-2h-4v-2h4v2Zm-4-2h-2v-2h2v2Zm6 0h-2v-2h2v2ZM6 16H2v-2h4v2Zm-4-2H0V2h2v12Zm12 0h-2v-2h2v2Zm6 0h-2v-2h2v2ZM6 12H4v-2h2v2Zm4-2H6V8h4v2Zm12 0H12V8h10v2ZM6 6H4V4h2v2Zm6 0h-2V4h2v2Zm4 0h-2V2h2v4Zm-2-4H2V0h12v2Z"
     />
   </svg>`,
+  mic: svg`<svg
+    width="1em"
+    height="1em"
+    viewBox="0 0 24 24"
+    fill="currentColor"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <path
+      d="M13 22h-2v-2H8v-2h8v2h-3v2Zm-5-4H6v-2h2v2Zm10 0h-2v-2h2v2ZM6 16H4v-6h2v6Zm8 0h-4v-2h4v2Zm6 0h-2v-6h2v6Zm-10-2H8V4h2v10Zm6 0h-2V4h2v10ZM14 4h-4V2h4v2Z"
+    />
+  </svg>`,
   pencil: svg`<svg
     width="1em"
     height="1em"

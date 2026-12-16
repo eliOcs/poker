@@ -304,8 +304,9 @@ export class MockWebSocket {
     MockWebSocket.instances.push(this);
   }
 
+  /** @param {string | ArrayBuffer} data - bytes are a binary message */
   send(data) {
-    this.sent.push(JSON.parse(data));
+    this.sent.push(typeof data === "string" ? JSON.parse(data) : data);
   }
 
   close() {
@@ -317,6 +318,11 @@ export class MockWebSocket {
     if (this.onmessage) {
       this.onmessage({ data: JSON.stringify(data) });
     }
+  }
+
+  /** @param {Uint8Array} bytes - received as a binary message */
+  simulateBinaryMessage(bytes) {
+    this.onmessage?.({ data: bytes.slice().buffer });
   }
 
   // Helper to simulate an unexpected close (e.g. network drop, mobile suspend)

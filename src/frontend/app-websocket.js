@@ -339,8 +339,14 @@ export function connectToGame(app, path) {
     app.gameConnectionStatus = "connected";
   };
 
+  socket.binaryType = "arraybuffer";
   socket.onmessage = (event) => {
     if (app._socket !== socket) return;
+    if (event.data instanceof ArrayBuffer) {
+      // A voice clip, after a byte that names the speaker's seat.
+      void Audio.playVoiceClip(event.data.slice(1));
+      return;
+    }
     const data = /** @type {ServerMessage} */ (JSON.parse(event.data));
     if ("error" in data) {
       handleActionError(app, data);
@@ -447,10 +453,14 @@ export function disconnectFromGame(app) {
 /**
  * Sends a message to the game via WebSocket
  * @param {App} app
- * @param {import('../backend/client-message.js').ClientMessageInput} message
+ * @param {import('../backend/client-message.js').ClientMessageInput | ArrayBuffer} message - a voice clip goes as bytes
  */
 export function sendToGame(app, message) {
   if (app._socket?.readyState !== WebSocket.OPEN) return;
+  if (message instanceof ArrayBuffer) {
+    app._socket.send(message);
+    return;
+  }
 
   const correlated = !UNCORRELATED_ACTIONS.has(message.action);
   if (correlated && app._pendingGameActionId) {

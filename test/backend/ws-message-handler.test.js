@@ -51,7 +51,9 @@ function createHandlerContext({
     broadcasts,
     game,
     /** @param {string} message - sent as the Buffer ws delivers */
-    handler: (message) => handler(Buffer.from(message)),
+    handler: (message) => handler(Buffer.from(message), false),
+    /** @param {number[]} bytes - sent as a binary message */
+    sendClip: (bytes) => handler(Buffer.from(bytes), true),
     player,
     rateLimitChecks,
     user,
@@ -202,7 +204,7 @@ describe("ws-message-handler", () => {
     assert.deepEqual(ctx.ws.sent, []);
   });
 
-  it("rejects social actions at a bot table, where nobody would read them", () => {
+  it("rejects table talk at a bot table, where nobody would read or hear it", () => {
     const ctx = createHandlerContext({
       game: PokerGame.create({ kind: "bots" }),
     });
@@ -212,6 +214,7 @@ describe("ws-message-handler", () => {
       JSON.stringify({ action: "chat", message: "Hello bots", actionId: "a1" }),
     );
     ctx.handler(JSON.stringify({ action: "emote", emoji: "👋" }));
+    ctx.sendClip([1]);
 
     assert.deepEqual(ctx.broadcasts, []);
     assert.deepEqual(ctx.ws.sent, [
@@ -222,6 +225,7 @@ describe("ws-message-handler", () => {
         error: { message: "this table has no chat or emotes" },
       },
       { error: { message: "this table has no chat or emotes" } },
+      { error: { message: "this table has no voice chat" } },
     ]);
   });
 
@@ -388,9 +392,36 @@ describe("ws-message-handler", () => {
     ]);
   });
 
+  it("plays a seated player's voice clip to the table, one clip at a time", (t) => {
+    t.mock.timers.enable({ apis: ["Date"] });
+    const ctx = createHandlerContext();
+    ctx.game.seats[2] = Seat.occupied(ctx.player, 1_000);
+
+    ctx.sendClip([1, 2, 3]);
+    t.mock.timers.tick(1_999);
+    ctx.sendClip([4]);
+    t.mock.timers.tick(1);
+    ctx.sendClip([5]);
+
+    assert.deepEqual(
+      ctx.broadcasts,
+      [[1, 2, 3], [5]].map((bytes) => ({
+        type: "voice",
+        gameId: ctx.game.id,
+        seat: 2,
+        speakerId: ctx.player.id,
+        clip: Buffer.from(bytes),
+      })),
+    );
+    assert.deepEqual(ctx.ws.sent, [
+      { error: { message: "wait a moment before talking again" } },
+    ]);
+  });
+
   it("ignores table talk and pre-actions from a player without a seat", () => {
     const ctx = createHandlerContext();
 
+    ctx.sendClip([1]);
     ctx.handler(JSON.stringify({ action: "chat", message: "hello" }));
     ctx.handler(JSON.stringify({ action: "clearPreAction" }));
 
@@ -455,17 +486,18 @@ describe("ws-message-handler", () => {
     const ctx = createHandlerContext({ game: null });
 
     ctx.handler(JSON.stringify({ action: "fold", actionId: "a1" }));
+    ctx.sendClip([1]);
 
+    const message =
+      "game actions are unavailable on tournament lobby connections";
     assert.deepEqual(ctx.ws.sent, [
       {
         type: "actionResult",
         actionId: "a1",
         accepted: false,
-        error: {
-          message:
-            "game actions are unavailable on tournament lobby connections",
-        },
+        error: { message },
       },
+      { error: { message } },
     ]);
   });
 

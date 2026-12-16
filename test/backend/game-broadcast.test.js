@@ -4,7 +4,7 @@ import { createGameBroadcaster } from "../../src/backend/game-broadcast.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import * as TableLog from "../../src/backend/poker/table-log.js";
-import { FIRST_SEAT } from "../../src/backend/poker/seat-index.js";
+import { FIRST_SEAT, seatIndex } from "../../src/backend/poker/seat-index.js";
 import { createMttContext, createUser } from "./mtt-test-context.js";
 
 /** @typedef {import("ws").WebSocket & { sent: unknown[], terminated: boolean }} SocketStub */
@@ -17,9 +17,11 @@ function createWs() {
       bufferedAmount: 0,
       sent: [],
       terminated: false,
-      /** @param {string} payload */
+      /** @param {string | Uint8Array} payload - bytes are a binary frame */
       send(payload) {
-        this.sent.push(JSON.parse(payload));
+        this.sent.push(
+          typeof payload === "string" ? JSON.parse(payload) : payload,
+        );
       },
       terminate() {
         this.terminated = true;
@@ -177,6 +179,34 @@ describe("game broadcaster", () => {
         ],
       );
     }
+  });
+
+  it("plays a voice clip to the table but its speaker, who still gets the log", () => {
+    const game = PokerGame.create({ kind: "cash" });
+    game.seats[2] = Seat.occupied({ id: "p1", name: "Alice" }, 1000);
+    const { sockets, broadcaster } = broadcasterFor(
+      {
+        speaker: { userId: "p1", gameId: game.id },
+        listener: { userId: "p2", gameId: game.id },
+      },
+      NO_TOURNAMENTS,
+      new Map([[game.id, game]]),
+    );
+
+    const stats = broadcaster.broadcastGameMessage({
+      type: "voice",
+      gameId: game.id,
+      seat: seatIndex(2),
+      speakerId: "p1",
+      clip: Buffer.from([7, 8]),
+    });
+
+    const logged = { type: "tableLog", entries: [] };
+    assert.equal(stats.recipients, 1);
+    assert.deepEqual(
+      [sockets.speaker?.sent, sockets.listener?.sent],
+      [[logged], [Buffer.from([2, 7, 8]), logged]],
+    );
   });
 
   it("refuses to broadcast the state of a table that is gone", () => {

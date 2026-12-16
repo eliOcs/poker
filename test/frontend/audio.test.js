@@ -10,7 +10,21 @@ class RecordingAudioContext {
     this.currentTime = 10;
     this.destination = {};
     this.oscillators = [];
+    this.clips = [];
     this.resumed = 0;
+  }
+
+  /** @param {ArrayBuffer} clip */
+  async decodeAudioData(clip) {
+    return { bytes: [...new Uint8Array(clip)] };
+  }
+
+  createBufferSource() {
+    const source = {
+      connect: (node) => (source.output = node),
+      start: () => this.clips.push(source),
+    };
+    return source;
   }
 
   resume() {
@@ -69,6 +83,7 @@ describe("audio", () => {
     const context = RecordingAudioContext.instance;
     context.state = "running";
     context.oscillators = [];
+    context.clips = [];
     context.resumed = 0;
     Audio.setVolume(0.5);
   });
@@ -92,13 +107,25 @@ describe("audio", () => {
     ]);
   });
 
-  it("stays silent at zero volume", () => {
+  it("plays a voice clip at the player's volume", async () => {
+    const context = RecordingAudioContext.instance;
+
+    await Audio.playVoiceClip(Uint8Array.of(1, 2).buffer);
+
+    const [{ buffer, output }] = context.clips;
+    expect([buffer.bytes, output.levels]).to.deep.equal([[1, 2], [0.5]]);
+    expect(output.output).to.equal(context.destination);
+  });
+
+  it("stays silent at zero volume", async () => {
     Audio.setVolume(0);
 
     Audio.playTurnSound();
     Audio.playClockSound();
+    await Audio.playVoiceClip(Uint8Array.of(1).buffer);
 
     expect(scheduledSpeakerBeeps()).to.deep.equal([]);
+    expect(RecordingAudioContext.instance.clips).to.deep.equal([]);
   });
 
   it("stays silent until the page may play sound, then resumes", () => {

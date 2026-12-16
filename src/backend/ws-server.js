@@ -13,6 +13,7 @@ import {
   sendInitialGameView,
 } from "./ws-connection.js";
 import { createMessageHandler } from "./ws-message-handler.js";
+import { MAX_VOICE_CLIP_BYTES } from "../shared/voice-clip.js";
 import { startWebSocketHeartbeat } from "./ws-heartbeat.js";
 
 /**
@@ -334,7 +335,10 @@ export function createWebSocketServer(params) {
     broadcastGameStateMessage,
     handleManagedTableAction,
   } = params;
-  const wss = new WebSocketServer({ noServer: true, maxPayload: 4096 });
+  const wss = new WebSocketServer({
+    noServer: true,
+    maxPayload: MAX_VOICE_CLIP_BYTES,
+  });
 
   startWebSocketHeartbeat(wss, {
     onTimeout: createHeartbeatTimeoutLogger(clientConnections),

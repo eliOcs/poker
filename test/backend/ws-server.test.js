@@ -16,6 +16,7 @@ import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
 import { createTestGame, seatView } from "./poker/test-helpers.js";
 import { WS_CLOSE_GAME_NOT_FOUND } from "../../src/shared/ws-close-codes.js";
+import { MAX_VOICE_CLIP_BYTES } from "../../src/shared/voice-clip.js";
 
 /**
  * @param {Partial<import('../../src/backend/ws-server.js').WebSocketServerParams>} overrides
@@ -167,7 +168,7 @@ describe("ws-server", () => {
           headers: { cookie: `phg=${user.id}` },
         });
         await once(ws, "open");
-        ws.send("x".repeat(5_000));
+        ws.send(new Uint8Array(MAX_VOICE_CLIP_BYTES + 1));
         const [code] = await once(ws, "close");
 
         assert.strictEqual(code, 1009);

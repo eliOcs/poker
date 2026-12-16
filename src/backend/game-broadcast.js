@@ -11,16 +11,17 @@ import { deliverTableLog } from "./table-log-delivery.js";
  * @typedef {Extract<BroadcastMessage, { type: "gameState" }>} GameStateBroadcast
  * @typedef {Extract<BroadcastMessage, { type: "social" }>} SocialBroadcast
  * @typedef {Extract<BroadcastMessage, { type: "history" }>} HistoryBroadcast
+ * @typedef {Extract<BroadcastMessage, { type: "voice" }>} VoiceBroadcast
  * @typedef {import('./ws-json.js').ClientConn} ClientConn
  * @typedef {{ recipients: number, maxPayloadBytes: number }} BroadcastStats
  * @typedef {import('./mtt-seating.js').PlayerMovedEvent} PlayerMovedEvent
  * @typedef {import('./ws-json.js').TournamentStateMessage} TournamentStateMessage
  * @typedef {{
  *   gameId: string,
- *   msgType: "gameState"|"history"|"social",
+ *   msgType: "gameState"|"history"|"social"|"voice",
  *   context?: Record<string, unknown>,
- *   buildFrame: (conn: ClientConn) => string | Uint8Array
- * }} BroadcastDispatch
+ *   buildFrame: (conn: ClientConn) => string | Uint8Array | undefined
+ * }} BroadcastDispatch - buildFrame gives undefined for a client sent nothing
  */
 
 /**
@@ -70,14 +71,13 @@ export function createGameBroadcaster(
     let recipients = 0;
     let maxPayloadBytes = 0;
     forEachGameClient(gameId, (ws, conn) => {
-      const { sent, payloadBytes } = sendWebSocketFrame(
-        ws,
-        conn,
-        buildFrame(conn),
-      );
-      if (!sent) return;
-      recipients += 1;
-      maxPayloadBytes = Math.max(maxPayloadBytes, payloadBytes);
+      const frame = buildFrame(conn);
+      if (frame !== undefined) {
+        const { sent, payloadBytes } = sendWebSocketFrame(ws, conn, frame);
+        if (!sent) return;
+        recipients += 1;
+        maxPayloadBytes = Math.max(maxPayloadBytes, payloadBytes);
+      }
       if (game) deliverTableLog(ws, conn, game);
     });
     return { recipients, maxPayloadBytes };
@@ -153,15 +153,33 @@ export function createGameBroadcaster(
     };
   }
 
+  /**
+   * Everyone at the table but the speaker gets a binary frame: the speaker's
+   * seat in its first byte, then the clip as it was recorded.
+   * @param {VoiceBroadcast} message
+   * @returns {BroadcastDispatch}
+   */
+  function broadcastVoiceClip(message) {
+    const { gameId, seat, speakerId, clip } = message;
+    const frame = Buffer.concat([Uint8Array.of(seat), clip]);
+    return {
+      gameId,
+      msgType: "voice",
+      buildFrame: (conn) => (conn.user.id === speakerId ? undefined : frame),
+    };
+  }
+
   /** @type {{
    *   gameState: (message: GameStateBroadcast) => BroadcastDispatch,
    *   social: (message: SocialBroadcast) => BroadcastDispatch,
    *   history: (message: HistoryBroadcast) => BroadcastDispatch,
+   *   voice: (message: VoiceBroadcast) => BroadcastDispatch,
    * }} */
   const handlers = {
     gameState: broadcastGameState,
     social: broadcastSocialAction,
     history: broadcastHistoryUpdate,
+    voice: broadcastVoiceClip,
   };
 
   /**
