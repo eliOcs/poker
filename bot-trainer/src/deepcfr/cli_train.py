@@ -349,6 +349,8 @@ def _cmd_equilibrium(args: argparse.Namespace) -> None:
         defend_traversals=args.defend_traversals,
         hu_attack_traversals=args.hu_attack_traversals,
         hu_defend_traversals=args.hu_defend_traversals,
+        shorthanded_attack_traversals=args.shorthanded_attack_traversals,
+        shorthanded_defend_traversals=args.shorthanded_defend_traversals,
         batch_size=args.batch_size,
         lr=args.lr,
         lr_decay=args.lr_decay,
@@ -356,6 +358,7 @@ def _cmd_equilibrium(args: argparse.Namespace) -> None:
         kl_base=args.kl_base,
         kl_step=args.kl_step,
         hu_kl_warmup=args.hu_kl_warmup,
+        shorthanded_kl_warmup=args.shorthanded_kl_warmup,
         prox_weight=args.prox_weight,
         self_play_floor=args.self_play_floor,
         hu_pct=args.hu_pct,
@@ -441,6 +444,8 @@ def configure_equilibrium_parser(eq: argparse.ArgumentParser, default_dev: str) 
     eq.add_argument("--defend-traversals", type=positive_int, default=4_200_000)
     eq.add_argument("--hu-attack-traversals", type=non_negative_int, default=0)
     eq.add_argument("--hu-defend-traversals", type=non_negative_int, default=0)
+    eq.add_argument("--shorthanded-attack-traversals", type=non_negative_int, default=0)
+    eq.add_argument("--shorthanded-defend-traversals", type=non_negative_int, default=0)
     eq.add_argument("--batch-size", type=positive_int, default=15_000)
     eq.add_argument("--lr", type=positive_float, default=5e-5)
     eq.add_argument("--lr-decay", type=unit_interval_float, default=0.90)
@@ -448,6 +453,7 @@ def configure_equilibrium_parser(eq: argparse.ArgumentParser, default_dev: str) 
     eq.add_argument("--kl-base", type=positive_float, default=0.025)
     eq.add_argument("--kl-step", type=non_negative_float, default=0.003)
     eq.add_argument("--hu-kl-warmup", type=positive_float, default=0.005)
+    eq.add_argument("--shorthanded-kl-warmup", type=positive_float, default=0.005)
     eq.add_argument("--prox-weight", type=non_negative_float, default=0.15)
     eq.add_argument("--self-play-floor", type=unit_interval_float, default=0.35)
     eq.add_argument("--hu-pct", type=percent_int, default=0)

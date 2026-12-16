@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -29,6 +29,8 @@ class EquilibriumConfig:
     defend_traversals: int = 4_200_000
     hu_attack_traversals: int = 0
     hu_defend_traversals: int = 0
+    shorthanded_attack_traversals: int = 0
+    shorthanded_defend_traversals: int = 0
     batch_size: int = 15_000
     lr: float = 5e-5
     lr_decay: float = 0.90
@@ -36,6 +38,7 @@ class EquilibriumConfig:
     kl_base: float = 0.025
     kl_step: float = 0.003
     hu_kl_warmup: float = 0.005
+    shorthanded_kl_warmup: float = 0.005
     prox_weight: float = 0.15
     self_play_floor: float = 0.35
     hu_pct: int = 0
@@ -43,22 +46,76 @@ class EquilibriumConfig:
     seed: int = 51_000
 
 
+@dataclass(frozen=True, slots=True)
+class _ExtraFormat:
+    name: str
+    hu_pct: int
+    shorthanded_pct: int
+    attack_traversals: int
+    defend_traversals: int
+    kl_warmup: float
+    attack_seed_offset: int
+    defend_seed_offset: int
+
+
 def _ignore_round(_round_idx: int, _attack_samples: int, _defend_samples: int) -> None:
     return None
 
 
 def _validate_equilibrium(cfg: EquilibriumConfig) -> None:
-    if (cfg.hu_attack_traversals > 0) != (cfg.hu_defend_traversals > 0):
-        raise ValueError("--hu-attack-traversals and --hu-defend-traversals must be set together")
-    if cfg.hu_defend_traversals > 0 and cfg.hu_pct != 0:
-        raise ValueError("--hu-pct cannot be combined with per-format HU equilibrium")
+    for flag, atk, dfn, pct in (
+        ("hu", cfg.hu_attack_traversals, cfg.hu_defend_traversals, cfg.hu_pct),
+        (
+            "shorthanded",
+            cfg.shorthanded_attack_traversals,
+            cfg.shorthanded_defend_traversals,
+            cfg.shorthanded_pct,
+        ),
+    ):
+        if (atk > 0) != (dfn > 0):
+            raise ValueError(
+                f"--{flag}-attack-traversals and --{flag}-defend-traversals must be set together"
+            )
+        if dfn > 0 and pct != 0:
+            raise ValueError(f"--{flag}-pct cannot be combined with per-format {flag} equilibrium")
 
 
-def _hu_kl_weight(cfg: EquilibriumConfig, round_idx: int, base_kl: float) -> float:
+def _active_extra_formats(cfg: EquilibriumConfig) -> tuple[_ExtraFormat, ...]:
+    extras: list[_ExtraFormat] = []
+    if cfg.shorthanded_defend_traversals > 0:
+        extras.append(
+            _ExtraFormat(
+                name="shorthanded",
+                hu_pct=0,
+                shorthanded_pct=100,
+                attack_traversals=cfg.shorthanded_attack_traversals,
+                defend_traversals=cfg.shorthanded_defend_traversals,
+                kl_warmup=cfg.shorthanded_kl_warmup,
+                attack_seed_offset=40_000,
+                defend_seed_offset=50_000,
+            )
+        )
+    if cfg.hu_defend_traversals > 0:
+        extras.append(
+            _ExtraFormat(
+                name="hu",
+                hu_pct=100,
+                shorthanded_pct=0,
+                attack_traversals=cfg.hu_attack_traversals,
+                defend_traversals=cfg.hu_defend_traversals,
+                kl_warmup=cfg.hu_kl_warmup,
+                attack_seed_offset=20_000,
+                defend_seed_offset=30_000,
+            )
+        )
+    return tuple(extras)
+
+
+def _format_kl_weight(warmup: float, round_idx: int, base_kl: float) -> float:
     if round_idx == 1:
-        return cfg.hu_kl_warmup
+        return warmup
     if round_idx == 2:
-        return 0.5 * (cfg.hu_kl_warmup + base_kl)
+        return 0.5 * (warmup + base_kl)
     return base_kl
 
 
@@ -66,8 +123,8 @@ def _defend_per_format(
     checkpoint: Path,
     out: Path,
     *,
-    cfg_6m: Refinement,
-    cfg_hu: Refinement,
+    primary: Refinement,
+    extras: Sequence[tuple[str, Refinement]],
     device: torch.device,
 ) -> int:
     payload = torch.load(checkpoint, map_location="cpu", weights_only=True)
@@ -75,32 +132,32 @@ def _defend_per_format(
     anchor = policy.model.requires_grad_(False).eval()
     student = copy.deepcopy(anchor).requires_grad_(True).train()
     prev_net = (
-        copy.deepcopy(anchor).requires_grad_(False).eval() if cfg_6m.prox_weight > 0.0 else None
+        copy.deepcopy(anchor).requires_grad_(False).eval() if primary.prox_weight > 0.0 else None
     )
     average = torch.optim.swa_utils.AveragedModel(student)
     use_cuda = device.type == "cuda"
     amp = use_cuda and torch.cuda.is_bf16_supported()
-    optimizer = torch.optim.AdamW(student.parameters(), lr=cfg_6m.lr, fused=use_cuda)
-    rng = torch.Generator(device=device).manual_seed(cfg_6m.seed)
+    optimizer = torch.optim.AdamW(student.parameters(), lr=primary.lr, fused=use_cuda)
+    rng = torch.Generator(device=device).manual_seed(primary.seed)
     predict = make_predictor(device, amp=amp)
 
-    c6 = [
-        load_policy(p, device=device)[0].model.requires_grad_(False).eval()
-        for p in cfg_6m.adversaries
-    ]
-    chu = [
-        load_policy(p, device=device)[0].model.requires_grad_(False).eval()
-        for p in cfg_hu.adversaries
-    ]
-    pool_6m = OpponentPool(
-        student,
-        c6,
-        cfg_6m.self_play_floor,
-        cfg_6m.seed,
-        hu_pct=0,
-        shorthanded_pct=cfg_6m.shorthanded_pct,
-    )
-    pool_hu = OpponentPool(student, chu, cfg_hu.self_play_floor, cfg_hu.seed, hu_pct=100)
+    bs = primary.batch_size
+    pool_specs: list[tuple[str, Refinement, OpponentPool, int]] = []
+    for name, fmt_cfg in (("primary", primary), *extras):
+        challengers = [
+            load_policy(p, device=device)[0].model.requires_grad_(False).eval()
+            for p in fmt_cfg.adversaries
+        ]
+        pool = OpponentPool(
+            student,
+            challengers,
+            fmt_cfg.self_play_floor,
+            fmt_cfg.seed,
+            hu_pct=fmt_cfg.hu_pct,
+            shorthanded_pct=fmt_cfg.shorthanded_pct,
+        )
+        waves = max(1, (fmt_cfg.traversals + bs - 1) // bs)
+        pool_specs.append((name, fmt_cfg, pool, waves))
 
     def run_waves(pool: OpponentPool, fmt_cfg: Refinement, n_waves: int, wave_seed: int) -> int:
         def on_wave(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
@@ -123,31 +180,28 @@ def _defend_per_format(
         )
         return stats["adv_samples"]
 
-    bs = cfg_6m.batch_size
-    w6 = max(1, (cfg_6m.traversals + bs - 1) // bs)
-    whu = max(1, (cfg_hu.traversals + bs - 1) // bs)
-    cycles = min(w6, whu)
-    q6, r6 = divmod(w6, cycles)
-    qhu, rhu = divmod(whu, cycles)
-    samples_6m = samples_hu = wave_idx = 0
+    cycles = min(waves for _, _, _, waves in pool_specs)
+    samples = {name: 0 for name, _, _, _ in pool_specs}
+    wave_offsets = {name: 0 for name, _, _, _ in pool_specs}
     for cyc in range(cycles):
-        n6 = q6 + int(cyc < r6)
-        nhu = qhu + int(cyc < rhu)
-        samples_6m += run_waves(pool_6m, cfg_6m, n6, cfg_6m.seed + 17 * wave_idx)
-        wave_idx += n6
-        samples_hu += run_waves(pool_hu, cfg_hu, nhu, cfg_hu.seed + 17 * cyc)
+        for name, fmt_cfg, pool, waves in pool_specs:
+            q, r = divmod(waves, cycles)
+            n_waves = q + int(cyc < r)
+            samples[name] += run_waves(
+                pool, fmt_cfg, n_waves, fmt_cfg.seed + 17 * wave_offsets[name]
+            )
+            wave_offsets[name] += n_waves
         average.update_parameters(student)
 
+    meta: dict[str, object] = {**asdict(primary), "adv_samples": samples["primary"]}
+    for name, fmt_cfg in extras:
+        meta[f"{name}_adversaries"] = fmt_cfg.adversaries
+        meta[f"{name}_kl_weight"] = fmt_cfg.kl_weight
+        meta[f"{name}_adv_samples"] = samples[name]
     payload["strategy_state_dict"] = dict(average.module.cpu().state_dict())
-    payload["refinement"] = {
-        **asdict(cfg_6m),
-        "hu_adversaries": cfg_hu.adversaries,
-        "hu_kl_weight": cfg_hu.kl_weight,
-        "adv_samples": samples_6m,
-        "hu_adv_samples": samples_hu,
-    }
+    payload["refinement"] = meta
     atomic_torch_save(payload, out)
-    return samples_6m + samples_hu
+    return sum(samples.values())
 
 
 def run_equilibrium(
@@ -163,8 +217,8 @@ def run_equilibrium(
     out_dir.mkdir(parents=True, exist_ok=True)
     current = checkpoint
     challengers: list[str] = []
-    hu_challengers: list[str] = []
-    per_format = cfg.hu_defend_traversals > 0
+    extra_formats = _active_extra_formats(cfg)
+    extra_challengers: dict[str, list[str]] = {fmt.name: [] for fmt in extra_formats}
     for round_idx in range(1, cfg.rounds + 1):
         challenger_path = out_dir / f"challenger_r{round_idx:02d}.pt"
         defender_path = out_dir / f"defender_r{round_idx:02d}.pt"
@@ -201,42 +255,52 @@ def run_equilibrium(
             hu_pct=cfg.hu_pct,
             shorthanded_pct=cfg.shorthanded_pct,
         )
-        if per_format:
-            hu_challenger_path = out_dir / f"hu_challenger_r{round_idx:02d}.pt"
-            attack_samples += refine_strategy(
-                current,
-                hu_challenger_path,
-                Refinement(
-                    traversals=cfg.hu_attack_traversals,
-                    batch_size=cfg.batch_size,
-                    seed=cfg.seed + 20_000 + 100 * round_idx,
-                    lr=cfg.lr,
-                    kl_weight=cfg.attack_kl_weight,
-                    mode="attack",
-                    preflop_weight=1.0,
-                    hu_pct=100,
-                ),
-                device,
-            )
-            hu_challengers.append(str(hu_challenger_path))
-            hu_defend_cfg = Refinement(
-                traversals=cfg.hu_defend_traversals,
-                batch_size=cfg.batch_size,
-                seed=cfg.seed + 30_000 + 100 * round_idx,
-                lr=round_lr,
-                kl_weight=_hu_kl_weight(cfg, round_idx, round_kl),
-                mode="defend",
-                preflop_weight=1.0,
-                adversaries=tuple(hu_challengers),
-                prox_weight=cfg.prox_weight,
-                self_play_floor=cfg.self_play_floor,
-                hu_pct=100,
-            )
+        if extra_formats:
+            extra_defends: list[tuple[str, Refinement]] = []
+            for fmt in extra_formats:
+                fmt_challenger = out_dir / f"{fmt.name}_challenger_r{round_idx:02d}.pt"
+                attack_samples += refine_strategy(
+                    current,
+                    fmt_challenger,
+                    Refinement(
+                        traversals=fmt.attack_traversals,
+                        batch_size=cfg.batch_size,
+                        seed=cfg.seed + fmt.attack_seed_offset + 100 * round_idx,
+                        lr=cfg.lr,
+                        kl_weight=cfg.attack_kl_weight,
+                        mode="attack",
+                        preflop_weight=1.0,
+                        hu_pct=fmt.hu_pct,
+                        shorthanded_pct=fmt.shorthanded_pct,
+                    ),
+                    device,
+                )
+                extra_challengers[fmt.name].append(str(fmt_challenger))
+                extra_defends.append(
+                    (
+                        fmt.name,
+                        Refinement(
+                            traversals=fmt.defend_traversals,
+                            batch_size=cfg.batch_size,
+                            seed=cfg.seed + fmt.defend_seed_offset + 100 * round_idx,
+                            lr=round_lr,
+                            kl_weight=_format_kl_weight(fmt.kl_warmup, round_idx, round_kl),
+                            mode="defend",
+                            preflop_weight=1.0,
+                            adversaries=tuple(extra_challengers[fmt.name]),
+                            prox_weight=cfg.prox_weight,
+                            self_play_floor=cfg.self_play_floor,
+                            hu_pct=fmt.hu_pct,
+                            shorthanded_pct=fmt.shorthanded_pct,
+                        ),
+                    )
+                )
             defend_samples = _defend_per_format(
-                current, defender_path, cfg_6m=defend_cfg, cfg_hu=hu_defend_cfg, device=device
+                current, defender_path, primary=defend_cfg, extras=extra_defends, device=device
             )
         else:
             defend_samples = refine_strategy(current, defender_path, defend_cfg, device)
+        torch.cuda.empty_cache()
         on_round(round_idx, attack_samples, defend_samples)
         current = defender_path
 

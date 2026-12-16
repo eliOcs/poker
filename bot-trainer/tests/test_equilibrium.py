@@ -94,7 +94,7 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
     assert quiet_latest.is_file()
 
 
-def test_per_format_equilibrium_trains_separate_pools_and_warms_up_hu_kl(tmp_path: Path) -> None:
+def test_per_format_equilibrium_trains_separate_pools_and_warms_up_kl(tmp_path: Path) -> None:
     torch.manual_seed(0)
     source = tmp_path / "start.pt"
     net = NLHEDeepCFRNet(
@@ -121,6 +121,10 @@ def test_per_format_equilibrium_trains_separate_pools_and_warms_up_hu_kl(tmp_pat
             "12",
             "--defend-traversals",
             "24",
+            "--shorthanded-attack-traversals",
+            "12",
+            "--shorthanded-defend-traversals",
+            "12",
             "--hu-attack-traversals",
             "12",
             "--hu-defend-traversals",
@@ -131,6 +135,8 @@ def test_per_format_equilibrium_trains_separate_pools_and_warms_up_hu_kl(tmp_pat
             "0.025",
             "--kl-step",
             "0.005",
+            "--shorthanded-kl-warmup",
+            "0.007",
             "--hu-kl-warmup",
             "0.005",
             "--prox-weight",
@@ -148,22 +154,36 @@ def test_per_format_equilibrium_trains_separate_pools_and_warms_up_hu_kl(tmp_pat
     assert metas[0]["hu_kl_weight"] == pytest.approx(0.005)
     assert metas[1]["hu_kl_weight"] == pytest.approx(0.0175)
     assert metas[2]["hu_kl_weight"] == pytest.approx(0.035)
-    assert len(metas[2]["adversaries"]) == 3 and len(metas[2]["hu_adversaries"]) == 3
-    assert metas[2]["adv_samples"] > 0 and metas[2]["hu_adv_samples"] > 0
+    assert metas[0]["shorthanded_kl_weight"] == pytest.approx(0.007)
+    assert metas[1]["shorthanded_kl_weight"] == pytest.approx(0.0185)
+    assert metas[2]["shorthanded_kl_weight"] == pytest.approx(0.035)
+    assert len(metas[2]["adversaries"]) == 3
+    assert len(metas[2]["shorthanded_adversaries"]) == 3
+    assert len(metas[2]["hu_adversaries"]) == 3
+    assert metas[2]["adv_samples"] > 0
+    assert metas[2]["shorthanded_adv_samples"] > 0
+    assert metas[2]["hu_adv_samples"] > 0
     latest, _ = load_policy(out_dir / "latest.pt")
     assert float(latest.model.bet_fc1.weight[:, -1].detach().norm()) > 0.0
 
-    with pytest.raises(ValueError, match="set together"):
-        run_equilibrium(
-            source,
-            tmp_path / "bad1",
-            EquilibriumConfig(hu_attack_traversals=12, hu_defend_traversals=0),
-            torch.device("cpu"),
-        )
-    with pytest.raises(ValueError, match="cannot be combined"):
-        run_equilibrium(
-            source,
-            tmp_path / "bad2",
+    for bad_cfg, msg in (
+        (EquilibriumConfig(hu_attack_traversals=12, hu_defend_traversals=0), "set together"),
+        (
             EquilibriumConfig(hu_attack_traversals=12, hu_defend_traversals=12, hu_pct=25),
-            torch.device("cpu"),
-        )
+            "combined",
+        ),
+        (
+            EquilibriumConfig(shorthanded_attack_traversals=12, shorthanded_defend_traversals=0),
+            "set together",
+        ),
+        (
+            EquilibriumConfig(
+                shorthanded_attack_traversals=12,
+                shorthanded_defend_traversals=12,
+                shorthanded_pct=25,
+            ),
+            "combined",
+        ),
+    ):
+        with pytest.raises(ValueError, match=msg):
+            run_equilibrium(source, tmp_path / "bad", bad_cfg, torch.device("cpu"))
