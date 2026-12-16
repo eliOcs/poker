@@ -17,10 +17,15 @@ export class VoiceTalk {
     this.table = table;
     /** @type {Promise<() => void> | undefined} resolves to what stops it */
     this._recording = undefined;
+    /** @type {object | undefined} the press the player holds the button in */
+    this._press = undefined;
   }
 
   start() {
-    this._recording ??= this._record().catch(() => {
+    if (this._recording) return;
+    const press = {};
+    this._press = press;
+    this._recording = this._record(() => this._press === press).catch(() => {
       const toast = {
         message: "Allow the microphone to talk",
         variant: "error",
@@ -35,10 +40,18 @@ export class VoiceTalk {
       stopRecording();
     });
     this._recording = undefined;
+    this._press = undefined;
   }
 
-  async _record() {
+  /** @param {() => boolean} held - whether the player still holds the button */
+  async _record(held) {
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    // The first press is often over by the time the player allows the
+    // microphone, and what it would record then is no clip at all.
+    if (!held()) {
+      for (const track of stream.getTracks()) track.stop();
+      return () => {};
+    }
     const recorder = new MediaRecorder(stream, {
       audioBitsPerSecond: AUDIO_BITS_PER_SECOND,
     });

@@ -261,6 +261,22 @@ describe("phg-game table chat", () => {
       expect(byteLength).to.be.below(MAX_VOICE_CLIP_BYTES);
     });
 
+    it("sends nothing when let go before the microphone opens", async () => {
+      microphone = installFakeMicrophone();
+      await renderTable();
+      await click(element, "Open chat");
+      const mic = findButton(chat(), "Hold to talk");
+      mic.dispatchEvent(new PointerEvent("pointerdown"));
+      mic.dispatchEvent(new PointerEvent("pointerup"));
+      await new Promise((resolve) => setTimeout(resolve, 50));
+
+      expect([sent, microphone.recorders, microphone.open]).to.deep.equal([
+        [],
+        [],
+        false,
+      ]);
+    });
+
     it("asks for the microphone when the player has denied it", async () => {
       microphone = installFakeMicrophone({ refuse: true });
       await renderTable();
