@@ -19,6 +19,7 @@ from deepcfr.cli_args import (
     stack_bb_float,
     unit_interval_float,
 )
+from deepcfr.equilibrium import EquilibriumConfig, run_equilibrium
 from deepcfr.nlhe_train_config import (
     ExactStateResume,
     NativeTraversal,
@@ -29,7 +30,7 @@ from deepcfr.nlhe_train_config import (
     WarmStartCheckpoint,
 )
 from deepcfr.policy import expand_checkpoint_features
-from deepcfr.refine import EquilibriumConfig, Refinement, refine_strategy, run_equilibrium
+from deepcfr.refine import Refinement, refine_strategy
 from deepcfr.train_state import TRAIN_STATE_FILENAME, IterLogDict, TrainSummaryDict
 from deepcfr.trainer_nlhe import (
     DistilledCheckpoints,

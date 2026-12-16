@@ -1,0 +1,246 @@
+"""Iterated Variational KL-MMD PSRO equilibrium training."""
+
+from __future__ import annotations
+
+import copy
+from collections.abc import Callable
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from deepcfr.native import stream_policy_rollouts
+from deepcfr.policy import load_policy, policy_from_checkpoint
+from deepcfr.refine import (
+    OpponentPool,
+    Refinement,
+    apply_wave_update,
+    make_predictor,
+    refine_strategy,
+)
+from deepcfr.train_state import atomic_torch_save
+
+
+@dataclass(frozen=True, slots=True)
+class EquilibriumConfig:
+    rounds: int = 6
+    attack_traversals: int = 2_400_000
+    defend_traversals: int = 4_200_000
+    hu_attack_traversals: int = 0
+    hu_defend_traversals: int = 0
+    batch_size: int = 15_000
+    lr: float = 5e-5
+    lr_decay: float = 0.90
+    attack_kl_weight: float = 0.009
+    kl_base: float = 0.025
+    kl_step: float = 0.003
+    hu_kl_warmup: float = 0.005
+    prox_weight: float = 0.15
+    self_play_floor: float = 0.35
+    hu_pct: int = 0
+    shorthanded_pct: int = 0
+    seed: int = 51_000
+
+
+def _ignore_round(_round_idx: int, _attack_samples: int, _defend_samples: int) -> None:
+    return None
+
+
+def _validate_equilibrium(cfg: EquilibriumConfig) -> None:
+    if (cfg.hu_attack_traversals > 0) != (cfg.hu_defend_traversals > 0):
+        raise ValueError("--hu-attack-traversals and --hu-defend-traversals must be set together")
+    if cfg.hu_defend_traversals > 0 and cfg.hu_pct != 0:
+        raise ValueError("--hu-pct cannot be combined with per-format HU equilibrium")
+
+
+def _hu_kl_weight(cfg: EquilibriumConfig, round_idx: int, base_kl: float) -> float:
+    if round_idx == 1:
+        return cfg.hu_kl_warmup
+    if round_idx == 2:
+        return 0.5 * (cfg.hu_kl_warmup + base_kl)
+    return base_kl
+
+
+def _defend_per_format(
+    checkpoint: Path,
+    out: Path,
+    *,
+    cfg_6m: Refinement,
+    cfg_hu: Refinement,
+    device: torch.device,
+) -> int:
+    payload = torch.load(checkpoint, map_location="cpu", weights_only=True)
+    policy, _ = policy_from_checkpoint(payload, device=device, mode="strategy")
+    anchor = policy.model.requires_grad_(False).eval()
+    student = copy.deepcopy(anchor).requires_grad_(True).train()
+    prev_net = (
+        copy.deepcopy(anchor).requires_grad_(False).eval() if cfg_6m.prox_weight > 0.0 else None
+    )
+    average = torch.optim.swa_utils.AveragedModel(student)
+    use_cuda = device.type == "cuda"
+    amp = use_cuda and torch.cuda.is_bf16_supported()
+    optimizer = torch.optim.AdamW(student.parameters(), lr=cfg_6m.lr, fused=use_cuda)
+    rng = torch.Generator(device=device).manual_seed(cfg_6m.seed)
+    predict = make_predictor(device, amp=amp)
+
+    c6 = [
+        load_policy(p, device=device)[0].model.requires_grad_(False).eval()
+        for p in cfg_6m.adversaries
+    ]
+    chu = [
+        load_policy(p, device=device)[0].model.requires_grad_(False).eval()
+        for p in cfg_hu.adversaries
+    ]
+    pool_6m = OpponentPool(
+        student,
+        c6,
+        cfg_6m.self_play_floor,
+        cfg_6m.seed,
+        hu_pct=0,
+        shorthanded_pct=cfg_6m.shorthanded_pct,
+    )
+    pool_hu = OpponentPool(student, chu, cfg_hu.self_play_floor, cfg_hu.seed, hu_pct=100)
+
+    def run_waves(pool: OpponentPool, fmt_cfg: Refinement, n_waves: int, wave_seed: int) -> int:
+        def on_wave(wave: tuple[np.ndarray, np.ndarray, np.ndarray]) -> None:
+            apply_wave_update(
+                wave, student, anchor, prev_net, optimizer, None, fmt_cfg, device, rng, amp=amp
+            )
+            pool.select_next()
+
+        stats = stream_policy_rollouts(
+            lambda f, m: predict(student, f, m),
+            on_wave,
+            num_traversals=n_waves * fmt_cfg.batch_size,
+            batch_size=fmt_cfg.batch_size,
+            seed=wave_seed,
+            hu_pct=fmt_cfg.hu_pct,
+            shorthanded_pct=fmt_cfg.shorthanded_pct,
+            frozen=lambda f, m: predict(pool.current_model(), f, m),
+            single_opponent=True,
+            on_wave_ev=pool.record_wave_ev,
+        )
+        return stats["adv_samples"]
+
+    bs = cfg_6m.batch_size
+    w6 = max(1, (cfg_6m.traversals + bs - 1) // bs)
+    whu = max(1, (cfg_hu.traversals + bs - 1) // bs)
+    cycles = min(w6, whu)
+    q6, r6 = divmod(w6, cycles)
+    qhu, rhu = divmod(whu, cycles)
+    samples_6m = samples_hu = wave_idx = 0
+    for cyc in range(cycles):
+        n6 = q6 + int(cyc < r6)
+        nhu = qhu + int(cyc < rhu)
+        samples_6m += run_waves(pool_6m, cfg_6m, n6, cfg_6m.seed + 17 * wave_idx)
+        wave_idx += n6
+        samples_hu += run_waves(pool_hu, cfg_hu, nhu, cfg_hu.seed + 17 * cyc)
+        average.update_parameters(student)
+
+    payload["strategy_state_dict"] = dict(average.module.cpu().state_dict())
+    payload["refinement"] = {
+        **asdict(cfg_6m),
+        "hu_adversaries": cfg_hu.adversaries,
+        "hu_kl_weight": cfg_hu.kl_weight,
+        "adv_samples": samples_6m,
+        "hu_adv_samples": samples_hu,
+    }
+    atomic_torch_save(payload, out)
+    return samples_6m + samples_hu
+
+
+def run_equilibrium(
+    checkpoint: Path,
+    out_dir: Path,
+    cfg: EquilibriumConfig,
+    device: torch.device,
+    *,
+    on_round: Callable[[int, int, int], None] = _ignore_round,
+) -> Path:
+    """Iterated Variational KL-MMD PSRO against a growing league of full-hand challengers."""
+    _validate_equilibrium(cfg)
+    out_dir.mkdir(parents=True, exist_ok=True)
+    current = checkpoint
+    challengers: list[str] = []
+    hu_challengers: list[str] = []
+    per_format = cfg.hu_defend_traversals > 0
+    for round_idx in range(1, cfg.rounds + 1):
+        challenger_path = out_dir / f"challenger_r{round_idx:02d}.pt"
+        defender_path = out_dir / f"defender_r{round_idx:02d}.pt"
+        attack_samples = refine_strategy(
+            current,
+            challenger_path,
+            Refinement(
+                traversals=cfg.attack_traversals,
+                batch_size=cfg.batch_size,
+                seed=cfg.seed + 100 * round_idx,
+                lr=cfg.lr,
+                kl_weight=cfg.attack_kl_weight,
+                mode="attack",
+                preflop_weight=1.0,
+                hu_pct=cfg.hu_pct,
+                shorthanded_pct=cfg.shorthanded_pct,
+            ),
+            device,
+        )
+        challengers.append(str(challenger_path))
+        round_lr = cfg.lr * (cfg.lr_decay ** (round_idx - 1))
+        round_kl = cfg.kl_base + cfg.kl_step * (round_idx - 1)
+        defend_cfg = Refinement(
+            traversals=cfg.defend_traversals,
+            batch_size=cfg.batch_size,
+            seed=cfg.seed + 10_000 + 100 * round_idx,
+            lr=round_lr,
+            kl_weight=round_kl,
+            mode="defend",
+            preflop_weight=1.0,
+            adversaries=tuple(challengers),
+            prox_weight=cfg.prox_weight,
+            self_play_floor=cfg.self_play_floor,
+            hu_pct=cfg.hu_pct,
+            shorthanded_pct=cfg.shorthanded_pct,
+        )
+        if per_format:
+            hu_challenger_path = out_dir / f"hu_challenger_r{round_idx:02d}.pt"
+            attack_samples += refine_strategy(
+                current,
+                hu_challenger_path,
+                Refinement(
+                    traversals=cfg.hu_attack_traversals,
+                    batch_size=cfg.batch_size,
+                    seed=cfg.seed + 20_000 + 100 * round_idx,
+                    lr=cfg.lr,
+                    kl_weight=cfg.attack_kl_weight,
+                    mode="attack",
+                    preflop_weight=1.0,
+                    hu_pct=100,
+                ),
+                device,
+            )
+            hu_challengers.append(str(hu_challenger_path))
+            hu_defend_cfg = Refinement(
+                traversals=cfg.hu_defend_traversals,
+                batch_size=cfg.batch_size,
+                seed=cfg.seed + 30_000 + 100 * round_idx,
+                lr=round_lr,
+                kl_weight=_hu_kl_weight(cfg, round_idx, round_kl),
+                mode="defend",
+                preflop_weight=1.0,
+                adversaries=tuple(hu_challengers),
+                prox_weight=cfg.prox_weight,
+                self_play_floor=cfg.self_play_floor,
+                hu_pct=100,
+            )
+            defend_samples = _defend_per_format(
+                current, defender_path, cfg_6m=defend_cfg, cfg_hu=hu_defend_cfg, device=device
+            )
+        else:
+            defend_samples = refine_strategy(current, defender_path, defend_cfg, device)
+        on_round(round_idx, attack_samples, defend_samples)
+        current = defender_path
+
+    latest = out_dir / "latest.pt"
+    payload = torch.load(current, map_location="cpu", weights_only=True)
+    atomic_torch_save(payload, latest)
+    return latest
