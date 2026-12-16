@@ -225,6 +225,9 @@ export class TableChat extends LitElement {
       @pointerleave=${this._stopTalking}
       @pointercancel=${this._stopTalking}
       @blur=${this._stopTalking}
+      @contextmenu=${(/** @type {Event} */ event) => {
+        event.preventDefault();
+      }}
     >
       ${ICONS.mic}
     </button>`;

@@ -229,6 +229,12 @@ describe("phg-game table chat", () => {
         await chat().updateComplete;
       };
 
+      const menu = new Event("contextmenu", { cancelable: true });
+      mic.dispatchEvent(menu);
+      expect(menu.defaultPrevented, "a long press calls up no menu").to.equal(
+        true,
+      );
+
       await fire("pointerdown");
       await waitUntil(() => microphone.open);
       const pressed = mic.getAttribute("aria-pressed");
