@@ -71,24 +71,22 @@ _WAVE_CB_TYPE = ctypes.CFUNCTYPE(
 _SampleTriplet = tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
-_NATIVE_SOURCES = tuple(
-    _DIR / name
-    for name in (
-        "deal.cpp",
-        "fast_trav.cpp",
-        "features.cpp",
-        "hand_eval.cpp",
-        "hand_rules.cpp",
-        "deal.hpp",
-        "features.hpp",
-        "hand_eval.hpp",
-        "hand_rules.hpp",
-        "hand_state.hpp",
-        "poker.hpp",
-        "rng.hpp",
-        "traversal.hpp",
-    )
-)
+_NATIVE_SOURCE_NAMES = [
+    "deal.cpp",
+    "fast_trav.cpp",
+    "features.cpp",
+    "hand_eval.cpp",
+    "hand_rules.cpp",
+    "deal.hpp",
+    "features.hpp",
+    "hand_eval.hpp",
+    "hand_rules.hpp",
+    "hand_state.hpp",
+    "poker.hpp",
+    "rng.hpp",
+    "traversal.hpp",
+]
+_NATIVE_SOURCES = tuple(_DIR / name for name in _NATIVE_SOURCE_NAMES)
 
 
 def _library_is_stale(library: Path, sources: Sequence[Path]) -> bool:
@@ -102,11 +100,8 @@ def build_native(force: bool = False) -> Path:
     cmd = [
         "g++",
         *_BUILD.compiler_flags,
-        "-fopenmp",
-        "-shared",
-        "-fPIC",
-        "-std=c++17",
-        *(str(path) for path in _NATIVE_SOURCES if path.suffix == ".cpp"),
+        *["-fopenmp", "-shared", "-fPIC", "-std=c++17"],
+        *(str(p) for p in _NATIVE_SOURCES if p.suffix == ".cpp"),
         "-o",
         str(_LIB_PATH),
     ]
@@ -126,6 +121,7 @@ class _TraversalParams(ctypes.Structure):
         ("turn_chance_branches", ctypes.c_int32),
         ("open_limp_pct", ctypes.c_int32),
         ("sizing_jitter_pct", ctypes.c_int32),
+        ("hu_pct", ctypes.c_int32),
         ("seed", ctypes.c_uint64),
         ("on_policy", ctypes.c_int32),
         ("single_opponent", ctypes.c_int32),
@@ -231,16 +227,8 @@ def hand_strength_pct_native(hole: tuple[CardId, CardId], vis_board: Sequence[Ca
         raise ValueError("card IDs must be in range 0..51")
     if len({c0, c1, *board_ints}) != 2 + vis:
         raise ValueError("hole and board cards must be distinct")
-    lib = get_native_lib()
-    b_arr = np.ascontiguousarray(board_ints, dtype=np.int32)
-    return float(
-        lib.hand_strength_pct_c(
-            c0,
-            c1,
-            b_arr.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
-            int(vis),
-        )
-    )
+    b_ptr = np.ascontiguousarray(board_ints, dtype=np.int32).ctypes.data_as(_I32_PTR)
+    return float(get_native_lib().hand_strength_pct_c(c0, c1, b_ptr, int(vis)))
 
 
 _MAX_INT32 = (1 << 31) - 1
@@ -290,6 +278,7 @@ def _traversal_params(
     turn_chance_branches: Literal[1, 2],
     open_limp_pct: int,
     sizing_jitter_pct: int,
+    hu_pct: int = 0,
     seed: int,
     on_policy: bool = False,
 ) -> _TraversalParams:
@@ -299,10 +288,13 @@ def _traversal_params(
         raise ValueError(f"batch_size must be in 1..{_MAX_INT32}, got {batch_size}")
     if not (1 <= max_nodes_per_hand <= _MAX_INT32):
         raise ValueError(f"max_nodes_per_hand must be in 1..{_MAX_INT32}, got {max_nodes_per_hand}")
-    if not (0 <= open_limp_pct <= 100):
-        raise ValueError(f"open_limp_pct must be in 0..100, got {open_limp_pct}")
-    if not (0 <= sizing_jitter_pct <= 100):
-        raise ValueError(f"sizing_jitter_pct must be in 0..100, got {sizing_jitter_pct}")
+    for name, pct in (
+        ("open_limp_pct", open_limp_pct),
+        ("sizing_jitter_pct", sizing_jitter_pct),
+        ("hu_pct", hu_pct),
+    ):
+        if not (0 <= pct <= 100):
+            raise ValueError(f"{name} must be in 0..100, got {pct}")
     if not (
         np.isfinite(min_stack_bb)
         and np.isfinite(max_stack_bb)
@@ -323,6 +315,7 @@ def _traversal_params(
         turn_chance_branches=turn_chance_branches,
         open_limp_pct=open_limp_pct,
         sizing_jitter_pct=sizing_jitter_pct,
+        hu_pct=hu_pct,
         seed=seed & 0xFFFFFFFFFFFFFFFF,
         on_policy=int(on_policy),
     )
@@ -474,9 +467,10 @@ def run_native_traversals(
     turn_chance_branches: Literal[1, 2] = 1,
     open_limp_pct: int = 0,
     sizing_jitter_pct: int = 0,
+    hu_pct: int = 0,
     seed: int = 42,
 ) -> tuple[_SampleTriplet, _SampleTriplet, dict[str, int]]:
-    """Run batched 6-max External-Sampling traversals in C++/OpenMP with GPU inference callback."""
+    """Run batched External-Sampling traversals in C++/OpenMP with GPU inference callback."""
     params = _traversal_params(
         num_traversals=num_traversals,
         batch_size=batch_size,
@@ -488,6 +482,7 @@ def run_native_traversals(
         turn_chance_branches=turn_chance_branches,
         open_limp_pct=open_limp_pct,
         sizing_jitter_pct=sizing_jitter_pct,
+        hu_pct=hu_pct,
         seed=seed,
     )
     return _collect_native_traversals(get_native_lib(), params, infer_fn)
@@ -507,6 +502,7 @@ def stream_native_traversals(
     turn_chance_branches: Literal[1, 2] = 1,
     open_limp_pct: int = 0,
     sizing_jitter_pct: int = 0,
+    hu_pct: int = 0,
     seed: int = 42,
 ) -> dict[str, int]:
     """Stream each native traversal wave via zero-copy views so C++/NumPy RAM stays O(batch_size)."""
@@ -521,6 +517,7 @@ def stream_native_traversals(
         turn_chance_branches=turn_chance_branches,
         open_limp_pct=open_limp_pct,
         sizing_jitter_pct=sizing_jitter_pct,
+        hu_pct=hu_pct,
         seed=seed,
     )
     return _stream_native_traversals(get_native_lib(), params, infer_fn, on_wave)
@@ -534,6 +531,7 @@ def stream_policy_rollouts(
     batch_size: int,
     seed: int,
     home_game: bool = False,
+    hu_pct: int = 0,
     frozen: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
     single_opponent: bool = False,
     on_wave_ev: Callable[[float], None] | None = None,
@@ -550,6 +548,7 @@ def stream_policy_rollouts(
         turn_chance_branches=1,
         open_limp_pct=25 if home_game else 0,
         sizing_jitter_pct=25 if home_game else 0,
+        hu_pct=hu_pct,
         seed=seed,
         on_policy=True,
     )

@@ -5,6 +5,7 @@ import pytest
 
 from deepcfr.features import (
     NLHE_FEATURE_DIM,
+    POSITION_OFFSET,
     POSTFLOP_EXTRA_OFFSET,
     SCALAR_OFFSET,
     SEAT_OFFSET,
@@ -546,3 +547,52 @@ def test_policy_rollouts_report_mean_root_payoff_per_wave() -> None:
         on_wave_ev=def_evs.append,
     )
     np.testing.assert_allclose(def_evs, [-0.25], atol=1e-5)
+
+
+def test_heads_up_rollouts_deal_btn_sb_vs_bb_and_match_analytical_payoffs() -> None:
+    seen_pos, seen_live, flop_order = set(), set(), []
+
+    def check_call(feats: np.ndarray, masks: np.ndarray) -> np.ndarray:
+        pos = feats[:, POSITION_OFFSET : POSITION_OFFSET + 6].argmax(axis=1)
+        seen_pos.update(pos.tolist())
+        seen_live.update(np.round(feats[:, SCALAR_OFFSET + 8] * 6).astype(int).tolist())
+        on_flop = feats[:, STREET_OFFSET + 1] > 0.5
+        flop_order.extend(
+            zip(pos[on_flop].tolist(), feats[on_flop, SCALAR_OFFSET + 11].tolist(), strict=True)
+        )
+        return np.eye(masks.shape[1], dtype=np.float32)[np.ones(len(masks), dtype=np.int32)]
+
+    stream_policy_rollouts(
+        check_call, lambda _w: None, num_traversals=4, batch_size=4, seed=11, hu_pct=100
+    )
+    assert seen_pos == {0, 2} and seen_live == {2}
+    assert flop_order[0] == (2, 0.0) and (0, 1.0) in flop_order
+
+    # In HU: BB wins 0.5 BB when BTN folds, BTN wins 1.0 BB when BB folds -> mean = 0.75 BB.
+    hu_evs: list[float] = []
+    stream_policy_rollouts(
+        _always_open,
+        lambda _w: None,
+        frozen=_fold_or_check,
+        single_opponent=True,
+        num_traversals=40,
+        batch_size=40,
+        seed=7,
+        hu_pct=100,
+        on_wave_ev=hu_evs.append,
+    )
+    np.testing.assert_allclose(hu_evs, [0.75], atol=1e-5)
+
+    root_live: set[int] = set()
+
+    def record_root_live(f: np.ndarray, m: np.ndarray) -> np.ndarray:
+        if not root_live:
+            root_live.update(np.round(f[:, SCALAR_OFFSET + 8] * 6).astype(int).tolist())
+        return _fold_or_check(f, m)
+
+    stream_policy_rollouts(
+        record_root_live, lambda _w: None, num_traversals=60, batch_size=60, seed=9, hu_pct=50
+    )
+    assert root_live == {2, 6}
+    with pytest.raises(ValueError, match="hu_pct"):
+        run_native_traversals(_fold_or_check, num_traversals=6, batch_size=6, hu_pct=101)

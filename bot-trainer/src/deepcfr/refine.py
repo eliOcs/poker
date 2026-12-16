@@ -43,6 +43,7 @@ class Refinement:
     defense_weight: float = 1.0
     prox_weight: float = 0.0
     self_play_floor: float = 0.0
+    hu_pct: int = 0
     minibatch_size: int = 4096
 
 
@@ -59,6 +60,7 @@ class EquilibriumConfig:
     kl_step: float = 0.003
     prox_weight: float = 0.15
     self_play_floor: float = 0.35
+    hu_pct: int = 0
     seed: int = 51_000
 
 
@@ -108,6 +110,8 @@ class OpponentPool:
         challengers: Sequence[torch.nn.Module],
         self_floor: float,
         seed: int,
+        *,
+        hu_pct: int = 0,
     ) -> None:
         self._student = student
         self._challengers = challengers
@@ -115,6 +119,10 @@ class OpponentPool:
         self._rng = np.random.default_rng(seed)
         self._evs: list[float | None] = [None] * len(challengers)
         self._active_idx = 1
+        hu_frac = hu_pct / 100.0
+        self._ev_scale = float(_SEATS_PER_DEFENDER * 100) / (
+            1.0 + float(_SEATS_PER_DEFENDER - 1) * hu_frac
+        )
 
     def current_model(self) -> torch.nn.Module:
         return self._student if self._active_idx == 0 else self._challengers[self._active_idx - 1]
@@ -122,7 +130,7 @@ class OpponentPool:
     def record_wave_ev(self, mean_root_bb: float) -> None:
         if self._active_idx == 0:
             return
-        challenger_bb100 = -float(_SEATS_PER_DEFENDER * 100) * mean_root_bb
+        challenger_bb100 = -self._ev_scale * mean_root_bb
         slot = self._active_idx - 1
         prev = self._evs[slot]
         self._evs[slot] = (
@@ -198,7 +206,7 @@ def _build_opponent_hooks(
     ]
     if len(challengers) == 1 and cfg.self_play_floor == 0.0:
         return partial(predict, challengers[0]), None
-    pool = OpponentPool(student, challengers, cfg.self_play_floor, cfg.seed)
+    pool = OpponentPool(student, challengers, cfg.self_play_floor, cfg.seed, hu_pct=cfg.hu_pct)
     return (lambda feats, masks: predict(pool.current_model(), feats, masks)), pool
 
 
@@ -302,6 +310,7 @@ def _train(
         batch_size=cfg.batch_size,
         seed=cfg.seed,
         home_game=loose,
+        hu_pct=cfg.hu_pct,
         frozen=frozen_fn,
         single_opponent=cfg.mode == "defend",
         on_wave_ev=pool.record_wave_ev if pool is not None else None,
@@ -342,6 +351,7 @@ def run_equilibrium(
                 kl_weight=cfg.attack_kl_weight,
                 mode="attack",
                 preflop_weight=1.0,
+                hu_pct=cfg.hu_pct,
             ),
             device,
         )
@@ -360,6 +370,7 @@ def run_equilibrium(
                 adversaries=tuple(challengers),
                 prox_weight=cfg.prox_weight,
                 self_play_floor=cfg.self_play_floor,
+                hu_pct=cfg.hu_pct,
             ),
             device,
         )

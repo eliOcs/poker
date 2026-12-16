@@ -242,6 +242,12 @@ def test_opponent_pool_measures_challengers_and_focuses_on_the_stronger_exploite
     assert picks[id(student)] > 15
     assert picks[id(strong)] > 5 * picks[id(weak)]
 
+    # In HU, -0.005 BB/defender equals +0.5 BB/100 (neutralized -> 60% self-play); 6-max is +2.5.
+    hu_pool = OpponentPool(student, [weak], self_floor=0.2, seed=42, hu_pct=100)
+    hu_pool.record_wave_ev(-0.005)
+    hu_self = sum((hu_pool.select_next() or hu_pool.current_model() is student) for _ in range(300))
+    assert hu_self > 140
+
 
 def test_proximal_kl_limits_per_wave_policy_drift(tmp_path: Path) -> None:
     torch.manual_seed(0)
@@ -384,6 +390,8 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
             "0.15",
             "--self-play-floor",
             "0.4",
+            "--hu-pct",
+            "50",
             "--seed",
             "7",
         ]
@@ -400,6 +408,7 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
     assert d2_meta["lr"] == pytest.approx(5e-5)
     assert d2_meta["prox_weight"] == pytest.approx(0.15)
     assert d2_meta["self_play_floor"] == pytest.approx(0.4)
+    assert d2_meta["hu_pct"] == 50
 
     d1, _ = load_policy(d1_path)
     d2, _ = load_policy(d2_path)

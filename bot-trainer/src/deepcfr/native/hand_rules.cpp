@@ -421,13 +421,20 @@ void init_root_state(HandState& st, const DealData& deal, int deal_idx) {
   st = HandState{};
   st.deal_idx = deal_idx;
   st.river = deal.rivers[0].primary;
+  int active_count = 0;
   for (int i = 0; i < NUM_SEATS; ++i) {
     if (deal.initial_stacks[i] < 0) std::abort();
-    st.seats[i] =
-        (deal.initial_stacks[i] == 0) ? SeatState{FoldedSeat{0}} : SeatState{ActiveSeat{deal.initial_stacks[i]}};
+    if (deal.initial_stacks[i] == 0) {
+      st.seats[i] = SeatState{FoldedSeat{0}};
+    } else {
+      st.seats[i] = SeatState{ActiveSeat{deal.initial_stacks[i]}};
+      active_count++;
+    }
   }
-  const int sb_seat = (deal.button + 1) % NUM_SEATS;
-  const int bb_seat = (deal.button + 2) % NUM_SEATS;
+  if (active_count < 2) std::abort();
+  const int sb_seat = (active_count == 2) ? deal.button : find_next_actor(st, deal.button);
+  const int bb_seat = find_next_actor(st, sb_seat);
+  if (sb_seat < 0 || bb_seat < 0) std::abort();
   st.sb_seat = static_cast<int8_t>(sb_seat);
   st.has_preflop_call = false;
   st.allow_non_sb_open_limp = deal.allow_non_sb_open_limp;

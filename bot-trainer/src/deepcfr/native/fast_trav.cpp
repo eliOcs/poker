@@ -86,12 +86,6 @@ struct TreeNode {
   NodeExpansion expansion;
 };
 
-bool valid_chance_branches(const TraversalParams& p) {
-  const int limit = p.on_policy != 0 ? 1 : MAX_BOARDS;
-  return p.chance_branches >= 1 && p.chance_branches <= limit && p.turn_chance_branches >= 1 &&
-         p.turn_chance_branches <= limit;
-}
-
 struct BatchResult {
   std::vector<float> adv_feats;
   std::vector<uint8_t> adv_masks;
@@ -134,8 +128,6 @@ inline void spawn_chance_children(int32_t chance_nid, ChanceSplitKind kind, cons
     TreeNode bnode{};
     bnode.hand_idx = h_idx;
     bnode.traverser = trav_seat;
-    bnode.value = 0.0f;
-    bnode.expansion = Unexpanded{};
     bnode.state = base_st;
     if (kind == ChanceSplitKind::Flop) {
       bnode.state.board_idx = static_cast<uint8_t>(b);
@@ -410,31 +402,44 @@ float mean_root_payoff(const std::vector<TreeNode>& nodes, int32_t count) {
   return static_cast<float>(sum / static_cast<double>(count));
 }
 
+void assign_seats(TreeNode& tn, const DealData& deal, int32_t hand_idx) {
+  int active[NUM_SEATS];
+  int n_active = 0;
+  for (int s = 0; s < NUM_SEATS; ++s) {
+    if (deal.initial_stacks[s] > 0) active[n_active++] = s;
+  }
+  const int trav_pos = hand_idx % n_active;
+  const int opp_offset = 1 + (hand_idx % (n_active - 1));
+  tn.traverser = static_cast<int8_t>(active[trav_pos]);
+  tn.challenger = static_cast<int8_t>(active[(trav_pos + opp_offset) % n_active]);
+}
+
+bool valid_traversal_params(const TraversalParams& p, InferCallback infer_cb) {
+  constexpr float MAX_STACK_BB = static_cast<float>(INT32_MAX / (16 * BIG_BLIND));
+  const int branch_limit = p.on_policy != 0 ? 1 : MAX_BOARDS;
+  return p.num_traversals >= 0 && p.batch_size > 0 && p.max_nodes_per_hand > 0 && p.chance_branches >= 1 &&
+         p.chance_branches <= branch_limit && p.turn_chance_branches >= 1 && p.turn_chance_branches <= branch_limit &&
+         p.open_limp_pct >= 0 && p.open_limp_pct <= 100 && p.sizing_jitter_pct >= 0 && p.sizing_jitter_pct <= 100 &&
+         p.hu_pct >= 0 && p.hu_pct <= 100 && (p.stack_mode == 0 || p.stack_mode == 1) && infer_cb != nullptr &&
+         std::isfinite(p.min_stack_bb) && std::isfinite(p.max_stack_bb) && p.min_stack_bb > 0.0f &&
+         p.min_stack_bb <= p.max_stack_bb && p.max_stack_bb <= MAX_STACK_BB;
+}
+
 }  // namespace
 
 extern "C" {
 
 bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, WaveCallback wave_cb, BatchResult& res,
                          int64_t& total_adv, int64_t& total_strat) {
-  const auto [num_traversals, batch_size, stack_mode, min_stack_bb, max_stack_bb, max_nodes_per_hand, chance_branches,
-              turn_chance_branches, open_limp_pct, sizing_jitter_pct, seed, on_policy, single_opponent, frozen] =
-      params;
-  constexpr float MAX_STACK_BB = static_cast<float>(INT32_MAX / (16 * BIG_BLIND));
-  if (num_traversals < 0 || batch_size <= 0 || max_nodes_per_hand <= 0 || !valid_chance_branches(params) ||
-      open_limp_pct < 0 || open_limp_pct > 100 || sizing_jitter_pct < 0 || sizing_jitter_pct > 100 ||
-      (stack_mode != 0 && stack_mode != 1) || infer_cb == nullptr || !std::isfinite(min_stack_bb) ||
-      !std::isfinite(max_stack_bb) || min_stack_bb <= 0.0f || min_stack_bb > max_stack_bb ||
-      max_stack_bb > MAX_STACK_BB) {
-    return false;
-  }
-  const StackMode mode = (stack_mode == 0) ? StackMode::Fixed : StackMode::Variable;
-
-  const float log_min = std::log(min_stack_bb);
-  const float log_max = std::log(max_stack_bb);
+  if (!valid_traversal_params(params, infer_cb)) return false;
+  const StackMode mode = (params.stack_mode == 0) ? StackMode::Fixed : StackMode::Variable;
+  const int32_t seats_per_deal = (params.hu_pct == 100) ? 2 : NUM_SEATS;
+  const float log_min = std::log(params.min_stack_bb);
+  const float log_max = std::log(params.max_stack_bb);
 
   int32_t hand_offset = 0;
   int32_t deal_offset = 0;
-  int32_t remaining = num_traversals;
+  int32_t remaining = params.num_traversals;
   total_adv = 0;
   total_strat = 0;
 
@@ -447,36 +452,33 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
   std::vector<float> trav_feats_store;
 
   while (remaining > 0) {
-    const int32_t cur_b = std::min(batch_size, remaining);
+    const int32_t cur_b = std::min(params.batch_size, remaining);
     remaining -= cur_b;
 
-    const int32_t num_deals = (cur_b + NUM_SEATS - 1) / NUM_SEATS;
+    const int32_t num_deals = (cur_b + seats_per_deal - 1) / seats_per_deal;
     deals.resize(num_deals);
     nodes.clear();
     nodes.reserve(static_cast<size_t>(cur_b) * 64);
     hand_node_counts.assign(cur_b, 1);
     trav_feats_store.clear();
 
-    deal_and_evaluate_batch(deals, num_deals, deal_offset, chance_branches, turn_chance_branches, open_limp_pct,
-                            sizing_jitter_pct, seed, mode, log_min, log_max);
+    deal_and_evaluate_batch(deals, num_deals, deal_offset, params.chance_branches, params.turn_chance_branches,
+                            params.open_limp_pct, params.sizing_jitter_pct, params.hu_pct, params.seed, mode, log_min,
+                            log_max);
     deal_offset += num_deals;
 
-    nodes.resize(cur_b);
+    nodes.assign(cur_b, TreeNode{});
     frontier.resize(cur_b);
     for (int32_t i = 0; i < cur_b; ++i) {
-      const int32_t d_idx = i / NUM_SEATS;
+      const int32_t d_idx = i / seats_per_deal;
       TreeNode& tn = nodes[i];
       tn.hand_idx = i;
-      tn.traverser = static_cast<int8_t>((hand_offset + i) % NUM_SEATS);
-      const int offset = 1 + ((hand_offset + i) % (NUM_SEATS - 1));
-      tn.challenger = static_cast<int8_t>((tn.traverser + offset) % NUM_SEATS);
-      tn.value = 0.0f;
-      tn.expansion = Unexpanded{};
+      assign_seats(tn, deals[d_idx], hand_offset + i);
       init_root_state(tn.state, deals[d_idx], d_idx);
       frontier[i] = i;
     }
 
-    Xoshiro256PlusPlus wave_rng(seed ^ (static_cast<uint64_t>(hand_offset + 7919) * 0xbf58476d1ce4e5b9ULL));
+    Xoshiro256PlusPlus wave_rng(params.seed ^ (static_cast<uint64_t>(hand_offset + 7919) * 0xbf58476d1ce4e5b9ULL));
     hand_offset += cur_b;
 
     if (!expand_wave_frontier(deals, nodes, hand_node_counts, frontier, next_frontier, wave, trav_feats_store, &res,
