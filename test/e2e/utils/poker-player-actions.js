@@ -287,11 +287,9 @@ export class PokerPlayerActions extends PokerPlayerBase {
     try {
       return await use(chat);
     } finally {
-      if (opened) {
-        await this.game
-          .getByRole("button", { name: "Close chat" })
-          .click({ timeout });
-      }
+      // The player's turn closes the chat sheet by itself.
+      const close = this.game.getByRole("button", { name: "Close chat" });
+      if (opened && (await close.isVisible())) await close.click({ timeout });
     }
   }
 
