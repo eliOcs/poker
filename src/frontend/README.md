@@ -129,7 +129,9 @@ clearance across sizes, orientations and history.
   actions, so neither moves as it opens or closes, open unless the player
   closed it, which the browser remembers. Elsewhere it would cover the
   actions, so it opens only when asked, closes as the player's turn starts,
-  and never remembers being open.
+  and never remembers being open. There, as on a phone, the emote and mic
+  buttons, the quickest ways to talk, leave the chat for the corner across
+  from its button, always at hand.
 
 ## Accidental presses
 

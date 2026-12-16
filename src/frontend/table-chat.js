@@ -133,6 +133,7 @@ export class TableChat extends LitElement {
     return {
       entries: { type: Array },
       canTalk: { type: Boolean },
+      talkButtons: { type: Boolean },
       displayBigBlind: { type: Number },
     };
   }
@@ -142,6 +143,8 @@ export class TableChat extends LitElement {
     /** @type {TableLogEntry[]} */
     this.entries = [];
     this.canTalk = false;
+    /** Whether the emote and mic buttons show beside the message. */
+    this.talkButtons = true;
     /**
      * Amounts show in big blinds of this size, or in dollars without one.
      * @type {number | undefined}
@@ -212,7 +215,7 @@ export class TableChat extends LitElement {
         enterkeyhint="send"
       />
       <button type="submit" class="button button--action">Send</button>
-      <phg-talk-buttons></phg-talk-buttons>
+      ${this.talkButtons ? html`<phg-talk-buttons></phg-talk-buttons>` : ""}
     </form>`;
   }
 

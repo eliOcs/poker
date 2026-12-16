@@ -79,6 +79,18 @@
     border: 2px solid var(--color-bg-light);
   }
 
+  /* Across from the toggle, as it sits over the chat's left edge. */
+  .corner-talk-buttons {
+    z-index: 5;
+    display: flex;
+    gap: var(--space-sm);
+    grid-row: 2;
+    grid-column: 1;
+    place-self: end end;
+    margin: var(--space-md);
+    margin-right: max(var(--space-md), calc((100% - 560px) / 2));
+  }
+
   .table-chat-toggle:hover {
     color: var(--color-fg-white);
   }
@@ -218,6 +230,10 @@
 
     .table-chat-toggle {
       margin-left: var(--space-md);
+    }
+
+    .corner-talk-buttons {
+      margin-right: var(--space-md);
     }
 
     phg-action-panel .action-row {

@@ -1,0 +1,16 @@
+@scope (phg-talk-buttons) {
+  /* Whole pixels of the icon's 12-pixel grid keep its edges sharp. */
+  .talk-buttons__button svg {
+    display: block;
+    width: 24px;
+    height: 24px;
+  }
+
+  /* Held down, the button must not scroll the page, which would cancel the
+     press, nor select text or call up a menu. */
+  .talk-buttons__mic {
+    touch-action: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+}

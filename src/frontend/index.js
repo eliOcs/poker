@@ -123,6 +123,11 @@ export class Game extends LitElement {
     this.addEventListener("voice-talk-stop", () => {
       this.voiceTalk.stop();
     });
+    // Docking or undocking the chat moves the mic to a new button, and the
+    // old one, gone, never hears the press end.
+    this.tableChat.docked.addEventListener("change", () => {
+      this.voiceTalk.stop();
+    });
     // The speaker hears no clip of their own, so their seat shows them
     // talking while the microphone records, as everyone else's later does.
     this.addEventListener("voice-recording", (event) => {

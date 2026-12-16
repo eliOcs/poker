@@ -51,6 +51,8 @@ describe("phg-game table chat", () => {
   }
 
   const chat = () => element.querySelector("phg-table-chat");
+  /** The emote and mic buttons, across from the chat's toggle */
+  const corner = () => element.querySelector(".corner-talk-buttons");
   const input = () => chat().querySelector('input[name="message"]');
 
   async function click(root, label) {
@@ -104,8 +106,8 @@ describe("phg-game table chat", () => {
       expect(sent).to.deep.equal([]);
     });
 
-    it("sends the emote picked from the chat and closes the picker", async () => {
-      await click(chat(), "Emote");
+    it("sends the emote picked from the corner and closes the picker", async () => {
+      await click(corner(), "Emote");
       await click(element.querySelector(".emote-grid"), "😎");
 
       expect(sent).to.deep.equal([{ action: "emote", emoji: "😎" }]);
@@ -113,11 +115,19 @@ describe("phg-game table chat", () => {
     });
 
     it("closes the emote picker without sending", async () => {
-      await click(chat(), "Emote");
+      await click(corner(), "Emote");
       await click(element.querySelector("phg-modal"), "Close");
 
       expect(element.querySelector(".emote-grid")).to.equal(null);
       expect(sent).to.deep.equal([]);
+    });
+
+    it("keeps the emote and mic out of it, at hand even while it is closed", async () => {
+      expect(findButton(chat(), "Emote")).to.equal(undefined);
+      await click(element, "Close chat");
+
+      expect(findButton(corner(), "Emote")).to.not.equal(undefined);
+      expect(findButton(corner(), "Hold to talk")).to.not.equal(undefined);
     });
 
     it("keeps its button beside it, to close it again", async () => {
@@ -209,7 +219,7 @@ describe("phg-game table chat", () => {
 
     expect(chat().querySelectorAll("li")).to.have.length(2);
     expect(input()).to.equal(null);
-    expect(findButton(chat(), "Hold to talk")).to.equal(undefined);
+    expect(findButton(element, "Hold to talk")).to.equal(undefined);
   });
 
   describe("holding the mic", () => {
@@ -222,11 +232,10 @@ describe("phg-game table chat", () => {
     it("records while the mic is held, up to a clip the server takes, and sends it", async () => {
       microphone = installFakeMicrophone();
       await renderTable();
-      await click(element, "Open chat");
-      const mic = findButton(chat(), "Hold to talk");
+      const mic = findButton(corner(), "Hold to talk");
       const fire = async (type) => {
         mic.dispatchEvent(new PointerEvent(type));
-        await chat().updateComplete;
+        await corner().updateComplete;
       };
 
       const menu = new Event("contextmenu", { cancelable: true });
@@ -276,8 +285,7 @@ describe("phg-game table chat", () => {
     it("records while Space is held on the mic, however often it repeats", async () => {
       microphone = installFakeMicrophone();
       await renderTable();
-      await click(element, "Open chat");
-      const mic = findButton(chat(), "Hold to talk");
+      const mic = findButton(corner(), "Hold to talk");
       const key = (type, key, repeat = false) =>
         mic.dispatchEvent(new KeyboardEvent(type, { key, repeat }));
 
@@ -292,11 +300,28 @@ describe("phg-game table chat", () => {
       expect(microphone.recorders).to.have.length(1);
     });
 
+    it("ends the clip as the chat docks, which moves the mic", async () => {
+      microphone = installFakeMicrophone();
+      await renderTable();
+      findButton(corner(), "Hold to talk").dispatchEvent(
+        new PointerEvent("pointerdown"),
+      );
+      await waitUntil(() => microphone.open);
+      const clip = oneEvent(element, "game-action");
+
+      layout.matches = true;
+      layout.dispatchEvent(
+        new MediaQueryListEvent("change", { matches: true }),
+      );
+
+      expect([...new Uint8Array((await clip).detail)]).to.deep.equal([9, 9]);
+      expect(microphone.open).to.equal(false);
+    });
+
     it("sends nothing when let go before the microphone opens", async () => {
       microphone = installFakeMicrophone();
       await renderTable();
-      await click(element, "Open chat");
-      const mic = findButton(chat(), "Hold to talk");
+      const mic = findButton(corner(), "Hold to talk");
       mic.dispatchEvent(new PointerEvent("pointerdown"));
       mic.dispatchEvent(new PointerEvent("pointerup"));
       await new Promise((resolve) => setTimeout(resolve, 50));
@@ -311,9 +336,8 @@ describe("phg-game table chat", () => {
     it("asks for the microphone when the player has denied it", async () => {
       microphone = installFakeMicrophone({ refuse: true });
       await renderTable();
-      await click(element, "Open chat");
       const toast = oneEvent(element, "toast");
-      const mic = findButton(chat(), "Hold to talk");
+      const mic = findButton(corner(), "Hold to talk");
       mic.dispatchEvent(new PointerEvent("pointerdown"));
       mic.dispatchEvent(new PointerEvent("pointerup"));
 
@@ -345,6 +369,15 @@ describe("phg-game table chat", () => {
       await element.updateComplete;
 
       expect(chat().hidden).to.equal(false);
+    });
+
+    it("keeps the emote and mic in it, beside the message", async () => {
+      layout.matches = true;
+      await renderTable();
+
+      expect(corner()).to.equal(null);
+      expect(findButton(chat(), "Emote")).to.not.equal(undefined);
+      expect(findButton(chat(), "Hold to talk")).to.not.equal(undefined);
     });
 
     it("stays as the player last left it", async () => {

@@ -300,8 +300,8 @@ export class PokerPlayerActions extends PokerPlayerBase {
    */
   async talk(ms, { timeout = 5000 } = {}) {
     await this.withTableChat(
-      async (chat) => {
-        await chat
+      async () => {
+        await this.game
           .getByRole("button", { name: "Hold to talk" })
           .hover({ timeout });
         await this.page.mouse.down();
@@ -319,8 +319,10 @@ export class PokerPlayerActions extends PokerPlayerBase {
    */
   async emote(emoji, { timeout = 5000 } = {}) {
     await this.withTableChat(
-      async (chat) => {
-        await chat.getByRole("button", { name: "Emote" }).click({ timeout });
+      async () => {
+        await this.game
+          .getByRole("button", { name: "Emote" })
+          .click({ timeout });
         await this.game
           .locator(".emote-grid button", { hasText: emoji })
           .click({ timeout });

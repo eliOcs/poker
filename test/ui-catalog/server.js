@@ -72,6 +72,7 @@ const routes = {
   "/styles/chips.css": "src/frontend/styles/chips.css",
   "/styles/action-panel.css": "src/frontend/styles/action-panel.css",
   "/styles/table-chat.css": "src/frontend/styles/table-chat.css",
+  "/styles/talk-buttons.css": "src/frontend/styles/talk-buttons.css",
   "/styles/currency-slider.css": "src/frontend/styles/currency-slider.css",
   "/styles/ranking-panel.css": "src/frontend/styles/ranking-panel.css",
   "/styles/hand-rankings-panel.css":

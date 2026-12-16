@@ -48,7 +48,7 @@ export class TalkButtons extends LitElement {
   _renderMic() {
     return html`<button
       type="button"
-      class="button table-chat__emote table-chat__mic ${
+      class="button talk-buttons__button talk-buttons__mic ${
         this._talking ? "button--danger" : ""
       }"
       aria-label="Hold to talk"
@@ -72,7 +72,7 @@ export class TalkButtons extends LitElement {
   render() {
     return html`<button
         type="button"
-        class="button table-chat__emote"
+        class="button talk-buttons__button"
         aria-label="Emote"
         title="Emote"
         @click=${() => {

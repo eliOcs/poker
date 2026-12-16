@@ -62,7 +62,22 @@ export class TableChatController {
  */
 export function renderTableChat(host, canTalk) {
   // The toggle stays above the chat's corner, to close it again.
-  return html`${renderToggle(host.tableChat)} ${renderChat(host, canTalk)}`;
+  return html`${renderToggle(host.tableChat)}
+  ${renderCornerTalkButtons(host.tableChat, canTalk)}
+  ${renderChat(host, canTalk)}`;
+}
+
+/**
+ * Where the chat would cover the actions, as on a phone, the quick ways to
+ * talk stay out of it, in the corner across from its toggle, always at hand.
+ * @param {TableChatController} chat
+ * @param {boolean} canTalk
+ */
+function renderCornerTalkButtons(chat, canTalk) {
+  if (!canTalk || chat.docked.matches) return "";
+  return html`<phg-talk-buttons
+    class="corner-talk-buttons"
+  ></phg-talk-buttons>`;
 }
 
 /** @param {TableChatController} chat */
@@ -94,6 +109,7 @@ function renderChat(host, canTalk) {
     ?inert=${closed}
     .entries=${host.tableLog}
     .canTalk=${canTalk}
+    .talkButtons=${host.tableChat.docked.matches}
     .displayBigBlind=${host.displayBigBlind}
     @table-chat-send=${(
       /** @type {CustomEvent<{ message: string }>} */ event,

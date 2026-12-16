@@ -54,6 +54,8 @@ const FACING_BET = {
   you: {
     isActing: true,
     actions: [
+      { action: "emote" },
+      { action: "chat" },
       { action: "fold" },
       { action: "call", amount: 100 },
       { action: "raise", min: 200, max: 1000, step: 50 },
