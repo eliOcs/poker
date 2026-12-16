@@ -254,6 +254,15 @@ function createConnectionHandler({
       );
     }
 
+    // Without a listener, an error event, such as for a message too long,
+    // would throw and end the process. ws closes the socket itself.
+    ws.on("error", (err) => {
+      logger.warn("ws error", {
+        ...getConnectionLogContext(conn),
+        error: { message: err.message },
+      });
+    });
+
     ws.on("close", () => {
       if (!clientConnections.delete(ws)) return;
 

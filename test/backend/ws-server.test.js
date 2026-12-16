@@ -151,6 +151,34 @@ describe("ws-server", () => {
     );
   });
 
+  it("drops only the connection that sends a message too long", async (t) => {
+    const warnings = t.mock.method(console, "warn", () => {});
+    const user = { id: "u1", name: "Alice", settings: {} };
+    const game = createTestGame({ seats: 2 });
+
+    await withWsServer(
+      {
+        users: { [user.id]: user },
+        games: new Map([[game.id, game]]),
+        resolveGameForUpgrade: async () => game,
+      },
+      async (port) => {
+        const ws = new WebSocket(`ws://127.0.0.1:${port}/cash/${game.id}`, {
+          headers: { cookie: `phg=${user.id}` },
+        });
+        await once(ws, "open");
+        ws.send("x".repeat(5_000));
+        const [code] = await once(ws, "close");
+
+        assert.strictEqual(code, 1009);
+      },
+    );
+    assert.match(
+      String(warnings.mock.calls[0]?.arguments[0]),
+      /ws error.*Max payload size exceeded/,
+    );
+  });
+
   it("rejects unauthenticated upgrades with 401", async () => {
     await withWsServer({}, async (port) => {
       const result = await observeWebSocketConnection(
