@@ -39,7 +39,17 @@ export function getConnectionLogContext(conn) {
  * @returns {{ sent: boolean, payloadBytes: number }}
  */
 export function sendWebSocketJson(ws, conn, data) {
-  const payload = JSON.stringify(data);
+  return sendWebSocketFrame(ws, conn, JSON.stringify(data));
+}
+
+/**
+ * Sends a text or binary frame unless the client has stopped draining data.
+ * @param {import("ws").WebSocket} ws
+ * @param {ClientConn} conn
+ * @param {string | Uint8Array} payload - bytes go as a binary frame
+ * @returns {{ sent: boolean, payloadBytes: number }}
+ */
+export function sendWebSocketFrame(ws, conn, payload) {
   const payloadBytes = Buffer.byteLength(payload);
   if (ws.bufferedAmount + payloadBytes > MAX_WEBSOCKET_BUFFERED_BYTES) {
     logger.warn("ws send buffer exceeded", {

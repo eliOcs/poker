@@ -1,6 +1,6 @@
 import playerView from "./poker/player-view.js";
 import * as Player from "./poker/player.js";
-import { sendWebSocketJson } from "./ws-json.js";
+import { sendWebSocketFrame, sendWebSocketJson } from "./ws-json.js";
 import { deliverTableLog } from "./table-log-delivery.js";
 
 /**
@@ -15,12 +15,11 @@ import { deliverTableLog } from "./table-log-delivery.js";
  * @typedef {{ recipients: number, maxPayloadBytes: number }} BroadcastStats
  * @typedef {import('./mtt-seating.js').PlayerMovedEvent} PlayerMovedEvent
  * @typedef {import('./ws-json.js').TournamentStateMessage} TournamentStateMessage
- * @typedef {import('./ws-json.js').ServerMessage} ServerMessage
  * @typedef {{
  *   gameId: string,
  *   msgType: "gameState"|"history"|"social",
  *   context?: Record<string, unknown>,
- *   buildMessage: (conn: ClientConn) => ServerMessage
+ *   buildFrame: (conn: ClientConn) => string | Uint8Array
  * }} BroadcastDispatch
  */
 
@@ -63,18 +62,18 @@ export function createGameBroadcaster(
 
   /**
    * @param {string} gameId
-   * @param {(conn: ClientConn) => ServerMessage} buildMessage
+   * @param {BroadcastDispatch["buildFrame"]} buildFrame
    * @returns {BroadcastStats}
    */
-  function broadcastToGameClients(gameId, buildMessage) {
+  function broadcastToGameClients(gameId, buildFrame) {
     const game = games.get(gameId);
     let recipients = 0;
     let maxPayloadBytes = 0;
     forEachGameClient(gameId, (ws, conn) => {
-      const { sent, payloadBytes } = sendWebSocketJson(
+      const { sent, payloadBytes } = sendWebSocketFrame(
         ws,
         conn,
-        buildMessage(conn),
+        buildFrame(conn),
       );
       if (!sent) return;
       recipients += 1;
@@ -111,9 +110,9 @@ export function createGameBroadcaster(
       gameId: message.gameId,
       msgType: "gameState",
       context: { handNumber: game.handNumber },
-      buildMessage: (conn) => {
+      buildFrame: (conn) => {
         const player = Player.fromUser(conn.user);
-        return playerView(game, player);
+        return JSON.stringify(playerView(game, player));
       },
     };
   }
@@ -133,7 +132,7 @@ export function createGameBroadcaster(
         action: socialAction.action,
         seat: socialAction.seat,
       },
-      buildMessage: () => socialAction,
+      buildFrame: () => JSON.stringify(socialAction),
     };
   }
 
@@ -150,7 +149,7 @@ export function createGameBroadcaster(
         event: message.event,
         handNumber: message.handNumber,
       },
-      buildMessage: () => historyEvent,
+      buildFrame: () => JSON.stringify(historyEvent),
     };
   }
 
@@ -176,7 +175,7 @@ export function createGameBroadcaster(
         handlers[message.type]
       );
     const dispatch = handler(message);
-    return broadcastToGameClients(dispatch.gameId, dispatch.buildMessage);
+    return broadcastToGameClients(dispatch.gameId, dispatch.buildFrame);
   }
 
   /** @param {string} gameId */
