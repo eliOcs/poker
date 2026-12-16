@@ -5,6 +5,7 @@ import { RANK_DISPLAY, splitCard } from "../shared/cards.js";
 import { SUIT_ICONS } from "./suit-icon.js";
 import { formatCurrency } from "../shared/currency.js";
 import { formatPosition } from "./seat-utils.js";
+import "./talk-buttons.js";
 
 /**
  * @typedef {import("../backend/poker/table-log.js").TableLogEntry} TableLogEntry
@@ -133,7 +134,6 @@ export class TableChat extends LitElement {
       entries: { type: Array },
       canTalk: { type: Boolean },
       displayBigBlind: { type: Number },
-      _talking: { state: true },
     };
   }
 
@@ -148,7 +148,6 @@ export class TableChat extends LitElement {
      */
     this.displayBigBlind = undefined;
     this._followsLog = true;
-    this._talking = false;
   }
 
   get _log() {
@@ -201,50 +200,6 @@ export class TableChat extends LitElement {
     form.reset();
   }
 
-  _startTalking() {
-    this._talking = true;
-    this._dispatch("voice-talk-start");
-  }
-
-  _stopTalking() {
-    this._talking = false;
-    this._dispatch("voice-talk-stop");
-  }
-
-  /**
-   * Space or Enter, held on the focused button, talks as a press does.
-   * @param {KeyboardEvent} event
-   */
-  _talkKey(event) {
-    if (event.key !== " " && event.key !== "Enter") return;
-    if (event.type === "keyup") this._stopTalking();
-    else if (!event.repeat) this._startTalking();
-  }
-
-  _renderMic() {
-    return html`<button
-      type="button"
-      class="button table-chat__emote table-chat__mic ${
-        this._talking ? "button--danger" : ""
-      }"
-      aria-label="Hold to talk"
-      aria-pressed=${this._talking}
-      title="Hold to talk"
-      @pointerdown=${this._startTalking}
-      @pointerup=${this._stopTalking}
-      @pointerleave=${this._stopTalking}
-      @pointercancel=${this._stopTalking}
-      @blur=${this._stopTalking}
-      @keydown=${this._talkKey}
-      @keyup=${this._talkKey}
-      @contextmenu=${(/** @type {Event} */ event) => {
-        event.preventDefault();
-      }}
-    >
-      ${ICONS.mic}
-    </button>`;
-  }
-
   _renderTalk() {
     if (!this.canTalk) return "";
     return html`<form class="table-chat__talk" @submit=${this._send}>
@@ -257,18 +212,7 @@ export class TableChat extends LitElement {
         enterkeyhint="send"
       />
       <button type="submit" class="button button--action">Send</button>
-      <button
-        type="button"
-        class="button table-chat__emote"
-        aria-label="Emote"
-        title="Emote"
-        @click=${() => {
-          this._dispatch("open-emote-picker");
-        }}
-      >
-        ${ICONS.emote}
-      </button>
-      ${this._renderMic()}
+      <phg-talk-buttons></phg-talk-buttons>
     </form>`;
   }
 

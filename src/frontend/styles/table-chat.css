@@ -137,6 +137,10 @@
     gap: var(--space-sm);
   }
 
+  .table-chat__talk phg-talk-buttons {
+    display: contents;
+  }
+
   .table-chat__talk input {
     flex: 1;
     min-width: 0;

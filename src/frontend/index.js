@@ -114,6 +114,15 @@ export class Game extends LitElement {
     this.tableLog = [];
     this.tableChat = new TableChatController(this);
     this.voiceTalk = new VoiceTalk(this);
+    this.addEventListener("open-emote-picker", () => {
+      this.openEmotePicker();
+    });
+    this.addEventListener("voice-talk-start", () => {
+      this.voiceTalk.start();
+    });
+    this.addEventListener("voice-talk-stop", () => {
+      this.voiceTalk.stop();
+    });
     // The speaker hears no clip of their own, so their seat shows them
     // talking while the microphone records, as everyone else's later does.
     this.addEventListener("voice-recording", (event) => {

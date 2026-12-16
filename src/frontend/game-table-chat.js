@@ -100,14 +100,5 @@ function renderChat(host, canTalk) {
     ) => {
       host.send({ action: "chat", message: event.detail.message });
     }}
-    @open-emote-picker=${() => {
-      host.openEmotePicker();
-    }}
-    @voice-talk-start=${() => {
-      host.voiceTalk.start();
-    }}
-    @voice-talk-stop=${() => {
-      host.voiceTalk.stop();
-    }}
   ></phg-table-chat>`;
 }
