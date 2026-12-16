@@ -136,6 +136,9 @@ class Seat extends LitElement {
     this._chatTimer = undefined;
     /** @type {number|undefined} */
     this._chatFrame = undefined;
+    this._talking = false;
+    /** @type {ReturnType<typeof setTimeout>|undefined} */
+    this._talkingTimer = undefined;
     this._handleVisibilityChange = () => {
       if (document.visibilityState === "hidden") this._clearBubbles();
     };
@@ -200,6 +203,8 @@ class Seat extends LitElement {
   _clearBubbles() {
     clearTimeout(this._emoteTimer);
     clearTimeout(this._chatTimer);
+    clearTimeout(this._talkingTimer);
+    this._talking = false;
     cancelFrame(this._emoteFrame);
     cancelFrame(this._chatFrame);
     this._activeEmote = undefined;
@@ -241,6 +246,26 @@ class Seat extends LitElement {
   /** @param {string} message */
   showChat(message) {
     this._showBubble(message, "chat");
+  }
+
+  /**
+   * Shows the player talking while their voice clip plays.
+   * @param {number} delay - seconds until it starts
+   * @param {number} duration - seconds it plays for
+   */
+  showTalking(delay, duration) {
+    clearTimeout(this._talkingTimer);
+    /** @param {boolean} talking */
+    const talk = (talking) => {
+      this._talking = talking;
+      this.requestUpdate();
+    };
+    this._talkingTimer = setTimeout(() => {
+      talk(true);
+      this._talkingTimer = setTimeout(() => {
+        talk(false);
+      }, duration * 1000);
+    }, delay * 1000);
   }
 
   /** @param {OccupiedSeatData} s */
@@ -346,6 +371,13 @@ class Seat extends LitElement {
         >${player.name ?? `Seat ${this.seatNumber + 1}`}</span
       >
       ${player.bot ? html`<span class="bot-badge">Bot</span>` : ""}
+      ${
+        this._talking
+          ? html`<span class="talking-badge" role="img" aria-label="Talking"
+              >${ICONS.mic}</span
+            >`
+          : ""
+      }
     </div>`;
   }
 

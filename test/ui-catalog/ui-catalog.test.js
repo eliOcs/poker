@@ -66,6 +66,7 @@ const TEST_CASES = [
   "game-bots-waiting-for-turn",
   "game-chat",
   "game-chat-closed",
+  "game-chat-talking",
 
   // Action panel states
   "action-all-in",
@@ -193,6 +194,16 @@ async function preparePlayerProfileTestCase(testCase, component) {
   ).toHaveCount(1);
 }
 
+async function prepareTalkingTestCase(testCase, component) {
+  if (testCase !== "game-chat-talking") return;
+  await component.evaluate(async (element) => {
+    const alice = element.querySelector('phg-seat[data-seat="1"]');
+    alice.showTalking(0, 3600);
+    await new Promise((resolve) => setTimeout(resolve));
+    await alice.updateComplete;
+  });
+}
+
 async function prepareTestCaseClock(testCase, page) {
   if (testCase !== "player-profile-summary") return;
   // Keep relative dates stable as the real calendar advances.
@@ -255,6 +266,7 @@ async function prepareTestCase(testCase, page, component) {
     });
   }
 
+  await prepareTalkingTestCase(testCase, component);
   await prepareAvatarMakerTestCase(testCase, component);
   await preparePlayerProfileTestCase(testCase, component);
 

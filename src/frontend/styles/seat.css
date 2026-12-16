@@ -138,6 +138,18 @@
     text-transform: uppercase;
   }
 
+  .talking-badge {
+    flex: 0 0 auto;
+    display: inline-flex;
+    color: var(--color-success);
+  }
+
+  /* A whole pixel for each step of the icon's 12-pixel grid. */
+  .talking-badge svg {
+    width: 12px;
+    height: 12px;
+  }
+
   .player-info phg-avatar {
     width: var(--seat-avatar-size);
     height: var(--seat-avatar-size);

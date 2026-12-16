@@ -77,10 +77,12 @@ export function playClockSound() {
  * Plays a voice clip another player recorded at the table, once the clips
  * before it have played: players who talk at once are heard in turn.
  * @param {ArrayBuffer} clip
+ * @returns {Promise<{ delay: number, duration: number } | undefined>} in how
+ *   many seconds the clip starts, and for how long it plays, if it plays
  */
 export async function playVoiceClip(clip) {
   const ctx = getContext();
-  if (ctx.state === "suspended" || volume === 0) return;
+  if (ctx.state === "suspended" || volume === 0) return undefined;
 
   const source = ctx.createBufferSource();
   source.buffer = await ctx.decodeAudioData(clip);
@@ -88,9 +90,11 @@ export async function playVoiceClip(clip) {
   gainNode.gain.setValueAtTime(volume, ctx.currentTime);
   source.connect(gainNode);
   gainNode.connect(ctx.destination);
+  const { duration } = /** @type {AudioBuffer} */ (source.buffer);
   const startTime = Math.max(ctx.currentTime, voiceClipsEnd);
   source.start(startTime);
-  voiceClipsEnd = startTime + source.buffer.duration;
+  voiceClipsEnd = startTime + duration;
+  return { delay: startTime - ctx.currentTime, duration };
 }
 
 export function resume() {

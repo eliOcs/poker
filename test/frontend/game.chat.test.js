@@ -1,4 +1,4 @@
-import { fixture, expect, html } from "@open-wc/testing";
+import { fixture, expect, html, waitUntil } from "@open-wc/testing";
 import {
   createMockGameState,
   mockOccupiedSeat,
@@ -73,5 +73,18 @@ describe("phg-game table talk bubbles", () => {
         expect(seat.textContent).to.include(shown);
       });
     }
+
+    it("shows a talking player on their seat", async () => {
+      element.socialAction = {
+        type: "social",
+        action: "voice",
+        seat: 1,
+        delay: 0,
+        duration: 1,
+      };
+      const seat = element.querySelector('phg-seat[data-seat="1"]');
+
+      await waitUntil(() => seat.querySelector('[aria-label="Talking"]'));
+    });
   });
 });

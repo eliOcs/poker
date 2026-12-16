@@ -32,9 +32,9 @@ import { renderActionPanel } from "./game-action-panel.js";
 import { renderTableChat, TableChatController } from "./game-table-chat.js";
 import { VoiceTalk } from "./voice-talk.js";
 
-/** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void }} SeatElement */
+/** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void, showTalking: (delay: number, duration: number) => void }} SeatElement */
 /** @typedef {import("../backend/game-routes.js").UserResponse} User */
-/** @typedef {import("../backend/ws-json.js").SocialMessage} SocialMessage */
+/** @typedef {import("./app-websocket.js").TableTalk} SocialMessage */
 /** @typedef {import("../backend/client-message.js").ClientMessageInput} ClientMessageInput */
 /** @typedef {import("../shared/routes.js").LiveTableKind} GameKind */
 /** @typedef {import("../backend/poker/player-view.js").PlayerView} PlayerView */
@@ -346,6 +346,8 @@ export class Game extends LitElement {
 
     if (socialAction.action === "emote") {
       seatEl.showEmote(socialAction.emoji);
+    } else if (socialAction.action === "voice") {
+      seatEl.showTalking(socialAction.delay, socialAction.duration);
     } else {
       seatEl.showChat(socialAction.message);
     }

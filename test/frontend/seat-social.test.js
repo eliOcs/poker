@@ -78,6 +78,27 @@ describe("seat social animations and tab visibility", () => {
     }
   });
 
+  it("shows the player talking while their voice clip plays", async () => {
+    const clock = createFakeClock();
+    const talking = () => seat.querySelector('[aria-label="Talking"]');
+    try {
+      seat.showTalking(1, 2);
+      clock.advance(999);
+      await seat.updateComplete;
+      expect(talking(), "not before the clip starts").to.not.exist;
+
+      clock.advance(1);
+      await seat.updateComplete;
+      expect(talking()).to.exist;
+
+      clock.advance(2000);
+      await seat.updateComplete;
+      expect(talking(), "not once it ends").to.not.exist;
+    } finally {
+      clock.restore();
+    }
+  });
+
   it("discards hidden-tab messages and renders fresh messages after returning", async () => {
     setVisibility("hidden");
     for (let i = 0; i < 10; i++) {

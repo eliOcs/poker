@@ -126,14 +126,21 @@ describe("audio", () => {
     const context = RecordingAudioContext.instance;
     context.currentTime += 100;
 
-    await Audio.playVoiceClip(Uint8Array.of(3).buffer);
-    await Audio.playVoiceClip(Uint8Array.of(2).buffer);
+    const playing = [
+      await Audio.playVoiceClip(Uint8Array.of(3).buffer),
+      await Audio.playVoiceClip(Uint8Array.of(2).buffer),
+    ];
     context.currentTime += 10;
-    await Audio.playVoiceClip(Uint8Array.of(1).buffer);
+    playing.push(await Audio.playVoiceClip(Uint8Array.of(1).buffer));
 
     expect(
       context.clips.map(({ startTime }) => startTime - context.currentTime),
     ).to.deep.equal([-10, -7, 0]);
+    expect(playing).to.deep.equal([
+      { delay: 0, duration: 3 },
+      { delay: 3, duration: 2 },
+      { delay: 0, duration: 1 },
+    ]);
   });
 
   it("stays silent at zero volume", async () => {

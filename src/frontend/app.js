@@ -98,7 +98,7 @@ export class App extends LitElement {
     this.user = undefined;
     /** @type {import('../backend/poker/player-view.js').PlayerView | undefined} */
     this.game = undefined;
-    /** @type {import('../backend/ws-json.js').SocialMessage | undefined} */
+    /** @type {import('./app-websocket.js').TableTalk | undefined} */
     this.socialAction = undefined;
     /** @type {import('../backend/poker/table-log.js').TableLogEntry[]} */
     this.tableLog = [];

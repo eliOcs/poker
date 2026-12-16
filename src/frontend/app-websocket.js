@@ -14,6 +14,7 @@ import { TABLE_LOG_LIMIT } from "../shared/table-log.js";
  * @typedef {import('./app.js').App} App
  * @typedef {import('../backend/ws-json.js').ServerMessage} ServerMessage
  * @typedef {import('../backend/ws-json.js').SocialMessage} SocialMessage
+ * @typedef {SocialMessage | { type: "social", action: "voice", seat: number, delay: number, duration: number }} TableTalk - a voice clip plays in delay seconds, for duration seconds
  * @typedef {import('../backend/mtt.js').ManagedTournamentView} ManagedTournamentView
  * @typedef {Exclude<ServerMessage, import('../backend/poker/player-view.js').PlayerView | import('../backend/ws-json.js').ActionErrorMessage>} TypedServerMessage
  */
@@ -160,6 +161,19 @@ function handleSocialMessage(app, data) {
     return;
   }
   app.socialAction = data;
+}
+
+/**
+ * Plays a voice clip, and shows its speaker talking for as long as it plays.
+ * @param {App} app
+ * @param {ArrayBuffer} frame - the speaker's seat in its first byte, then the clip
+ */
+async function playVoiceFrame(app, frame) {
+  const seat = /** @type {number} */ (new Uint8Array(frame, 0, 1)[0]);
+  const playing = await Audio.playVoiceClip(frame.slice(1));
+  if (playing) {
+    app.socialAction = { type: "social", action: "voice", seat, ...playing };
+  }
 }
 
 /**
@@ -343,8 +357,7 @@ export function connectToGame(app, path) {
   socket.onmessage = (event) => {
     if (app._socket !== socket) return;
     if (event.data instanceof ArrayBuffer) {
-      // A voice clip, after a byte that names the speaker's seat.
-      void Audio.playVoiceClip(event.data.slice(1));
+      void playVoiceFrame(app, event.data);
       return;
     }
     const data = /** @type {ServerMessage} */ (JSON.parse(event.data));

@@ -82,4 +82,6 @@ export const CHAT_TEST_CASES = {
   "game-chat": () => chatTable(),
   // Closed on the player's turn, the actions sit in the middle.
   "game-chat-closed": () => chatTable(FACING_BET),
+  // Alice's voice clip plays: the catalog shows her seat talking.
+  "game-chat-talking": () => chatTable(),
 };
