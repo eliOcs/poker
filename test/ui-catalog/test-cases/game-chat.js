@@ -48,12 +48,27 @@ const TABLE_LOG = [
   { id: 17, kind: "hand", handNumber: 42 },
 ];
 
-const chatTable = () =>
+const FACING_BET = {
+  game: { hand: { phase: "preflop", collectedPot: 0, currentBet: 100 } },
+  you: {
+    isActing: true,
+    actions: [
+      { action: "fold" },
+      { action: "call", amount: 100 },
+      { action: "raise", min: 200, max: 1000, step: 50 },
+    ],
+  },
+  alice: { bet: 100 },
+};
+
+/** @param {{ game?: object, you?: object, alice?: object }} [turn] */
+const chatTable = (turn = {}) =>
   gameView(
     createGame({
+      ...turn.game,
       seats: [
-        createPlayer("You", { isCurrentPlayer: true }),
-        createPlayer("Alice"),
+        createPlayer("You", { isCurrentPlayer: true, ...turn.you }),
+        createPlayer("Alice", turn.alice),
         createPlayer(undefined),
         ...emptySeats(6),
       ],
@@ -63,6 +78,7 @@ const chatTable = () =>
 
 export const CHAT_TEST_CASES = {
   // Open on desktop by default; the catalog opens it on mobile.
-  "game-chat": chatTable,
-  "game-chat-closed": chatTable,
+  "game-chat": () => chatTable(),
+  // Closed on the player's turn, the actions sit in the middle.
+  "game-chat-closed": () => chatTable(FACING_BET),
 };
