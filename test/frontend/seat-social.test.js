@@ -91,6 +91,15 @@ describe("seat social animations and tab visibility", () => {
       await seat.updateComplete;
       expect(talking()).to.exist;
 
+      seat.showChat("gg");
+      await renderFrame();
+      expect(
+        [...seat.querySelectorAll(".chat-bubble")].map((bubble) =>
+          bubble.textContent.trim(),
+        ),
+        "the voice keeps the bubble",
+      ).to.deep.equal([""]);
+
       clock.advance(2000);
       await seat.updateComplete;
       expect(talking(), "not once it ends").to.not.exist;

@@ -138,18 +138,6 @@
     text-transform: uppercase;
   }
 
-  .talking-badge {
-    flex: 0 0 auto;
-    display: inline-flex;
-    color: var(--color-success);
-  }
-
-  /* A whole pixel for each step of the icon's 12-pixel grid. */
-  .talking-badge svg {
-    width: 12px;
-    height: 12px;
-  }
-
   .player-info phg-avatar {
     width: var(--seat-avatar-size);
     height: var(--seat-avatar-size);
@@ -408,6 +396,69 @@
     100% {
       opacity: 0;
       transform: translateX(-50%) translateY(-1em) scale(1);
+    }
+  }
+
+  /* Up for as long as the voice plays, rather than a message's while. */
+  .talking-bubble {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    gap: 4px;
+    width: auto;
+    animation: talking-pop 0.3s ease-out;
+  }
+
+  /* Two pixels for each step of the icon's 12-pixel grid. */
+  .talking-bubble svg {
+    width: 24px;
+    height: 24px;
+  }
+
+  .talking-bars {
+    display: flex;
+    align-items: center;
+    gap: 2px;
+    height: 16px;
+  }
+
+  .talking-bars i {
+    width: 4px;
+    height: 4px;
+    background: currentcolor;
+    animation: talking-bar 0.6s steps(3, jump-none) infinite alternate;
+  }
+
+  .talking-bars i:nth-child(2) {
+    animation-delay: -0.4s;
+  }
+
+  .talking-bars i:nth-child(3) {
+    animation-delay: -0.2s;
+  }
+
+  @keyframes talking-pop {
+    0% {
+      opacity: 0;
+      transform: translateX(-50%) scale(0.5);
+    }
+
+    100% {
+      opacity: 1;
+      transform: translateX(-50%) scale(1);
+    }
+  }
+
+  @keyframes talking-bar {
+    to {
+      height: 16px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .talking-bars i {
+      animation: none;
+      height: 10px;
     }
   }
 

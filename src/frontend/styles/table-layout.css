@@ -116,8 +116,7 @@
   }
 
   :scope .player-name,
-  :scope .bot-badge,
-  :scope .talking-badge {
+  :scope .bot-badge {
     position: relative;
     z-index: 1;
   }

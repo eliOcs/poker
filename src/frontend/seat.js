@@ -371,13 +371,6 @@ class Seat extends LitElement {
         >${player.name ?? `Seat ${this.seatNumber + 1}`}</span
       >
       ${player.bot ? html`<span class="bot-badge">Bot</span>` : ""}
-      ${
-        this._talking
-          ? html`<span class="talking-badge" role="img" aria-label="Talking"
-              >${ICONS.mic}</span
-            >`
-          : ""
-      }
     </div>`;
   }
 
@@ -496,6 +489,23 @@ class Seat extends LitElement {
     ></button>`;
   }
 
+  /** A voice playing takes the bubble from a chat message. */
+  _renderTalkBubble() {
+    if (this._talking) {
+      return html`<div
+        class="chat-bubble talking-bubble"
+        role="img"
+        aria-label="Talking"
+      >
+        ${ICONS.mic}<span class="talking-bars"><i></i><i></i><i></i></span>
+      </div>`;
+    }
+    if (this._activeChat) {
+      return html`<div class="chat-bubble">${this._activeChat}</div>`;
+    }
+    return "";
+  }
+
   render() {
     const seat = this.seat;
     if (!seat || seat.empty) return "";
@@ -512,12 +522,8 @@ class Seat extends LitElement {
           ? html`<div class="emote-bubble">${this._activeEmote}</div>`
           : ""
       }
-      ${
-        this._activeChat
-          ? html`<div class="chat-bubble">${this._activeChat}</div>`
-          : ""
-      }
-      ${this._renderBetIndicator(seat)} ${this._renderDealerButton()}
+      ${this._renderTalkBubble()} ${this._renderBetIndicator(seat)}
+      ${this._renderDealerButton()}
     `;
   }
 }
