@@ -110,6 +110,13 @@
     line-height: 1;
   }
 
+  /* A whole pixel for each step of the icon's 12-pixel grid. */
+  .table-chat__voice svg {
+    width: 12px;
+    height: 12px;
+    vertical-align: -1px;
+  }
+
   /* Whole pixels of the icon's 12-pixel grid keep its edges sharp. */
   .table-chat__emote svg {
     display: block;

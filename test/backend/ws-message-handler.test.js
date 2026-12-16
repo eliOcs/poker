@@ -392,7 +392,7 @@ describe("ws-message-handler", () => {
     ]);
   });
 
-  it("plays a seated player's voice clip to the table, one clip at a time", (t) => {
+  it("plays a seated player's clip to the table and logs it, one at a time", (t) => {
     t.mock.timers.enable({ apis: ["Date"] });
     const ctx = createHandlerContext();
     ctx.game.seats[2] = Seat.occupied(ctx.player, 1_000);
@@ -416,6 +416,13 @@ describe("ws-message-handler", () => {
     assert.deepEqual(ctx.ws.sent, [
       { error: { message: "wait a moment before talking again" } },
     ]);
+    assert.deepEqual(
+      ctx.game.tableLog.map(({ kind, seat, name }) => [kind, seat, name]),
+      [
+        ["voice", 2, "Player 1"],
+        ["voice", 2, "Player 1"],
+      ],
+    );
   });
 
   it("ignores table talk and pre-actions from a player without a seat", () => {

@@ -176,6 +176,34 @@ test.describe("Poker Game Smoke Test", () => {
       expect(log.getByRole("textbox", { name: "Message" })).toHaveCount(0),
     );
 
+    // Player 2 holds the mic for a second: Player 1 hears the clip, and
+    // every table chat notes who talked.
+    await player1.page.evaluate(() => {
+      const decode = AudioContext.prototype.decodeAudioData;
+      Object.assign(window, { heard: [] });
+      AudioContext.prototype.decodeAudioData = async function (clip) {
+        const audio = await decode.call(this, clip);
+        /** @type {any} */ (window).heard.push(audio.duration);
+        return audio;
+      };
+    });
+    await player2.withTableChat(async (chat) => {
+      await chat.getByRole("button", { name: "Hold to talk" }).hover();
+      await player2.page.mouse.down();
+      await player2.page.waitForTimeout(1000);
+      await player2.page.mouse.up();
+    });
+    await expect
+      .poll(() =>
+        player1.page.evaluate(() => /** @type {any} */ (window).heard),
+      )
+      .toEqual([expect.closeTo(1, 0)]);
+    for (const reader of [player1, player3]) {
+      await reader.withTableChat((log) =>
+        expect(log).toContainText(/Player 2:\s+talks/),
+      );
+    }
+
     await player1.act("call");
     await player2.act("check");
 

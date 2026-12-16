@@ -43,6 +43,7 @@ const PLAY = [
   { id: 16, kind: "place", seat: 0, name: "Alice", place: 1 },
   { id: 17, kind: "move", seat: 1, name: "Dee", tableName: "Table 2" },
   { id: 18, kind: "show", seat: 2, name: "Bob", cards: ["As", "Kh"] },
+  { id: 19, kind: "voice", seat: 0, name: "Alice" },
 ];
 
 describe("phg-table-chat", () => {
@@ -64,7 +65,7 @@ describe("phg-table-chat", () => {
     });
   }
 
-  it("marks where each hand starts and says what each player did and won, and who came and went", async () => {
+  it("marks where each hand starts and says what each player did and won, who came and went, and who talked", async () => {
     expect(await lines(undefined)).to.deep.equal([
       "Hand #12",
       "Alice: folds",
@@ -84,11 +85,12 @@ describe("phg-table-chat", () => {
       "Alice: wins the tournament",
       "Dee: moves to Table 2",
       "Bob: shows A♠ K♥",
+      "Alice: talks",
     ]);
   });
 
   it("gives amounts in big blinds when the player counts in them", async () => {
-    expect((await lines(50)).slice(2)).to.deep.equal([
+    expect((await lines(50)).slice(2, -1)).to.deep.equal([
       "Seat 2: raises to 8 BB",
       "Bob: calls 25 BB, all-in",
       "Turn: J♥ 10♦ 5♣ 2♠",

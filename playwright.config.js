@@ -73,6 +73,13 @@ export default defineConfig({
     actionTimeout: 5000,
     screenshot: "only-on-failure",
     trace: "retain-on-failure",
+    // A fake microphone, which plays a tone, to talk at the table with.
+    launchOptions: {
+      args: [
+        "--use-fake-device-for-media-stream",
+        "--use-fake-ui-for-media-stream",
+      ],
+    },
   },
 
   projects: [

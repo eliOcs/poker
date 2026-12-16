@@ -214,6 +214,7 @@ const ActionEntry = z.discriminatedUnion("action", [
 const TableLogEntry = z.discriminatedUnion("kind", [
   z.object({ ...speakerFields, kind: z.literal("chat"), message: z.string() }),
   z.object({ ...speakerFields, kind: z.literal("emote"), emoji: z.string() }),
+  z.object({ ...speakerFields, kind: z.literal("voice") }),
   ActionEntry,
   z.object({
     id: z.int().positive(),

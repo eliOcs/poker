@@ -161,7 +161,8 @@ function sendActionError(ws, conn, actionId, message) {
 }
 
 /**
- * Plays a seated player's voice clip to the rest of the table.
+ * Plays a seated player's voice clip to the rest of the table, and notes in
+ * the table log that they talked: the log keeps no audio.
  * @param {Buffer} clip
  * @param {{ game: Game|undefined, gameId: string|undefined, user: UserType, log: Log, broadcastGameMessage: WebSocketServerParams["broadcastGameMessage"] }} context
  */
@@ -178,13 +179,15 @@ function dispatchVoiceClip(
   if (!PokerGame.hasTableTalk(game)) {
     throw new Error("this table has no voice chat");
   }
-  const seat = PokerGame.findPlayerSeatIndex(game, Player.fromUser(user));
+  const player = Player.fromUser(user);
+  const seat = PokerGame.findPlayerSeatIndex(game, player);
   if (seat === undefined) return;
   if (Date.now() < (nextVoiceClipAt.get(user) ?? 0)) {
     throw new Error("wait a moment before talking again");
   }
   nextVoiceClipAt.set(user, Date.now() + VOICE_CLIP_INTERVAL_MS);
 
+  TableLog.append(game.tableLog, { seat, name: player.name, kind: "voice" });
   log.context.broadcast = broadcastGameMessage({
     type: "voice",
     gameId,

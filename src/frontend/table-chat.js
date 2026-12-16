@@ -39,6 +39,7 @@ const ACTION_VERBS = {
 const WORDS = {
   chat: (entry) => entry.message,
   emote: (entry) => html`<span class="table-chat__emoji">${entry.emoji}</span>`,
+  voice: () => html`<span class="table-chat__voice">${ICONS.mic}</span> talks`,
   action: (entry, displayBigBlind) => {
     if (!("amount" in entry)) return ACTION_VERBS[entry.action];
     const wager = `${ACTION_VERBS[entry.action]} ${formatAmount(entry.amount, displayBigBlind)}`;

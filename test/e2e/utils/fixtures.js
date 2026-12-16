@@ -17,7 +17,7 @@ function createPlayerFixture(name, contextOptions = {}) {
   return async ({ browser }, use) => {
     const clientIp = `2001:db8:${randomBytes(12).toString("hex").match(/.{4}/g).join(":")}`;
     const context = await browser.newContext({
-      permissions: ["clipboard-read", "clipboard-write"],
+      permissions: ["clipboard-read", "clipboard-write", "microphone"],
       ...contextOptions,
       extraHTTPHeaders: { "X-Forwarded-For": clientIp },
     });

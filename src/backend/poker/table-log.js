@@ -5,7 +5,7 @@ import * as Seat from "./seat.js";
  * @typedef {import('./seat-index.js').SeatIndex} SeatIndex
  * @typedef {import('./types.js').Cents} Cents
  * @typedef {{ seat: SeatIndex, name: string | undefined }} Speaker
- * @typedef {(Speaker & { kind: "chat", message: string }) | (Speaker & { kind: "emote", emoji: string })} TalkEvent
+ * @typedef {(Speaker & { kind: "chat", message: string }) | (Speaker & { kind: "emote", emoji: string }) | (Speaker & { kind: "voice" })} TalkEvent
  * @typedef {(Speaker & { kind: "action", action: "fold" | "check" }) | (Speaker & { kind: "action", action: "call" | "bet" | "raise", amount: Cents, allIn: boolean })} ActionEvent - amount is the bet the player stands at on the street
  * @typedef {{ kind: "hand", handNumber: number }} HandEvent
  * @typedef {{ kind: "board", street: "flop" | "turn" | "river", cards: import('./deck.js').Card[] }} BoardEvent - cards are the whole board so far
