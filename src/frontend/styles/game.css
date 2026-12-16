@@ -97,23 +97,24 @@
     height: var(--action-panel-height);
     margin-bottom: var(--space-sm);
 
-    /* The chat rises from the bottom and sinks back as it fades, as the
-       drawer slides. Display switches only once it is out of sight. */
+    /* As the drawer slides past the screen's edge, the chat slides past
+       the bottom of its place, cut off there. Display switches only once
+       it is out of sight. */
     transition:
       translate 0.2s ease,
-      opacity 0.2s ease,
+      clip-path 0.2s ease,
       display 0.2s allow-discrete;
 
     @starting-style {
       translate: 0 100%;
-      opacity: 0;
+      clip-path: inset(0 0 100% 0);
     }
   }
 
   phg-table-chat[hidden] {
     display: none;
     translate: 0 100%;
-    opacity: 0;
+    clip-path: inset(0 0 100% 0);
   }
 
   /* Docked, the chat and the actions keep columns of their own, and the
