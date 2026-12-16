@@ -32,7 +32,7 @@ import { renderActionPanel } from "./game-action-panel.js";
 import { renderTableChat, TableChatController } from "./game-table-chat.js";
 import { VoiceTalk } from "./voice-talk.js";
 
-/** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void, showTalking: (delay: number, duration: number) => void }} SeatElement */
+/** @typedef {HTMLElement & { showEmote: (emoji: string) => void, showChat: (message: string) => void, showTalking: (delay: number, duration: number) => void, setTalking: (talking: boolean) => void }} SeatElement */
 /** @typedef {import("../backend/game-routes.js").UserResponse} User */
 /** @typedef {import("./app-websocket.js").TableTalk} SocialMessage */
 /** @typedef {import("../backend/client-message.js").ClientMessageInput} ClientMessageInput */
@@ -114,6 +114,15 @@ export class Game extends LitElement {
     this.tableLog = [];
     this.tableChat = new TableChatController(this);
     this.voiceTalk = new VoiceTalk(this);
+    // The speaker hears no clip of their own, so their seat shows them
+    // talking while the microphone records, as everyone else's later does.
+    this.addEventListener("voice-recording", (event) => {
+      const recording = /** @type {CustomEvent<boolean>} */ (event).detail;
+      const seat = /** @type {SeatElement | null} */ (
+        this.querySelector("phg-seat.current-player")
+      );
+      seat?.setTalking(recording);
+    });
     /** @type {User | undefined} */
     this.user = undefined;
     this.showRanking = false;

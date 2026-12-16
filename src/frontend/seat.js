@@ -255,17 +255,22 @@ class Seat extends LitElement {
    */
   showTalking(delay, duration) {
     clearTimeout(this._talkingTimer);
-    /** @param {boolean} talking */
-    const talk = (talking) => {
-      this._talking = talking;
-      this.requestUpdate();
-    };
     this._talkingTimer = setTimeout(() => {
-      talk(true);
+      this.setTalking(true);
       this._talkingTimer = setTimeout(() => {
-        talk(false);
+        this.setTalking(false);
       }, duration * 1000);
     }, delay * 1000);
+  }
+
+  /**
+   * Shows the player talking, or no longer, from now on.
+   * @param {boolean} talking
+   */
+  setTalking(talking) {
+    clearTimeout(this._talkingTimer);
+    this._talking = talking;
+    this.requestUpdate();
   }
 
   /** @param {OccupiedSeatData} s */

@@ -235,13 +235,18 @@ describe("phg-game table chat", () => {
         true,
       );
 
+      const ownSeat = element.querySelector("phg-seat.current-player");
+      const talking = () => ownSeat.querySelector('[aria-label="Talking"]');
       await fire("pointerdown");
       await waitUntil(() => microphone.open);
+      await waitUntil(talking, "the speaker's seat shows them talking");
       const pressed = mic.getAttribute("aria-pressed");
       const clip = oneEvent(element, "game-action");
       await fire("pointerup");
       const sent = [...new Uint8Array((await clip).detail)];
       await fire("pointerleave");
+      await ownSeat.updateComplete;
+      expect(talking(), "until they let go").to.not.exist;
 
       const released = mic.getAttribute("aria-pressed");
       expect([pressed, sent, released, microphone.open]).to.deep.equal([

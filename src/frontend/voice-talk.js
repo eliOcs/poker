@@ -19,7 +19,8 @@ const VOICE_PROCESSING = {
 /**
  * Records the microphone while the player holds the talk button, and sends
  * the table each clip, once it ends, as a game action of its own. The
- * microphone is open only while recording.
+ * microphone is open only while recording, and voice-recording events say
+ * when it starts and stops.
  */
 export class VoiceTalk {
   /** @param {EventTarget} table */
@@ -80,9 +81,11 @@ export class VoiceTalk {
     };
     recorder.onstop = async () => {
       for (const track of stream.getTracks()) track.stop();
+      this._dispatch("voice-recording", false);
       this._dispatch("game-action", await new Blob(chunks).arrayBuffer());
     };
     recorder.start(SLICE_MS);
+    this._dispatch("voice-recording", true);
     return stop;
   }
 
