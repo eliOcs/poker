@@ -543,18 +543,36 @@ def test_heads_up_rollouts_deal_btn_sb_vs_bb_and_match_analytical_payoffs() -> N
     )
     np.testing.assert_allclose(hu_evs, [0.75], atol=1e-5)
 
-    root_live: set[int] = set()
+    root_actors: dict[int, set[int]] = {}
 
-    def record_root_live(f: np.ndarray, m: np.ndarray) -> np.ndarray:
-        if not root_live:
+    def record_roots(f: np.ndarray, m: np.ndarray) -> np.ndarray:
+        if not root_actors:
             live = np.round(f[:, SCALAR_OFFSET + 8] * 6).astype(int)
-            root_live.update(live.tolist())
+            pos = f[:, POSITION_OFFSET : POSITION_OFFSET + 6].argmax(axis=1)
             np.testing.assert_allclose(f[:, V6_EXTRA_OFFSET + 5], (6 - live) / 4.0)
+            for k, p in zip(live.tolist(), pos.tolist(), strict=True):
+                root_actors.setdefault(k, set()).add(p)
         return _fold_or_check(f, m)
 
     stream_policy_rollouts(
-        record_root_live, lambda _w: None, num_traversals=60, batch_size=60, seed=9, hu_pct=50
+        record_roots,
+        lambda _w: None,
+        num_traversals=240,
+        batch_size=240,
+        seed=9,
+        hu_pct=20,
+        shorthanded_pct=60,
     )
-    assert root_live == {2, 6}
+    assert root_actors == {2: {0}, 3: {0}, 4: {5}, 5: {4}, 6: {3}}
     with pytest.raises(ValueError, match="hu_pct"):
         run_native_traversals(_fold_or_check, num_traversals=6, batch_size=6, hu_pct=101)
+    with pytest.raises(ValueError, match="<= 100"):
+        stream_policy_rollouts(
+            _fold_or_check,
+            lambda _w: None,
+            num_traversals=6,
+            batch_size=6,
+            seed=1,
+            hu_pct=60,
+            shorthanded_pct=60,
+        )

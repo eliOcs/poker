@@ -122,6 +122,7 @@ class _TraversalParams(ctypes.Structure):
         ("open_limp_pct", ctypes.c_int32),
         ("sizing_jitter_pct", ctypes.c_int32),
         ("hu_pct", ctypes.c_int32),
+        ("shorthanded_pct", ctypes.c_int32),
         ("seed", ctypes.c_uint64),
         ("on_policy", ctypes.c_int32),
         ("single_opponent", ctypes.c_int32),
@@ -275,6 +276,7 @@ def _traversal_params(
     open_limp_pct: int,
     sizing_jitter_pct: int,
     hu_pct: int = 0,
+    shorthanded_pct: int = 0,
     seed: int,
     on_policy: bool = False,
 ) -> _TraversalParams:
@@ -288,9 +290,12 @@ def _traversal_params(
         ("open_limp_pct", open_limp_pct),
         ("sizing_jitter_pct", sizing_jitter_pct),
         ("hu_pct", hu_pct),
+        ("shorthanded_pct", shorthanded_pct),
     ):
         if not (0 <= pct <= 100):
             raise ValueError(f"{name} must be in 0..100, got {pct}")
+    if hu_pct + shorthanded_pct > 100:
+        raise ValueError(f"hu_pct + shorthanded_pct must be <= 100, got {hu_pct + shorthanded_pct}")
     if not (
         np.isfinite(min_stack_bb)
         and np.isfinite(max_stack_bb)
@@ -312,6 +317,7 @@ def _traversal_params(
         open_limp_pct=open_limp_pct,
         sizing_jitter_pct=sizing_jitter_pct,
         hu_pct=hu_pct,
+        shorthanded_pct=shorthanded_pct,
         seed=seed & 0xFFFFFFFFFFFFFFFF,
         on_policy=int(on_policy),
     )
@@ -528,6 +534,7 @@ def stream_policy_rollouts(
     seed: int,
     home_game: bool = False,
     hu_pct: int = 0,
+    shorthanded_pct: int = 0,
     frozen: Callable[[np.ndarray, np.ndarray], np.ndarray] | None = None,
     single_opponent: bool = False,
     on_wave_ev: Callable[[float], None] | None = None,
@@ -545,6 +552,7 @@ def stream_policy_rollouts(
         open_limp_pct=25 if home_game else 0,
         sizing_jitter_pct=25 if home_game else 0,
         hu_pct=hu_pct,
+        shorthanded_pct=shorthanded_pct,
         seed=seed,
         on_policy=True,
     )

@@ -44,6 +44,7 @@ class Refinement:
     prox_weight: float = 0.0
     self_play_floor: float = 0.0
     hu_pct: int = 0
+    shorthanded_pct: int = 0
     minibatch_size: int = 4096
 
 
@@ -64,6 +65,7 @@ class EquilibriumConfig:
     prox_weight: float = 0.15
     self_play_floor: float = 0.35
     hu_pct: int = 0
+    shorthanded_pct: int = 0
     seed: int = 51_000
 
 
@@ -115,6 +117,7 @@ class OpponentPool:
         seed: int,
         *,
         hu_pct: int = 0,
+        shorthanded_pct: int = 0,
     ) -> None:
         self._student = student
         self._challengers = challengers
@@ -123,9 +126,10 @@ class OpponentPool:
         self._evs: list[float | None] = [None] * len(challengers)
         self._active_idx = 1
         hu_frac = hu_pct / 100.0
-        self._ev_scale = float(_SEATS_PER_DEFENDER * 100) / (
-            1.0 + float(_SEATS_PER_DEFENDER - 1) * hu_frac
-        )
+        sh_frac = shorthanded_pct / 100.0
+        six_frac = max(0.0, 1.0 - hu_frac - sh_frac)
+        mean_inv_defenders = hu_frac + sh_frac * (13.0 / 36.0) + six_frac / _SEATS_PER_DEFENDER
+        self._ev_scale = 100.0 / mean_inv_defenders
 
     def current_model(self) -> torch.nn.Module:
         return self._student if self._active_idx == 0 else self._challengers[self._active_idx - 1]
@@ -209,7 +213,14 @@ def _build_opponent_hooks(
     ]
     if len(challengers) == 1 and cfg.self_play_floor == 0.0:
         return partial(predict, challengers[0]), None
-    pool = OpponentPool(student, challengers, cfg.self_play_floor, cfg.seed, hu_pct=cfg.hu_pct)
+    pool = OpponentPool(
+        student,
+        challengers,
+        cfg.self_play_floor,
+        cfg.seed,
+        hu_pct=cfg.hu_pct,
+        shorthanded_pct=cfg.shorthanded_pct,
+    )
     return (lambda feats, masks: predict(pool.current_model(), feats, masks)), pool
 
 
@@ -321,6 +332,7 @@ def _train(
         seed=cfg.seed,
         home_game=loose,
         hu_pct=cfg.hu_pct,
+        shorthanded_pct=cfg.shorthanded_pct,
         frozen=frozen_fn,
         single_opponent=cfg.mode == "defend",
         on_wave_ev=pool.record_wave_ev if pool is not None else None,
@@ -380,7 +392,14 @@ def _defend_per_format(
         load_policy(p, device=device)[0].model.requires_grad_(False).eval()
         for p in cfg_hu.adversaries
     ]
-    pool_6m = OpponentPool(student, c6, cfg_6m.self_play_floor, cfg_6m.seed, hu_pct=0)
+    pool_6m = OpponentPool(
+        student,
+        c6,
+        cfg_6m.self_play_floor,
+        cfg_6m.seed,
+        hu_pct=0,
+        shorthanded_pct=cfg_6m.shorthanded_pct,
+    )
     pool_hu = OpponentPool(student, chu, cfg_hu.self_play_floor, cfg_hu.seed, hu_pct=100)
 
     def run_waves(pool: OpponentPool, fmt_cfg: Refinement, n_waves: int, wave_seed: int) -> int:
@@ -397,6 +416,7 @@ def _defend_per_format(
             batch_size=fmt_cfg.batch_size,
             seed=wave_seed,
             hu_pct=fmt_cfg.hu_pct,
+            shorthanded_pct=fmt_cfg.shorthanded_pct,
             frozen=lambda f, m: predict(pool.current_model(), f, m),
             single_opponent=True,
             on_wave_ev=pool.record_wave_ev,
@@ -460,6 +480,7 @@ def run_equilibrium(
                 mode="attack",
                 preflop_weight=1.0,
                 hu_pct=cfg.hu_pct,
+                shorthanded_pct=cfg.shorthanded_pct,
             ),
             device,
         )
@@ -478,6 +499,7 @@ def run_equilibrium(
             prox_weight=cfg.prox_weight,
             self_play_floor=cfg.self_play_floor,
             hu_pct=cfg.hu_pct,
+            shorthanded_pct=cfg.shorthanded_pct,
         )
         if per_format:
             hu_challenger_path = out_dir / f"hu_challenger_r{round_idx:02d}.pt"

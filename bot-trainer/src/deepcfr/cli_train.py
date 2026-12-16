@@ -335,6 +335,7 @@ def _cmd_refine(args: argparse.Namespace) -> None:
         prox_weight=args.prox_weight,
         self_play_floor=args.self_play_floor,
         hu_pct=args.hu_pct,
+        shorthanded_pct=args.shorthanded_pct,
     )
     samples = refine_strategy(args.checkpoint, args.out, cfg, args.device)
     print(f"Refined {samples:,} decisions from {args.checkpoint} -> {args.out}")
@@ -357,6 +358,7 @@ def _cmd_equilibrium(args: argparse.Namespace) -> None:
         prox_weight=args.prox_weight,
         self_play_floor=args.self_play_floor,
         hu_pct=args.hu_pct,
+        shorthanded_pct=args.shorthanded_pct,
         seed=args.seed,
     )
     latest = run_equilibrium(
@@ -419,6 +421,12 @@ def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -
         default=0,
         help="Percentage of deals played heads-up (0..100)",
     )
+    refine.add_argument(
+        "--shorthanded-pct",
+        type=percent_int,
+        default=0,
+        help="Percentage of deals played 3-to-5-handed (0..100)",
+    )
     refine.add_argument("--seed", type=non_negative_int, default=42)
     refine.add_argument("--device", type=parse_torch_device, default=default_dev)
     refine.set_defaults(func=_cmd_refine)
@@ -442,6 +450,7 @@ def configure_equilibrium_parser(eq: argparse.ArgumentParser, default_dev: str) 
     eq.add_argument("--prox-weight", type=non_negative_float, default=0.15)
     eq.add_argument("--self-play-floor", type=unit_interval_float, default=0.35)
     eq.add_argument("--hu-pct", type=percent_int, default=0)
+    eq.add_argument("--shorthanded-pct", type=percent_int, default=0)
     eq.add_argument("--seed", type=non_negative_int, default=51_000)
     eq.add_argument("--device", type=parse_torch_device, default=default_dev)
     eq.set_defaults(func=_cmd_equilibrium)

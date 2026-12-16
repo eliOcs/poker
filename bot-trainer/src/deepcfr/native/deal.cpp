@@ -109,12 +109,22 @@ DealSizing jittered_sizing(Xoshiro256PlusPlus& rng) {
   return sz;
 }
 
-void maybe_restrict_to_heads_up(DealData& d, int32_t hu_pct, uint64_t deal_seed) {
-  if (hu_pct == 0) return;
-  if (hu_pct < 100 && static_cast<int>((deal_seed >> 16) % 100) >= hu_pct) return;
-  const int bb_seat = (d.button + 2) % NUM_SEATS;
-  for (int s = 0; s < NUM_SEATS; ++s) {
-    if (s != d.button && s != bb_seat) d.initial_stacks[s] = 0;
+void restrict_active_seats(DealData& d, int target_seats) {
+  static constexpr int DROP_ORDER[4] = {3, 4, 5, 1};
+  const int to_drop = NUM_SEATS - target_seats;
+  for (int j = 0; j < to_drop; ++j) { d.initial_stacks[(d.button + DROP_ORDER[j]) % NUM_SEATS] = 0; }
+}
+
+void maybe_restrict_table_size(DealData& d, int32_t hu_pct, int32_t shorthanded_pct, uint64_t deal_seed) {
+  if (hu_pct == 0 && shorthanded_pct == 0) return;
+  const int bucket = static_cast<int>((deal_seed >> 16) % 100);
+  if (hu_pct == 100 || bucket < hu_pct) {
+    restrict_active_seats(d, 2);
+    return;
+  }
+  if (shorthanded_pct > 0 && (shorthanded_pct == 100 || bucket < hu_pct + shorthanded_pct)) {
+    const int target = 3 + static_cast<int>((deal_seed >> 24) % 3);
+    restrict_active_seats(d, target);
   }
 }
 
@@ -122,8 +132,8 @@ void maybe_restrict_to_heads_up(DealData& d, int32_t hu_pct, uint64_t deal_seed)
 
 void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, int32_t deal_offset,
                              int32_t chance_branches, int32_t turn_chance_branches, int32_t open_limp_pct,
-                             int32_t sizing_jitter_pct, int32_t hu_pct, uint64_t seed, StackMode stack_mode,
-                             double log_min, double log_max) {
+                             int32_t sizing_jitter_pct, int32_t hu_pct, int32_t shorthanded_pct, uint64_t seed,
+                             StackMode stack_mode, double log_min, double log_max) {
   const uint8_t num_rivers = static_cast<uint8_t>(turn_chance_branches);
 #pragma omp parallel for schedule(static)
   for (int32_t i = 0; i < num_deals; ++i) {
@@ -142,7 +152,7 @@ void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, in
     deal_boards(d, deck, rng, chance_branches, num_rivers);
     d.button = rng.next_int(NUM_SEATS);
     sample_initial_stacks(d.initial_stacks, rng, stack_mode, log_min, log_max);
-    maybe_restrict_to_heads_up(d, hu_pct, deal_seed);
+    maybe_restrict_table_size(d, hu_pct, shorthanded_pct, deal_seed);
     d.sizing = (pct_bucket < sizing_jitter_pct) ? jittered_sizing(rng) : DealSizing{};
   }
 }
