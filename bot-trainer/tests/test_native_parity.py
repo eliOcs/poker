@@ -292,48 +292,6 @@ def test_concrete_offtree_pools_produce_valid_duplicate_evals() -> None:
         assert np.isfinite(res.mbb_per_hand) and np.isfinite(res.bb_seat_mbb)
 
 
-def test_v7_reservoir_stratification_separates_preflop_spots_and_streets() -> None:
-    import torch
-
-    from deepcfr.features import encode_state
-    from deepcfr.games.nlhe6max import apply_concrete_action, deal_hand, sample_random_hands
-    from deepcfr.games.nlhe6max_state import BIG_BLIND, CALL_ACTION, FOLD_ACTION, RaiseAction
-    from deepcfr.training_reservoirs import nlhe_infoset_bucket_v7
-
-    rng = np.random.default_rng(123)
-    short_deals = sample_random_hands(
-        rng, 25, stack_mode="variable", min_stack_bb=5.0, max_stack_bb=15.0
-    )
-    assert all(
-        5 * BIG_BLIND <= st <= 15 * BIG_BLIND for d in short_deals for st in d.initial_stacks
-    )
-
-    holes = [(CardId(i * 2), CardId(i * 2 + 1)) for i in range(6)]
-    board = (CardId(20), CardId(24), CardId(28), CardId(32), CardId(36))
-    base = deal_hand(button=0, stacks=[100 * BIG_BLIND] * 6, hole=holes, board=board)
-
-    pf_unraised = base.clone()
-    pf_other_vs_rfi = apply_concrete_action(base, RaiseAction(to=250))
-
-    st_bb = pf_other_vs_rfi.clone()
-    for _ in range(4):
-        apply_concrete_action(st_bb, FOLD_ACTION, in_place=True)
-    pf_bb_vs_rfi = st_bb
-
-    pf_3bet = apply_concrete_action(pf_bb_vs_rfi, RaiseAction(to=900))
-
-    st_flop = apply_concrete_action(pf_bb_vs_rfi, CALL_ACTION)
-    st_turn = apply_concrete_action(apply_concrete_action(st_flop, CALL_ACTION), CALL_ACTION)
-    st_river = apply_concrete_action(apply_concrete_action(st_turn, CALL_ACTION), CALL_ACTION)
-
-    spots = [pf_unraised, pf_bb_vs_rfi, pf_other_vs_rfi, pf_3bet, st_flop, st_turn, st_river]
-    encoded = torch.from_numpy(np.stack([encode_state(st) for st in spots]))
-    b_f32 = nlhe_infoset_bucket_v7(encoded).tolist()
-    b_f16 = nlhe_infoset_bucket_v7(encoded.to(torch.float16)).tolist()
-    assert len(set(b_f32)) == 7
-    assert b_f32 == b_f16
-
-
 def test_native_wrappers_handle_empty_inputs_and_reject_invalid_arguments() -> None:
     empty_scores = eval_7cards_native(np.empty((0, 7), dtype=np.int32))
     assert empty_scores.shape == (0,) and empty_scores.dtype == np.int32

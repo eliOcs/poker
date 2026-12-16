@@ -506,10 +506,6 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
       res.strat_probs.clear();
     }
   }
-  if (wave_cb == nullptr) {
-    total_adv = res.adv_count;
-    total_strat = res.strat_count;
-  }
   return true;
 }
 

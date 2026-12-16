@@ -209,11 +209,7 @@ def eval_7cards_native(cards: np.ndarray) -> np.ndarray:
     out = np.empty(n, dtype=np.int32)
     if n == 0:
         return out
-    lib.eval_7cards_c(
-        c.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
-        n,
-        out.ctypes.data_as(ctypes.POINTER(ctypes.c_int32)),
-    )
+    lib.eval_7cards_c(c.ctypes.data_as(_I32_PTR), n, out.ctypes.data_as(_I32_PTR))
     return out
 
 
