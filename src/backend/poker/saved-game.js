@@ -8,9 +8,12 @@ import {
 } from "node:fs";
 import { getDataDir } from "./hand-history/io.js";
 import * as z from "zod";
-import { Card } from "./deck.js";
 import { seatIndex } from "./seat-index.js";
-import { parseFileValue, UtcTimestamp } from "./hand-history/ohh-values.js";
+import {
+  Card,
+  parseFileValue,
+  UtcTimestamp,
+} from "./hand-history/ohh-values.js";
 import * as Tournament from "../../shared/tournament.js";
 import { minutes, ticks } from "../../shared/duration.js";
 import * as Actions from "./actions.js";

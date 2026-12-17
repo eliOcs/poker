@@ -1,7 +1,10 @@
 import * as z from "zod";
 import { toCents } from "./to-cents.js";
+import { create as createDeck } from "../deck.js";
 
 const ISO_UTC_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/;
+
+export const Card = z.enum(createDeck());
 
 export const DollarsAsCents = z
   .number()
