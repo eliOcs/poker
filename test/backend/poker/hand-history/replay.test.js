@@ -125,7 +125,7 @@ describe("hand-history replay", () => {
 
     assert.equal(start.kind, "start");
     assert.equal(start.street, "Preflop");
-    assert.equal(start.view.pot, 0);
+    assert.deepEqual(start.view.pots, []);
     assert.deepEqual(occupiedSeat(start.view, "player1").cards, ["Ah", "Kh"]);
     assert.deepEqual(occupiedSeat(start.view, "player2").cards, ["??", "??"]);
     assert.equal(occupiedSeat(start.view, "player1").stack, 100000);
@@ -177,9 +177,9 @@ describe("hand-history replay", () => {
       (step) => step.kind === "street" && step.street === "Flop",
     ).view;
 
-    assert.equal(actionStep(replay, 6).view.pot, 0);
-    assert.equal(flop.pot, 30000);
-    assert.equal(actionStep(replay, 8).view.pot, 30000);
+    assert.deepEqual(actionStep(replay, 6).view.pots, []);
+    assert.deepEqual(flop.pots, [30000]);
+    assert.deepEqual(actionStep(replay, 8).view.pots, [30000]);
   });
 
   it("adds incremental antes and blinds before a cumulative raise", () => {
@@ -225,6 +225,31 @@ describe("hand-history replay", () => {
     const raise = actionStep(replay, 4).view;
     assert.equal(occupiedSeat(raise, "player1").bet, 10000);
     assert.equal(occupiedSeat(raise, "player1").stack, 90000);
+  });
+
+  it("opens a side pot when a player is all-in for less", () => {
+    const hand = createHand({
+      players: [
+        ...createHand().players,
+        { id: "player3", seat: 2, name: "Carol", starting_stack: 100 },
+      ],
+    });
+    hand.rounds[0].actions.push({
+      action_number: 7,
+      player_id: "player3",
+      action: "Call",
+      amount: 100,
+      is_allin: true,
+    });
+    hand.rounds[1].actions.forEach((action, index) => {
+      action.action_number = 8 + index;
+    });
+    const { replay } = createReplay(hand);
+    const flop = replay.steps.find(
+      (step) => step.kind === "street" && step.street === "Flop",
+    ).view;
+
+    assert.deepEqual(flop.pots, [30000, 10000]);
   });
 
   it("resets displayed bets on a new street", () => {
@@ -506,7 +531,7 @@ describe("hand-history replay", () => {
     const result = replay.steps.at(-1);
     assert.equal(result.kind, "result");
     assert.deepEqual(result.view, view);
-    assert.equal(result.view.pot, 40000);
+    assert.deepEqual(result.view.pots, []);
     assert.equal(occupiedSeat(result.view, "player3").handResult, 10000);
   });
 });

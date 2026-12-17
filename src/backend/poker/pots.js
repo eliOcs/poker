@@ -51,10 +51,12 @@ export function tablePots(seats, betsSweeping) {
 }
 
 /**
+ * The amounts of the pots a table shows, main pot first. A bet nobody called
+ * is no pot.
  * @param {Contribution[]} contributions
  * @returns {Cents[]}
  */
-function shownPots(contributions) {
+export function shownPots(contributions) {
   return potsFromContributions(contributions)
     .filter((pot) => !pot.isUncalled)
     .map((pot) => pot.amount);

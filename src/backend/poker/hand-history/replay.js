@@ -3,6 +3,8 @@ import {
   cumulativeContributionActions,
 } from "./contributions.js";
 import { playerDisplayName } from "./view.js";
+import { shownPots } from "../pots.js";
+import { seatIndex } from "../seat-index.js";
 
 /**
  * @typedef {import('./view.js').FilteredHand} FilteredHand
@@ -162,7 +164,6 @@ function deductFromStack(seat, contribution, action, playerId) {
  * @param {HistoryLastAction} action
  * @param {Cents} amount
  * @param {Map<string, Cents>} streetBets
- * @returns {Cents} Amount newly added to the pot.
  */
 function applyIncrementalContribution(
   seat,
@@ -175,7 +176,6 @@ function applyIncrementalContribution(
   streetBets.set(playerId, previousBet + amount);
   seat.bet = previousBet + amount;
   deductFromStack(seat, amount, action, playerId);
-  return amount;
 }
 
 /**
@@ -184,7 +184,6 @@ function applyIncrementalContribution(
  * @param {HistoryLastAction} action
  * @param {Cents} amount
  * @param {Map<string, Cents>} streetBets
- * @returns {Cents} Amount newly added to the pot.
  */
 function applyCumulativeContribution(
   seat,
@@ -203,7 +202,6 @@ function applyCumulativeContribution(
   streetBets.set(playerId, amount);
   seat.bet = amount;
   deductFromStack(seat, contribution, action, playerId);
-  return contribution;
 }
 
 /**
@@ -216,7 +214,7 @@ function applyCumulativeContribution(
 function applyContribution(seat, playerId, action, amount, streetBets) {
   const isIncremental = incrementalContributionActions.has(action);
   const isCumulative = cumulativeContributionActions.has(action);
-  if (!isIncremental && !isCumulative) return 0;
+  if (!isIncremental && !isCumulative) return;
 
   const contributionAmount = getContributionAmount(
     action,
@@ -225,21 +223,10 @@ function applyContribution(seat, playerId, action, amount, streetBets) {
     /** @type {Cents} */ (amount),
     playerId,
   );
-  return isIncremental
-    ? applyIncrementalContribution(
-        seat,
-        playerId,
-        action,
-        contributionAmount,
-        streetBets,
-      )
-    : applyCumulativeContribution(
-        seat,
-        playerId,
-        action,
-        contributionAmount,
-        streetBets,
-      );
+  const apply = isIncremental
+    ? applyIncrementalContribution
+    : applyCumulativeContribution;
+  apply(seat, playerId, action, contributionAmount, streetBets);
 }
 
 /**
@@ -249,7 +236,6 @@ function applyContribution(seat, playerId, action, amount, streetBets) {
  * @param {Cents|undefined} amount
  * @param {boolean|undefined} isAllIn
  * @param {Map<string, Cents>} streetBets
- * @returns {Cents} Amount newly added to the pot.
  */
 function applyAction(seats, playerId, action, amount, isAllIn, streetBets) {
   const seat = findSeat(seats, playerId);
@@ -257,18 +243,11 @@ function applyAction(seats, playerId, action, amount, isAllIn, streetBets) {
     throw new Error(`Replay action references unknown player: ${playerId}`);
   }
 
-  const contribution = applyContribution(
-    seat,
-    playerId,
-    action,
-    amount,
-    streetBets,
-  );
+  applyContribution(seat, playerId, action, amount, streetBets);
 
   if (action === "Fold") seat.folded = true;
   if (isAllIn) seat.allIn = true;
   seat.lastAction = action;
-  return contribution;
 }
 
 /**
@@ -276,11 +255,11 @@ function applyAction(seats, playerId, action, amount, isAllIn, streetBets) {
  * @param {HistoryViewSeat[]} seats
  * @param {Card[]} boardCards
  * @param {ReplayStreet} street
- * @param {Cents} pot
+ * @param {Cents[]} pots
  * @param {import('../seat-index.js').SeatIndex} button
  * @returns {HistoryView}
  */
-function snapshotView(seats, boardCards, street, pot, button) {
+function snapshotView(seats, boardCards, street, pots, button) {
   return {
     seats: seats.map((seat) =>
       seat.empty
@@ -288,7 +267,7 @@ function snapshotView(seats, boardCards, street, pot, button) {
         : { ...seat, player: { ...seat.player }, cards: [...seat.cards] },
     ),
     board: { cards: [...boardCards], phase: street },
-    pot,
+    pots,
     button,
   };
 }
@@ -347,9 +326,40 @@ function resetBets(seats) {
  * @property {Card[]} boardCards
  * @property {[ReplayStep, ...ReplayStep[]]} steps
  * @property {ReplayStreet} currentStreet
- * @property {Cents} pot - Every chip put in so far
- * @property {Cents} collectedPot - The chips of finished streets, the pot the table shows
+ * @property {Map<string, Cents>} collected - What each player put in on finished streets
  */
+
+/**
+ * The pots as the live table shows them: a street's bets join them once the
+ * street ends.
+ * @param {ReplayState} state
+ * @returns {Cents[]}
+ */
+function collectedPots(state) {
+  return shownPots(
+    state.seats.flatMap((seat, index) =>
+      seat.empty
+        ? []
+        : [
+            {
+              seatIndex: seatIndex(index),
+              amount: state.collected.get(seat.player.id) ?? 0,
+              folded: seat.folded,
+            },
+          ],
+    ),
+  );
+}
+
+/**
+ * @param {ReplayState} state
+ */
+function collectStreetBets(state) {
+  for (const [playerId, bet] of state.streetBets) {
+    state.collected.set(playerId, (state.collected.get(playerId) ?? 0) + bet);
+  }
+  state.streetBets = new Map();
+}
 
 /**
  * @param {ReplayState} state
@@ -363,7 +373,7 @@ function appendActionStep(state, action) {
       `Replay shown cards are missing for player: ${action.player_id}`,
     );
   }
-  state.pot += applyAction(
+  applyAction(
     state.seats,
     action.player_id,
     lastAction,
@@ -388,7 +398,7 @@ function appendActionStep(state, action) {
       state.seats,
       state.boardCards,
       state.currentStreet,
-      state.collectedPot,
+      collectedPots(state),
       state.hand.dealer_seat,
     ),
   });
@@ -402,8 +412,7 @@ function appendActionStep(state, action) {
 function appendRoundSteps(state, round, roundIndex) {
   state.currentStreet = round.street;
   if (roundIndex > 0) {
-    state.collectedPot = state.pot;
-    state.streetBets = new Map();
+    collectStreetBets(state);
     resetBets(state.seats);
   }
 
@@ -416,7 +425,7 @@ function appendRoundSteps(state, round, roundIndex) {
         state.seats,
         state.boardCards,
         state.currentStreet,
-        state.collectedPot,
+        collectedPots(state),
         state.hand.dealer_seat,
       ),
     });
@@ -448,13 +457,12 @@ export function getHandReplay(hand, playerId, finalView) {
     streetBets: new Map(),
     boardCards: [],
     currentStreet: firstStreet,
-    pot: 0,
-    collectedPot: 0,
+    collected: new Map(),
     steps: [
       {
         kind: "start",
         street: firstStreet,
-        view: snapshotView(seats, [], firstStreet, 0, hand.dealer_seat),
+        view: snapshotView(seats, [], firstStreet, [], hand.dealer_seat),
       },
     ],
   };

@@ -320,15 +320,6 @@ function extractMockBoardInfo(hand) {
 }
 
 /**
- * Calculates total pot from hand pots
- * @param {object} hand
- * @returns {Cents}
- */
-function calculateMockTotalPot(hand) {
-  return hand.pots.reduce((sum, pot) => sum + (pot.amount || 0), 0);
-}
-
-/**
  * Builds winner message from main pot
  * @param {object} mainPot
  * @param {object[]} players
@@ -386,7 +377,7 @@ export function createMockView(hand, playerId) {
   return {
     seats,
     board: { cards: boardCards, phase: lastStreet },
-    pot: calculateMockTotalPot(hand),
+    pots: [],
     winnerMessage: buildMockWinnerMessage(mainPot, hand.players, winningHand),
     winningCards,
     button: hand.dealer_seat,
@@ -425,7 +416,6 @@ function createMockReplayStartView(hand, playerId, finalView) {
   const dealtCards = buildMockPlayerCardsMap(hand);
   const view = structuredClone(finalView);
   view.board = { cards: [], phase: hand.rounds[0]?.street ?? "Preflop" };
-  view.pot = 0;
   delete view.winnerMessage;
   delete view.winningCards;
   for (const seat of view.seats) {

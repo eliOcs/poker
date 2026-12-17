@@ -129,7 +129,7 @@ import { HIDDEN } from "../deck.js";
  * @typedef {object} HistoryView
  * @property {HistoryViewSeat[]} seats
  * @property {{ cards: Card[], phase: import('./replay.js').ReplayStreet }} board
- * @property {Cents} pot
+ * @property {Cents[]} pots - The main pot, then any side pots, as the table shows them
  * @property {HistoryWinnerMessage} [winnerMessage]
  * @property {Card[]} [winningCards]
  * @property {import('../seat-index.js').SeatIndex} button
@@ -537,15 +537,6 @@ function extractBoardInfo(hand) {
 }
 
 /**
- * Calculates total pot amount from all pots
- * @param {FilteredHand} hand - Hand data with amounts in Cents
- * @returns {Cents}
- */
-function calculateTotalPot(hand) {
-  return hand.pots.reduce((sum, pot) => sum + pot.amount, 0);
-}
-
-/**
  * @param {Pick<HandPlayer, "seat" | "name">} player
  * @returns {string}
  */
@@ -666,7 +657,8 @@ export function getHandView(hand, playerId) {
   return {
     seats,
     board: { cards: boardCards, phase: lastStreet },
-    pot: calculateTotalPot(hand),
+    // The pots have gone to the winners by the end of the hand.
+    pots: [],
     ...(winnerMessage ? { winnerMessage } : {}),
     ...(winningCards ? { winningCards } : {}),
     button: hand.dealer_seat,
