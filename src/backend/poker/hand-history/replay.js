@@ -347,7 +347,8 @@ function resetBets(seats) {
  * @property {Card[]} boardCards
  * @property {[ReplayStep, ...ReplayStep[]]} steps
  * @property {ReplayStreet} currentStreet
- * @property {Cents} pot
+ * @property {Cents} pot - Every chip put in so far
+ * @property {Cents} collectedPot - The chips of finished streets, the pot the table shows
  */
 
 /**
@@ -387,7 +388,7 @@ function appendActionStep(state, action) {
       state.seats,
       state.boardCards,
       state.currentStreet,
-      state.pot,
+      state.collectedPot,
       state.hand.dealer_seat,
     ),
   });
@@ -401,6 +402,7 @@ function appendActionStep(state, action) {
 function appendRoundSteps(state, round, roundIndex) {
   state.currentStreet = round.street;
   if (roundIndex > 0) {
+    state.collectedPot = state.pot;
     state.streetBets = new Map();
     resetBets(state.seats);
   }
@@ -414,7 +416,7 @@ function appendRoundSteps(state, round, roundIndex) {
         state.seats,
         state.boardCards,
         state.currentStreet,
-        state.pot,
+        state.collectedPot,
         state.hand.dealer_seat,
       ),
     });
@@ -447,6 +449,7 @@ export function getHandReplay(hand, playerId, finalView) {
     boardCards: [],
     currentStreet: firstStreet,
     pot: 0,
+    collectedPot: 0,
     steps: [
       {
         kind: "start",

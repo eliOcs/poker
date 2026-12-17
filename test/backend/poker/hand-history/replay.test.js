@@ -161,16 +161,25 @@ describe("hand-history replay", () => {
     }
   });
 
-  it("applies cumulative action amounts as deltas to bets, stacks, and pot", () => {
+  it("applies cumulative action amounts as deltas to bets and stacks", () => {
     const { replay } = createReplay();
     const raise = actionStep(replay, 5).view;
     const call = actionStep(replay, 6).view;
 
-    assert.equal(raise.pot, 20000);
     assert.equal(occupiedSeat(raise, "player1").bet, 15000);
     assert.equal(occupiedSeat(raise, "player1").stack, 85000);
-    assert.equal(call.pot, 30000);
     assert.equal(occupiedSeat(call, "player2").stack, 85000);
+  });
+
+  it("puts a street's bets in the pot once the next street starts", () => {
+    const { replay } = createReplay();
+    const flop = replay.steps.find(
+      (step) => step.kind === "street" && step.street === "Flop",
+    ).view;
+
+    assert.equal(actionStep(replay, 6).view.pot, 0);
+    assert.equal(flop.pot, 30000);
+    assert.equal(actionStep(replay, 8).view.pot, 30000);
   });
 
   it("adds incremental antes and blinds before a cumulative raise", () => {
@@ -211,23 +220,20 @@ describe("hand-history replay", () => {
     const { replay } = createReplay(hand);
 
     const blind = actionStep(replay, 3).view;
-    assert.equal(blind.pot, 3500);
     assert.equal(occupiedSeat(blind, "player1").bet, 3500);
 
     const raise = actionStep(replay, 4).view;
-    assert.equal(raise.pot, 10000);
     assert.equal(occupiedSeat(raise, "player1").bet, 10000);
     assert.equal(occupiedSeat(raise, "player1").stack, 90000);
   });
 
-  it("resets displayed bets on a new street while retaining the pot", () => {
+  it("resets displayed bets on a new street", () => {
     const { replay } = createReplay();
     const flop = replay.steps.find(
       (step) => step.kind === "street" && step.street === "Flop",
     ).view;
 
     assert.deepEqual(flop.board.cards, ["2c", "3d", "4h"]);
-    assert.equal(flop.pot, 30000);
     assert.equal(occupiedSeat(flop, "player1").bet, 0);
     assert.equal(occupiedSeat(flop, "player2").bet, 0);
   });
@@ -240,7 +246,6 @@ describe("hand-history replay", () => {
     const bet = actionStep(replay, 8).view;
     const fold = actionStep(replay, 9).view;
 
-    assert.equal(bet.pot, 115000);
     assert.equal(occupiedSeat(bet, "player1").stack, 0);
     assert.equal(occupiedSeat(bet, "player1").allIn, true);
     assert.equal(occupiedSeat(bet, "player1").lastAction, "Bet");

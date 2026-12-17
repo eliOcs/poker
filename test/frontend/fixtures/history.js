@@ -459,7 +459,6 @@ function createMockReplayActionView(startView, round, action) {
   if (action.amount) {
     seat.bet = action.amount;
     seat.stack = Math.max(0, seat.stack - action.amount);
-    view.pot = action.amount;
   }
   return view;
 }
