@@ -20,6 +20,13 @@ import { seatEntries } from "./seat-index.js";
  */
 
 /**
+ * @typedef {object} Contribution
+ * @property {import('./seat-index.js').SeatIndex} seatIndex
+ * @property {Cents} amount - Chips the seat has put in this hand
+ * @property {boolean} folded
+ */
+
+/**
  * Calculates main pot and side pots based on player contributions
  *
  * Side pots are created when players go all-in for different amounts.
@@ -29,29 +36,60 @@ import { seatEntries } from "./seat-index.js";
  * @returns {Pot[]} - The main pot first, then each side pot
  */
 export function calculatePots(seats) {
-  // Get all unique contribution levels from players in the hand
-  const contributions = [...seatEntries(seats)]
-    .flatMap(([seatIndex, seat]) =>
-      !seat.empty && seat.totalInvested > 0
-        ? [
-            {
-              seatIndex,
-              amount: seat.totalInvested,
-              folded: seat.betting === "folded",
-            },
-          ]
-        : [],
-    )
+  return potsFromContributions(seatContributions(seats, false));
+}
+
+/**
+ * The pots as the table shows them. Bets join them as they sweep in, and a
+ * bet nobody called is left out: it goes back to whoever made it.
+ * @param {SeatType[]} seats
+ * @param {boolean} betsSweeping
+ * @returns {Cents[]}
+ */
+export function tablePots(seats, betsSweeping) {
+  return shownPots(seatContributions(seats, betsSweeping));
+}
+
+/**
+ * @param {Contribution[]} contributions
+ * @returns {Cents[]}
+ */
+function shownPots(contributions) {
+  return potsFromContributions(contributions)
+    .filter((pot) => !pot.isUncalled)
+    .map((pot) => pot.amount);
+}
+
+/**
+ * @param {SeatType[]} seats
+ * @param {boolean} withBets - Count the bets in front of the seats too
+ * @returns {Contribution[]}
+ */
+function seatContributions(seats, withBets) {
+  return [...seatEntries(seats)].flatMap(([seatIndex, seat]) =>
+    seat.empty
+      ? []
+      : [
+          {
+            seatIndex,
+            amount: seat.totalInvested + (withBets ? seat.bet : 0),
+            folded: seat.betting === "folded",
+          },
+        ],
+  );
+}
+
+/**
+ * @param {Contribution[]} allContributions
+ * @returns {Pot[]} - The main pot first, then each side pot
+ */
+function potsFromContributions(allContributions) {
+  const contributions = allContributions
+    .filter((c) => c.amount > 0)
     .sort((a, b) => a.amount - b.amount);
 
-  if (contributions.length === 0) {
-    return [];
-  }
-
   // Get unique investment levels
-  const levels = [...new Set(contributions.map((c) => c.amount))].sort(
-    (a, b) => a - b,
-  );
+  const levels = [...new Set(contributions.map((c) => c.amount))];
 
   /** @type {Pot[]} */
   const pots = [];
@@ -70,7 +108,7 @@ export function calculatePots(seats) {
       .filter((c) => !c.folded && c.amount >= level)
       .map((c) => c.seatIndex);
 
-    if (potAmount > 0 && eligible.length > 0) {
+    if (eligible.length > 0) {
       addPot(pots, {
         amount: potAmount,
         eligibleSeats: eligible,
@@ -84,26 +122,6 @@ export function calculatePots(seats) {
   }
 
   return pots;
-}
-
-/**
- * The pots as the table shows them. Bets join them as they sweep in, and a
- * bet nobody called is left out: it goes back to whoever made it.
- * @param {SeatType[]} seats
- * @param {boolean} betsSweeping
- * @returns {Cents[]}
- */
-export function tablePots(seats, betsSweeping) {
-  const counted = betsSweeping
-    ? seats.map((seat) =>
-        seat.empty
-          ? seat
-          : { ...seat, totalInvested: seat.totalInvested + seat.bet },
-      )
-    : seats;
-  return calculatePots(counted)
-    .filter((pot) => !pot.isUncalled)
-    .map((pot) => pot.amount);
 }
 
 /**
