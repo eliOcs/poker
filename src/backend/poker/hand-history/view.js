@@ -300,18 +300,36 @@ function getWinnerHoleCards(hand, winnerId) {
 }
 
 /**
- * Gets winner info from the main pot, which every recorded hand has won
+ * The pots players won from each other. The engine names the winning hand
+ * of every pot it contests, so a later pot without one is a bet nobody
+ * called, which only went back to its bettor.
+ * @param {OHHHand} hand
+ * @returns {HandPot[]}
+ */
+function contestedPots(hand) {
+  return hand.pots.filter(
+    // eslint-disable-next-line no-restricted-syntax -- the OHH specification allows null in winning_hand
+    (pot, index) => index === 0 || pot.winning_hand !== null,
+  );
+}
+
+/**
+ * Gets winner info from the pots: the main pot's winner, which every
+ * recorded hand has, and whether the player won any pot
  * @param {OHHHand} hand
  * @param {string} playerId
  * @returns {{ winnerId: string, totalPot: Cents, isWinner: boolean }}
  */
 function getWinnerInfoFromPots(hand, playerId) {
-  const mainPot = /** @type {HandPot} */ (hand.pots[0]);
-  const totalPot = toCents(mainPot.amount);
+  const pots = contestedPots(hand);
+  const totalPot = pots.reduce((sum, pot) => sum + toCents(pot.amount), 0);
   const winnerId = /** @type {HandPot['player_wins'][number]} */ (
-    mainPot.player_wins[0]
+    /** @type {HandPot} */ (pots[0]).player_wins[0]
   ).player_id;
-  return { winnerId, totalPot, isWinner: winnerId === playerId };
+  const isWinner = pots.some((pot) =>
+    pot.player_wins.some((win) => win.player_id === playerId),
+  );
+  return { winnerId, totalPot, isWinner };
 }
 
 /**

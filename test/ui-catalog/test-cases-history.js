@@ -44,13 +44,15 @@ export function historyView(props) {
  * The history page showing one recorded hand.
  * @param {object} ohhHand
  */
-export const recordedHandView = (ohhHand) =>
-  historyView({
-    handNumber: 1,
+export const recordedHandView = (ohhHand) => {
+  const summary = handSummary(ohhHand);
+  return historyView({
+    handNumber: summary.hand_number,
     playerId: "player1",
-    handList: [handSummary(ohhHand)],
+    handList: [summary],
     ...handResponse(ohhHand),
   });
+};
 
 /** Hand two of the mock hand list, which Alice lost at showdown. */
 const replayView = () =>

@@ -2,6 +2,10 @@ import { describe, it } from "node:test";
 import assert from "assert";
 import * as HandHistory from "../../../../src/backend/poker/hand-history/index.js";
 import { createTestHand } from "./test-hand.js";
+import {
+  coveredAllInHand,
+  sidePotHand,
+} from "../../../frontend/fixtures/history-hands.js";
 
 describe("getHandSummary", function () {
   it("returns correct summary", function () {
@@ -114,5 +118,29 @@ describe("getHandSummary", function () {
 
     const summary = HandHistory.getHandSummary(hand, "player1");
     assert.deepStrictEqual(summary.winner_hole_cards, ["??", "Jc"]);
+  });
+
+  it("counts every pot won, so a side pot winner won the hand", function () {
+    const summaries = ["player3", "player1", "player2"].map((playerId) =>
+      HandHistory.getHandSummary(sidePotHand, playerId),
+    );
+
+    assert.deepStrictEqual(
+      summaries.map(({ pot, is_winner }) => ({ pot, is_winner })),
+      [
+        { pot: 9000, is_winner: true },
+        { pot: 9000, is_winner: true },
+        { pot: 9000, is_winner: false },
+      ],
+    );
+  });
+
+  it("leaves out a bet nobody called, which its bettor only got back", function () {
+    const summary = HandHistory.getHandSummary(coveredAllInHand, "player2");
+
+    assert.deepStrictEqual(
+      { pot: summary.pot, is_winner: summary.is_winner },
+      { pot: 60000, is_winner: false },
+    );
   });
 });
