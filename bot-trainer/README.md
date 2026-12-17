@@ -189,6 +189,20 @@ separate opponent pools and warmed-up KL anchors (`--hu-kl-warmup`,
   **+26.32 ± 33.35** 6-max over 2,400 duplicate hands; Python ↔ Node parity
   `max_diff = 1e-6` across 2–6 seats).
 
+- **10-round 3-pool 2–6 player, 5–200 BB** (export SHA-256 prefix `23b5c715`,
+  using `--min-stack-bb 5 --max-stack-bb 200` in a single cumulative run so the
+  challenger league is never reset): extends coverage to shallow Sit & Go / MTT
+  stacks (5–20 BB fresh 3M attackers **1.82** 6-max, **1.50** 5-max, **2.66**
+  4-max, **3.01** 3-max, and **18.38** HU — −65.8% vs `1ada003d`'s 53.75), beats
+  `1ada003d` at 5–20 BB across every table size (**+1.50** to **+11.96 BB/100**),
+  improves Acevedo 6-max 100 BB `mean_L1` to **0.283**, keeps deep-stack
+  resistance strong (**10.75 / 7.85** 6-max, **42.50 / 35.16** HU `777001`),
+  beats the deployed model across all 15 table-size × stack-depth cells without
+  search (**+9.30 / +8.59 / +2.53** 6-max up to **+68.51 / +60.53 / +27.34** HU),
+  and wins with live Node turn+river search (**+31.57 ± 11.16** HU 10 BB over
+  3,200 hands; **+29.28 ± 30.16** HU 100 BB over 1,600 hands; Python ↔ Node
+  parity `max_diff = 1e-6` across 2–6 seats and 5–100 BB).
+
 Test fresh attackers against the search-enabled strategy and reserve unseen
 deals before any production rollout.
 
