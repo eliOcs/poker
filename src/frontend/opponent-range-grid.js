@@ -1,26 +1,13 @@
 import { html } from "lit";
+import { HAND_ORDER } from "../shared/hand-classes.js";
+
+export { HAND_ORDER };
 
 /**
  * @typedef {import("../backend/learn-types.js").HandClass} HandClass
  * @typedef {import("../shared/percentage.js").Percentage} Percentage
  * @typedef {{ probability: Percentage }} RangeCell
  */
-
-const RANKS = /** @type {import("../backend/poker/deck.js").Rank[]} */ ([
-  ..."AKQJT98765432",
-]);
-
-/** @type {HandClass[]} */
-export const HAND_ORDER = RANKS.flatMap((rank, row) =>
-  RANKS.map(
-    /** @returns {HandClass} */ (other, column) => {
-      if (row === column) return /** @type {HandClass} */ (`${rank}${other}`);
-      return /** @type {HandClass} */ (
-        row < column ? `${rank}${other}s` : `${other}${rank}o`
-      );
-    },
-  ),
-);
 
 /**
  * @template {RangeCell} T

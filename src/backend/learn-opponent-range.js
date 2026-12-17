@@ -1,4 +1,5 @@
 import { percentage } from "../shared/percentage.js";
+import { handClassCombinations } from "../shared/hand-classes.js";
 
 /**
  * Condition a strategy on an observed action and the learner's hole cards.
@@ -47,7 +48,7 @@ export function conditionLearnRange(
               }
             : {}),
           combinations,
-          blockedCombinations: availableCombinations(hand, []) - combinations,
+          blockedCombinations: handClassCombinations(hand) - combinations,
           probability: percentage(0),
         },
       ];
