@@ -26,7 +26,7 @@ import { seatEntries } from "./seat-index.js";
  * Each pot has an amount and a list of eligible players.
  *
  * @param {SeatType[]} seats - Array of seat objects
- * @returns {Pot[]} - Array of pots, from smallest (first to be awarded) to main pot
+ * @returns {Pot[]} - The main pot first, then each side pot
  */
 export function calculatePots(seats) {
   // Get all unique contribution levels from players in the hand
@@ -53,6 +53,7 @@ export function calculatePots(seats) {
     (a, b) => a - b,
   );
 
+  /** @type {Pot[]} */
   const pots = [];
   let previousLevel = 0;
 
@@ -70,7 +71,7 @@ export function calculatePots(seats) {
       .map((c) => c.seatIndex);
 
     if (potAmount > 0 && eligible.length > 0) {
-      pots.push({
+      addPot(pots, {
         amount: potAmount,
         eligibleSeats: eligible,
         ...(contributions.filter((c) => c.amount >= level).length === 1
@@ -83,6 +84,34 @@ export function calculatePots(seats) {
   }
 
   return pots;
+}
+
+/**
+ * A level only a folded player stopped at changes no one's eligibility, so
+ * its chips join the pot below instead of opening a side pot.
+ * @param {Pot[]} pots
+ * @param {Pot} pot
+ */
+function addPot(pots, pot) {
+  const previous = pots.at(-1);
+  if (previous && isSameContest(previous, pot)) {
+    previous.amount += pot.amount;
+  } else {
+    pots.push(pot);
+  }
+}
+
+/**
+ * @param {Pot} a
+ * @param {Pot} b
+ */
+function isSameContest(a, b) {
+  return (
+    !a.isUncalled &&
+    !b.isUncalled &&
+    a.eligibleSeats.length === b.eligibleSeats.length &&
+    a.eligibleSeats.every((seat, i) => seat === b.eligibleSeats[i])
+  );
 }
 
 /**

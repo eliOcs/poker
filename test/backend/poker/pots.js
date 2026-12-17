@@ -125,6 +125,39 @@ describe("pots", () => {
       assert.deepEqual(pots[0].eligibleSeats, [2, 4]);
     });
 
+    it("keeps a folded player's smaller contribution in the pot it went into", () => {
+      const seats = [
+        {
+          ...Seat.occupied({ id: "p1" }, 0),
+          totalInvested: 30,
+          betting: "folded",
+        },
+        {
+          ...Seat.occupied({ id: "p2" }, 0),
+          totalInvested: 50,
+          betting: "all-in",
+        },
+        {
+          ...Seat.occupied({ id: "p3" }, 0),
+          totalInvested: 100,
+        },
+        {
+          ...Seat.occupied({ id: "p4" }, 0),
+          totalInvested: 100,
+        },
+      ];
+
+      const pots = Pots.calculatePots(seats);
+
+      assert.deepEqual(
+        pots.map(({ amount, eligibleSeats }) => ({ amount, eligibleSeats })),
+        [
+          { amount: 180, eligibleSeats: [1, 2, 3] },
+          { amount: 100, eligibleSeats: [2, 3] },
+        ],
+      );
+    });
+
     it("should handle empty pot", () => {
       const seats = [Seat.empty(), Seat.empty(), Seat.empty()];
 
