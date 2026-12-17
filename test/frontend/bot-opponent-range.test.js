@@ -3,14 +3,56 @@ import { HAND_ORDER } from "../../src/shared/hand-classes.js";
 import { createMockGameWithPlayers } from "./setup.js";
 import "../../src/frontend/index.js";
 
-const mockRange = () =>
+const buildHands = (overrides = {}) =>
+  Object.fromEntries(
+    HAND_ORDER.map((h) => [
+      h,
+      overrides[h] ?? {
+        probability: 0,
+        combinations: 6,
+        blockedCombinations: 0,
+      },
+    ]),
+  );
+
+const preflopRange = () =>
   Response.json({
     seat: 1,
     playerName: "Ada",
     position: "UTG",
-    hands: Object.fromEntries(
-      HAND_ORDER.map((h) => [h, { probability: h === "AA" ? 100 : 0 }]),
-    ),
+    street: "preflop",
+    actions: [
+      { street: "preflop", action: "raise", amount: 250 },
+      { street: "preflop", action: "call", amount: 900 },
+    ],
+    hands: buildHands({
+      AA: { probability: 100, combinations: 1, blockedCombinations: 5 },
+    }),
+  });
+
+const flopRange = () =>
+  Response.json({
+    seat: 1,
+    playerName: "Ada",
+    position: "UTG",
+    street: "flop",
+    actions: [
+      { street: "preflop", action: "raise", amount: 250 },
+      { street: "flop", action: "check" },
+      { street: "turn", action: "bet", amount: 600, isAllIn: true },
+    ],
+    hands: buildHands({
+      KQs: {
+        probability: 80,
+        combinations: 3,
+        blockedCombinations: 1,
+        combos: [
+          { cards: ["Kh", "Qh"], probability: 55 },
+          { cards: ["Ks", "Qs"], probability: 25 },
+        ],
+      },
+      QQ: { probability: 20, combinations: 6, blockedCombinations: 0 },
+    }),
   });
 
 /** @param {string} [name] */
@@ -19,6 +61,7 @@ async function mount(name = "Ada") {
     html`<phg-game game-id="bot123" .gameKind=${"bots"}></phg-game>`,
   );
   const state = createMockGameWithPlayers();
+  state.blinds = { ante: 0, small: 50, big: 100 };
   state.seats[1] = {
     ...state.seats[1],
     player: { id: "botada", ...(name ? { name } : {}), bot: true },
@@ -34,7 +77,7 @@ describe("bot opponent expected range modal", () => {
   beforeEach(() => (originalFetch = window.fetch));
   afterEach(() => (window.fetch = originalFetch));
 
-  it("loads an opponent's expected range on click, shows errors, and ignores late responses", async () => {
+  it("loads preflop and postflop expected ranges with actions, combo breakdown, errors, and cancellation", async () => {
     let resolveFetch;
     window.fetch = () => new Promise((r) => (resolveFetch = r));
     const el = await mount();
@@ -52,17 +95,49 @@ describe("bot opponent expected range modal", () => {
     expect(el.querySelector('[role="status"]').textContent).to.include(
       "Loading",
     );
-    resolveFetch(mockRange());
+    resolveFetch(preflopRange());
     await waitUntil(() =>
       el.querySelector('dialog[aria-label="Ada (UTG) — Expected range"]'),
+    );
+    expect(el.querySelector(".bot-range-actions").textContent.trim()).to.equal(
+      "Preflop: raised to 2.5 BB, called 9 BB",
     );
     const aa = el.querySelector('button[aria-label="AA: 100.00% probability"]');
     aa.click();
     expect(
       el
         .querySelector(`#${aa.getAttribute("aria-describedby")}`)
-        .textContent.trim(),
-    ).to.equal("AA: 100.00% probability");
+        .textContent.replace(/\s+/g, " ")
+        .trim(),
+    ).to.equal(
+      "AA: 100.00% probability 1 available combination after removing your cards.",
+    );
+    await close(el);
+
+    window.fetch = async () => flopRange();
+    click(el, "Ada");
+    await waitUntil(() => el.querySelector(".bot-range-actions"));
+    expect(el.querySelector(".bot-range-actions").textContent.trim()).to.equal(
+      "Preflop: raised to 2.5 BB · Flop: checked · Turn: bet 6 BB (all-in)",
+    );
+    const kqs = el.querySelector(
+      'button[aria-label="KQs: 80.00% probability"]',
+    );
+    kqs.click();
+    const kqsTip = el.querySelector(`#${kqs.getAttribute("aria-describedby")}`);
+    expect(kqsTip.textContent.replace(/\s+/g, " ").trim()).to.include(
+      "3 available combinations after removing the board and your cards.",
+    );
+    expect(kqsTip.querySelectorAll(".bot-range-combos li").length).to.equal(2);
+    expect(kqsTip.querySelectorAll(".bot-range-card--red").length).to.equal(2);
+    const qq = el.querySelector('button[aria-label="QQ: 20.00% probability"]');
+    qq.click();
+    expect(
+      el
+        .querySelector(`#${qq.getAttribute("aria-describedby")}`)
+        .textContent.replace(/\s+/g, " ")
+        .trim(),
+    ).to.equal("QQ: 20.00% probability 6 available combinations.");
     await close(el);
     expect(el.querySelector("phg-modal")).to.equal(null);
 
@@ -77,7 +152,7 @@ describe("bot opponent expected range modal", () => {
     await close(unnamed);
 
     for (const settle of [
-      (res) => res(mockRange()),
+      (res) => res(preflopRange()),
       (_, rej) => rej(new Error("err")),
     ]) {
       let finish;

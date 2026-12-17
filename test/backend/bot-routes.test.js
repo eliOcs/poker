@@ -160,6 +160,10 @@ describe("bot routes", () => {
     game.seats[3].cards = ["Ah", "Ac"];
     assert.deepStrictEqual(preflop, get(game.id, 3).body);
     assert.strictEqual(preflop.position, "UTG");
+    assert.strictEqual(preflop.street, "preflop");
+    assert.deepStrictEqual(preflop.actions, [
+      { street: "preflop", action: "raise", amount: 250 },
+    ]);
     assert.strictEqual(Object.keys(preflop.hands).length, 169);
     assert.ok(
       Math.abs(
@@ -168,19 +172,45 @@ describe("bot routes", () => {
       ) < 0.01,
     );
     assert.strictEqual(preflop.hands["72o"].probability, 0);
+    assert.strictEqual(preflop.hands.AA.combinations, 3);
+    assert.strictEqual(preflop.hands.AA.blockedCombinations, 3);
+    assert.strictEqual(preflop.hands.AA.combos, undefined);
     assert.ok(preflop.hands.AA.probability > 0);
     for (const a of ["fold", "call", "fold", "fold"]) act(game, a);
     finishCollectBets(game);
-    game.board.cards = ["Ac", "Ad", "Ah"];
+    game.board.cards = ["Ah", "7h", "2d"];
     act(game, "bet", { amount: 300 });
     const flop = get(game.id, 3).body;
-    assert.strictEqual(flop.hands.AA.probability, 0);
-    assert.ok(flop.hands.KK.probability > flop.hands["72o"].probability);
-    game.board.cards = ["Ac", "Ad", "Ah", "2c", "3d"];
-    assert.strictEqual(
-      playerView(game, USER).seats[3].canInspectRange,
-      undefined,
+    assert.strictEqual(flop.street, "flop");
+    const khqh = flop.hands.KQs.combos.find(
+      (c) => c.cards[0] === "Kh" && c.cards[1] === "Qh",
     );
+    const ksqs = flop.hands.KQs.combos.find(
+      (c) => c.cards[0] === "Ks" && c.cards[1] === "Qs",
+    );
+    assert.ok(khqh.probability > ksqs.probability);
+    act(game, "call");
+    finishCollectBets(game);
+    game.board.cards = ["Ah", "7h", "2d", "Ac"];
+    act(game, "check");
+    act(game, "check");
+    finishCollectBets(game);
+    game.board.cards = ["Ah", "7h", "2d", "Ac", "Ad"];
+    assert.strictEqual(playerView(game, USER).seats[3].canInspectRange, true);
+    const riverBefore = get(game.id, 3).body;
+    assert.strictEqual(riverBefore.hands.AA.combinations, 0);
+    assert.strictEqual(riverBefore.hands.AA.blockedCombinations, 6);
+    assert.strictEqual(riverBefore.hands.AA.combos, undefined);
+    act(game, "allIn");
+    const river = get(game.id, 3).body;
+    assert.strictEqual(river.street, "river");
+    assert.deepStrictEqual(river.actions, [
+      { street: "preflop", action: "raise", amount: 250 },
+      { street: "flop", action: "bet", amount: 300 },
+      { street: "turn", action: "check" },
+      { street: "river", action: "bet", amount: 9450, isAllIn: true },
+    ]);
+    assert.ok(river.hands.KK.probability > riverBefore.hands.KK.probability);
     HandHistory.clearRecorder(game.id);
   });
 });

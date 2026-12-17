@@ -4,6 +4,7 @@ import { flushDrawSuit, straightDrawHits } from "./river-range-features.js";
 import {
   createSeatRanges,
   estimateDistilledEntryRanges,
+  estimateDistilledSeatRange,
 } from "./river-range-net.js";
 import { VISIBLE_BOARD_CARDS, seatAtOffset } from "./state.js";
 import { at } from "./at.js";
@@ -43,10 +44,11 @@ const OPEN_RAISE_THRESHOLDS = {
   5: 0.44,
 };
 
-/** @type {Record<1 | 2, PostflopStreetParams>} */
+/** @type {Record<1 | 2 | 3, PostflopStreetParams>} */
 const POSTFLOP_STREET_PARAMS = {
   1: { callCutScale: 0.85, drawBoost: 0.24, bluffWeight: 0.55 },
   2: { callCutScale: 1.0, drawBoost: 0.14, bluffWeight: 0.42 },
+  3: { callCutScale: 1.0, drawBoost: 0, bluffWeight: 0 },
 };
 
 const PREFLOP_SCORE = buildPreflopScoreTable();
@@ -214,7 +216,7 @@ function scoresToPercentiles(scores, order) {
 /**
  * @param {ComboPairs} combos
  * @param {FiveCardBoard} board
- * @param {3 | 4} boardLen
+ * @param {3 | 4 | 5} boardLen
  */
 function computeStreetStrengthAndDraws(combos, board, boardLen) {
   const scores = new Int32Array(combos.count);
@@ -239,10 +241,12 @@ function computeStreetStrengthAndDraws(combos, board, boardLen) {
     const sc = evaluateHand5to7(cards);
     scores[i] = sc;
     order[i] = i;
-    const fd = flushDrawIndicator(boardSuitCnt, a, b);
-    const rMask = boardRankMask | (1 << (a >> 2)) | (1 << (b >> 2));
-    const sd = straightDrawStrength(rMask, sc);
-    draws[i] = Math.min(1, fd + sd * 0.7);
+    if (boardLen < 5) {
+      const fd = flushDrawIndicator(boardSuitCnt, a, b);
+      const rMask = boardRankMask | (1 << (a >> 2)) | (1 << (b >> 2));
+      const sd = straightDrawStrength(rMask, sc);
+      draws[i] = Math.min(1, fd + sd * 0.7);
+    }
   }
 
   return { pct: scoresToPercentiles(scores, order), draws };
@@ -476,10 +480,11 @@ function replayPreflopRanges(state, combos, rangeBySeat) {
  * @param {NLHEState} state
  * @param {ComboPairs} combos
  * @param {Map<SeatIndex, Float32Array>} rangeBySeat
- * @param {1 | 2} street
+ * @param {1 | 2 | 3} street
  */
 function replayPostflopStreet(state, combos, rangeBySeat, street) {
   const streetRecs = state.history.filter((h) => h.street === street);
+  if (streetRecs.length === 0) return;
   const params = POSTFLOP_STREET_PARAMS[street];
   const { pct, draws } = computeStreetStrengthAndDraws(
     combos,
@@ -543,4 +548,35 @@ export function estimateTurnEntryRanges(state, combos, seats) {
   return /** @type {[Float32Array, Float32Array]} */ (
     estimateEntryRanges(state, { street: 2, combos }, seats)
   );
+}
+
+/** @param {readonly CardId[]} board @returns {ComboPairs} */
+export function enumerateCombosForBoard(board) {
+  const dead = new Set(board);
+  const live = ALL_CARD_IDS.filter((c) => !dead.has(c));
+  const c0 = /** @type {CardId[]} */ ([]);
+  const c1 = /** @type {CardId[]} */ ([]);
+  for (let i = 0; i < live.length; i += 1)
+    for (let j = i + 1; j < live.length; j += 1) {
+      c0.push(at(live, i));
+      c1.push(at(live, j));
+    }
+  return { count: c0.length, c0, c1 };
+}
+
+/** @param {NLHEState} state @param {ComboPairs} combos @param {SeatIndex} seat @param {number} floor */
+export function estimateSeatRange(state, combos, seat, floor) {
+  const range = new Float32Array(combos.count).fill(1);
+  const rangeBySeat = new Map([[seat, range]]);
+  replayPreflopRanges(state, combos, rangeBySeat);
+  replayPostflopStreet(state, combos, rangeBySeat, 1);
+  replayPostflopStreet(state, combos, rangeBySeat, 2);
+  normalizeRangeInPlace(range);
+  blendRangeInPlace(
+    range,
+    estimateDistilledSeatRange(state, combos, seat, floor),
+  );
+  replayPostflopStreet(state, combos, rangeBySeat, 3);
+  normalizeRangeInPlace(range);
+  return range;
 }

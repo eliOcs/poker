@@ -871,7 +871,6 @@ export function canInspectBotRange(game, index, viewerSeat) {
   const seat = game.seats[index];
   return (
     game.kind === "bots" &&
-    game.board.cards.length < 5 &&
     viewerSeat !== undefined &&
     index !== viewerSeat &&
     seat !== undefined &&
