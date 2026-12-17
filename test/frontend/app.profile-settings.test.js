@@ -150,6 +150,19 @@ describe("phg-app profile settings", () => {
       .click();
   }
 
+  /**
+   * Settings close by going back in history, which lands after the save, so
+   * a test waits for it lest it land in the next test.
+   * @param {HTMLElement} element
+   */
+  async function saveSettings(element) {
+    clickSettingsButton(element, "Save");
+    await waitUntil(
+      () => !element.querySelector('dialog[aria-label="Settings"]'),
+      "saves and closes settings",
+    );
+  }
+
   for (const [choice, expectedAvatar] of [
     ["Done", DEFAULT_AVATAR],
     ["Cancel", null],
@@ -172,9 +185,8 @@ describe("phg-app profile settings", () => {
         () => element.querySelector('dialog[aria-label="Settings"]'),
         "reopens settings",
       );
-      clickSettingsButton(element, "Save");
+      await saveSettings(element);
 
-      await waitUntil(() => savedSettings, "saves the settings");
       expect(savedSettings.avatar).to.deep.equal(expectedAvatar);
     });
   }
@@ -186,9 +198,8 @@ describe("phg-app profile settings", () => {
     });
 
     element.querySelector('input[name="amountDisplay"][value="bb"]').click();
-    clickSettingsButton(element, "Save");
+    await saveSettings(element);
 
-    await waitUntil(() => savedSettings, "saves the settings");
     expect(savedSettings.amountDisplay).to.equal("bb");
   });
 
