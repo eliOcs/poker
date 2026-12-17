@@ -1,4 +1,8 @@
 @scope (phg-game, phg-learn) {
+  dialog.modal:has(.learn-opponent-range) {
+    width: min(600px, 90vw);
+  }
+
   .learn-opponent-range {
     display: grid;
     gap: var(--space-md);

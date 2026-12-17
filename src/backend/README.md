@@ -258,6 +258,11 @@ and showdown are the same code as everywhere else. What differs:
   counting from each player only what the call matches, so an all-in call for
   less is priced against the main pot. The hand rankings modal shows it
   with the equity needed, next to the learner's odds of each final hand.
+- **The learner can inspect an active bot's expected range.** Through the turn,
+  once a bot still in the hand has taken a voluntary betting action, its seat
+  view carries `canInspectRange` and `GET /api/learn/bots/:id/seats/:seat/range`
+  estimates its expected range on demand from public actions, the visible board,
+  and the learner's own hole cards for card removal—never the bot's hidden cards.
 
 The engine (`bot-engine.js`) runs as one child process answering JSON lines
 (`BOT_ENGINE_PATH serve --blueprint BOT_BLUEPRINT_PATH`). A child process needs

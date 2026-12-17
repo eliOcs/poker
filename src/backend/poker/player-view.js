@@ -9,6 +9,7 @@ import { isOnBreak } from "./tournament-clock.js";
 import HandRankings from "./hand-rankings.js";
 import { riverOdds } from "./river-odds.js";
 import { potOdds } from "./pot-odds.js";
+import * as HandHistory from "./hand-history/index.js";
 import { tablePots } from "./pots.js";
 import * as Ranking from "./ranking.js";
 import { HIDDEN } from "./deck.js";
@@ -205,7 +206,7 @@ import { ticksToSeconds } from "../../shared/duration.js";
  */
 
 /**
- * @typedef {ViewSeatOccupiedBase & (OwnSeatDetails | { isCurrentPlayer: false })} ViewSeatOccupied
+ * @typedef {ViewSeatOccupiedBase & (OwnSeatDetails | { isCurrentPlayer: false, canInspectRange?: true })} ViewSeatOccupied
  * @typedef {ViewSeatOccupiedBase & OwnSeatDetails} OwnViewSeat
  */
 
@@ -865,6 +866,23 @@ function learnerPotOdds(seat, actions, game) {
   return potOdds(game.seats, seat, call.amount);
 }
 
+/** @param {Game} game @param {SeatIndex} index @param {SeatIndex | undefined} viewerSeat */
+export function canInspectBotRange(game, index, viewerSeat) {
+  const seat = game.seats[index];
+  return (
+    game.kind === "bots" &&
+    game.board.cards.length < 5 &&
+    viewerSeat !== undefined &&
+    index !== viewerSeat &&
+    seat !== undefined &&
+    !seat.empty &&
+    Boolean(seat.player.bot) &&
+    seat.betting !== "folded" &&
+    seat.cards.length === 2 &&
+    HandHistory.hasVoluntaryAction(game.id, seat.player.id)
+  );
+}
+
 /**
  * Creates a view for an occupied seat
  * @param {import('./seat.js').OccupiedSeat} seat
@@ -912,7 +930,11 @@ function createOccupiedSeatView(seat, index, playerSeatIndex, game) {
     winningCards: seat.winningCards,
     bustedPosition: seat.bustedPosition,
   };
-  if (!isOwnSeat) return { ...view, isCurrentPlayer: false };
+  if (!isOwnSeat) {
+    return canInspectBotRange(game, index, playerSeatIndex)
+      ? { ...view, isCurrentPlayer: false, canInspectRange: true }
+      : { ...view, isCurrentPlayer: false };
+  }
   return {
     ...view,
     isCurrentPlayer: true,

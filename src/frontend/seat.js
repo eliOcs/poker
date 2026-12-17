@@ -46,8 +46,9 @@ import "./avatar.js";
  */
 
 /**
- * Only the viewer's own seat offers the show-or-muck choice.
- * @typedef {{ isCurrentPlayer: boolean, cardChoice?: undefined } | { isCurrentPlayer: true, cardChoice?: import('../backend/poker/player-view.js').CardChoiceView }} SeatOwner
+ * Only the viewer's own seat offers the show-or-muck choice; active bot seats
+ * with recorded actions can open their expected range.
+ * @typedef {{ isCurrentPlayer: boolean, cardChoice?: undefined, canInspectRange?: true } | { isCurrentPlayer: true, cardChoice?: import('../backend/poker/player-view.js').CardChoiceView, canInspectRange?: undefined }} SeatOwner
  */
 
 /**
@@ -494,6 +495,25 @@ class Seat extends LitElement {
     ></button>`;
   }
 
+  /** @param {OccupiedSeatData} seat */
+  _renderRangeButton(seat) {
+    if (!seat.canInspectRange) return "";
+    const name = seat.player.name ?? `Seat ${this.seatNumber + 1}`;
+    return html`<button
+      type="button"
+      class="seat-range"
+      aria-label=${`Inspect ${name}'s expected range`}
+      @click=${() => {
+        this.dispatchEvent(
+          new CustomEvent("seat-range", {
+            bubbles: true,
+            detail: { seat: this.seatNumber },
+          }),
+        );
+      }}
+    ></button>`;
+  }
+
   /** A voice playing takes the bubble from a chat message. */
   _renderTalkBubble() {
     if (this._talking) {
@@ -521,7 +541,7 @@ class Seat extends LitElement {
         ${this._renderClock()} ${this._renderStatusOrAction(seat)}
         ${this._renderHandRank(seat)} ${this._renderHoleCards(seat)}
       </div>
-      ${this._renderSettingsButton(seat)}
+      ${this._renderSettingsButton(seat)} ${this._renderRangeButton(seat)}
       ${
         this._activeEmote
           ? html`<div class="emote-bubble">${this._activeEmote}</div>`

@@ -144,9 +144,9 @@ function parseRequest(raw) {
 }
 
 /**
- * @param {SeatIndex} heroSeat
- * @param {[CardId, CardId]} heroHole
- * @param {CardId[]} board
+ * @param {SeatIndex | undefined} heroSeat
+ * @param {readonly CardId[]} heroHole
+ * @param {readonly CardId[]} board
  * @returns {{ holes: SixHoles, paddedBoard: FiveCardBoard }}
  */
 function dealPlaceholderDeck(heroSeat, heroHole, board) {
@@ -156,7 +156,7 @@ function dealPlaceholderDeck(heroSeat, heroHole, board) {
 
   /** @param {SeatIndex} seat */
   const dealHole = (seat) => {
-    if (seat === heroSeat) return heroHole;
+    if (seat === heroSeat) return /** @type {[CardId, CardId]} */ (heroHole);
     /** @type {[CardId, CardId]} */
     const pair = [at(remaining, ptr), at(remaining, ptr + 1)];
     ptr += 2;
@@ -191,6 +191,18 @@ function dealPlaceholderDeck(heroSeat, heroHole, board) {
     dealBoardCard(4),
   ];
   return { holes, paddedBoard };
+}
+
+/**
+ * Replays a hand from public state and blocked cards without needing an active turn.
+ * @param {{ button: SeatIndex, stacks: SixCents, board: readonly CardId[], blocked: readonly CardId[], actions: readonly ConcreteAction[] }} snapshot
+ * @returns {NLHEState}
+ */
+export function buildHandState({ button, stacks, board, blocked, actions }) {
+  const { holes, paddedBoard } = dealPlaceholderDeck(undefined, blocked, board);
+  const state = dealInitialState(button, stacks, holes, paddedBoard);
+  for (const action of actions) applyConcreteActionInPlace(state, action);
+  return state;
 }
 
 /**

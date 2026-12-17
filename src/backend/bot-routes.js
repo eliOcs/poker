@@ -2,9 +2,15 @@ import * as PokerGame from "./poker/game.js";
 import * as Player from "./poker/player.js";
 import * as HandHistory from "./poker/hand-history/index.js";
 import { closeHand } from "./poker/game-hand-lifecycle.js";
+import { canInspectBotRange } from "./poker/player-view.js";
+import { seatIndex } from "./poker/seat-index.js";
 import { HttpError } from "./http-error.js";
 import { getOrCreateUser, respondWithJson } from "./http-route-utils.js";
 import { createBotTable, isBotTableLearner } from "./bot-table.js";
+import { estimateBotOpponentRange } from "./bot-opponent-range.js";
+
+const BOT_RANGE_ROUTE =
+  /^\/api\/learn\/bots\/([a-z0-9]+)\/seats\/([0-5])\/range$/;
 
 /**
  * @typedef {import('./http-route-utils.js').UserType} UserType
@@ -69,6 +75,29 @@ export function createBotRoutes(users, games, engine, broadcast) {
         const user = getOrCreateUser(req, res, users, log);
         endBotTables(games, user.id, broadcast);
         respondWithJson(res, {});
+      },
+    },
+    {
+      method: "GET",
+      path: BOT_RANGE_ROUTE,
+      handler: ({ req, res, match, log }) => {
+        const user = getOrCreateUser(req, res, users, log);
+        const game = games.get(/** @type {Id} */ (match?.[1]));
+        const target = seatIndex(Number(match?.[2]));
+        if (!game || game.kind !== "bots" || !isBotTableLearner(game, user.id))
+          throw new HttpError(404, "Bot table not found");
+        const learner = PokerGame.findPlayerSeatIndex(game, user);
+        if (!canInspectBotRange(game, target, learner))
+          throw new HttpError(409, "No expected range for this seat");
+        log.context.game = { type: "bots", id: game.id, seat: target };
+        respondWithJson(
+          res,
+          estimateBotOpponentRange(
+            game,
+            target,
+            /** @type {import('./poker/seat-index.js').SeatIndex} */ (learner),
+          ),
+        );
       },
     },
   ];

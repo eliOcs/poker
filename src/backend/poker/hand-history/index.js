@@ -128,6 +128,18 @@ export { getHandReplay } from "./replay.js";
 
 /** @type {Map<string, Recorder>} */
 const recorders = new Map();
+const VOLUNTARY_ACTIONS = new Set(["Check", "Call", "Bet", "Raise"]);
+
+/** @param {string} gameId @param {string} playerId */
+export function hasVoluntaryAction(gameId, playerId) {
+  const rec = recorders.get(gameId);
+  return Boolean(
+    rec?.players.length &&
+    rec.actions.some(
+      (a) => a.player_id === playerId && VOLUNTARY_ACTIONS.has(a.action),
+    ),
+  );
+}
 
 /**
  * Gets or creates a recorder for a game

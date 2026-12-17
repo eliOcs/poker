@@ -1,9 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
 import * as PokerGame from "../../src/backend/poker/game.js";
+import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
+import { finishCollectBets } from "../../src/backend/poker/game-flow.js";
+import playerView from "../../src/backend/poker/player-view.js";
 import { createBotRoutes } from "../../src/backend/bot-routes.js";
 import { findActiveGamePath } from "../../src/backend/game-routes.js";
 import { HttpError } from "../../src/backend/http-error.js";
+import { act, dealtTable } from "./bot-table-harness.js";
 import { seatView } from "./poker/test-helpers.js";
 
 const USER = { id: "learner1", name: "Alex", settings: {} };
@@ -12,12 +16,13 @@ const USERS = { [USER.id]: USER, [OTHER.id]: OTHER };
 
 /**
  * Calls the bot table route as a user, the way the browser does.
- * @param {"POST"|"DELETE"} method
+ * @param {"POST"|"DELETE"|"GET"} method
  * @param {Map<string, any>} games
  * @param {{ isReady: () => boolean }} engine
  * @param {{ id: string }} [user]
+ * @param {string} [path]
  */
-function callBotRoute(method, games, engine, user = USER) {
+function callBotRoute(method, games, engine, user = USER, path) {
   const route = createBotRoutes(USERS, games, engine, () => ({
     recipients: 0,
     maxPayloadBytes: 0,
@@ -36,6 +41,7 @@ function callBotRoute(method, games, engine, user = USER) {
   route.handler({
     req: { headers: { cookie: `phg=${user.id}` } },
     res,
+    match: path ? path.match(route.path) : undefined,
     log: { context: {} },
   });
   return response;
@@ -106,5 +112,75 @@ describe("bot routes", () => {
     openBotTable(games, { isReady: () => true });
 
     assert.strictEqual(findActiveGamePath(games, USER.id), undefined);
+  });
+
+  it("serves an active bot's expected range only to the table's learner without leaking opponent cards", () => {
+    const game = dealtTable();
+    game.seats[0].cards = ["As", "Kd"];
+    const cash = PokerGame.create({
+      seats: 6,
+      blinds: { ante: 0, small: 50, big: 100 },
+    });
+    const games = new Map([
+      [game.id, game],
+      [cash.id, cash],
+    ]);
+    const get = (id, seat, user = USER) =>
+      callBotRoute(
+        "GET",
+        games,
+        { isReady: () => true },
+        user,
+        `/api/learn/bots/${id}/seats/${seat}/range`,
+      );
+    assert.strictEqual(
+      playerView(game, USER).seats[3].canInspectRange,
+      undefined,
+    );
+    for (const [id, seat, user, status] of [
+      ["missing", 3, USER, 404],
+      [cash.id, 3, USER, 404],
+      [game.id, 3, OTHER, 404],
+      [game.id, 0, USER, 409],
+      [game.id, 3, USER, 409],
+    ])
+      assert.throws(
+        () => get(id, seat, user),
+        (e) => e instanceof HttpError && e.status === status,
+      );
+    act(game, "raise", { amount: 250 });
+    act(game, "fold");
+    const after = playerView(game, USER);
+    assert.deepStrictEqual(
+      [after.seats[3].canInspectRange, after.seats[4].canInspectRange],
+      [true, undefined],
+    );
+    game.seats[3].cards = ["7c", "2d"];
+    const preflop = get(game.id, 3).body;
+    game.seats[3].cards = ["Ah", "Ac"];
+    assert.deepStrictEqual(preflop, get(game.id, 3).body);
+    assert.strictEqual(preflop.position, "UTG");
+    assert.strictEqual(Object.keys(preflop.hands).length, 169);
+    assert.ok(
+      Math.abs(
+        Object.values(preflop.hands).reduce((s, h) => s + h.probability, 0) -
+          100,
+      ) < 0.01,
+    );
+    assert.strictEqual(preflop.hands["72o"].probability, 0);
+    assert.ok(preflop.hands.AA.probability > 0);
+    for (const a of ["fold", "call", "fold", "fold"]) act(game, a);
+    finishCollectBets(game);
+    game.board.cards = ["Ac", "Ad", "Ah"];
+    act(game, "bet", { amount: 300 });
+    const flop = get(game.id, 3).body;
+    assert.strictEqual(flop.hands.AA.probability, 0);
+    assert.ok(flop.hands.KK.probability > flop.hands["72o"].probability);
+    game.board.cards = ["Ac", "Ad", "Ah", "2c", "3d"];
+    assert.strictEqual(
+      playerView(game, USER).seats[3].canInspectRange,
+      undefined,
+    );
+    HandHistory.clearRecorder(game.id);
   });
 });

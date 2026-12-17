@@ -25,6 +25,10 @@ import {
   renderTournamentLevelsModal,
   renderEmoteModal,
 } from "./game-modals.js";
+import {
+  openOpponentRange,
+  renderBotOpponentRangeModal,
+} from "./bot-opponent-range-modal.js";
 import * as GameModals from "./game-modal-actions.js";
 import { renderInfoBar } from "./game-info-bar.js";
 import { titleTabAfterTable } from "./table-title.js";
@@ -84,6 +88,7 @@ export class Game extends LitElement {
       showHandRankings: { type: Boolean },
       showTournamentLevels: { type: Boolean },
       showEmotePicker: { type: Boolean },
+      opponentRange: { type: Object },
       volume: { type: Number },
       vibration: { type: Boolean },
       _drawerOpen: { type: Boolean, state: true },
@@ -143,6 +148,13 @@ export class Game extends LitElement {
     this.showHandRankings = false;
     this.showTournamentLevels = false;
     this.showEmotePicker = false;
+    /**
+     * @type {{ status: "loading", seat: number }
+     *   | { status: "loaded", seat: number, range: import("../backend/bot-opponent-range.js").BotOpponentRange }
+     *   | { status: "error", seat: number, message: string }
+     *   | undefined}
+     */
+    this.opponentRange = undefined;
     this.volume = 0.75; // Default, will be overwritten by user settings
     this.vibration = true;
     this._drawerOpen = false;
@@ -481,6 +493,11 @@ export class Game extends LitElement {
                       @seat-settings=${() => {
                         GameModals.openSettings(this);
                       }}
+                      @seat-range=${(
+                        /** @type {CustomEvent<{ seat: number }>} */ event,
+                      ) => {
+                        void openOpponentRange(this, event.detail.seat);
+                      }}
                       @toggle-show-card=${(
                         /** @type {CustomEvent<{ index: 0 | 1 }>} */ event,
                       ) => {
@@ -508,6 +525,7 @@ export class Game extends LitElement {
         })}
         ${renderRankingModal(this)} ${renderHandRankingsModal(this)}
         ${renderTournamentLevelsModal(this)} ${renderEmoteModal(this)}
+        ${renderBotOpponentRangeModal(this)}
       </div>
     `;
   }

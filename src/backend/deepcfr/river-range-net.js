@@ -33,7 +33,7 @@ import { at } from "./at.js";
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  * @typedef {1081 | 1128} ComboCount
- * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[] }} ComboPairs
+ * @typedef {{ count: number, c0: readonly CardId[], c1: readonly CardId[] }} ComboPairs
  * @typedef {{ street: 2, combos: { count: 1128, c0: readonly CardId[], c1: readonly CardId[] } } | { street: 3, combos: { count: 1081, c0: readonly CardId[], c1: readonly CardId[] } }} StreetEntryCombos
  * @typedef {object} RiverRangeNet
  * @property {Float32Array} ctxW1
@@ -49,6 +49,7 @@ import { at } from "./at.js";
 
 const HIDDEN_DIM = 32;
 const LIKELIHOOD_FLOOR = 0.08;
+let likelihoodFloor = LIKELIHOOD_FLOOR;
 const RANGE_NET_MAGIC = Buffer.from("RNGEV1\0\0", "ascii");
 const TOTAL_WEIGHT_FLOATS =
   HIDDEN_DIM * RANGE_CTX_DIM +
@@ -283,7 +284,7 @@ function comboActionLikelihood(rnet, comboProj, pOff, legalIds, actId) {
   let sumExp = 0;
   for (const a of legalIds) sumExp += Math.exp(at(TMP_LOGITS, a) - maxLogit);
   const pAct = Math.exp(at(TMP_LOGITS, actId) - maxLogit) / sumExp;
-  return LIKELIHOOD_FLOOR + (1 - LIKELIHOOD_FLOOR) * pAct;
+  return likelihoodFloor + (1 - likelihoodFloor) * pAct;
 }
 
 /**
@@ -522,4 +523,23 @@ export function estimateDistilledEntryRanges(
   replayDistilledRanges(state, combos, rangeBySeat, entry.street, rnet);
   for (const range of ranges) normalizeRange(range);
   return ranges;
+}
+
+/** @param {NLHEState} state @param {ComboPairs} combos @param {SeatIndex} seat @param {number} floor */
+export function estimateDistilledSeatRange(state, combos, seat, floor) {
+  const range = new Float32Array(combos.count).fill(1);
+  likelihoodFloor = floor;
+  try {
+    replayDistilledRanges(
+      state,
+      combos,
+      new Map([[seat, range]]),
+      3,
+      DEFAULT_RANGE_NET,
+    );
+  } finally {
+    likelihoodFloor = LIKELIHOOD_FLOOR;
+  }
+  normalizeRange(range);
+  return range;
 }
