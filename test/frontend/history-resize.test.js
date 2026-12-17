@@ -1,10 +1,5 @@
 import { fixture, expect, html } from "@open-wc/testing";
-import {
-  createMockHandList,
-  createMockReplay,
-  mockOhhHand,
-  mockOhhHandView,
-} from "./setup.js";
+import { createMockHandList, foldedOnFlop } from "./setup.js";
 
 describe("phg-history timeline resizing", () => {
   let element;
@@ -35,9 +30,9 @@ describe("phg-history timeline resizing", () => {
         .handNumber=${1}
         .playerId=${"player1"}
         .handList=${createMockHandList()}
-        .hand=${mockOhhHand}
-        .view=${mockOhhHandView}
-        .replay=${createMockReplay(mockOhhHand, "player1", mockOhhHandView)}
+        .hand=${foldedOnFlop.hand}
+        .view=${foldedOnFlop.view}
+        .replay=${foldedOnFlop.replay}
       ></phg-history>
     `);
   });

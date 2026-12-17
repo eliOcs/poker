@@ -101,11 +101,10 @@ export function getReplayStepIndexForStreet(history, street) {
     (step) => step.kind === "street" && step.street === street,
   );
   if (streetStepIndex >= 0) return streetStepIndex;
-  const actionStepIndex = steps.findIndex(
+  // A street without cards, preflop or showdown, starts at its first action.
+  return steps.findIndex(
     (step) => step.kind === "action" && step.street === street,
   );
-  if (actionStepIndex >= 0) return actionStepIndex;
-  return steps[0].street === street ? 0 : -1;
 }
 
 /**
@@ -116,9 +115,6 @@ export function getReplayStepIndexForStreet(history, street) {
 export function getReplayEntryStatus(history, stepIndex, street) {
   const currentStep = getCurrentReplayStep(history);
   if (street && currentStep.street === street) return "active";
-  if (stepIndex < 0) {
-    return currentStep.kind === "result" ? "completed" : "future";
-  }
   if (stepIndex > history.replayIndex) return "future";
   if (stepIndex < history.replayIndex) return "completed";
   return "active";

@@ -16,6 +16,7 @@ import { getHandReplay } from "../../../../src/backend/poker/hand-history/replay
 import { calculatePots } from "../../../../src/backend/poker/pots.js";
 import HandRankings from "../../../../src/backend/poker/hand-rankings.js";
 import { HISTORY_HANDS } from "../../../frontend/fixtures/history-hands.js";
+import { CATALOG_HISTORY_HANDS } from "../../../frontend/fixtures/catalog-history-hands.js";
 
 const ACTIONS_AFTER_FOLDING = new Set(["Shows Cards", "Mucks Cards"]);
 
@@ -169,7 +170,10 @@ async function assertPlayable(hand) {
 }
 
 describe("hand history fixtures", () => {
-  for (const [name, hand] of Object.entries(HISTORY_HANDS)) {
+  for (const [name, hand] of Object.entries({
+    ...HISTORY_HANDS,
+    ...CATALOG_HISTORY_HANDS,
+  })) {
     it(`${name} is a hand the game could have played`, async () => {
       await assertPlayable(hand);
     });

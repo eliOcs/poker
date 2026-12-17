@@ -343,13 +343,14 @@ export class MockWebSocket {
 
 // Re-export history fixtures for backward compatibility
 export {
-  mockHandSummary,
-  mockHandSummaryLost,
-  mockOhhHand,
-  mockOhhHandWithShowdown,
+  foldedOnFlop,
+  foldedOnFlopHand,
+  foldedPreflopHand,
+  showdown,
+  showdownHand,
+  sidePotHand,
+  coveredAllInHand,
+  handResponse,
+  handSummary,
   createMockHandList,
-  createMockView,
-  createMockReplay,
-  mockOhhHandView,
-  mockOhhHandWithShowdownView,
 } from "./history.js";

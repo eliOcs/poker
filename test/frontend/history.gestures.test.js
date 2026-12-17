@@ -1,11 +1,6 @@
 import { fixture, expect, html } from "@open-wc/testing";
 import { sendKeys } from "@web/test-runner-commands";
-import {
-  createMockHandList,
-  createMockReplay,
-  mockOhhHand,
-  mockOhhHandView,
-} from "./setup.js";
+import { createMockHandList, foldedOnFlop } from "./setup.js";
 
 /** @param {object} [handList] */
 function renderHand(handList = createMockHandList()) {
@@ -15,9 +10,9 @@ function renderHand(handList = createMockHandList()) {
       .handNumber=${2}
       .playerId=${"player1"}
       .handList=${handList}
-      .hand=${mockOhhHand}
-      .view=${mockOhhHandView}
-      .replay=${createMockReplay(mockOhhHand, "player1", mockOhhHandView)}
+      .hand=${foldedOnFlop.hand}
+      .view=${foldedOnFlop.view}
+      .replay=${foldedOnFlop.replay}
     ></phg-history>
   `);
 }
@@ -144,7 +139,7 @@ describe("phg-history gestures", () => {
     });
   }
 
-  it("shows the winner's cards and the pot of a hand the player watched", async () => {
+  it("shows the pot and the winner's shown cards of hands the player watched", async () => {
     const handList = createMockHandList().map((summary) => ({
       ...summary,
       hole_cards: ["??", "??"],
@@ -162,16 +157,16 @@ describe("phg-history gestures", () => {
     expect(cardsIn(navInfo)).to.deep.equal(["Qc", "Jc"]);
     expect(
       navInfo.textContent.replace(/\s+/g, " ").trim().split(" ").at(-1),
-    ).to.equal("$150");
+    ).to.equal("$700");
     expect(
       listedHands.map((link) => [
         cardsIn(link),
         link.textContent.replace(/\s+/g, " ").trim().split(" ").at(-1),
       ]),
     ).to.deep.equal([
-      [["Ah", "Kh"], "$300"],
-      [["Qc", "Jc"], "$150"],
-      [["Ah", "Kh"], "$200"],
+      [["??", "??"], "$200"],
+      [["Qc", "Jc"], "$700"],
+      [["??", "??"], "$400"],
     ]);
   });
 });

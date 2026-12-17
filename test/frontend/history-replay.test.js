@@ -1,12 +1,5 @@
 import { fixture, expect, html } from "@open-wc/testing";
-import {
-  createMockHandList,
-  createMockReplay,
-  mockOhhHand,
-  mockOhhHandWithShowdown,
-  mockOhhHandView,
-  mockOhhHandWithShowdownView,
-} from "./setup.js";
+import { createMockHandList, foldedOnFlop, showdown } from "./setup.js";
 import { createFakeClock } from "./fake-clock.js";
 
 /** @param {HTMLElement} element */
@@ -29,15 +22,15 @@ describe("phg-history hand replay", () => {
   let element;
 
   beforeEach(async () => {
-    const replay = createMockReplay(mockOhhHand, "player1", mockOhhHandView);
+    const replay = foldedOnFlop.replay;
     element = await fixture(
       html`<phg-history
         .gameId=${"test123"}
         .handNumber=${1}
         .playerId=${"player1"}
         .handList=${createMockHandList()}
-        .hand=${mockOhhHand}
-        .view=${mockOhhHandView}
+        .hand=${foldedOnFlop.hand}
+        .view=${foldedOnFlop.view}
         .replay=${replay}
       ></phg-history>`,
     );
@@ -50,9 +43,9 @@ describe("phg-history hand replay", () => {
         .gameId=${"test123"}
         .handNumber=${1}
         .playerId=${"player1"}
-        .hand=${mockOhhHand}
-        .view=${mockOhhHandView}
-        .replay=${createMockReplay(mockOhhHand, "player1", mockOhhHandView)}
+        .hand=${foldedOnFlop.hand}
+        .view=${foldedOnFlop.view}
+        .replay=${foldedOnFlop.replay}
       ></phg-history>`,
     );
     early.handList = createMockHandList();
@@ -157,7 +150,9 @@ describe("phg-history hand replay", () => {
     expect(element.replayIndex).to.equal(0);
 
     element.handNumber = 2;
-    element.replay = createMockReplay(mockOhhHand, "player1", mockOhhHandView);
+    element.hand = showdown.hand;
+    element.view = showdown.view;
+    element.replay = showdown.replay;
     await element.updateComplete;
 
     expect(element.isPlaying).to.be.false;
@@ -191,13 +186,9 @@ describe("phg-history hand replay", () => {
   });
 
   it("wraps showdown cards when the result entry is narrow", async () => {
-    element.hand = mockOhhHandWithShowdown;
-    element.view = mockOhhHandWithShowdownView;
-    element.replay = createMockReplay(
-      mockOhhHandWithShowdown,
-      "player1",
-      mockOhhHandWithShowdownView,
-    );
+    element.hand = showdown.hand;
+    element.view = showdown.view;
+    element.replay = showdown.replay;
     await element.updateComplete;
 
     const showdownCards = element.querySelector(".showdown-cards");

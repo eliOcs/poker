@@ -16,6 +16,9 @@
   "paths": {
     "/src/*": ["./src/*"],
     "/fixtures.js": ["./test/frontend/fixtures/index.js"],
+    "/catalog-history-hands.js": [
+      "./test/frontend/fixtures/catalog-history-hands.js",
+    ],
   },
   "playwright": {
     "config": ["playwright.config.js", "playwright.ui-catalog.config.js"],

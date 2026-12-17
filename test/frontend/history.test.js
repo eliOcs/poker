@@ -1,18 +1,21 @@
 import { fixture, expect, html } from "@open-wc/testing";
 import {
-  mockOhhHand,
-  mockOhhHandWithShowdown,
+  foldedOnFlop,
+  foldedOnFlopHand,
+  foldedPreflopHand,
+  showdown,
+  handResponse,
   createMockHandList,
-  createMockReplay,
-  createMockView,
-  mockOhhHandView,
-  mockOhhHandWithShowdownView,
 } from "./setup.js";
 
-function setHandDetail(element, hand, view) {
+/**
+ * @param {HTMLElement} element
+ * @param {ReturnType<typeof handResponse>} response
+ */
+function setHandDetail(element, { hand, view, replay }) {
   element.hand = hand;
   element.view = view;
-  element.replay = createMockReplay(hand, "player1", view);
+  element.replay = replay;
 }
 
 describe("phg-history", () => {
@@ -73,7 +76,7 @@ describe("phg-history", () => {
 
       // Simulate loaded state with hand data
       element.handList = createMockHandList();
-      setHandDetail(element, mockOhhHand, mockOhhHandView);
+      setHandDetail(element, foldedOnFlop);
       element.handNumber = 1;
       await element.updateComplete;
     });
@@ -117,11 +120,7 @@ describe("phg-history", () => {
     });
 
     it("renders board cards when present", async () => {
-      setHandDetail(
-        element,
-        mockOhhHandWithShowdown,
-        mockOhhHandWithShowdownView,
-      );
+      setHandDetail(element, showdown);
       await element.updateComplete;
 
       const board = element.querySelector("phg-board");
@@ -134,16 +133,7 @@ describe("phg-history", () => {
     });
 
     it("handles preflop fold with no board cards", async () => {
-      // Create hand without board cards (fold preflop)
-      const preflopOnlyHand = {
-        ...mockOhhHand,
-        rounds: [mockOhhHand.rounds[0]], // Only preflop
-      };
-      setHandDetail(
-        element,
-        preflopOnlyHand,
-        createMockView(preflopOnlyHand, "player1"),
-      );
+      setHandDetail(element, handResponse(foldedPreflopHand));
       await element.updateComplete;
 
       const board = element.querySelector("phg-board");
@@ -164,7 +154,7 @@ describe("phg-history", () => {
         ></phg-history>`,
       );
       element.handList = createMockHandList();
-      setHandDetail(element, mockOhhHand, mockOhhHandView);
+      setHandDetail(element, foldedOnFlop);
       element.handNumber = 1;
       await element.updateComplete;
     });
@@ -201,19 +191,19 @@ describe("phg-history", () => {
       const amounts = element.querySelectorAll(".action-amount");
       const amountTexts = Array.from(amounts).map((a) => a.textContent.trim());
 
-      // mockOhhHand has a Raise action with amount: 150 (dollars)
+      // The hand records a raise to 150 dollars
       // This should show as "$150", not "$1.50"
       expect(amountTexts.some((text) => text === "$150")).to.be.true;
     });
 
     it("names an unnamed player by their seat, counted from 1", async () => {
       const hand = {
-        ...mockOhhHand,
-        players: mockOhhHand.players.map((p) =>
+        ...foldedOnFlopHand,
+        players: foldedOnFlopHand.players.map((p) =>
           p.id === "player2" ? { ...p, seat: 5, name: null } : p,
         ),
       };
-      setHandDetail(element, hand, createMockView(hand, "player1"));
+      setHandDetail(element, handResponse(hand));
       await element.updateComplete;
 
       const names = Array.from(element.querySelectorAll(".action-player")).map(
@@ -267,11 +257,7 @@ describe("phg-history", () => {
     });
 
     it("shows street cards on Flop/Turn/River", async () => {
-      setHandDetail(
-        element,
-        mockOhhHandWithShowdown,
-        mockOhhHandWithShowdownView,
-      );
+      setHandDetail(element, showdown);
       await element.updateComplete;
 
       const streetCards = element.querySelectorAll(".street-cards");
@@ -284,16 +270,7 @@ describe("phg-history", () => {
     });
 
     it("names the hand an uncontested winner showed in the result", async () => {
-      const [mainPot] = mockOhhHand.pots;
-      const hand = {
-        ...mockOhhHand,
-        pots: [{ ...mainPot, winning_hand: null }],
-      };
-      const view = {
-        ...mockOhhHandView,
-        winnerMessage: { ...mockOhhHandView.winnerMessage, handRank: "A High" },
-      };
-      setHandDetail(element, hand, view);
+      setHandDetail(element, foldedOnFlop);
       await element.updateComplete;
 
       const result = element.querySelector(".showdown-hand");
@@ -301,11 +278,7 @@ describe("phg-history", () => {
     });
 
     it("renders showdown actions", async () => {
-      setHandDetail(
-        element,
-        mockOhhHandWithShowdown,
-        mockOhhHandWithShowdownView,
-      );
+      setHandDetail(element, showdown);
       await element.updateComplete;
 
       const streetHeaders = element.querySelectorAll(".street-header");
@@ -326,7 +299,7 @@ describe("phg-history", () => {
         ></phg-history>`,
       );
       element.handList = createMockHandList();
-      setHandDetail(element, mockOhhHand, mockOhhHandView);
+      setHandDetail(element, foldedOnFlop);
       element.handNumber = 1;
       await element.updateComplete;
     });
@@ -384,7 +357,7 @@ describe("phg-history", () => {
         ></phg-history>`,
       );
       element.handList = createMockHandList();
-      setHandDetail(element, mockOhhHand, mockOhhHandView);
+      setHandDetail(element, foldedOnFlop);
       element.handNumber = 2;
       await element.updateComplete;
     });
@@ -480,7 +453,7 @@ describe("phg-history", () => {
         ></phg-history>`,
       );
       element.handList = createMockHandList();
-      setHandDetail(element, mockOhhHand, mockOhhHandView);
+      setHandDetail(element, foldedOnFlop);
       element.handNumber = 1;
       await element.updateComplete;
     });
@@ -539,11 +512,7 @@ describe("phg-history", () => {
         ></phg-history>`,
       );
       element.handList = createMockHandList();
-      setHandDetail(
-        element,
-        mockOhhHandWithShowdown,
-        mockOhhHandWithShowdownView,
-      );
+      setHandDetail(element, showdown);
       element.handNumber = 1;
       await element.updateComplete;
     });
@@ -563,25 +532,8 @@ describe("phg-history", () => {
     });
 
     it("shows hidden cards as hidden", async () => {
-      // Modify hand to have hidden cards (using OHH "??" format)
-      const handWithHiddenCards = {
-        ...mockOhhHand,
-        rounds: [
-          {
-            ...mockOhhHand.rounds[0],
-            actions: mockOhhHand.rounds[0].actions.map((a) =>
-              a.action === "Dealt Cards" && a.player_id === "player2"
-                ? { ...a, cards: ["??", "??"] }
-                : a,
-            ),
-          },
-        ],
-      };
-      setHandDetail(
-        element,
-        handWithHiddenCards,
-        createMockView(handWithHiddenCards, "player1"),
-      );
+      // Bob never showed his cards, so Alice's view hides them.
+      setHandDetail(element, foldedOnFlop);
       await element.updateComplete;
 
       // The player cards display should show hidden cards for player2 — history uses noAnimation

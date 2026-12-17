@@ -50,6 +50,9 @@ const routes = {
     "test/ui-catalog/test-cases/mtt-lobby-late-registration.js",
   "/fixtures.js": "test/frontend/fixtures/index.js",
   "/history.js": "test/frontend/fixtures/history.js",
+  "/history-hands.js": "test/frontend/fixtures/history-hands.js",
+  "/catalog-history-hands.js":
+    "test/frontend/fixtures/catalog-history-hands.js",
   "/logo.png": "src/frontend/logo.png",
   "/logo.webp": "src/frontend/logo.webp",
   "/link-preview.png": "src/frontend/link-preview.png",

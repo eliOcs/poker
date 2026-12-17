@@ -3,8 +3,7 @@ import {
   OriginalFetch,
   MockWebSocket,
   createMockHandList,
-  mockOhhHand,
-  mockOhhHandView,
+  foldedOnFlop,
 } from "./setup.js";
 import { createMockFetch, createMockUser } from "./app-test-helpers.js";
 import "../../src/frontend/app.js";
@@ -103,7 +102,9 @@ describe("phg-app history data fetching", () => {
     );
 
     const historyView = element.querySelector("phg-history");
-    expect(historyView.replay.steps.at(-1).view).to.deep.equal(mockOhhHandView);
+    expect(historyView.replay.steps.at(-1).view).to.deep.equal(
+      foldedOnFlop.view,
+    );
   });
 
   it("refetches when re-entering history that was previously empty", async () => {
@@ -127,7 +128,10 @@ describe("phg-app history data fetching", () => {
       if (url.match(/\/api\/history\/[^/]+\/\d+$/)) {
         return {
           ok: true,
-          json: async () => ({ hand: mockOhhHand, view: mockOhhHandView }),
+          json: async () => ({
+            hand: foldedOnFlop.hand,
+            view: foldedOnFlop.view,
+          }),
         };
       }
       return { ok: false };
@@ -228,7 +232,10 @@ describe("phg-app history data fetching", () => {
       if (url.match(/\/api\/history\/[^/]+\/\d+$/)) {
         return {
           ok: true,
-          json: async () => ({ hand: mockOhhHand, view: mockOhhHandView }),
+          json: async () => ({
+            hand: foldedOnFlop.hand,
+            view: foldedOnFlop.view,
+          }),
         };
       }
       return { ok: false };

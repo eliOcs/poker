@@ -5,307 +5,32 @@
  * Separated from test-cases-history.js to keep file sizes under 500 lines.
  */
 
-import { createMockView } from "/fixtures.js";
+import { handResponse, handSummary } from "/fixtures.js";
 import {
-  createOHHHand,
-  createHandListItem,
-  historyView,
-} from "../test-cases-history.js";
+  catalogSecondHand,
+  catalogShowdownLoseHand,
+} from "/catalog-history-hands.js";
+import { historyView, recordedHandView } from "../test-cases-history.js";
+
+/**
+ * A hand list entry for a hand the case does not open.
+ * @param {object} summary
+ */
+function createHandListItem(summary) {
+  return {
+    game_number: `test123-${summary.hand_number}`,
+    was_dealt: true,
+    ...summary,
+  };
+}
 
 // === EXTENDED HISTORY TEST CASES ===
 
 export const HISTORY_EXTENDED_TEST_CASES = {
-  "history-showdown-lose": () => {
-    const hand = createOHHHand({
-      dealer_seat: 5,
-      players: [
-        { id: "player1", seat: 0, name: "Bob", starting_stack: 1000 },
-        { id: "player2", seat: 1, name: "Alice", starting_stack: 1200 },
-        { id: "player3", seat: 3, name: "Charlie", starting_stack: 750 },
-        { id: "player4", seat: 4, name: "Diana", starting_stack: 900 },
-        { id: "player5", seat: 5, name: "Eve", starting_stack: 500 },
-      ],
-      rounds: [
-        {
-          id: 0,
-          street: "Preflop",
-          actions: [
-            {
-              action_number: 1,
-              player_id: "player1",
-              action: "Post SB",
-              amount: 25,
-            },
-            {
-              action_number: 2,
-              player_id: "player2",
-              action: "Post BB",
-              amount: 50,
-            },
-            {
-              action_number: 3,
-              player_id: "player1",
-              action: "Dealt Cards",
-              cards: ["Kc", "Ks"],
-            },
-            {
-              action_number: 4,
-              player_id: "player2",
-              action: "Dealt Cards",
-              cards: ["As", "Ad"],
-            },
-            {
-              action_number: 5,
-              player_id: "player3",
-              action: "Dealt Cards",
-              cards: ["9h", "9d"],
-            },
-            {
-              action_number: 6,
-              player_id: "player4",
-              action: "Dealt Cards",
-              cards: ["Jc", "Tc"],
-            },
-            {
-              action_number: 7,
-              player_id: "player5",
-              action: "Dealt Cards",
-              cards: ["5s", "5c"],
-            },
-            {
-              action_number: 8,
-              player_id: "player3",
-              action: "Call",
-              amount: 50,
-            },
-            { action_number: 9, player_id: "player4", action: "Fold" },
-            {
-              action_number: 10,
-              player_id: "player5",
-              action: "Call",
-              amount: 50,
-            },
-            {
-              action_number: 11,
-              player_id: "player1",
-              action: "Raise",
-              amount: 150,
-            },
-            {
-              action_number: 12,
-              player_id: "player2",
-              action: "Raise",
-              amount: 350,
-            },
-            { action_number: 13, player_id: "player3", action: "Fold" },
-            { action_number: 14, player_id: "player5", action: "Fold" },
-            {
-              action_number: 15,
-              player_id: "player1",
-              action: "Call",
-              amount: 350,
-            },
-          ],
-        },
-        {
-          id: 1,
-          street: "Flop",
-          cards: ["Kd", "5h", "2c"],
-          actions: [
-            { action_number: 16, player_id: "player1", action: "Check" },
-            {
-              action_number: 17,
-              player_id: "player2",
-              action: "Bet",
-              amount: 200,
-            },
-            {
-              action_number: 18,
-              player_id: "player1",
-              action: "Call",
-              amount: 200,
-            },
-          ],
-        },
-        {
-          id: 2,
-          street: "Turn",
-          cards: ["Ac"],
-          actions: [
-            { action_number: 19, player_id: "player1", action: "Check" },
-            { action_number: 20, player_id: "player2", action: "Check" },
-          ],
-        },
-        {
-          id: 3,
-          street: "River",
-          cards: ["3s"],
-          actions: [
-            { action_number: 21, player_id: "player1", action: "Check" },
-            { action_number: 22, player_id: "player2", action: "Check" },
-          ],
-        },
-        {
-          id: 4,
-          street: "Showdown",
-          actions: [
-            {
-              action_number: 23,
-              player_id: "player1",
-              action: "Shows Cards",
-              cards: ["Kc", "Ks"],
-            },
-            {
-              action_number: 24,
-              player_id: "player2",
-              action: "Shows Cards",
-              cards: ["As", "Ad"],
-            },
-          ],
-        },
-      ],
-      pots: [
-        {
-          number: 0,
-          amount: 1200,
-          winning_hand: "Three As",
-          winning_cards: ["As", "Ad", "Ac", "Kd", "5h"],
-          player_wins: [
-            { player_id: "player2", win_amount: 1200, contributed_rake: 0 },
-          ],
-        },
-      ],
-    });
+  "history-showdown-lose": () => recordedHandView(catalogShowdownLoseHand),
 
-    return historyView({
-      handNumber: 1,
-      playerId: "player1",
-      handList: [
-        createHandListItem({
-          hole_cards: ["Kc", "Ks"],
-          pot: 850,
-          is_winner: false,
-          net_result: -550,
-          winner_hole_cards: ["As", "Ad"],
-        }),
-      ],
-      hand,
-      view: createMockView(hand, "player1"),
-    });
-  },
-
-  "history-multiple-hands": () => {
-    const hand = createOHHHand({
-      game_number: "test123-2",
-      start_date_utc: "2024-01-15T20:35:00Z",
-      dealer_seat: 5,
-      players: [
-        { id: "player1", seat: 3, name: "Bob", starting_stack: 1150 },
-        { id: "player2", seat: 5, name: "Alice", starting_stack: 850 },
-      ],
-      rounds: [
-        {
-          id: 0,
-          street: "Preflop",
-          actions: [
-            {
-              action_number: 1,
-              player_id: "player2",
-              action: "Post SB",
-              amount: 25,
-            },
-            {
-              action_number: 2,
-              player_id: "player1",
-              action: "Post BB",
-              amount: 50,
-            },
-            {
-              action_number: 3,
-              player_id: "player2",
-              action: "Dealt Cards",
-              cards: ["Ah", "Qh"],
-            },
-            {
-              action_number: 4,
-              player_id: "player1",
-              action: "Dealt Cards",
-              cards: ["7s", "2d"],
-            },
-            {
-              action_number: 5,
-              player_id: "player2",
-              action: "Raise",
-              amount: 100,
-            },
-            {
-              action_number: 6,
-              player_id: "player1",
-              action: "Call",
-              amount: 100,
-            },
-          ],
-        },
-        {
-          id: 1,
-          street: "Flop",
-          cards: ["Qc", "7h", "3d"],
-          actions: [
-            { action_number: 7, player_id: "player1", action: "Check" },
-            { action_number: 8, player_id: "player2", action: "Check" },
-          ],
-        },
-        {
-          id: 2,
-          street: "Turn",
-          cards: ["Qs"],
-          actions: [
-            { action_number: 9, player_id: "player1", action: "Check" },
-            { action_number: 10, player_id: "player2", action: "Check" },
-          ],
-        },
-        {
-          id: 3,
-          street: "River",
-          cards: ["5c"],
-          actions: [
-            { action_number: 11, player_id: "player1", action: "Check" },
-            { action_number: 12, player_id: "player2", action: "Check" },
-          ],
-        },
-        {
-          id: 4,
-          street: "Showdown",
-          actions: [
-            {
-              action_number: 13,
-              player_id: "player2",
-              action: "Shows Cards",
-              cards: ["Ah", "Qh"],
-            },
-            {
-              action_number: 14,
-              player_id: "player1",
-              action: "Shows Cards",
-              cards: ["7s", "2d"],
-            },
-          ],
-        },
-      ],
-      pots: [
-        {
-          number: 0,
-          amount: 200,
-          winning_hand: "Three Qs",
-          winning_cards: ["Qh", "Qc", "Qs", "Ah", "7h"],
-          player_wins: [
-            { player_id: "player2", win_amount: 200, contributed_rake: 0 },
-          ],
-        },
-      ],
-    });
-
-    return historyView({
+  "history-multiple-hands": () =>
+    historyView({
       handNumber: 2,
       playerId: "player1",
       handList: [
@@ -317,17 +42,8 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           net_result: 75,
           winner_hole_cards: ["Ah", "Kh"],
         }),
+        handSummary(catalogSecondHand),
         createHandListItem({
-          game_number: "test123-2",
-          hand_number: 2,
-          hole_cards: ["7s", "2d"],
-          pot: 200,
-          is_winner: false,
-          net_result: -100,
-          winner_hole_cards: ["Ah", "Qh"],
-        }),
-        createHandListItem({
-          game_number: "test123-3",
           hand_number: 3,
           hole_cards: ["Qc", "Qd"],
           pot: 350,
@@ -336,7 +52,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Qc", "Qd"],
         }),
         createHandListItem({
-          game_number: "test123-4",
           hand_number: 4,
           hole_cards: ["Jc", "Ts"],
           pot: 100,
@@ -345,7 +60,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Ah", "Ac"],
         }),
         createHandListItem({
-          game_number: "test123-5",
           hand_number: 5,
           hole_cards: ["9h", "9s"],
           pot: 500,
@@ -354,7 +68,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["9h", "9s"],
         }),
         createHandListItem({
-          game_number: "test123-6",
           hand_number: 6,
           hole_cards: ["Ac", "Kd"],
           pot: 300,
@@ -363,7 +76,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Qs", "Qd"],
         }),
         createHandListItem({
-          game_number: "test123-7",
           hand_number: 7,
           hole_cards: ["Th", "Td"],
           pot: 400,
@@ -372,7 +84,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Th", "Td"],
         }),
         createHandListItem({
-          game_number: "test123-8",
           hand_number: 8,
           hole_cards: ["5d", "5c"],
           pot: 250,
@@ -381,7 +92,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["As", "Jd"],
         }),
         createHandListItem({
-          game_number: "test123-9",
           hand_number: 9,
           hole_cards: ["Ah", "Jh"],
           pot: 600,
@@ -390,7 +100,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Ah", "Jh"],
         }),
         createHandListItem({
-          game_number: "test123-10",
           hand_number: 10,
           hole_cards: ["8s", "7s"],
           pot: 450,
@@ -399,7 +108,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Kd", "Kc"],
         }),
         createHandListItem({
-          game_number: "test123-11",
           hand_number: 11,
           hole_cards: ["Ks", "Qd"],
           pot: 350,
@@ -408,7 +116,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Ks", "Qd"],
         }),
         createHandListItem({
-          game_number: "test123-12",
           hand_number: 12,
           hole_cards: ["6h", "6d"],
           pot: 500,
@@ -417,7 +124,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["As", "Qs"],
         }),
         createHandListItem({
-          game_number: "test123-13",
           hand_number: 13,
           hole_cards: ["Ad", "Td"],
           pot: 200,
@@ -426,7 +132,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Ad", "Td"],
         }),
         createHandListItem({
-          game_number: "test123-14",
           hand_number: 14,
           hole_cards: ["4h", "4c"],
           pot: 300,
@@ -435,7 +140,6 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Ks", "Jc"],
         }),
         createHandListItem({
-          game_number: "test123-15",
           hand_number: 15,
           hole_cards: ["Jh", "Ts"],
           pot: 800,
@@ -444,10 +148,8 @@ export const HISTORY_EXTENDED_TEST_CASES = {
           winner_hole_cards: ["Jh", "Ts"],
         }),
       ],
-      hand,
-      view: createMockView(hand, "player1"),
-    });
-  },
+      ...handResponse(catalogSecondHand),
+    }),
 };
 
 export const HISTORY_EXTENDED_IDS = [

@@ -1,9 +1,4 @@
-import {
-  createMockHandList,
-  createMockReplay,
-  mockOhhHand,
-  mockOhhHandView,
-} from "./setup.js";
+import { createMockHandList, foldedOnFlop } from "./setup.js";
 import { createDefaultTournamentSchedule } from "../../src/shared/tournament.js";
 
 export function createMockUser(overrides = {}) {
@@ -49,9 +44,9 @@ export function createMockFetch(options = {}) {
       return {
         ok: true,
         json: async () => ({
-          hand: mockOhhHand,
-          view: mockOhhHandView,
-          replay: createMockReplay(mockOhhHand, "player1", mockOhhHandView),
+          hand: foldedOnFlop.hand,
+          view: foldedOnFlop.view,
+          replay: foldedOnFlop.replay,
         }),
       };
     }
