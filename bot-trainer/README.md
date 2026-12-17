@@ -168,17 +168,29 @@ Acevedo 100 BB preflop `mean_L1` improved from 0.314 to **0.282**, with
 
 Adding the `dealt_players` table-size feature (zero-padded via
 `deepcfr expand-checkpoint` when warm-starting older checkpoints) and running
-per-format `equilibrium` (`--hu-attack-traversals` and `--hu-defend-traversals`)
-trains separate 6-max and heads-up challenger leagues with independent opponent
-pools and a warmed-up HU KL anchor (`--hu-kl-warmup`). In an 8-round run
-(export SHA-256 prefix `8e55af1b`), wide-range HU postflop play transferred into
-6-max, cutting mean held-out 6-max attacker winnings across all three seeds from
-9.60 to **5.44 BB/100** at 100 BB and 5.72 to **3.52 BB/100** at 20–200 BB
-while staying even in 6-max H2H vs pure 6-max (−0.24 ± 1.38 / −0.70 ± 1.12) and
-winning **+43.49 ± 3.84 BB/100** (100 BB) in heads-up vs the deployed model
-(reducing fresh HU attacker `777001` from 572.02 to **96.16 BB/100**). Test
-fresh attackers against the search-enabled strategy and reserve unseen deals
-before any production rollout.
+per-format `equilibrium` (`--hu-attack-traversals`/`--hu-defend-traversals`
+and optionally `--shorthanded-attack-traversals`/`--shorthanded-defend-traversals`)
+trains independent 6-max, 3–5-handed, and heads-up challenger leagues with
+separate opponent pools and warmed-up KL anchors (`--hu-kl-warmup`,
+`--shorthanded-kl-warmup`):
+
+- **10-round 6-max + HU** (export SHA-256 prefix `f21d7809`): held-out 6-max
+  attacker mean **7.19 / 4.01 BB/100** (100 BB / 20–200 BB), fresh HU attacker
+  `777001` cut from 572.02 to **18.04 / 26.50 BB/100** (−96.8%), 6-max H2H vs
+  deployed **+12.08 / +7.48 BB/100**, Acevedo `mean_L1` **0.277**.
+- **10-round 3-pool 2–6 player** (export SHA-256 prefix `1ada003d`): adds an
+  independent 3–5-handed pool (keeping 6-max H2H tied with 6-max+HU at
+  −0.41 ± 1.45 / +0.07 ± 1.15 and 6-max attacker mean **8.68 / 5.77**), cuts
+  fresh short-handed attacker `555001` by 55–72% (**15.69 / 13.34** 5-max,
+  **29.36 / 24.43** 4-max, **31.16 / 23.12** 3-max), and beats the deployed
+  model across every table size without search (**+10.18** 6-max, **+11.02**
+  5-max, **+17.48** 4-max, **+35.07** 3-max, **+62.80** HU at 100 BB) and with
+  live Node turn+river search (**+36.58 ± 31.19** HU over 1,600 duplicate hands;
+  **+26.32 ± 33.35** 6-max over 2,400 duplicate hands; Python ↔ Node parity
+  `max_diff = 1e-6` across 2–6 seats).
+
+Test fresh attackers against the search-enabled strategy and reserve unseen
+deals before any production rollout.
 
 ### Exporting a Blueprint
 
