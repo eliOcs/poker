@@ -34,7 +34,7 @@ describe("phg-game table chat", () => {
   function tableView({ seated = true, actingSeat = 1 } = {}) {
     const ownSeat = { ...mockOccupiedSeat, actions: TALK };
     return createMockGameState({
-      hand: { phase: "preflop", currentBet: 50, actingSeat },
+      hand: { phase: "preflop", pots: [], currentBet: 50, actingSeat },
       seats: [seated ? ownSeat : mockOpponentSeat, mockOpponentSeat].map(
         (seat, index) => ({ ...seat, isActing: index === actingSeat }),
       ),

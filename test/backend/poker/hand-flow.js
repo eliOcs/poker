@@ -57,10 +57,12 @@ describe("hand flow", () => {
 
     it("should reset pot", () => {
       game.hand.collectedPot = 500;
+      game.seats[0].totalInvested = 250;
+      game.seats[2].totalInvested = 250;
 
       Actions.startHand(game);
 
-      assert.equal(spectatorView(game).hand.collectedPot, 0);
+      assert.deepEqual(spectatorView(game).hand.pots, []);
     });
 
     it("should reset seat states", () => {
@@ -106,12 +108,15 @@ describe("hand flow", () => {
       assert.equal(spectatorView(game).hand.phase, "waiting");
     });
 
-    it("should reset pot", () => {
+    it("takes the pots off the table", () => {
+      game.hand.phase = "river";
       game.hand.collectedPot = 500;
+      game.seats[0].totalInvested = 250;
+      game.seats[2].totalInvested = 250;
 
       Actions.endHand(game);
 
-      assert.equal(spectatorView(game).hand.collectedPot, 0);
+      assert.deepEqual(spectatorView(game).hand.pots, []);
     });
 
     it("should keep the button on the previous dealer", () => {

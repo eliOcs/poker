@@ -218,7 +218,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "turn",
-          collectedPot: 300000,
+          pots: [300000],
           currentBet: 300000,
           actingSeat: 0,
         },
@@ -275,7 +275,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "waiting",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
         },
         seats: [
@@ -345,7 +345,7 @@ describe("phg-action-panel", () => {
     });
 
     it("renders bet preset buttons with pot-based labels when pot > 0", async () => {
-      element.game = createMockGameAtFlop(); // collectedPot: 20000
+      element.game = createMockGameAtFlop(); // pots: [20000]
       await element.updateComplete;
 
       const actionPanel = element.querySelector("phg-action-panel");
@@ -360,7 +360,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "preflop",
-          collectedPot: 0,
+          pots: [],
           currentBet: 5000,
           actingSeat: 0,
         },
@@ -394,7 +394,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "flop",
-          collectedPot: 300000,
+          pots: [300000],
           currentBet: 0,
           actingSeat: 0,
         },
@@ -430,7 +430,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "waiting",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
         },
         seats: [
@@ -484,7 +484,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "flop",
-          collectedPot: 10000,
+          pots: [10000],
           currentBet: 5000,
           actingSeat: 1,
         },
@@ -526,7 +526,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "waiting",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
         },
         seats: [

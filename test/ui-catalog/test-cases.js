@@ -93,7 +93,7 @@ const GAME_TEST_CASES = {
       game: createGame({
         hand: {
           phase: "preflop",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
           actingSeat: 0,
         },
@@ -219,7 +219,7 @@ const GAME_TEST_CASES = {
         button: 1,
         hand: {
           phase: "preflop",
-          collectedPot: 75,
+          pots: [75],
           currentBet: 50,
           actingSeat: 0,
         },
@@ -257,7 +257,7 @@ const GAME_TEST_CASES = {
         button: 0,
         hand: {
           phase: "preflop",
-          collectedPot: 125,
+          pots: [125],
           currentBet: 50,
           actingSeat: 2,
         },
@@ -298,7 +298,7 @@ const GAME_TEST_CASES = {
         button: 0,
         hand: {
           phase: "flop",
-          collectedPot: 150,
+          pots: [150],
           currentBet: 0,
           actingSeat: 0,
         },
@@ -327,7 +327,7 @@ const GAME_TEST_CASES = {
         button: 1,
         hand: {
           phase: "flop",
-          collectedPot: 350,
+          pots: [350],
           currentBet: 200,
           actingSeat: 0,
         },
@@ -363,7 +363,7 @@ const GAME_TEST_CASES = {
         button: 0,
         hand: {
           phase: "turn",
-          collectedPot: 600,
+          pots: [600],
           currentBet: 0,
           actingSeat: 1,
         },

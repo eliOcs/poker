@@ -50,7 +50,7 @@ const TABLE_LOG = [
 ];
 
 const FACING_BET = {
-  game: { hand: { phase: "preflop", collectedPot: 0, currentBet: 100 } },
+  game: { hand: { phase: "preflop", pots: [], currentBet: 100 } },
   you: {
     isActing: true,
     actions: [

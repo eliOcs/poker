@@ -20,33 +20,48 @@ function createPlayer() {
 }
 
 describe("Player View", function () {
-  it("keeps the total pot stable before, during, and after collecting bets", () => {
+  it("keeps the pots stable before, during, and after collecting bets", () => {
     const game = Game.create({ seats: 4 });
     const player = createPlayer();
-    Actions.sit(game, { seat: 0, player });
-    Actions.sit(game, { seat: 1, player: createPlayer() });
-    Actions.sit(game, { seat: 2, player: createPlayer() });
-    game.hand.collectedPot = 20000;
+    for (const seat of [0, 1, 2]) {
+      Actions.sit(game, { seat, player: seat === 0 ? player : createPlayer() });
+      game.seats[seat].totalInvested = 5000;
+    }
+    game.hand.phase = "flop";
+    game.hand.collectedPot = 15000;
     game.seats[0].bet = 5000;
-    game.seats[1].bet = 10000;
+    game.seats[1].bet = 2000;
     game.seats[1].betting = "all-in";
-    game.seats[2].bet = 3000;
-    game.seats[2].betting = "folded";
+    game.seats[2].bet = 5000;
 
     const before = playerView(game, player).hand;
-    assert.equal(before.collectedPot, 20000);
-    assert.equal(before.totalPot, 38000);
+    assert.deepEqual(before.pots, [15000]);
+    assert.equal(before.totalPot, 27000);
 
     game.collectingBets = "sweeping";
     const during = playerView(game, player).hand;
-    assert.equal(during.collectedPot, 20000);
-    assert.equal(during.totalPot, 38000);
+    assert.deepEqual(during.pots, [21000, 6000]);
+    assert.equal(during.totalPot, 27000);
 
     collectBets(game);
     game.collectingBets = undefined;
     const after = playerView(game, player).hand;
-    assert.equal(after.collectedPot, 38000);
-    assert.equal(after.totalPot, 38000);
+    assert.deepEqual(after.pots, [21000, 6000]);
+    assert.equal(after.totalPot, 27000);
+  });
+
+  it("leaves a bet nobody called out of the pots", () => {
+    const game = Game.create({ seats: 2 });
+    const player = createPlayer();
+    Actions.sit(game, { seat: 0, player });
+    Actions.sit(game, { seat: 1, player: createPlayer() });
+    game.seats[0].totalInvested = 1000;
+    game.seats[1].totalInvested = 300;
+    game.seats[1].betting = "all-in";
+    game.hand.phase = "river";
+    game.hand.collectedPot = 1300;
+
+    assert.deepEqual(playerView(game, player).hand.pots, [600]);
   });
 
   describe("Seat", function () {

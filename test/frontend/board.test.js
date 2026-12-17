@@ -70,35 +70,22 @@ describe("phg-board", () => {
     expect(pot.textContent.trim()).to.equal("$200");
   });
 
-  it("displays incoming chips only during collection without changing the hand amounts", async () => {
+  it("shows the main pot before each side pot", async () => {
     const game = createMockGameAtFlop();
-    game.hand.totalPot = 30000;
-    game.seats[0].bet = 5000;
-    game.seats[1].bet = 5000;
+    game.hand.pots = [30000, 12550];
     element.game = game;
     await element.updateComplete;
+
     const board = element.querySelector("phg-board");
     await board.updateComplete;
-    expect(board.querySelector(".pot").textContent.trim()).to.equal("$200");
-
-    element.game = {
-      ...game,
-      hand: { ...game.hand, collectingBets: true },
-    };
-    await element.updateComplete;
-    await board.updateComplete;
-    expect(board.querySelector(".pot").textContent.trim()).to.equal("$300");
-    expect(element.game.hand.collectedPot).to.equal(20000);
-    expect(element.game.hand.totalPot).to.equal(30000);
-
-    element.game = {
-      ...game,
-      hand: { ...game.hand, collectedPot: 30000, collectingBets: false },
-      seats: game.seats.map((seat) => ({ ...seat, bet: 0 })),
-    };
-    await element.updateComplete;
-    await board.updateComplete;
-    expect(board.querySelector(".pot").textContent.trim()).to.equal("$300");
+    const pots = [...board.querySelectorAll(".pot")].map((pot) => [
+      pot.title,
+      pot.textContent.trim(),
+    ]);
+    expect(pots).to.deep.equal([
+      ["Main pot", "$300"],
+      ["Side pot", "$125.50"],
+    ]);
   });
 
   it("opens the hand rankings when the current hand rank is clicked", async () => {
@@ -137,7 +124,7 @@ describe("phg-board", () => {
     element.game = createMockGameState({
       hand: {
         phase: "preflop",
-        collectedPot: 0,
+        pots: [],
         currentBet: 5000,
         actingSeat: 0,
       },

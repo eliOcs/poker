@@ -84,7 +84,7 @@ export function createGame(overrides = {}) {
     button: 0,
     blinds: { ante: 0, small: 25, big: 50 },
     board: { cards: [] },
-    hand: { phase: "waiting", collectedPot: 0, currentBet: 0 },
+    hand: { phase: "waiting", pots: [], currentBet: 0 },
     countdown: undefined,
     winnerMessage: undefined,
     rankings: [],
@@ -93,7 +93,7 @@ export function createGame(overrides = {}) {
     ...overrides,
   };
   game.hand.totalPot =
-    game.hand.collectedPot +
+    game.hand.pots.reduce((sum, pot) => sum + pot, 0) +
     game.seats.reduce((sum, seat) => sum + (seat.empty ? 0 : seat.bet), 0);
   return game;
 }

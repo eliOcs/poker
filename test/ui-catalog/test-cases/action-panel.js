@@ -21,7 +21,7 @@ function spectatedMttTable() {
     button: 0,
     hand: {
       phase: "flop",
-      collectedPot: 300,
+      pots: [300],
       currentBet: 100,
       actingSeat: 1,
     },
@@ -65,7 +65,7 @@ export const ACTION_PANEL_TEST_CASES = {
         button: 1,
         hand: {
           phase: "river",
-          collectedPot: 4000,
+          pots: [4000],
           currentBet: 2000,
           actingSeat: 0,
         },
@@ -101,7 +101,7 @@ export const ACTION_PANEL_TEST_CASES = {
         button: 1,
         hand: {
           phase: "river",
-          collectedPot: 3000,
+          pots: [3000],
           currentBet: 1500,
           actingSeat: 0,
         },
@@ -136,7 +136,7 @@ export const ACTION_PANEL_TEST_CASES = {
         button: 0,
         hand: {
           phase: "flop",
-          collectedPot: 300,
+          pots: [300],
           currentBet: 100,
           actingSeat: 1,
         },
@@ -174,7 +174,7 @@ export const ACTION_PANEL_TEST_CASES = {
         button: 0,
         hand: {
           phase: "river",
-          collectedPot: 1200,
+          pots: [1200],
           currentBet: 0,
           actingSeat: 1,
         },
@@ -218,7 +218,7 @@ export const ACTION_PANEL_TEST_CASES = {
         tournament: { level: 5, timeToNextLevel: 0, onBreak: false, winner: 0 },
         hand: {
           phase: "showdown",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
         },
         seats: [
@@ -238,7 +238,7 @@ export const ACTION_PANEL_TEST_CASES = {
         button: 0,
         hand: {
           phase: "flop",
-          collectedPot: 350,
+          pots: [350],
           currentBet: 200,
           actingSeat: 2,
         },
@@ -280,7 +280,7 @@ export const ACTION_PANEL_TEST_CASES = {
         tournament: { level: 5, timeToNextLevel: 0, onBreak: false },
         hand: {
           phase: "showdown",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
         },
         seats: [

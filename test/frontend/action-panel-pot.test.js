@@ -59,7 +59,7 @@ describe("pot bet presets", () => {
     expect(panel.betAmount).to.equal(6250);
   });
   it("clicking 1/2 sets betAmount to half the pot", async () => {
-    element.game = createMockGameAtFlop(); // collectedPot: 20000
+    element.game = createMockGameAtFlop(); // pots: [20000]
     await element.updateComplete;
 
     const actionPanel = element.querySelector("phg-action-panel");
@@ -72,7 +72,7 @@ describe("pot bet presets", () => {
   });
 
   it("clicking Pot sets betAmount to the full pot", async () => {
-    element.game = createMockGameAtFlop(); // collectedPot: 20000
+    element.game = createMockGameAtFlop(); // pots: [20000]
     await element.updateComplete;
 
     const actionPanel = element.querySelector("phg-action-panel");
@@ -124,7 +124,7 @@ describe("pot bet presets", () => {
 
   it("does not count bets twice while they are being collected", async () => {
     const game = createMockGameAtFlop();
-    game.hand.collectedPot = 20000;
+    game.hand.pots = [20000];
     game.hand.totalPot = 30000;
     game.hand.collectingBets = true;
     game.seats[0].bet = 5000;
@@ -155,7 +155,7 @@ describe("pot bet presets", () => {
     game.blinds = { small: 250, big: 500 };
     game.hand.phase = "preflop";
     game.hand.currentBet = 10000;
-    game.hand.collectedPot = 0;
+    game.hand.pots = [];
     game.hand.totalPot = 15000;
     game.seats[0].bet = 5000;
     game.seats[0].actions = [

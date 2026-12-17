@@ -53,6 +53,7 @@ const TEST_CASES = [
 
   // Special states
   "game-all-in-situation",
+  "game-side-pot",
   "game-with-folded-players",
   "game-folded-card-choice",
   "game-folded-card-choice-showdown",

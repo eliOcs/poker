@@ -124,7 +124,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "waiting",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
         },
         seats: [
@@ -165,7 +165,7 @@ describe("phg-action-panel", () => {
 
     it("calls send() when Muck is clicked", async () => {
       element.game = createMockGameState({
-        hand: { phase: "flop", collectedPot: 0, currentBet: 0, actingSeat: 1 },
+        hand: { phase: "flop", pots: [], currentBet: 0, actingSeat: 1 },
         seats: [
           {
             ...mockOccupiedSeat,
@@ -263,7 +263,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "turn",
-          collectedPot: 300000,
+          pots: [300000],
           currentBet: 300000,
           actingSeat: 0,
         },
@@ -351,7 +351,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "preflop",
-          collectedPot: 0,
+          pots: [],
           currentBet: 5000,
           actingSeat: 0,
         },
@@ -386,7 +386,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "preflop",
-          collectedPot: 0,
+          pots: [],
           currentBet: 5000,
           actingSeat: 0,
         },
@@ -545,7 +545,7 @@ describe("phg-action-panel", () => {
       element.game = createMockGameState({
         hand: {
           phase: "preflop",
-          collectedPot: 15000,
+          pots: [15000],
           currentBet: 10000,
           actingSeat: 0,
         }, // $150/$100 in cents

@@ -79,7 +79,7 @@ export const BOT_TABLE_TEST_CASES = {
         board: { cards: ["Qs", "7d", "2s"] },
         hand: {
           phase: "flop",
-          collectedPot: 650,
+          pots: [650],
           currentBet: 450,
           actingSeat: 0,
         },
@@ -139,7 +139,7 @@ export const BOT_TABLE_TEST_CASES = {
         blinds: { ante: 0, small: 50, big: 100 },
         hand: {
           phase: "preflop",
-          collectedPot: 0,
+          pots: [],
           currentBet: 300,
           actingSeat: 0,
         },
@@ -173,7 +173,7 @@ export const BOT_TABLE_TEST_CASES = {
         board: { cards: ["Qs", "7d", "2c"] },
         hand: {
           phase: "flop",
-          collectedPot: 650,
+          pots: [650],
           currentBet: 0,
           actingSeat: 2,
         },
@@ -203,7 +203,7 @@ export const BOT_TABLE_TEST_CASES = {
         board: { cards: ["Qs", "7d", "2c"] },
         hand: {
           phase: "flop",
-          collectedPot: 650,
+          pots: [650],
           currentBet: 0,
           actingSeat: 2,
         },
@@ -242,7 +242,7 @@ export const BOT_TABLE_TEST_CASES = {
         board: { cards: ["Qs", "7d", "2c"] },
         hand: {
           phase: "flop",
-          collectedPot: 870,
+          pots: [870],
           currentBet: 220,
           actingSeat: 1,
         },
@@ -283,7 +283,7 @@ export const BOT_TABLE_TEST_CASES = {
         board: { cards: ["Qs", "7d", "2c"] },
         hand: {
           phase: "flop",
-          collectedPot: 650,
+          pots: [650],
           currentBet: 0,
           actingSeat: 2,
         },

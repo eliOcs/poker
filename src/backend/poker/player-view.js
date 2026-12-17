@@ -9,6 +9,7 @@ import { isOnBreak } from "./tournament-clock.js";
 import HandRankings from "./hand-rankings.js";
 import { riverOdds } from "./river-odds.js";
 import { potOdds } from "./pot-odds.js";
+import { tablePots } from "./pots.js";
 import * as Ranking from "./ranking.js";
 import { HIDDEN } from "./deck.js";
 import { TIMER_INTERVAL } from "./game-constants.js";
@@ -221,7 +222,7 @@ import { ticksToSeconds } from "../../shared/duration.js";
 /**
  * @typedef {object} ViewHand
  * @property {import('./game.js').Phase} phase
- * @property {Cents} collectedPot - Chips collected from betting rounds and antes
+ * @property {Cents[]} pots - The main pot, then any side pots
  * @property {Cents} totalPot - Collected chips plus all current-round bets
  * @property {Cents} currentBet
  * @property {SeatIndex} [actingSeat] - Absent while nobody is to act
@@ -954,6 +955,16 @@ function createTournamentView(game) {
 }
 
 /**
+ * Seats keep what they put in until the next deal, but the pots went to the
+ * winners when the hand ended.
+ * @param {Game} game
+ */
+function handPots(game) {
+  if (game.hand.phase === "waiting") return [];
+  return tablePots(game.seats, game.collectingBets === "sweeping");
+}
+
+/**
  * Creates a player-specific view of the game state
  * - Hides opponent cards (unless showdown)
  * - Generates available actions
@@ -981,7 +992,7 @@ export default function playerView(game, player) {
     board: game.board,
     hand: {
       phase: game.hand.phase,
-      collectedPot: game.hand.collectedPot,
+      pots: handPots(game),
       totalPot,
       currentBet: game.hand.currentBet,
       actingSeat: Betting.actingSeatIndex(game),

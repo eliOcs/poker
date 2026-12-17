@@ -79,7 +79,7 @@ function crowdedGame(size, showdown = false) {
     board: { cards: ["Ah", "Kh", "Qh", "5c", "2d"] },
     hand: {
       phase: showdown ? "showdown" : "river",
-      collectedPot: size * 15000,
+      pots: [size * 15000],
       currentBet: showdown ? 0 : 12575,
       actingSeat: showdown ? undefined : hero,
       clockRemaining: showdown ? undefined : 18,

@@ -34,6 +34,13 @@
     gap: var(--space-md);
   }
 
+  .pots {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-md) var(--space-lg);
+  }
+
   .pot {
     display: flex;
     align-items: center;

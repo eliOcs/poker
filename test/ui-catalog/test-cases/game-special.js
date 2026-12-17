@@ -25,7 +25,7 @@ export const SPECIAL_GAME_TEST_CASES = {
         button: 1,
         hand: {
           phase: "showdown",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
         },
         board: { cards: ["Ah", "Kh", "Qh", "5c", "2d"] },
@@ -62,7 +62,7 @@ export const SPECIAL_GAME_TEST_CASES = {
         button: 0,
         hand: {
           phase: "showdown",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
         },
         board: { cards: ["Ah", "Ac", "Kd", "5c", "2d"] },
@@ -98,7 +98,7 @@ export const SPECIAL_GAME_TEST_CASES = {
         button: 0,
         hand: {
           phase: "turn",
-          collectedPot: 6000,
+          pots: [6000],
           currentBet: 0,
         },
         board: { cards: ["Js", "Ts", "9h", "2c"] },
@@ -117,13 +117,49 @@ export const SPECIAL_GAME_TEST_CASES = {
       }),
     ),
 
+  "game-side-pot": () =>
+    gameView(
+      createGame({
+        button: 2,
+        hand: {
+          phase: "river",
+          pots: [9000, 12450],
+          currentBet: 4000,
+          actingSeat: 2,
+        },
+        board: { cards: ["Qd", "Jc", "8h", "4s", "2d"] },
+        seats: [
+          createPlayer("You", {
+            isCurrentPlayer: true,
+            allIn: true,
+            stack: 0,
+            cards: ["Qs", "Qh"],
+            handRank: "Three of a Kind, Queens",
+            actions: [{ action: "emote" }, { action: "chat" }],
+          }),
+          createPlayer("Alice", {
+            stack: 21000,
+            bet: 4000,
+            cards: ["??", "??"],
+            lastAction: "bet",
+          }),
+          createPlayer("Bob", {
+            isActing: true,
+            stack: 15500,
+            cards: ["??", "??"],
+          }),
+          ...emptySeats(6),
+        ],
+      }),
+    ),
+
   "game-with-folded-players": () =>
     gameView(
       createGame({
         button: 1,
         hand: {
           phase: "turn",
-          collectedPot: 800,
+          pots: [800],
           currentBet: 200,
           actingSeat: 0,
         },
@@ -167,7 +203,7 @@ export const SPECIAL_GAME_TEST_CASES = {
         button: 0,
         hand: {
           phase: "flop",
-          collectedPot: 300,
+          pots: [300],
           currentBet: 100,
           actingSeat: 1,
           actingTicks: 75,
@@ -205,7 +241,7 @@ export const SPECIAL_GAME_TEST_CASES = {
         button: 1,
         hand: {
           phase: "preflop",
-          collectedPot: 75,
+          pots: [75],
           currentBet: 50,
           actingSeat: 2,
         },
@@ -244,7 +280,7 @@ export const SPECIAL_GAME_TEST_CASES = {
         button: 0,
         hand: {
           phase: "flop",
-          collectedPot: 200,
+          pots: [200],
           currentBet: 0,
           actingSeat: 0,
         },
@@ -455,6 +491,7 @@ export const RANKING_MODAL_IDS = Object.keys(RANKING_MODAL_TEST_CASES);
 
 export const SPECIAL_GAME_IDS = [
   "game-all-in-situation",
+  "game-side-pot",
   "game-with-folded-players",
   "game-folded-card-choice",
   "game-folded-card-choice-showdown",

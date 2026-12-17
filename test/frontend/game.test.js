@@ -492,7 +492,7 @@ describe("phg-game", () => {
         const previousGame = createMockGameAtFlop();
         previousGame.hand = {
           phase: "flop",
-          collectedPot: 20000,
+          pots: [20000],
           currentBet: 0,
           actingSeat: 1,
         };
@@ -502,7 +502,7 @@ describe("phg-game", () => {
         const currentGame = createMockGameAtFlop();
         currentGame.hand = {
           phase: "flop",
-          collectedPot: 20000,
+          pots: [20000],
           currentBet: 0,
           actingSeat: 0,
         };
@@ -543,7 +543,7 @@ describe("phg-game", () => {
         const previousGame = createMockGameAtFlop();
         previousGame.hand = {
           phase: "flop",
-          collectedPot: 20000,
+          pots: [20000],
           currentBet: 0,
           actingSeat: 1,
         };
@@ -553,7 +553,7 @@ describe("phg-game", () => {
         const currentGame = createMockGameAtFlop();
         currentGame.hand = {
           phase: "flop",
-          collectedPot: 20000,
+          pots: [20000],
           currentBet: 0,
           actingSeat: 0,
         };

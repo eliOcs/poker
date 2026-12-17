@@ -87,6 +87,26 @@ export function calculatePots(seats) {
 }
 
 /**
+ * The pots as the table shows them. Bets join them as they sweep in, and a
+ * bet nobody called is left out: it goes back to whoever made it.
+ * @param {SeatType[]} seats
+ * @param {boolean} betsSweeping
+ * @returns {Cents[]}
+ */
+export function tablePots(seats, betsSweeping) {
+  const counted = betsSweeping
+    ? seats.map((seat) =>
+        seat.empty
+          ? seat
+          : { ...seat, totalInvested: seat.totalInvested + seat.bet },
+      )
+    : seats;
+  return calculatePots(counted)
+    .filter((pot) => !pot.isUncalled)
+    .map((pot) => pot.amount);
+}
+
+/**
  * A level only a folded player stopped at changes no one's eligibility, so
  * its chips join the pot below instead of opening a side pot.
  * @param {Pot[]} pots

@@ -16,7 +16,7 @@ import "../../src/frontend/app.js";
  */
 function viewWithActingSeat(actingSeat) {
   return createMockGameState({
-    hand: { phase: "preflop", collectedPot: 0, currentBet: 0, actingSeat },
+    hand: { phase: "preflop", pots: [], currentBet: 0, actingSeat },
     seats: [
       mockOccupiedSeat,
       { ...mockOccupiedSeat, isCurrentPlayer: false },

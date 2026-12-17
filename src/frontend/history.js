@@ -402,9 +402,7 @@ export class History extends LitElement {
     const view = getCurrentReplayStep(history).view;
 
     const hand = {
-      totalPot: view.pot,
-      collectedPot: view.pot,
-      collectingBets: false,
+      pots: view.pot > 0 ? [view.pot] : [],
       phase: view.board.phase,
     };
 

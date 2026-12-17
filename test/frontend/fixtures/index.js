@@ -88,7 +88,7 @@ export function createMockGameState(overrides = {}) {
     button: 0,
     blinds: { ante: 500, small: 2500, big: 5000 }, // $5/$25/$50 in cents
     board: { cards: [] },
-    hand: { phase: "waiting", collectedPot: 0, currentBet: 0 },
+    hand: { phase: "waiting", pots: [], currentBet: 0 },
     seats: [
       { ...mockEmptySeat, actions: [{ action: "sit", seat: 0 }] },
       { ...mockEmptySeat, actions: [{ action: "sit", seat: 1 }] },
@@ -102,7 +102,7 @@ export function createMockGameState(overrides = {}) {
     ...overrides,
   };
   game.hand.totalPot =
-    game.hand.collectedPot +
+    game.hand.pots.reduce((sum, pot) => sum + pot, 0) +
     game.seats.reduce((sum, seat) => sum + (seat.empty ? 0 : seat.bet), 0);
   return game;
 }
@@ -111,7 +111,7 @@ export function createMockGameWithPlayers() {
   return createMockGameState({
     hand: {
       phase: "preflop",
-      collectedPot: 7500,
+      pots: [7500],
       currentBet: 5000,
       actingSeat: 0,
     }, // $75/$50 in cents
@@ -137,7 +137,7 @@ export function createMockGameWithPlayers() {
 
 export function createMockGameAtFlop() {
   return createMockGameState({
-    hand: { phase: "flop", collectedPot: 20000, currentBet: 0, actingSeat: 0 }, // $200 in cents
+    hand: { phase: "flop", pots: [20000], currentBet: 0, actingSeat: 0 }, // $200 in cents
     board: {
       cards: ["Ah", "Kd", "Qc"],
     },
@@ -211,7 +211,7 @@ export function createMockTournamentGameState(overrides = {}) {
 
 export function createMockGameWithWinner(winnerMessage) {
   return createMockGameState({
-    hand: { phase: "showdown", collectedPot: 0, currentBet: 0 },
+    hand: { phase: "showdown", pots: [], currentBet: 0 },
     board: {
       cards: ["Ah", "Kd", "Qc", "Js", "Th"],
     },

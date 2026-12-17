@@ -90,7 +90,7 @@ describe("phg-card", () => {
       },
       hand: {
         phase: "river",
-        collectedPot: 100,
+        pots: [100],
         currentBet: 0,
       },
     });
@@ -117,7 +117,7 @@ describe("phg-card", () => {
     const gameWithWinner = createMockGameState({
       hand: {
         phase: "showdown",
-        collectedPot: 0,
+        pots: [],
         currentBet: 0,
       },
       board: {

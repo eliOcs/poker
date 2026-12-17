@@ -184,14 +184,15 @@ describe("betting", () => {
 
   describe("collectBets", () => {
     it("should add bets to pot", () => {
-      game.seats[0].bet = 50;
+      game.hand.phase = "flop";
+      game.seats[0].bet = 100;
       game.seats[2].bet = 100;
       game.seats[4].bet = 100;
       game.hand.collectedPot = 0;
 
       Betting.collectBets(game);
 
-      assert.equal(spectatorView(game).hand.collectedPot, 250);
+      assert.deepEqual(spectatorView(game).hand.pots, [300]);
     });
 
     it("pays out the bets of every round at showdown", () => {

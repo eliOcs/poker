@@ -13,7 +13,7 @@ export const CARD_CHOICE_TEST_CASES = {
         button: 1,
         hand: {
           phase: "turn",
-          collectedPot: 800,
+          pots: [800],
           currentBet: 200,
           actingSeat: 2,
         },
@@ -57,7 +57,7 @@ export const CARD_CHOICE_TEST_CASES = {
         button: 1,
         hand: {
           phase: "showdown",
-          collectedPot: 0,
+          pots: [],
           currentBet: 0,
         },
         board: { cards: ["Ah", "Kd", "7c", "3s", "9h"] },

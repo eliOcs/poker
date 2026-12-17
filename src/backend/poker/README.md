@@ -89,10 +89,12 @@ waiting for their turn, what a queued call would cost. Both the hiding and the c
 of legal moves happen on the server, so the client cannot reveal hidden cards
 or attempt illegal moves.
 
-Two pot figures exist on purpose. `collectedPot` holds chips already gathered
-from earlier rounds and antes. `totalPot` adds the bets in front of players.
-The board shows `totalPot` while bets animate into the middle, so the number
-does not jump. Pot-sized bet presets are also based on it.
+The view carries the pots twice on purpose. `pots` lists the main pot, then
+each side pot, as the board shows them: bets count once they animate into the
+middle, so the numbers do not jump when the chips land, and a bet nobody called
+is left out because it goes back to its owner. `totalPot` adds every bet in
+front of players to the collected chips, uncalled ones included; pot-sized bet
+presets are based on it.
 
 ## River odds
 

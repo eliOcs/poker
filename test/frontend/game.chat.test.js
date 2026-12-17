@@ -10,7 +10,7 @@ function createSocialGame() {
   return createMockGameState({
     hand: {
       phase: "preflop",
-      collectedPot: 7500,
+      pots: [7500],
       currentBet: 5000,
       actingSeat: 1,
     },

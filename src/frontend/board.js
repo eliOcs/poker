@@ -10,7 +10,7 @@ import "./chips.js";
  * @typedef {import('../backend/poker/deck.js').Card} Card
  * @typedef {Card | typeof import('../backend/poker/deck.js').HIDDEN} BoardCard
  * @typedef {{ cards: Card[], winnerMessage: WinnerMessage|undefined }} ShownHand
- * @typedef {Pick<import('../backend/poker/player-view.js').ViewHand, "totalPot" | "collectedPot" | "collectingBets"> & { phase: import('../backend/poker/player-view.js').ViewHand["phase"] | import('../backend/poker/hand-history/view.js').HistoryView["board"]["phase"] }} BoardHand
+ * @typedef {Pick<import('../backend/poker/player-view.js').ViewHand, "pots"> & { phase: import('../backend/poker/player-view.js').ViewHand["phase"] | import('../backend/poker/hand-history/view.js').HistoryView["board"]["phase"] }} BoardHand
  */
 
 /**
@@ -175,14 +175,6 @@ class Board extends LitElement {
     `;
   }
 
-  get displayedPot() {
-    // While bets slide to the pot, it already counts them.
-    if (!this.hand) return 0;
-    return this.hand.collectingBets
-      ? this.hand.totalPot
-      : this.hand.collectedPot;
-  }
-
   renderCurrentHandRank() {
     const own = this.seats && findOwnSeat(this.seats);
     const currentPlayer = own && !own.seat.folded ? own.seat : undefined;
@@ -202,14 +194,18 @@ class Board extends LitElement {
       : "";
   }
 
-  renderPot() {
-    const displayedPot = this.displayedPot;
-    return displayedPot > 0
-      ? html`<div class="pot">
-          <phg-chips .amount=${displayedPot}></phg-chips>
-          ${formatAmount(displayedPot, this.displayBigBlind)}
-        </div>`
-      : "";
+  renderPots() {
+    const pots = this.hand?.pots ?? [];
+    if (pots.length === 0) return "";
+    return html`<div class="pots">
+      ${pots.map(
+        (amount, index) =>
+          html`<div class="pot" title=${index === 0 ? "Main pot" : "Side pot"}>
+            <phg-chips .amount=${amount}></phg-chips>
+            ${formatAmount(amount, this.displayBigBlind)}
+          </div>`,
+      )}
+    </div>`;
   }
 
   /** @param {WinnerMessage|undefined} winnerMessage */
@@ -224,7 +220,7 @@ class Board extends LitElement {
   renderBoardFooter(winnerMessage) {
     if (this.hasTournamentWinner()) return "";
     if (winnerMessage) return this.renderWinnerMessage(winnerMessage);
-    return html`${this.renderCurrentHandRank()} ${this.renderPot()}`;
+    return html`${this.renderCurrentHandRank()} ${this.renderPots()}`;
   }
 
   /**
