@@ -66,7 +66,8 @@ function sitAndGo() {
     seat: FIRST_SEAT,
     name: "Alice",
     amount: 800,
-    hand: undefined,
+    hand: "Pair of Aces",
+    pot: { index: 1, count: 2 },
   });
   TableLog.append(game.tableLog, {
     kind: "action",

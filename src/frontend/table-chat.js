@@ -5,6 +5,7 @@ import { RANK_DISPLAY, splitCard } from "../shared/cards.js";
 import { SUIT_ICONS } from "./suit-icon.js";
 import { formatCurrency } from "../shared/currency.js";
 import { formatPosition } from "./seat-utils.js";
+import { potLabel } from "./pot-label.js";
 import "./talk-buttons.js";
 
 /**
@@ -34,6 +35,15 @@ const ACTION_VERBS = {
 };
 
 /**
+ * "the main pot", "the side pot", or a numbered "side pot 2".
+ * @param {import("../backend/poker/table-log.js").PotName} pot
+ */
+function namePot({ index, count }) {
+  const label = potLabel(index, count).toLowerCase();
+  return /\d$/.test(label) ? label : `the ${label}`;
+}
+
+/**
  * What each kind of entry says after its speaker's name.
  * @type {{ [Kind in SpokenEntry["kind"]]: (entry: Extract<SpokenEntry, { kind: Kind }>, displayBigBlind: number | undefined) => unknown }}
  */
@@ -47,7 +57,8 @@ const WORDS = {
     return entry.allIn ? `${wager}, all-in` : wager;
   },
   win: (entry, displayBigBlind) => {
-    const won = `wins ${formatAmount(entry.amount, displayBigBlind)}`;
+    const pot = entry.pot ? ` from ${namePot(entry.pot)}` : "";
+    const won = `wins ${formatAmount(entry.amount, displayBigBlind)}${pot}`;
     return entry.hand ? `${won} with ${entry.hand}` : won;
   },
   seat: (entry, displayBigBlind) =>

@@ -134,6 +134,7 @@ describe("logging play at the table", () => {
         name: "Alice",
         amount: 2 * game.blinds.big,
         hand: undefined,
+        pot: undefined,
       },
     ]);
 
@@ -184,12 +185,13 @@ describe("logging play at the table", () => {
           name: "Alice",
           amount: 20000,
           hand: "Three As",
+          pot: undefined,
         },
       ],
     );
   });
 
-  it("logs one win for all the pots a player takes", () => {
+  it("logs a win for each pot, naming the pot", () => {
     game = createHeadsUpGame();
     game.seats[0] = Seat.occupied({ id: "alice", name: "Alice" }, 20000);
     game.seats[2] = Seat.occupied({ id: "bob", name: "Bob" }, 10000);
@@ -213,8 +215,11 @@ describe("logging play at the table", () => {
     assert.deepEqual(
       game.tableLog
         .filter((entry) => entry.kind === "win")
-        .map(({ name, amount, hand }) => ({ name, amount, hand })),
-      [{ name: "Alice", amount: 25000, hand: "Three As" }],
+        .map(({ name, amount, pot }) => ({ name, amount, pot })),
+      [
+        { name: "Alice", amount: 15000, pot: { index: 0, count: 2 } },
+        { name: "Alice", amount: 10000, pot: { index: 1, count: 2 } },
+      ],
     );
   });
 

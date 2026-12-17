@@ -9,7 +9,8 @@ import * as Seat from "./seat.js";
  * @typedef {(Speaker & { kind: "action", action: "fold" | "check" }) | (Speaker & { kind: "action", action: "call" | "bet" | "raise", amount: Cents, allIn: boolean })} ActionEvent - amount is the bet the player stands at on the street
  * @typedef {{ kind: "hand", handNumber: number }} HandEvent
  * @typedef {{ kind: "board", street: "flop" | "turn" | "river", cards: import('./deck.js').Card[] }} BoardEvent - cards are the whole board so far
- * @typedef {Speaker & { kind: "win", amount: Cents, hand: string | undefined }} WinEvent - hand is the winning hand, unless the others folded
+ * @typedef {{ index: number, count: number }} PotName - Which of the pots a hand contested, the main pot at index 0
+ * @typedef {Speaker & { kind: "win", amount: Cents, hand: string | undefined, pot: PotName | undefined }} WinEvent - hand is the winning hand, unless the others folded; pot is named when the hand contested several
  * @typedef {Speaker & { kind: "show", cards: import('./deck.js').Card[] }} ShowEvent
  * @typedef {(Speaker & { kind: "seat", change: "join" | "leave" | "sitOut" | "sitIn" }) | (Speaker & { kind: "seat", change: "buyIn", amount: Cents })} SeatEvent
  * @typedef {{ kind: "blinds", level: number, small: Cents, big: Cents, ante: Cents }} BlindsEvent

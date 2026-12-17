@@ -52,8 +52,9 @@ function getWinnerInfo(game, potResults) {
  * @param {import('./seat-index.js').SeatIndex} seat
  * @param {number} amount
  * @param {string} [hand]
+ * @param {import('./table-log.js').PotName} [pot]
  */
-function logWin(game, seat, amount, hand) {
+function logWin(game, seat, amount, hand, pot) {
   const { player } = Seat.occupiedAt(game.seats, seat);
   TableLog.append(game.tableLog, {
     kind: "win",
@@ -61,30 +62,27 @@ function logWin(game, seat, amount, hand) {
     name: player.name,
     amount,
     hand,
+    pot,
   });
 }
 
 /**
- * Logs what each winner takes across the pots they won at showdown. A pot
- * without a winning hand only returns an uncalled bet, so it is no win.
+ * Logs who won each pot at showdown, naming the pot when the hand contested
+ * several. A pot without a winning hand only returns an uncalled bet, so it
+ * is no win.
  * @param {Game} game
  * @param {import('./showdown.js').PotResult[]} potResults
  */
 function logShowdownWins(game, potResults) {
-  /** @type {Map<import('./seat-index.js').SeatIndex, { amount: number, hand: string }>} */
-  const wins = new Map();
-  for (const { winningHand, awards } of potResults) {
-    if (!winningHand) continue;
+  const contested = potResults.flatMap(({ winningHand, awards }) =>
+    winningHand ? [{ hand: HandRankings.formatHand(winningHand), awards }] : [],
+  );
+  const count = contested.length;
+  for (const [index, { hand, awards }] of contested.entries()) {
+    const pot = count > 1 ? { index, count } : undefined;
     for (const { seat, amount } of awards) {
-      const won = wins.get(seat);
-      wins.set(seat, {
-        amount: (won?.amount ?? 0) + amount,
-        hand: won?.hand ?? HandRankings.formatHand(winningHand),
-      });
+      logWin(game, seat, amount, hand, pot);
     }
-  }
-  for (const [seat, { amount, hand }] of wins) {
-    logWin(game, seat, amount, hand);
   }
 }
 

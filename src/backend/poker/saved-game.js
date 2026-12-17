@@ -260,6 +260,7 @@ const TableLogEntry = z.discriminatedUnion("kind", [
     kind: z.literal("win"),
     amount: cents,
     hand: unset(z.string()),
+    pot: unset(z.object({ index: count, count: count.min(2) })),
   }),
 ]);
 
