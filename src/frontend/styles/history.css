@@ -328,16 +328,23 @@
     min-height: 56px;
   }
 
-  .showdown-winner {
+  .pot-result {
     font-size: var(--font-sm);
+    line-height: 1.5;
     color: var(--color-fg-medium);
-    margin-top: var(--space-sm);
-  }
-
-  .showdown-winner:first-of-type {
     margin-top: var(--space-md);
     padding-top: var(--space-sm);
     border-top: 1px solid var(--color-bg-light);
+  }
+
+  .pot-label {
+    color: var(--color-fg-medium);
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .showdown-winner:not(:first-child) {
+    margin-top: var(--space-sm);
   }
 
   .showdown-hand {

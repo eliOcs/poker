@@ -6,58 +6,107 @@ import {
   getReplayStepIndexForStreet,
 } from "./history-replay.js";
 
-/** @param {{ winnerMessage?: { handRank?: string } } | undefined} view */
-function renderShowdownHand(view) {
-  const handRank = view?.winnerMessage?.handRank;
-  return handRank ? html`<div class="showdown-hand">${handRank}</div>` : "";
+/**
+ * @typedef {import('../backend/poker/hand-history/view.js').HandPot} HandPot
+ */
+
+/**
+ * After the main pot, a pot without a winning hand only gave back a bet
+ * nobody called.
+ * @param {HandPot} pot
+ * @param {number} index
+ */
+function isReturnedBet(pot, index) {
+  return index > 0 && !pot.winning_hand;
+}
+
+/**
+ * @param {number} index
+ * @param {number} count - Pots contested in the hand
+ */
+function potLabel(index, count) {
+  if (count === 1) return "";
+  if (index === 0) return "Main pot";
+  return count === 2 ? "Side pot" : `Side pot ${index}`;
+}
+
+/** @param {import('../backend/poker/deck.js').Card[] | null | undefined} cards */
+function renderShowdownCards(cards) {
+  if (!cards?.length) return "";
+  return html`<div class="showdown-cards">
+    ${cards.map(
+      (card) =>
+        html`<phg-card .card=${card} noAnimation size="medium"></phg-card>`,
+    )}
+  </div>`;
 }
 
 /**
  * @param {import('./history.js').LoadedHistory} history
+ * @param {HandPot["player_wins"][number]} win
+ */
+function renderWin(history, win) {
+  const isYou = win.player_id === history.playerId;
+  return html`
+    <div class="showdown-winner ${isYou ? "you" : ""}">
+      <span class="winner-name">${history.getPlayerName(win.player_id)}</span>
+      won
+      <span class="winner-amount">${formatCurrency(win.win_amount)}</span>
+    </div>
+  `;
+}
+
+/**
+ * @param {import('./history.js').LoadedHistory} history
+ * @param {HandPot} pot
+ * @param {string} label
+ * @param {string|null|undefined} handRank
+ */
+function renderPotResult(history, pot, label, handRank) {
+  return html`<div class="pot-result">
+    ${label ? html`<div class="pot-label">${label}</div>` : ""}
+    ${pot.player_wins.map((win) => renderWin(history, win))}
+    ${handRank ? html`<div class="showdown-hand">${handRank}</div>` : ""}
+    ${renderShowdownCards(pot.winning_cards)}
+  </div>`;
+}
+
+/**
+ * @param {import('./history.js').LoadedHistory} history
+ * @param {HandPot} pot
+ */
+function renderReturnedBet(history, pot) {
+  return pot.player_wins.map(
+    (win) =>
+      html`<div class="pot-result">
+        Uncalled
+        <span class="winner-amount">${formatCurrency(win.win_amount)}</span>
+        returned to
+        <span class="winner-name">${history.getPlayerName(win.player_id)}</span>
+      </div>`,
+  );
+}
+
+/**
+ * Each pot with who won it, main pot first. The main pot names the hand an
+ * uncontested winner showed, which its file leaves out.
+ * @param {import('./history.js').LoadedHistory} history
  * @param {string} status
  */
 function renderResult(history, status) {
-  const mainPot = history.hand.pots[0];
-  if (!mainPot) return "";
-
-  const winningCards = mainPot.winning_cards;
-  /** @type {Map<string, import('../backend/poker/types.js').Cents>} */
-  const winTotals = new Map();
-  for (const pot of history.hand.pots) {
-    for (const win of pot.player_wins) {
-      winTotals.set(
-        win.player_id,
-        (winTotals.get(win.player_id) ?? 0) + win.win_amount,
-      );
-    }
-  }
-
+  const pots = history.hand.pots;
+  const contested = pots.filter((pot, index) => !isReturnedBet(pot, index));
+  const returned = pots.filter(isReturnedBet);
   return html`<div class="result-entry ${status}">
-    ${[...winTotals].map(([winnerId, winAmount]) => {
-      const isYou = winnerId === history.playerId;
-      const playerName = history.getPlayerName(winnerId);
-      return html`
-        <div class="showdown-winner ${isYou ? "you" : ""}">
-          <span class="winner-name">${playerName}</span> won
-          <span class="winner-amount">${formatCurrency(winAmount)}</span>
-        </div>
-      `;
-    })}
-    ${renderShowdownHand(history.view)}
-    ${
-      winningCards?.length
-        ? html`<div class="showdown-cards">
-            ${winningCards.map(
-              (card) =>
-                html`<phg-card
-                  .card=${card}
-                  noAnimation
-                  size="medium"
-                ></phg-card>`,
-            )}
-          </div>`
-        : ""
-    }
+    ${contested.map((pot, index) =>
+      renderPotResult(
+        history,
+        pot,
+        potLabel(index, contested.length),
+        index === 0 ? history.view?.winnerMessage?.handRank : pot.winning_hand,
+      ),
+    )}
+    ${returned.map((pot) => renderReturnedBet(history, pot))}
   </div>`;
 }
 

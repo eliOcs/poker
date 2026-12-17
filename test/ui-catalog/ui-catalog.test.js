@@ -134,6 +134,7 @@ const TEST_CASES = [
   "history-showdown-win",
   "history-showdown-lose",
   "history-multiple-hands",
+  "history-side-pots",
   "history-replay-start",
   "history-replay-mid-action",
   "history-replay-final",
@@ -160,6 +161,25 @@ function getComponentSelector(testCase) {
   if (testCase.startsWith("mtt-lobby-")) return "phg-mtt-lobby";
   // game-*, table-* all use phg-game
   return "phg-game";
+}
+
+async function prepareHistoryTestCase(testCase, component) {
+  const replayIndex = {
+    "history-replay-start": 0,
+    "history-replay-mid-action": 1,
+  }[testCase];
+  if (replayIndex !== undefined) {
+    await component.evaluate(async (element, index) => {
+      element.replayIndex = index;
+      await element.updateComplete;
+    }, replayIndex);
+  }
+
+  if (testCase === "history-side-pots") {
+    await component
+      .locator(".result-entry")
+      .evaluate((entry) => entry.scrollIntoView({ block: "end" }));
+  }
 }
 
 async function prepareAvatarMakerTestCase(testCase, component) {
@@ -271,17 +291,7 @@ async function prepareTestCase(testCase, page, component) {
   await prepareAvatarMakerTestCase(testCase, component);
   await preparePlayerProfileTestCase(testCase, component);
 
-  const replayIndex = {
-    "history-replay-start": 0,
-    "history-replay-mid-action": 1,
-  }[testCase];
-  if (replayIndex !== undefined) {
-    await component.evaluate(async (element, index) => {
-      element.replayIndex = index;
-      await element.updateComplete;
-    }, replayIndex);
-  }
-
+  await prepareHistoryTestCase(testCase, component);
   await prepareShellPageTestCase(testCase, component);
   await prepareLinkPreviewTestCase(testCase, component);
 

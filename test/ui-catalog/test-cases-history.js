@@ -16,6 +16,10 @@ import {
   HISTORY_EXTENDED_TEST_CASES,
   HISTORY_EXTENDED_IDS,
 } from "./test-cases/history-extended.js";
+import {
+  HISTORY_SIDE_POT_TEST_CASES,
+  HISTORY_SIDE_POT_IDS,
+} from "./test-cases/history-side-pots.js";
 
 // Hand history factory - creates a base OHH hand object
 export function createOHHHand(overrides = {}) {
@@ -358,6 +362,7 @@ const BASE_HISTORY_TEST_CASES = {
 export const HISTORY_TEST_CASES = {
   ...BASE_HISTORY_TEST_CASES,
   ...HISTORY_EXTENDED_TEST_CASES,
+  ...HISTORY_SIDE_POT_TEST_CASES,
 };
 
 export const HISTORY_CATEGORY = {
@@ -370,5 +375,6 @@ export const HISTORY_CATEGORY = {
     "history-replay-mid-action",
     "history-replay-final",
     ...HISTORY_EXTENDED_IDS,
+    ...HISTORY_SIDE_POT_IDS,
   ],
 };

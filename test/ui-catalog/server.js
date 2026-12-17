@@ -29,6 +29,8 @@ const routes = {
   "/test-page.js": "test/ui-catalog/test-page.js",
   "/catalog-index.js": "test/ui-catalog/catalog-index.js",
   "/test-cases-history.js": "test/ui-catalog/test-cases-history.js",
+  "/test-cases/history-side-pots.js":
+    "test/ui-catalog/test-cases/history-side-pots.js",
   "/test-cases/history-extended.js":
     "test/ui-catalog/test-cases/history-extended.js",
   "/test-cases-email.js": "test/ui-catalog/test-cases-email.js",
