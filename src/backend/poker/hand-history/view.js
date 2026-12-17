@@ -98,7 +98,7 @@ import { HIDDEN } from "../deck.js";
  * @property {DealtCards} cards
  * @property {HistoryLastAction} [lastAction]
  * @property {Cents} [handResult]
- * @property {boolean} [isWinner] - True if the player received any pot winnings
+ * @property {boolean} [isWinner] - True if the player won a pot from others
  * @property {string} [handRank]
  * @property {Card[]} [winningCards]
  * @property {boolean} isCurrentPlayer
@@ -303,11 +303,12 @@ function getWinnerHoleCards(hand, winnerId) {
  * The pots players won from each other. The engine names the winning hand
  * of every pot it contests, so a later pot without one is a bet nobody
  * called, which only went back to its bettor.
- * @param {OHHHand} hand
- * @returns {HandPot[]}
+ * @template {{ winning_hand: string|null }} P
+ * @param {P[]} pots
+ * @returns {P[]}
  */
-function contestedPots(hand) {
-  return hand.pots.filter(
+function contestedPots(pots) {
+  return pots.filter(
     // eslint-disable-next-line no-restricted-syntax -- the OHH specification allows null in winning_hand
     (pot, index) => index === 0 || pot.winning_hand !== null,
   );
@@ -321,7 +322,7 @@ function contestedPots(hand) {
  * @returns {{ winnerId: string, totalPot: Cents, isWinner: boolean }}
  */
 function getWinnerInfoFromPots(hand, playerId) {
-  const pots = contestedPots(hand);
+  const pots = contestedPots(hand.pots);
   const totalPot = pots.reduce((sum, pot) => sum + toCents(pot.amount), 0);
   const winnerId = /** @type {HandPot['player_wins'][number]} */ (
     /** @type {HandPot} */ (pots[0]).player_wins[0]
@@ -384,14 +385,14 @@ function buildPlayerCardsMap(hand) {
 }
 
 /**
- * Builds a map of player IDs to their total win amounts
- * @param {FilteredHand} hand - Hand data with amounts in Cents
+ * What each player took from the pots
+ * @param {HandPot[]} pots - Amounts in Cents
  * @returns {Map<string, Cents>}
  */
-function buildWinAmountsMap(hand) {
+function sumWins(pots) {
   /** @type {Map<string, Cents>} */
   const winAmounts = new Map();
-  for (const pot of hand.pots) {
+  for (const pot of pots) {
     for (const win of pot.player_wins) {
       const current = winAmounts.get(win.player_id) ?? 0;
       winAmounts.set(win.player_id, current + win.win_amount);
@@ -479,13 +480,40 @@ function buildWinnerWinningCardsMap(mainPot, playerCards, boardCards) {
 }
 
 /**
+ * @typedef {object} SeatResults
+ * @property {Map<string, Cents>} received - All a player took from the pots,
+ *   a bet nobody called included
+ * @property {Map<string, Cents>} won - What a player won from others
+ * @property {Map<string, string>} handRanks - The hand each winner won with
+ */
+
+/**
+ * The hand each winner won with: that of the first pot they won.
+ * @param {HandPot[]} pots - The contested pots, the main pot first
+ * @param {string|undefined} mainHandRank - The main pot's, which a winner
+ *   nobody called may have shown
+ * @returns {Map<string, string>}
+ */
+function buildWinnerHandRanks(pots, mainHandRank) {
+  /** @type {Map<string, string>} */
+  const ranks = new Map();
+  for (const [index, pot] of pots.entries()) {
+    const rank = index === 0 ? mainHandRank : pot.winning_hand;
+    if (!rank) continue;
+    for (const win of pot.player_wins) {
+      if (!ranks.has(win.player_id)) ranks.set(win.player_id, rank);
+    }
+  }
+  return ranks;
+}
+
+/**
  * Builds an occupied seat view
  * Expects player data with starting_stack already converted to cents
  * @param {HandPlayer} player
  * @param {Map<string, DealtCards>} playerCards
- * @param {Map<string, Cents>} winAmounts
+ * @param {SeatResults} results
  * @param {Map<string, Cents>} contributions
- * @param {string|void} winningHand
  * @param {Map<string, Card[]>} winnerWinningCards
  * @param {string} playerId
  * @returns {HistoryOccupiedSeat}
@@ -493,15 +521,15 @@ function buildWinnerWinningCardsMap(mainPot, playerCards, boardCards) {
 function buildOccupiedSeat(
   player,
   playerCards,
-  winAmounts,
+  results,
   contributions,
-  winningHand,
   winnerWinningCards,
   playerId,
 ) {
   const isCurrentPlayer = player.id === playerId;
-  const isWinner = winAmounts.has(player.id);
-  const winAmount = winAmounts.get(player.id) ?? 0;
+  const won = results.won.get(player.id);
+  const isWinner = won !== undefined;
+  const winAmount = results.received.get(player.id) ?? 0;
   const contributed = contributions.get(player.id) ?? 0;
   const startingStack = player.starting_stack;
   const netResult = winAmount - contributed;
@@ -528,11 +556,12 @@ function buildOccupiedSeat(
     disconnected: false,
     isActing: false,
   };
-  if (winAmount > 0) {
-    seat.handResult = winAmount;
+  if (won) {
+    seat.handResult = won;
   }
-  if (isWinner && winningHand) {
-    seat.handRank = winningHand;
+  const handRank = results.handRanks.get(player.id);
+  if (handRank) {
+    seat.handRank = handRank;
   }
   return seat;
 }
@@ -631,7 +660,6 @@ function buildViewWinnerMessage(mainPot, players, handRank) {
  */
 export function getHandView(hand, playerId) {
   const playerCards = buildPlayerCardsMap(hand);
-  const winAmounts = buildWinAmountsMap(hand);
   const contributions = buildContributionsMap(hand);
   const mainPot = hand.pots[0];
   const { boardCards, lastStreet } = extractBoardInfo(hand);
@@ -644,6 +672,13 @@ export function getHandView(hand, playerId) {
     playerCards,
     boardCards,
   );
+  const contested = contestedPots(hand.pots);
+  /** @type {SeatResults} */
+  const results = {
+    received: sumWins(hand.pots),
+    won: sumWins(contested),
+    handRanks: buildWinnerHandRanks(contested, winningHand),
+  };
 
   /** @type {HistoryViewSeat[]} */
   const seats = [];
@@ -656,9 +691,8 @@ export function getHandView(hand, playerId) {
         buildOccupiedSeat(
           player,
           playerCards,
-          winAmounts,
+          results,
           contributions,
-          winningHand,
           winnerWinningCards,
           playerId,
         ),
