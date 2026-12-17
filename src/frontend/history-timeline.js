@@ -1,5 +1,6 @@
 import { html } from "lit";
 import { formatCurrency } from "../shared/currency.js";
+import { potLabel } from "./pot-label.js";
 import {
   getReplayEntryStatus,
   getReplayStepIndexForAction,
@@ -18,16 +19,6 @@ import {
  */
 function isReturnedBet(pot, index) {
   return index > 0 && !pot.winning_hand;
-}
-
-/**
- * @param {number} index
- * @param {number} count - Pots contested in the hand
- */
-function potLabel(index, count) {
-  if (count === 1) return "";
-  if (index === 0) return "Main pot";
-  return count === 2 ? "Side pot" : `Side pot ${index}`;
 }
 
 /** @param {import('../backend/poker/deck.js').Card[] | null | undefined} cards */
