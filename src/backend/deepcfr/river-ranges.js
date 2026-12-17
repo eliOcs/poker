@@ -223,8 +223,7 @@ function computeStreetStrengthAndDraws(combos, board, boardLen) {
   const boardSuitCnt = new Int32Array(4);
   let boardRankMask = 0;
   /** @type {CardId[]} */
-  const cards = [board[0], board[0], board[0], board[1], board[2]];
-  if (boardLen === 4) cards.push(board[3]);
+  const cards = [board[0], board[0], ...board.slice(0, boardLen)];
 
   for (let i = 0; i < boardLen; i += 1) {
     const card = at(board, i);

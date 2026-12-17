@@ -462,19 +462,12 @@ export function createSeatRanges(seats, n) {
 
 /**
  * @param {NLHEState} state
- * @param {StreetEntryCombos} entry
- * @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats
- * @param {RiverRangeNet} [rnet]
- * @returns {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]}
+ * @param {ComboPairs} combos
+ * @param {Map<SeatIndex, Float32Array>} rangeBySeat
+ * @param {2 | 3} stopAtStreet
+ * @param {RiverRangeNet} rnet
  */
-export function estimateDistilledEntryRanges(
-  state,
-  entry,
-  seats,
-  rnet = DEFAULT_RANGE_NET,
-) {
-  const { combos } = entry;
-  const { ranges, rangeBySeat } = createSeatRanges(seats, combos.count);
+function replayDistilledRanges(state, combos, rangeBySeat, stopAtStreet, rnet) {
   const sim = dealInitialState(
     state.button,
     state.initialStacks,
@@ -486,7 +479,7 @@ export function estimateDistilledEntryRanges(
   let pfRaises = 0;
 
   for (const rec of state.history) {
-    if (rec.street === 3 || rec.street >= entry.street) break;
+    if (rec.street === 3 || rec.street >= stopAtStreet) break;
     const preRiverSim = { ...sim, street: rec.street };
     // The simulation replays the very history it reads, one action at a time.
     const actor = /** @type {{ kind: "active", actingSeat: SeatIndex }} */ (
@@ -509,7 +502,24 @@ export function estimateDistilledEntryRanges(
     if (rec.action.kind === "raise" && sim.street === 0) pfRaises += 1;
     applyConcreteActionInPlace(sim, rec.action);
   }
+}
 
+/**
+ * @param {NLHEState} state
+ * @param {StreetEntryCombos} entry
+ * @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats
+ * @param {RiverRangeNet} [rnet]
+ * @returns {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]}
+ */
+export function estimateDistilledEntryRanges(
+  state,
+  entry,
+  seats,
+  rnet = DEFAULT_RANGE_NET,
+) {
+  const { combos } = entry;
+  const { ranges, rangeBySeat } = createSeatRanges(seats, combos.count);
+  replayDistilledRanges(state, combos, rangeBySeat, entry.street, rnet);
   for (const range of ranges) normalizeRange(range);
   return ranges;
 }
