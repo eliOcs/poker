@@ -45,6 +45,8 @@ class Refinement:
     self_play_floor: float = 0.0
     hu_pct: int = 0
     shorthanded_pct: int = 0
+    min_stack_bb: float = 20.0
+    max_stack_bb: float = 200.0
     minibatch_size: int = 4096
 
 
@@ -309,6 +311,8 @@ def _train(
         num_traversals=max(1, cfg.traversals * 3 // 4) if loose else cfg.traversals,
         batch_size=cfg.batch_size,
         seed=cfg.seed,
+        min_stack_bb=cfg.min_stack_bb,
+        max_stack_bb=cfg.max_stack_bb,
         home_game=loose,
         hu_pct=cfg.hu_pct,
         shorthanded_pct=cfg.shorthanded_pct,

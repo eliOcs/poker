@@ -1,12 +1,14 @@
 from dataclasses import replace
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
 
 from deepcfr.cli import main
-from deepcfr.features import NLHE_FEATURE_DIM
+from deepcfr.features import NLHE_FEATURE_DIM, SCALAR_OFFSET
 from deepcfr.games.abstraction import ACT_CHECK_CALL, ACT_FOLD, NUM_ACTIONS
+from deepcfr.native import stream_policy_rollouts
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import load_policy, save_checkpoint
@@ -352,3 +354,26 @@ def test_multi_challenger_defense_records_pool_and_diverges_from_single_adversar
     payload = torch.load(pool_out, map_location="cpu", weights_only=True)
     assert payload["refinement"]["adversaries"] == (str(caller), str(folder))
     assert payload["refinement"]["self_play_floor"] == 0.4
+
+
+def test_stream_policy_rollouts_respects_custom_stack_range() -> None:
+    root_stacks_bb: list[float] = []
+
+    def record_root(f: np.ndarray, m: np.ndarray) -> np.ndarray:
+        if not root_stacks_bb:
+            root_stacks_bb.extend(np.expm1(f[:, SCALAR_OFFSET + 3] * 5.0).tolist())
+        choices = np.where(m[:, ACT_FOLD], ACT_FOLD, ACT_CHECK_CALL)
+        return np.eye(m.shape[1], dtype=np.float32)[choices]
+
+    stream_policy_rollouts(
+        record_root,
+        lambda _w: None,
+        num_traversals=60,
+        batch_size=60,
+        seed=11,
+        min_stack_bb=5.0,
+        max_stack_bb=10.0,
+    )
+    assert root_stacks_bb
+    assert min(root_stacks_bb) >= 4.95
+    assert max(root_stacks_bb) <= 10.05

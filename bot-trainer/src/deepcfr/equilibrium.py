@@ -43,6 +43,8 @@ class EquilibriumConfig:
     self_play_floor: float = 0.35
     hu_pct: int = 0
     shorthanded_pct: int = 0
+    min_stack_bb: float = 20.0
+    max_stack_bb: float = 200.0
     seed: int = 51_000
 
 
@@ -172,6 +174,8 @@ def _defend_per_format(
             num_traversals=n_waves * fmt_cfg.batch_size,
             batch_size=fmt_cfg.batch_size,
             seed=wave_seed,
+            min_stack_bb=fmt_cfg.min_stack_bb,
+            max_stack_bb=fmt_cfg.max_stack_bb,
             hu_pct=fmt_cfg.hu_pct,
             shorthanded_pct=fmt_cfg.shorthanded_pct,
             frozen=lambda f, m: predict(pool.current_model(), f, m),
@@ -235,6 +239,8 @@ def run_equilibrium(
                 preflop_weight=1.0,
                 hu_pct=cfg.hu_pct,
                 shorthanded_pct=cfg.shorthanded_pct,
+                min_stack_bb=cfg.min_stack_bb,
+                max_stack_bb=cfg.max_stack_bb,
             ),
             device,
         )
@@ -254,6 +260,8 @@ def run_equilibrium(
             self_play_floor=cfg.self_play_floor,
             hu_pct=cfg.hu_pct,
             shorthanded_pct=cfg.shorthanded_pct,
+            min_stack_bb=cfg.min_stack_bb,
+            max_stack_bb=cfg.max_stack_bb,
         )
         if extra_formats:
             extra_defends: list[tuple[str, Refinement]] = []
@@ -272,6 +280,8 @@ def run_equilibrium(
                         preflop_weight=1.0,
                         hu_pct=fmt.hu_pct,
                         shorthanded_pct=fmt.shorthanded_pct,
+                        min_stack_bb=cfg.min_stack_bb,
+                        max_stack_bb=cfg.max_stack_bb,
                     ),
                     device,
                 )
@@ -292,6 +302,8 @@ def run_equilibrium(
                             self_play_floor=cfg.self_play_floor,
                             hu_pct=fmt.hu_pct,
                             shorthanded_pct=fmt.shorthanded_pct,
+                            min_stack_bb=cfg.min_stack_bb,
+                            max_stack_bb=cfg.max_stack_bb,
                         ),
                     )
                 )

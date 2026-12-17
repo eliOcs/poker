@@ -56,6 +56,10 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
             "50",
             "--shorthanded-pct",
             "25",
+            "--min-stack-bb",
+            "5",
+            "--max-stack-bb",
+            "50",
             "--seed",
             "7",
         ]
@@ -74,6 +78,8 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
     assert d2_meta["self_play_floor"] == pytest.approx(0.4)
     assert d2_meta["hu_pct"] == 50
     assert d2_meta["shorthanded_pct"] == 25
+    assert d2_meta["min_stack_bb"] == pytest.approx(5.0)
+    assert d2_meta["max_stack_bb"] == pytest.approx(50.0)
 
     d1, _ = load_policy(d1_path)
     d2, _ = load_policy(d2_path)
