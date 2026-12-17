@@ -59,6 +59,7 @@ const routes = {
   "/app.css": "src/frontend/app.css",
   "/base.css": "src/frontend/base.css",
   "/styles/learn.css": "src/frontend/styles/learn.css",
+  "/styles/opponent-range.css": "src/frontend/styles/opponent-range.css",
   "/styles/strategy-chart.css": "src/frontend/styles/strategy-chart.css",
   "/styles/learn-modes.css": "src/frontend/styles/learn-modes.css",
   "/styles/controls.css": "src/frontend/styles/controls.css",

@@ -62,8 +62,7 @@
   }
 
   .learn-range-details,
-  .learn-strategy-notes,
-  .learn-opponent-range {
+  .learn-strategy-notes {
     display: grid;
     gap: var(--space-md);
   }
@@ -74,10 +73,6 @@
 
   .learn-opponent-range h2 {
     line-height: 1.6;
-  }
-
-  .learn-disclaimer {
-    color: var(--color-fg-muted);
   }
 
   phg-modal .modal {
@@ -124,13 +119,6 @@
     margin-bottom: var(--space-md);
   }
 
-  .learn-range-legend {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--space-md) var(--space-lg);
-    font-size: var(--font-sm);
-  }
-
   .learn-range-totals {
     display: grid;
     grid-template-columns: repeat(
@@ -151,84 +139,8 @@
     white-space: nowrap;
   }
 
-  .learn-range-legend span {
-    display: inline-flex;
-    align-items: center;
-    gap: var(--space-sm);
-  }
-
-  .learn-range-legend i {
-    width: 14px;
-    height: 14px;
-    flex-shrink: 0;
-  }
-
-  .legend-unlikely {
-    background: var(--color-error);
-  }
-
-  .legend-likely {
-    background: var(--color-success);
-  }
-
   .legend-selected {
     border: 2px solid var(--color-primary);
-  }
-
-  .legend-unavailable {
-    background: var(--color-bg-dark);
-    color: var(--color-fg-muted);
-  }
-
-  .learn-range {
-    display: grid;
-    grid-template-columns: repeat(13, minmax(0, 1fr));
-    gap: 1px;
-  }
-
-  .learn-range > span,
-  .learn-opponent-cell > button {
-    display: grid;
-    place-items: center;
-    aspect-ratio: 1;
-    font-size: clamp(7px, 1.5vw, 12px);
-    color: white;
-  }
-
-  .learn-opponent-cell > button {
-    width: 100%;
-    padding: 0;
-    border: 0;
-    font-family: inherit;
-    cursor: pointer;
-  }
-
-  .learn-opponent-cell > button:focus-visible {
-    outline: 2px solid var(--color-primary);
-    outline-offset: -2px;
-  }
-
-  .learn-hand-info {
-    position: fixed;
-    inset: auto;
-    box-sizing: border-box;
-    width: min(300px, calc(100vw - 16px));
-    margin: 0;
-    padding: var(--space-md);
-    border: 2px solid var(--color-bg-light);
-    background: var(--color-bg-dark);
-    color: var(--color-fg-white);
-    font-size: var(--font-sm);
-    line-height: 1.6;
-    pointer-events: none;
-  }
-
-  .learn-hand-info p {
-    margin-top: var(--space-sm);
-  }
-
-  .learn-range .legend-unavailable {
-    color: var(--color-fg-muted);
   }
 
   .learn-range .selected {

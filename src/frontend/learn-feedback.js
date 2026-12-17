@@ -5,6 +5,7 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
 import "./card.js";
 
 import { DEFAULT_LEARN_ACTIONS, LEARN_ACTIONS } from "./learn-actions.js";
+import { HAND_ORDER, renderOpponentRangeGrid } from "./opponent-range-grid.js";
 import {
   renderFrequency,
   renderGrade,
@@ -17,6 +18,7 @@ import {
  * @typedef {import('../backend/learn-types.js').HandClass} HandClass
  * @typedef {import('../backend/learn-types.js').LearnAction} LearnAction
  * @typedef {import('../backend/learn-types.js').Frequencies} Frequencies
+ * @typedef {import('../backend/learn-types.js').OpponentHand} OpponentHand
  * @typedef {import('../backend/learn-types.js').OpponentRange} OpponentRange
  */
 /** @satisfies {Record<import('../backend/learn-types.js').Position, string>} */
@@ -36,20 +38,6 @@ const POSITION_CHARACTERISTICS = {
   BTN: "Late position",
   SB: "Small blind",
 };
-const RANKS = /** @type {import("../backend/poker/deck.js").Rank[]} */ ([
-  ..."AKQJT98765432",
-]);
-/** @type {HandClass[]} */
-const HAND_ORDER = RANKS.flatMap((rank, row) =>
-  RANKS.map(
-    /** @returns {HandClass} */ (other, column) => {
-      if (row === column) return /** @type {HandClass} */ (`${rank}${other}`);
-      return /** @type {HandClass} */ (
-        row < column ? `${rank}${other}s` : `${other}${rank}o`
-      );
-    },
-  ),
-);
 
 /** @param {Learn} view @param {LearnScenario} scenario @param {LearnEvaluation} result */
 export function renderLearnFeedback(view, scenario, result) {
@@ -154,9 +142,6 @@ function renderOpponentRange(view, scenario, result) {
     bigBlindsToCents(range.raiseTo, scenario.blinds.big),
     view.displayBigBlind,
   );
-  const maxProbability = Math.max(
-    ...Object.values(range.hands).map((hand) => hand.probability),
-  );
   return html`<section
     class="learn-opponent-range"
     aria-labelledby="learn-opponent-heading"
@@ -165,118 +150,50 @@ function renderOpponentRange(view, scenario, result) {
       Oponent range: ${POSITION_NAMES[range.position]}, ${range.action} to
       ${raiseTo}
     </h2>
-    <div class="learn-range-legend" aria-label="Opponent range legend">
-      <span><i class="legend-likely" aria-hidden="true"></i>More likely</span>
-      <span><i class="legend-unlikely" aria-hidden="true"></i>Less likely</span>
-      <span
-        ><i class="legend-unavailable" aria-hidden="true"></i>Not in range</span
-      >
-    </div>
-    <div class="learn-range" role="group" aria-label="Opponent range chart">
-      ${HAND_ORDER.map((hand) =>
-        renderOpponentHand(hand, range, maxProbability),
-      )}
-    </div>
+    ${renderOpponentRangeGrid(range.hands, {
+      idPrefix: "learn-opponent",
+      renderTooltip: (hand, entry, percent) =>
+        renderOpponentTooltip(hand, entry, percent, range),
+    })}
   </section>`;
 }
 
-/** @param {HandClass} hand @param {OpponentRange} range @param {number} maxProbability */
-function renderOpponentHand(hand, range, maxProbability) {
-  const entry =
-    /** @type {import("../backend/learn-types.js").OpponentHand} */ (
-      range.hands[hand]
-    );
-  if (entry.probability === 0) {
-    return html`<span
-      class="legend-unavailable"
-      title=${`${hand}: Not in range`}
-      >${hand}</span
-    >`;
-  }
-  const {
-    probability,
-    frequency,
-    combinations,
-    blockedCombinations,
-    openingFrequency,
-  } = entry;
-  const percent = probability.toFixed(2);
-  const likelihood =
-    maxProbability > 0 ? (100 * probability) / maxProbability : 0;
-  const id = `learn-opponent-${hand}`;
-  return html`<div class="learn-opponent-cell">
-    <button
-      type="button"
-      aria-label=${`${hand}: ${percent}% probability`}
-      aria-describedby=${id}
-      style=${`background: color-mix(in srgb, var(--color-success) ${likelihood}%, var(--color-error))`}
-      @pointerenter=${showOpponentHand}
-      @focus=${showOpponentHand}
-      @click=${showOpponentHand}
-      @pointerleave=${(/** @type {PointerEvent} */ event) => {
-        const button = /** @type {HTMLElement} */ (event.currentTarget);
-        if (!button.matches(":focus")) hideOpponentHand(event);
-      }}
-      @blur=${hideOpponentHand}
-      @keydown=${(/** @type {KeyboardEvent} */ event) => {
-        const button = /** @type {HTMLElement} */ (event.currentTarget);
-        const tooltip = /** @type {HTMLElement} */ (button.nextElementSibling);
-        if (event.key === "Escape" && tooltip.matches(":popover-open")) {
-          event.stopPropagation();
-          event.preventDefault();
-          hideOpponentHand(event);
-        }
-      }}
-    >
-      ${hand}
-    </button>
-    <div id=${id} class="learn-hand-info" popover="auto" role="tooltip">
-      <strong>${hand}: ${percent}% probability</strong>
-      <p>
-        ${combinations} available
-        ${combinations === 1 ? "combination" : "combinations"}${
-          blockedCombinations > 0 ? " after removing your cards" : ""
-        }.
-      </p>
-      ${
+/**
+ * @param {HandClass} hand
+ * @param {OpponentHand} entry
+ * @param {string} percent
+ * @param {OpponentRange} range
+ */
+function renderOpponentTooltip(hand, entry, percent, range) {
+  const { frequency, combinations, blockedCombinations, openingFrequency } =
+    entry;
+  return html`
+    <strong>${hand}: ${percent}% probability</strong>
+    <p>
+      ${combinations} available
+      ${combinations === 1 ? "combination" : "combinations"}${
+        blockedCombinations > 0 ? " after removing your cards" : ""
+      }.
+    </p>
+    ${
+      openingFrequency !== undefined
+        ? html`<p>
+            ${range.openingAction ?? "Open"} frequency: ${openingFrequency}%.
+          </p>`
+        : ""
+    }
+    <p>
+      ${range.action}
+      frequency${
         openingFrequency !== undefined
-          ? html`<p>
-              ${range.openingAction ?? "Open"} frequency: ${openingFrequency}%.
-            </p>`
+          ? range.openingAction === "Limp"
+            ? " after limping"
+            : " after opening"
           : ""
-      }
-      <p>
-        ${range.action}
-        frequency${
-          openingFrequency !== undefined
-            ? range.openingAction === "Limp"
-              ? " after limping"
-              : " after opening"
-            : ""
-        }:
-        ${frequency}%.
-      </p>
-    </div>
-  </div>`;
-}
-
-/** @param {Event} event */
-function showOpponentHand(event) {
-  const button = /** @type {HTMLElement} */ (event.currentTarget);
-  const tooltip = /** @type {HTMLElement} */ (button.nextElementSibling);
-  tooltip.showPopover();
-  const rect = button.getBoundingClientRect();
-  const width = tooltip.offsetWidth;
-  const height = tooltip.offsetHeight;
-  tooltip.style.left = `${Math.max(8, Math.min(rect.left + rect.width / 2 - width / 2, window.innerWidth - width - 8))}px`;
-  const top = rect.top >= height + 8 ? rect.top - height - 8 : rect.bottom + 8;
-  tooltip.style.top = `${Math.max(8, Math.min(top, window.innerHeight - height - 8))}px`;
-}
-
-/** @param {Event} event */
-function hideOpponentHand(event) {
-  const button = /** @type {HTMLElement} */ (event.currentTarget);
-  /** @type {HTMLElement} */ (button.nextElementSibling).hidePopover();
+      }:
+      ${frequency}%.
+    </p>
+  `;
 }
 
 // Current reference: Modern Poker Theory, Michael Acevedo, chapter 5.
