@@ -3,6 +3,10 @@ import { waitForAvatars } from "./visual-assets.js";
 import { prepareMttTestCase, captureMttDetails } from "./catalog-mtt.js";
 import { verifyGameScenario } from "./catalog-game.js";
 import { LINK_PREVIEW_PAGES } from "./link-preview-pages.js";
+import {
+  HAND_ORDER,
+  handClassCombinations,
+} from "../../src/shared/hand-classes.js";
 
 test.describe.configure({ mode: "parallel" });
 
@@ -100,6 +104,7 @@ const TEST_CASES = [
   "game-bots-rankings-modal",
   "game-hand-rankings-modal",
   "game-bots-hand-rankings-modal",
+  "game-bots-opponent-range-modal",
   "game-tournament-levels-modal",
   "game-settings-modal",
   "game-sign-up-modal",
@@ -215,6 +220,85 @@ async function preparePlayerProfileTestCase(testCase, component) {
   ).toHaveCount(1);
 }
 
+const BOT_RANGE_WEIGHTS = {
+  AA: 5.2,
+  KK: 5.1,
+  QQ: 4.8,
+  JJ: 6.4,
+  TT: 5.9,
+  99: 4.6,
+  88: 3.4,
+  77: 3.8,
+  22: 2.9,
+  AKs: 2.6,
+  AQs: 3.7,
+  AJs: 3.2,
+  ATs: 2.8,
+  KQs: 3.9,
+  KJs: 2.4,
+  QJs: 4.1,
+  QTs: 3.3,
+  JTs: 3.6,
+  T9s: 2.5,
+  "98s": 2.1,
+  "87s": 2.9,
+  "76s": 2.2,
+  AQo: 6.2,
+  KQo: 5.4,
+  AKo: 4.9,
+  AJo: 2.2,
+};
+
+function buildBotRangeFixture() {
+  const hands = Object.fromEntries(
+    HAND_ORDER.map((hand) => [
+      hand,
+      {
+        probability: BOT_RANGE_WEIGHTS[hand] ?? 0,
+        combinations: handClassCombinations(hand),
+        blockedCombinations: 0,
+      },
+    ]),
+  );
+  hands["87s"] = {
+    probability: 2.9,
+    combinations: 3,
+    blockedCombinations: 1,
+    combos: [
+      { cards: ["8s", "7s"], probability: 1.46 },
+      { cards: ["8h", "7h"], probability: 0.72 },
+      { cards: ["8c", "7c"], probability: 0.72 },
+    ],
+  };
+  return {
+    seat: 2,
+    playerName: "Chip",
+    position: "CO",
+    street: "flop",
+    actions: [
+      { street: "preflop", action: "raise", amount: 250 },
+      { street: "flop", action: "bet", amount: 450 },
+    ],
+    hands,
+  };
+}
+
+async function prepareBotRangeModalTestCase(testCase, page, component) {
+  if (testCase !== "game-bots-opponent-range-modal") return;
+  await page.route("**/api/learn/bots/test123/seats/2/range", (route) =>
+    route.fulfill({ json: buildBotRangeFixture() }),
+  );
+  await component
+    .getByRole("button", { name: "Inspect Chip's expected range" })
+    .click();
+  const hand = component
+    .locator(".learn-opponent-range")
+    .getByRole("button", { name: /^87s:/ });
+  await expect(hand).toBeVisible();
+  await hand.focus();
+  await expect(component.getByRole("tooltip")).toBeVisible();
+}
+
 async function prepareTalkingTestCase(testCase, component) {
   if (testCase !== "game-chat-talking") return;
   await component.evaluate(async (element) => {
@@ -287,6 +371,7 @@ async function prepareTestCase(testCase, page, component) {
     });
   }
 
+  await prepareBotRangeModalTestCase(testCase, page, component);
   await prepareTalkingTestCase(testCase, component);
   await prepareAvatarMakerTestCase(testCase, component);
   await preparePlayerProfileTestCase(testCase, component);

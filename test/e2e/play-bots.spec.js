@@ -2,6 +2,21 @@ import { test, expect } from "./utils/fixtures.js";
 
 const BOT_TABLE_URL = /\/learn\/bots\/[a-z0-9]+$/;
 
+/**
+ * @param {import("@playwright/test").Page} page
+ * @param {import("@playwright/test").Locator} trigger
+ */
+async function inspectActiveBotRange(page, trigger) {
+  await trigger.click();
+  const dialog = page.getByRole("dialog", { name: /Expected range/ });
+  await expect(dialog.locator(".learn-opponent-cell button")).toHaveCount(169);
+  await expect(dialog.locator(".bot-range-actions")).toContainText(
+    /(checked|called|bet|raised)/,
+  );
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+}
+
 test("plays hands against bots at a private table", async ({
   player1,
   player2,
@@ -22,6 +37,18 @@ test("plays hands against bots at a private table", async ({
   const checkOrCallOnTurn = player1.actionPanel
     .getByRole("button", { name: /^(Check|Call)\b/ })
     .and(player1.actionPanel.locator(":not(.button--pre-action)"));
+  const inspectBotRange = player1.game
+    .locator('button[aria-label$="expected range"]')
+    .first();
+  await expect(async () => {
+    const canAct = await checkOrCallOnTurn.isVisible();
+    const canInspect = await inspectBotRange.isVisible();
+    if (canAct && canInspect) return;
+    if (canAct) await checkOrCallOnTurn.click();
+    expect(canAct && canInspect).toBe(true);
+  }).toPass({ timeout: 15_000, intervals: [100] });
+  await inspectActiveBotRange(page, inspectBotRange);
+
   const feedback = player1.actionPanel.locator(".decision-feedback");
   let gradedWhileWaiting = false;
   await expect(async () => {

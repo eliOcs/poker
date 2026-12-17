@@ -69,44 +69,56 @@ const FLUSH_DRAW_ODDS = {
   "high card": { probability: 0.2248, example: example("As Ks Qs 7d ?") },
 };
 
+/** @param {object} [chipOverrides] */
+function flopFacingBetTable(chipOverrides = {}) {
+  return botTableView(
+    createGame({
+      button: 3,
+      blinds: { ante: 0, small: 50, big: 100 },
+      board: { cards: ["Qs", "7d", "2s"] },
+      hand: {
+        phase: "flop",
+        pots: [650],
+        currentBet: 450,
+        actingSeat: 0,
+      },
+      seats: [
+        createPlayer("You", {
+          isCurrentPlayer: true,
+          isActing: true,
+          stack: 9700,
+          cards: ["As", "Ks"],
+          actions: [
+            { action: "fold" },
+            { action: "call", amount: 450 },
+            { action: "raise", min: 900, max: 9700, step: 50 },
+          ],
+          handRank: "A High",
+          handName: "high card",
+          riverOdds: FLUSH_DRAW_ODDS,
+          potOdds: { call: 450, pot: 1100 },
+        }),
+        bot("Ada", { folded: true, cards: [], lastAction: "fold" }),
+        bot("Chip", {
+          stack: 9250,
+          bet: 450,
+          lastAction: "bet",
+          ...chipOverrides,
+        }),
+        bot("Pixel", { folded: true, cards: [], lastAction: "fold" }),
+        bot("Turing", { folded: true, cards: [], lastAction: "fold" }),
+        bot("Volt", { folded: true, cards: [], lastAction: "fold" }),
+      ],
+    }),
+  );
+}
+
 export const BOT_TABLE_TEST_CASES = {
   // Facing a bet, so the price of calling follows the hands.
-  "game-bots-hand-rankings-modal": () =>
-    botTableView(
-      createGame({
-        button: 3,
-        blinds: { ante: 0, small: 50, big: 100 },
-        board: { cards: ["Qs", "7d", "2s"] },
-        hand: {
-          phase: "flop",
-          pots: [650],
-          currentBet: 450,
-          actingSeat: 0,
-        },
-        seats: [
-          createPlayer("You", {
-            isCurrentPlayer: true,
-            isActing: true,
-            stack: 9700,
-            cards: ["As", "Ks"],
-            actions: [
-              { action: "fold" },
-              { action: "call", amount: 450 },
-              { action: "raise", min: 900, max: 9700, step: 50 },
-            ],
-            handRank: "A High",
-            handName: "high card",
-            riverOdds: FLUSH_DRAW_ODDS,
-            potOdds: { call: 450, pot: 1100 },
-          }),
-          bot("Ada", { folded: true, cards: [], lastAction: "fold" }),
-          bot("Chip", { stack: 9250, bet: 450, lastAction: "bet" }),
-          bot("Pixel", { folded: true, cards: [], lastAction: "fold" }),
-          bot("Turing", { folded: true, cards: [], lastAction: "fold" }),
-          bot("Volt", { folded: true, cards: [], lastAction: "fold" }),
-        ],
-      }),
-    ),
+  "game-bots-hand-rankings-modal": () => flopFacingBetTable(),
+
+  "game-bots-opponent-range-modal": () =>
+    flopFacingBetTable({ canInspectRange: true }),
 
   // Stacks reset to 100 BB, so the rankings carry the session's result in BB.
   "game-bots-rankings-modal": () =>
