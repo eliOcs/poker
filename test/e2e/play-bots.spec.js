@@ -35,6 +35,35 @@ async function inspectActiveBotRange(
   await expect(dialog).toHaveCount(0);
 }
 
+/**
+ * @param {import("@playwright/test").Page} page
+ * @param {import("@playwright/test").Locator} game
+ * @param {{ expectPotOdds: boolean }} options
+ */
+async function inspectHandRankings(page, game, { expectPotOdds }) {
+  await game.locator("button.current-hand-rank").click();
+  const dialog = page.getByRole("dialog", { name: "Hand Rankings" });
+  const panel = dialog.locator("phg-hand-rankings-panel");
+  await expect(panel.locator("ol li")).toHaveCount(10);
+  await expect(panel.locator('ol li.current[aria-current="true"]')).toHaveCount(
+    1,
+  );
+  await expect(panel.locator(".hand-probability")).toHaveCount(10);
+  await expect(panel.locator(".hand-probability").first()).toContainText(/%/);
+  if (expectPotOdds) {
+    await expect(panel.locator(".pot-odds")).toContainText(
+      /Call .+ BB to win .+ BB/,
+    );
+    await expect(panel.locator(".pot-odds-formula")).toContainText(
+      /\d+% to break even/,
+    );
+  } else {
+    await expect(panel.locator(".pot-odds")).toHaveCount(0);
+  }
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+}
+
 test("plays hands against bots at a private table", async ({
   player1,
   player2,
@@ -55,10 +84,26 @@ test("plays hands against bots at a private table", async ({
   const checkOrCallOnTurn = player1.actionPanel
     .getByRole("button", { name: /^(Check|Call)\b/ })
     .and(player1.actionPanel.locator(":not(.button--pre-action)"));
+  const callOnTurn = player1.actionPanel
+    .getByRole("button", { name: /^Call\b/ })
+    .and(player1.actionPanel.locator(":not(.button--pre-action)"));
+  const checkOnTurn = player1.actionPanel
+    .getByRole("button", { name: /^Check\b/ })
+    .and(player1.actionPanel.locator(":not(.button--pre-action)"));
   const inspectBotRange = player1.game
     .locator('button[aria-label$="expected range"]')
     .first();
   const boardCards = player1.game.locator("phg-board phg-card");
+
+  // Facing a bet preflop, hand rankings show both river probabilities and pot odds.
+  await expect(async () => {
+    const facingBetPreflop =
+      (await callOnTurn.isVisible()) && (await boardCards.count()) === 0;
+    if (facingBetPreflop) return;
+    if (await checkOrCallOnTurn.isVisible()) await checkOrCallOnTurn.click();
+    expect(facingBetPreflop).toBe(true);
+  }).toPass({ timeout: 20_000, intervals: [100] });
+  await inspectHandRankings(page, player1.game, { expectPotOdds: true });
 
   // Inspect an active bot's preflop expected range, never the learner's seat.
   await expect(async () => {
@@ -82,18 +127,19 @@ test("plays hands against bots at a private table", async ({
   });
 
   // Advance to the turn so every bot has acted on preflop and flop, then verify
-  // multi-street actions and the postflop per-suit combo breakdown.
+  // multi-street actions, postflop suit combos, and rankings without pot odds.
   await expect(async () => {
-    const canAct = await checkOrCallOnTurn.isVisible();
-    const onTurnOrRiver = (await boardCards.count()) >= 4;
-    if (canAct && onTurnOrRiver) return;
-    if (canAct) await checkOrCallOnTurn.click();
-    expect(canAct && onTurnOrRiver).toBe(true);
+    const canCheckPostflop =
+      (await checkOnTurn.isVisible()) && (await boardCards.count()) >= 4;
+    if (canCheckPostflop) return;
+    if (await checkOrCallOnTurn.isVisible()) await checkOrCallOnTurn.click();
+    expect(canCheckPostflop).toBe(true);
   }).toPass({ timeout: 15_000, intervals: [100] });
   await inspectActiveBotRange(page, inspectBotRange, {
     actionPattern: /Preflop: .* · Flop: .*(checked|called|bet|raised)/,
     expectCombos: true,
   });
+  await inspectHandRankings(page, player1.game, { expectPotOdds: false });
 
   const feedback = player1.actionPanel.locator(".decision-feedback");
   let gradedWhileWaiting = false;
