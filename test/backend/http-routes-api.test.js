@@ -219,11 +219,15 @@ describe("http routes", () => {
     assert.equal((await graded.json()).grade, "optimal");
   });
 
-  it("serves a chapter's steps", async () => {
-    const step = await (
-      await server.request("/api/learn/chapters/how-a-hand-works/steps/0")
-    ).json();
+  it("serves a chapter's steps and moves past one", async () => {
+    const path = "/api/learn/chapters/how-a-hand-works/steps/0";
+    const step = await (await server.request(path)).json();
+    const answered = await server.request(path, {
+      method: "POST",
+      body: { action: "next" },
+    });
 
     assert.equal(step.kind, "say");
+    assert.equal((await answered.json()).next.index, 1);
   });
 });

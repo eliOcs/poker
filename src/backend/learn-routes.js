@@ -1,5 +1,5 @@
 import { parseBody, routeParam } from "./http-route-utils.js";
-import { getStepView } from "./learn-chapter.js";
+import { answerStep, getStepView, StepAnswer } from "./learn-chapter.js";
 import { findChapter } from "./learn-chapters.js";
 import {
   createLearnScenario,
@@ -50,6 +50,20 @@ export function createLearnRoutes() {
           getStepView(
             findChapter(routeParam(match, 1)),
             Number(routeParam(match, 2)),
+          ),
+        );
+      },
+    },
+    {
+      method: "POST",
+      path: CHAPTER_STEP,
+      handler: async ({ req, res, match }) => {
+        sendJson(
+          res,
+          answerStep(
+            findChapter(routeParam(match, 1)),
+            Number(routeParam(match, 2)),
+            await parseBody(req, StepAnswer),
           ),
         );
       },

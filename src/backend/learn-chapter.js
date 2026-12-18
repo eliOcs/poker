@@ -1,3 +1,4 @@
+import * as z from "zod";
 import * as Game from "./poker/game.js";
 import * as Seat from "./poker/seat.js";
 import * as Betting from "./poker/betting.js";
@@ -26,7 +27,7 @@ import { HttpError } from "./http-error.js";
  *   What the coach points at while saying its line
  *
  * @typedef {{ kind: "say", line: string, focus?: Focus }} SayEntry
- * @typedef {{ kind: "act", line: string, focus?: Focus, expect: TableActionName }} ActEntry
+ * @typedef {{ kind: "act", line: string, focus?: Focus, expect: TableActionName, wrong?: Partial<Record<TableActionName, string>> }} ActEntry
  *   A line in a coach's `line` marks a term with **double asterisks**.
  * @typedef {{ kind: "bot", seat: SeatIndex } & ScriptAction} BotEntry
  *
@@ -38,7 +39,8 @@ import { HttpError } from "./http-error.js";
  * @property {Card[]} board - The five community cards, in the order they are dealt
  * @property {(SayEntry | ActEntry | BotEntry)[]} entries
  *
- * @typedef {{ entry: SayEntry | ActEntry, view: PlayerView }} ChapterStep
+ * @typedef {{ entry: SayEntry, view: PlayerView } | { entry: ActEntry, view: PlayerView, game: Game.Game }} ChapterStep
+ *   An act step keeps its table, so answers are checked by the engine itself
  * @typedef {{ slug: string, steps: ChapterStep[] }} Chapter
  *
  * @typedef {object} StepView
@@ -49,10 +51,24 @@ import { HttpError } from "./http-error.js";
  * @property {string} line
  * @property {Focus} [focus]
  * @property {PlayerView} view
+ *
+ * @typedef {{ correct: false, line: string } | { correct: true, next: StepView } | { correct: true, finished: true }} AnswerResult
  */
 
 /** The seat the learner takes in every chapter's view. */
 export const LEARNER = /** @type {Player} */ ({ id: "learner", name: "You" });
+
+const NOT_THIS_TIME =
+  "That works at a real table, but this time try what I suggested.";
+
+/** What a learner sends to move past a step. */
+export const StepAnswer = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("next") }),
+  z.object({ action: z.literal(["check", "call", "fold", "allIn"]) }),
+  z.object({ action: z.literal(["bet", "raise"]), amount: z.int().min(0) }),
+]);
+
+/** @typedef {z.output<typeof StepAnswer>} StepAnswerType */
 
 /**
  * Deals the next street from the script's board, in the script's order.
@@ -133,8 +149,13 @@ export function buildChapter(script) {
   /** @type {ChapterStep[]} */
   const steps = [];
   for (const entry of script.entries) {
-    if (entry.kind !== "bot") steps.push({ entry, view: snapshot(game) });
-    if (entry.kind === "say") continue;
+    if (entry.kind === "say") {
+      steps.push({ entry, view: snapshot(game) });
+      continue;
+    }
+    if (entry.kind === "act") {
+      steps.push({ entry, view: snapshot(game), game: structuredClone(game) });
+    }
     const player =
       entry.kind === "bot"
         ? Seat.occupiedAt(game.seats, entry.seat).player
@@ -178,4 +199,47 @@ export function getStepView(chapter, index) {
     ...(focus ? { focus } : {}),
     view: step.view,
   };
+}
+
+/** @param {StepAnswerType} answer */
+function wrongKindOfAnswer(answer) {
+  return new HttpError(400, `${answer.action} does not answer this step`);
+}
+
+/**
+ * Refuses an action the table would refuse, by trying it on a copy.
+ * @param {Game.Game} game
+ * @param {Exclude<StepAnswerType, { action: "next" }>} answer
+ */
+function assertLegal(game, answer) {
+  try {
+    processPokerAction(structuredClone(game), LEARNER, answer);
+  } catch {
+    throw new HttpError(400, `${answer.action} is not possible here`);
+  }
+}
+
+/**
+ * Moves past a step: a coach's line on _Next_, or an action at the table,
+ * which must be the one the step teaches.
+ * @param {Chapter} chapter
+ * @param {number} index
+ * @param {StepAnswerType} answer
+ * @returns {AnswerResult}
+ */
+export function answerStep(chapter, index, answer) {
+  const step = findStep(chapter, index);
+  if ("game" in step) {
+    if (answer.action === "next") throw wrongKindOfAnswer(answer);
+    assertLegal(step.game, answer);
+    if (answer.action !== step.entry.expect) {
+      return {
+        correct: false,
+        line: step.entry.wrong?.[answer.action] ?? NOT_THIS_TIME,
+      };
+    }
+  } else if (answer.action !== "next") throw wrongKindOfAnswer(answer);
+  return index + 1 < chapter.steps.length
+    ? { correct: true, next: getStepView(chapter, index + 1) }
+    : { correct: true, finished: true };
 }

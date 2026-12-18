@@ -42,6 +42,13 @@ export const HOW_A_HAND_WORKS = {
       line: "Ada called, matching your blind. Nobody owes anything, so you can **check**: stay in without adding chips. Tap Check.",
       focus: { target: "action", action: "check" },
       expect: "check",
+      wrong: {
+        fold: "Folding throws your cards away when staying in costs nothing. Tap Check.",
+        raise:
+          "Raising puts in more chips. That comes in a later chapter. For now, tap Check.",
+        allIn:
+          "All-in bets every chip you have! That comes in a later chapter. For now, tap Check.",
+      },
     },
     {
       kind: "say",
@@ -53,6 +60,11 @@ export const HOW_A_HAND_WORKS = {
       line: "Each new card starts a new round of betting, and this time you act first. Check again.",
       focus: { target: "action", action: "check" },
       expect: "check",
+      wrong: {
+        fold: "Folding throws your cards away when staying in costs nothing. Tap Check.",
+        bet: "Betting comes in a later chapter. For now, tap Check.",
+        allIn: "All-in comes in a later chapter. For now, tap Check.",
+      },
     },
     { kind: "bot", seat: ADA_SEAT, action: "check" },
     {
@@ -84,6 +96,13 @@ export const HOW_A_HAND_WORKS = {
       line: "Ada **bets** 3 BB. To stay in the hand you have to **call**: put in as much as she did. Your straight is strong, so call.",
       focus: { target: "action", action: "call" },
       expect: "call",
+      wrong: {
+        fold: "Folding hands Ada the pot without a fight, and your straight is strong. Tap Call.",
+        raise:
+          "Raising can win more with a hand this strong, but that comes in a later chapter. Tap Call.",
+        allIn:
+          "All-in risks every chip you have. That comes in a later chapter. Tap Call.",
+      },
     },
     {
       kind: "say",

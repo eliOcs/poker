@@ -1,14 +1,37 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { getStepView } from "../../src/backend/learn-chapter.js";
+import { answerStep, getStepView } from "../../src/backend/learn-chapter.js";
 import { findChapter } from "../../src/backend/learn-chapters.js";
 import { HOW_A_HAND_WORKS } from "../../src/backend/learn-chapter-how-a-hand-works.js";
 
 const chapter = findChapter("how-a-hand-works");
-const views = chapter.steps.map((_, index) => getStepView(chapter, index));
+
+/** @param {"say" | "act"} kind */
+function firstStep(kind) {
+  return chapter.steps.findIndex((step) => step.entry.kind === kind);
+}
+
+/** Answers every step as the script expects, collecting the views. */
+function playThrough() {
+  const views = [getStepView(chapter, 0)];
+  for (;;) {
+    const current = /** @type {(typeof views)[number]} */ (views.at(-1));
+    const step = /** @type {(typeof chapter.steps)[number]} */ (
+      chapter.steps[current.index]
+    );
+    const result = answerStep(chapter, current.index, {
+      action: step.entry.kind === "act" ? step.entry.expect : "next",
+    });
+    assert.equal(result.correct, true);
+    if ("finished" in result) return views;
+    if ("next" in result) views.push(result.next);
+  }
+}
 
 describe("learn chapters", () => {
   it("plays How a hand works through every street to a showdown the learner wins", () => {
+    const views = playThrough();
+
     assert.deepEqual(
       [...new Set(views.map(({ view }) => view.hand.phase))],
       ["preflop", "flop", "turn", "river", "waiting"],
@@ -27,9 +50,7 @@ describe("learn chapters", () => {
   });
 
   it("keeps the opponent's cards and the expected answers from the learner until showdown", () => {
-    const step = /** @type {(typeof views)[number]} */ (
-      views.find(({ kind }) => kind === "act")
-    );
+    const step = getStepView(chapter, firstStep("act"));
     const opponent = step.view.seats[1];
 
     assert.ok(!opponent.empty);
@@ -43,6 +64,40 @@ describe("learn chapters", () => {
       "line",
       "view",
     ]);
+  });
+
+  it("explains a legal action other than the expected one, and refuses an illegal one", () => {
+    const index = firstStep("act");
+
+    assert.deepEqual(answerStep(chapter, index, { action: "fold" }), {
+      correct: false,
+      line: "Folding throws your cards away when staying in costs nothing. Tap Check.",
+    });
+    assert.throws(() => answerStep(chapter, index, { action: "call" }), {
+      status: 400,
+    });
+  });
+
+  it("falls back to a general hint for a legal action the script did not foresee", () => {
+    const index = chapter.steps.findIndex(
+      (step) => step.entry.kind === "act" && !step.entry.wrong,
+    );
+
+    const result = answerStep(chapter, index, { action: "bet", amount: 100 });
+
+    assert.equal(result.correct, false);
+    assert.match("line" in result ? result.line : "", /try what I suggested/);
+  });
+
+  it("takes Next only on a coach's line, and actions only at the table", () => {
+    assert.throws(
+      () => answerStep(chapter, firstStep("act"), { action: "next" }),
+      { status: 400 },
+    );
+    assert.throws(
+      () => answerStep(chapter, firstStep("say"), { action: "check" }),
+      { status: 400 },
+    );
   });
 
   it("finds no step past the end, and no unknown chapter", () => {
