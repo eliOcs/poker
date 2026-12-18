@@ -84,3 +84,18 @@ describe("phg-app preflop trainer", () => {
     expect(window.location.search).to.equal("");
   });
 });
+
+describe("phg-app learn chapter", () => {
+  afterEach(() => {
+    globalThis.fetch = OriginalFetch;
+    history.replaceState({}, "", "/");
+  });
+
+  it("opens a chapter at its path", async () => {
+    globalThis.fetch = async () => new Response("", { status: 503 });
+    history.replaceState({}, "", "/learn/how-a-hand-works");
+    const element = await fixture(html`<phg-app></phg-app>`);
+
+    await waitUntil(() => findButton(element, "Try again"), "opens it");
+  });
+});

@@ -1,0 +1,226 @@
+import { html, LitElement } from "lit";
+import { getDisplayBigBlind } from "./currency.js";
+import { visualSeat } from "./table-layout.js";
+import { findOwnSeat, findWinningCards } from "./seat-utils.js";
+import "./board.js";
+import "./seat.js";
+import "./action-panel.js";
+
+/**
+ * @typedef {import('../shared/learn-chapters.js').LearnChapter} Chapter
+ * @typedef {import('../backend/learn-chapter.js').StepView} StepView
+ * @typedef {import('../backend/learn-chapter.js').AnswerResult} AnswerResult
+ * @typedef {import('../backend/learn-chapter.js').StepAnswerType} StepAnswer
+ * @typedef {import('../backend/poker/player-view.js').PlayerView} PlayerView
+ * @typedef {import('../backend/game-routes.js').UserResponse} User
+ */
+
+const COACH = "Charon";
+
+/**
+ * A coach's line marks each new term with **double asterisks**.
+ * @param {string} line
+ */
+function renderLine(line) {
+  return line
+    .split("**")
+    .map((part, index) => (index % 2 ? html`<strong>${part}</strong>` : part));
+}
+
+/**
+ * One chapter of the basics: a scripted hand at a real table, where the
+ * coach explains each moment and the learner takes the actions it teaches.
+ */
+export class LearnChapter extends LitElement {
+  static properties = {
+    chapter: { type: Object },
+    user: { type: Object },
+    step: { state: true },
+    correction: { state: true },
+    finished: { state: true },
+    busy: { state: true },
+    error: { state: true },
+  };
+
+  constructor() {
+    super();
+    /** @type {Chapter | undefined} */
+    this.chapter = undefined;
+    /** @type {User | undefined} */
+    this.user = undefined;
+    /** @type {StepView | undefined} */
+    this.step = undefined;
+    /** @type {string | undefined} */
+    this.correction = undefined;
+    this.finished = false;
+    this.busy = false;
+    this.error = "";
+  }
+
+  createRenderRoot() {
+    return this;
+  }
+
+  connectedCallback() {
+    super.connectedCallback();
+    this.start();
+  }
+
+  get stepsPath() {
+    const { slug } = /** @type {Chapter} */ (this.chapter);
+    return `/api/learn/chapters/${slug}/steps`;
+  }
+
+  /**
+   * @param {string} path
+   * @param {RequestInit} [init]
+   */
+  async request(path, init) {
+    this.busy = true;
+    this.error = "";
+    const response = await fetch(path, init).catch(() => Response.error());
+    const body = response.ok ? await response.json() : undefined;
+    this.busy = false;
+    if (!body) this.error = "Could not reach the lesson. Please try again.";
+    return body;
+  }
+
+  async start() {
+    /** @type {StepView | undefined} */
+    const step = await this.request(`${this.stepsPath}/0`);
+    if (step) this.step = step;
+  }
+
+  /** @param {StepAnswer} answer */
+  async answer(answer) {
+    const { index } = /** @type {StepView} */ (this.step);
+    /** @type {AnswerResult | undefined} */
+    const result = await this.request(`${this.stepsPath}/${index}`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(answer),
+    });
+    if (!result) return;
+    if (!result.correct) {
+      this.correction = result.line;
+      return;
+    }
+    this.correction = undefined;
+    if ("finished" in result) this.finished = true;
+    else this.step = result.next;
+  }
+
+  get displayBigBlind() {
+    return getDisplayBigBlind(
+      this.user?.settings,
+      this.step?.view.blinds.big,
+      true,
+    );
+  }
+
+  /** @param {PlayerView} view */
+  renderTable(view) {
+    const own = /** @type {NonNullable<ReturnType<typeof findOwnSeat>>} */ (
+      findOwnSeat(view.seats)
+    );
+    return html`<phg-table-layout>
+      <div class="table-surface">
+        <phg-board
+          .board=${view.board}
+          .hand=${view.hand}
+          .handNumber=${view.handNumber}
+          .winnerMessage=${view.winnerMessage}
+          .winningCards=${findWinningCards(view.seats)}
+          .seats=${view.seats}
+          .displayBigBlind=${this.displayBigBlind}
+        ></phg-board>
+        <div id="seats" data-table-size=${view.seats.length}>
+          ${view.seats.map(
+            (seat, i) =>
+              html`<phg-seat
+                data-seat=${i}
+                data-slot=${visualSeat(i, view.seats)}
+                data-table-size=${view.seats.length}
+                .seat=${seat}
+                .avatar=${i === own.index ? this.user?.settings.avatar : undefined}
+                .displayBigBlind=${this.displayBigBlind}
+                .seatNumber=${i}
+                .isButton=${view.button === i}
+              ></phg-seat>`,
+          )}
+        </div>
+      </div>
+    </phg-table-layout>`;
+  }
+
+  /** @param {StepView} step */
+  renderControls(step) {
+    if (this.finished) {
+      return html`<section class="table-action-panel">
+        <a class="button button--primary" href="/learn">Back to Learn</a>
+      </section>`;
+    }
+    if (step.kind === "say") {
+      return html`<section class="table-action-panel">
+        <button
+          class="button button--primary"
+          ?disabled=${this.busy}
+          @click=${() => this.answer({ action: "next" })}
+        >
+          ${step.index === step.count - 1 ? "Finish" : "Next"}
+        </button>
+      </section>`;
+    }
+    const own = /** @type {NonNullable<ReturnType<typeof findOwnSeat>>} */ (
+      findOwnSeat(step.view.seats)
+    );
+    return html`<phg-action-panel
+      .actions=${own.seat.actions}
+      .seatIndex=${own.index}
+      .smallBlind=${step.view.blinds.small}
+      .bigBlind=${step.view.blinds.big}
+      .displayBigBlind=${this.displayBigBlind}
+      .totalPot=${step.view.hand.totalPot}
+      .phase=${step.view.hand.phase}
+      .currentBet=${step.view.hand.currentBet}
+      .myBet=${own.seat.bet}
+      .actionPending=${this.busy}
+      @game-action=${(/** @type {CustomEvent<StepAnswer>} */ event) => {
+        event.stopPropagation();
+        this.answer(event.detail);
+      }}
+    ></phg-action-panel>`;
+  }
+
+  renderError() {
+    return this.error ? html`<p role="alert">${this.error}</p>` : "";
+  }
+
+  render() {
+    const step = this.step;
+    if (!step) {
+      return html`<section class="table-action-panel" aria-busy=${this.busy}>
+        ${this.renderError()}
+        ${
+          this.busy
+            ? html`<p role="status">Dealing the cards…</p>`
+            : html`<button class="button" @click=${() => this.start()}>
+                Try again
+              </button>`
+        }
+      </section>`;
+    }
+    const line = this.finished
+      ? "Well played! You finished the chapter."
+      : (this.correction ?? step.line);
+    return html`${this.renderTable(step.view)}
+      <div class="learn-coach" aria-live="polite">
+        <strong class="learn-coach-name">${COACH}</strong>
+        <p>${renderLine(line)}</p>
+        ${this.renderError()}
+      </div>
+      ${this.renderControls(step)}`;
+  }
+}
+
+customElements.define("phg-learn-chapter", LearnChapter);

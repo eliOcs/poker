@@ -1,0 +1,31 @@
+/**
+ * The interactive chapters that teach the basics: what the server needs to
+ * title their pages, and the app to route to them. Their scripts live with
+ * the server.
+ * @typedef {{ slug: string, title: string, description: string }} LearnChapter
+ */
+
+/** @type {LearnChapter[]} */
+export const LEARN_CHAPTERS = [
+  {
+    slug: "how-a-hand-works",
+    title: "How a hand of Texas Hold'em works",
+    description:
+      "Learn to play Texas Hold'em by playing: a coach walks you through one hand, from your first two cards over the flop, turn and river to the showdown. Free, no signup.",
+  },
+];
+
+/** @param {LearnChapter} chapter */
+export function getLearnChapterPath(chapter) {
+  return `/learn/${chapter.slug}`;
+}
+
+/**
+ * @param {string} path
+ * @returns {LearnChapter | undefined}
+ */
+export function findLearnChapter(path) {
+  return LEARN_CHAPTERS.find(
+    (chapter) => getLearnChapterPath(chapter) === path,
+  );
+}

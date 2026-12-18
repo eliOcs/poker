@@ -1,11 +1,12 @@
 import { matchHistoryRoute, matchLiveRoute } from "../shared/routes.js";
 import { HELP_PATH, findHelpArticle } from "../shared/help-articles.js";
+import { findLearnChapter } from "../shared/learn-chapters.js";
 
 /**
  * @typedef {import('./app.js').App} App
  * @typedef {NonNullable<ReturnType<typeof matchLiveRoute>>} LiveRoute
  * @typedef {NonNullable<ReturnType<typeof matchHistoryRoute>>} HistoryRoute
- * @typedef {"about" | "help" | "learn" | "learn_preflop" | "play_bots" | "avatar" | "tournaments" | "release_notes" | "home"} StaticPage
+ * @typedef {"about" | "help" | "learn" | "learn_chapter" | "learn_preflop" | "play_bots" | "avatar" | "tournaments" | "release_notes" | "home"} StaticPage
  * @typedef {{ liveRoute?: undefined, resourcePath?: undefined }} NoLiveRoute
  * @typedef {{ historyRoute?: undefined, playerProfileId?: undefined }} NoPageDetails
  * @typedef {(
@@ -49,6 +50,7 @@ export function parseAppPath(path) {
   if (playerProfileId) return { page: "player_profile", playerProfileId };
 
   if (path === HELP_PATH || findHelpArticle(path)) return { page: "help" };
+  if (findLearnChapter(path)) return { page: "learn_chapter" };
 
   return { page: STATIC_PAGE_BY_PATH.get(path) ?? "home" };
 }

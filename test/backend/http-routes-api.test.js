@@ -109,6 +109,13 @@ describe("http routes", () => {
     assert.ok(sitemap.includes("<loc>https://plutonpoker.com/help</loc>"));
   });
 
+  it("titles a learn chapter for search engines to index", async () => {
+    const page = await (await server.request("/learn/how-a-hand-works")).text();
+
+    assert.ok(page.includes(escapeHtml("How a hand of Texas Hold'em works")));
+    assert.doesNotMatch(page, /noindex/);
+  });
+
   it("titles a page by its path, whatever its query", async () => {
     const response = await server.request("/about?modal=settings");
 
