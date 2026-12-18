@@ -121,6 +121,30 @@
   outline-offset: 2px;
 }
 
+/* Words said by someone at the table, pointing down at them. */
+.speech-bubble {
+  padding: 6px 8px;
+  color: #0f0f1a;
+  overflow-wrap: break-word;
+  background: #f0f0f0;
+  border: 3px solid var(--color-bg-dark);
+  border-radius: 0.4em;
+  box-shadow: 2px 2px 0 var(--color-bg-dark);
+}
+
+.speech-bubble::after {
+  content: "";
+  position: absolute;
+  bottom: calc(-0.45em - 1.5px);
+  left: 50%;
+  width: 0.9em;
+  height: 0.9em;
+  background: inherit;
+  border-right: 3px solid var(--color-bg-dark);
+  border-bottom: 3px solid var(--color-bg-dark);
+  transform: translateX(-50%) rotate(45deg);
+}
+
 .tooltip-control {
   position: relative;
   display: inline-flex;

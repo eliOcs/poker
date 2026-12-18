@@ -498,7 +498,7 @@ class Seat extends LitElement {
   _renderTalkBubble() {
     if (this._talking) {
       return html`<div
-        class="chat-bubble talking-bubble"
+        class="chat-bubble speech-bubble talking-bubble"
         role="img"
         aria-label="Talking"
       >
@@ -506,7 +506,8 @@ class Seat extends LitElement {
       </div>`;
     }
     if (this._activeChat) {
-      return html`<div class="chat-bubble">${this._activeChat}</div>`;
+      const message = this._activeChat;
+      return html`<div class="chat-bubble speech-bubble">${message}</div>`;
     }
     return "";
   }
