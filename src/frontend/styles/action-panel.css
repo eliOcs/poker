@@ -87,9 +87,7 @@
   .stacked {
     display: block;
     max-width: 100%;
-    text-align: center;
     white-space: normal;
-    line-height: 1.4;
   }
 
   .waiting {

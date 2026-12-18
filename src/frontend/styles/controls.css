@@ -9,6 +9,8 @@
   color: var(--color-fg-white);
   font: inherit;
   font-size: var(--font-md);
+  line-height: 1.4;
+  text-align: center;
   text-decoration: none;
   cursor: pointer;
   background-color: var(--color-secondary);
