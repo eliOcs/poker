@@ -429,7 +429,7 @@ for (const testCase of TEST_CASES) {
   });
 }
 
-const SCREENSHOTTED_BY_LEARN_SPEC = ["learn-preflop"];
+const SCREENSHOTTED_BY_LEARN_SPEC = ["learn-preflop", "learn-chapter"];
 
 test("screenshots every case the index page lists, and no other", async ({
   page,

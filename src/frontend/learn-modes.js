@@ -3,6 +3,13 @@ import { ICONS } from "./icons.js";
 
 const MODES = [
   {
+    href: "/learn/how-a-hand-works",
+    icon: ICONS.play,
+    title: "How a hand works",
+    text: "New to poker? Play one hand with a coach who explains every step, from your first two cards to the showdown.",
+    action: "Start the basics",
+  },
+  {
     href: "/learn/preflop",
     icon: ICONS.learn,
     title: "Preflop trainer",
@@ -31,7 +38,7 @@ class LearnModes extends LitElement {
           <div class="eyebrow">Learn</div>
           <h1>Training modes</h1>
           <p class="intro">
-            Two ways to practice, free and with no account needed.
+            Start with the basics, then practice. Free, with no account needed.
           </p>
           <div class="modes">
             ${MODES.map(

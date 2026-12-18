@@ -1,0 +1,57 @@
+import { test, expect } from "@playwright/test";
+import { findChapter } from "../../src/backend/learn-chapters.js";
+import { getStepView } from "../../src/backend/learn-chapter.js";
+import { waitForAnimations, waitForAvatars } from "./visual-assets.js";
+import { getCatalogAvatar } from "./avatar-fixtures.js";
+
+test.describe.configure({ mode: "parallel" });
+
+// The chapter's content is covered by test/backend/learn-chapter.test.js.
+const chapter = findChapter("how-a-hand-works");
+/** The catalog serves its own avatars, under its own revision. */
+function catalogStep(index) {
+  const step = structuredClone(getStepView(chapter, index));
+  for (const seat of step.view.seats) {
+    if (seat.player?.avatarRevision) {
+      seat.player.avatarRevision = getCatalogAvatar(seat.player.id).revision;
+    }
+  }
+  return step;
+}
+const step = (kind, phase) =>
+  chapter.steps
+    .map((_, index) => catalogStep(index))
+    .find((view) => view.kind === kind && view.view.hand.phase === phase);
+
+const states = [
+  { name: "line", state: { step: step("say", "preflop") } },
+  { name: "action", state: { step: step("act", "river") } },
+  {
+    name: "correction",
+    state: {
+      step: step("act", "preflop"),
+      correction: "Folding throws your cards away. Tap Check.",
+    },
+  },
+  { name: "showdown", state: { step: step("say", "waiting") } },
+  { name: "finished", state: { step: step("say", "waiting"), finished: true } },
+];
+
+for (const { name, state } of states) {
+  test(`learn chapter ${name}`, async ({ page }) => {
+    await page.route("**/api/learn/chapters/**", (route) =>
+      route.fulfill({ json: catalogStep(0) }),
+    );
+    await page.goto("/test.html?test=learn-chapter");
+    const component = page.locator("phg-learn-chapter");
+    await expect(component.locator(".learn-coach")).toBeVisible();
+    await component.evaluate(async (element, state) => {
+      Object.assign(element, state);
+      await element.updateComplete;
+    }, state);
+    await page.evaluate(() => document.fonts.ready);
+    await waitForAvatars(page);
+    await waitForAnimations(page);
+    await expect(page).toHaveScreenshot(`learn-chapter-${name}.png`);
+  });
+}

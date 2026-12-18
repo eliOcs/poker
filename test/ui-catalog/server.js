@@ -59,6 +59,7 @@ const routes = {
   "/app.css": "src/frontend/app.css",
   "/base.css": "src/frontend/base.css",
   "/styles/learn.css": "src/frontend/styles/learn.css",
+  "/styles/learn-chapter.css": "src/frontend/styles/learn-chapter.css",
   "/styles/strategy-chart.css": "src/frontend/styles/strategy-chart.css",
   "/styles/learn-modes.css": "src/frontend/styles/learn-modes.css",
   "/styles/controls.css": "src/frontend/styles/controls.css",
@@ -93,6 +94,7 @@ const routes = {
   "/help/host-a-home-game": "src/frontend/index.html",
   "/avatar": "src/frontend/index.html",
   "/learn": "src/frontend/index.html",
+  "/learn/how-a-hand-works": "src/frontend/index.html",
   "/release-notes": "src/frontend/index.html",
 };
 
