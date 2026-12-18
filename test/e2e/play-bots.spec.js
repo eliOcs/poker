@@ -5,14 +5,32 @@ const BOT_TABLE_URL = /\/learn\/bots\/[a-z0-9]+$/;
 /**
  * @param {import("@playwright/test").Page} page
  * @param {import("@playwright/test").Locator} trigger
+ * @param {{ actionPattern: RegExp, expectCombos: boolean }} options
  */
-async function inspectActiveBotRange(page, trigger) {
+async function inspectActiveBotRange(
+  page,
+  trigger,
+  { actionPattern, expectCombos },
+) {
   await trigger.click();
   const dialog = page.getByRole("dialog", { name: /Expected range/ });
-  await expect(dialog.locator(".learn-opponent-cell button")).toHaveCount(169);
+  await expect(dialog.locator(".learn-range > *")).toHaveCount(169);
   await expect(dialog.locator(".bot-range-actions")).toContainText(
-    /(checked|called|bet|raised)/,
+    actionPattern,
   );
+  const cell = dialog.locator(".learn-opponent-cell button").first();
+  await cell.click();
+  const tooltip = dialog.getByRole("tooltip");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText(/% probability/);
+  await expect(tooltip).toContainText(/available\s+combination/);
+  if (expectCombos) {
+    await expect(tooltip.locator(".bot-range-combos li").first()).toContainText(
+      /%/,
+    );
+  } else {
+    await expect(tooltip.locator(".bot-range-combos")).toHaveCount(0);
+  }
   await dialog.getByRole("button", { name: "Close" }).click();
   await expect(dialog).toHaveCount(0);
 }
@@ -40,14 +58,42 @@ test("plays hands against bots at a private table", async ({
   const inspectBotRange = player1.game
     .locator('button[aria-label$="expected range"]')
     .first();
+  const boardCards = player1.game.locator("phg-board phg-card");
+
+  // Inspect an active bot's preflop expected range, never the learner's seat.
   await expect(async () => {
     const canAct = await checkOrCallOnTurn.isVisible();
-    const canInspect = await inspectBotRange.isVisible();
-    if (canAct && canInspect) return;
+    const preflopReady =
+      canAct &&
+      (await inspectBotRange.isVisible()) &&
+      (await boardCards.count()) === 0;
+    if (preflopReady) return;
     if (canAct) await checkOrCallOnTurn.click();
-    expect(canAct && canInspect).toBe(true);
+    expect(preflopReady).toBe(true);
+  }).toPass({ timeout: 20_000, intervals: [100] });
+  await expect(
+    player1.game.locator(
+      'phg-seat.current-player button[aria-label$="expected range"]',
+    ),
+  ).toHaveCount(0);
+  await inspectActiveBotRange(page, inspectBotRange, {
+    actionPattern: /^\s*Preflop: [^·]*(checked|called|bet|raised)[^·]*$/,
+    expectCombos: false,
+  });
+
+  // Advance to the turn so every bot has acted on preflop and flop, then verify
+  // multi-street actions and the postflop per-suit combo breakdown.
+  await expect(async () => {
+    const canAct = await checkOrCallOnTurn.isVisible();
+    const onTurnOrRiver = (await boardCards.count()) >= 4;
+    if (canAct && onTurnOrRiver) return;
+    if (canAct) await checkOrCallOnTurn.click();
+    expect(canAct && onTurnOrRiver).toBe(true);
   }).toPass({ timeout: 15_000, intervals: [100] });
-  await inspectActiveBotRange(page, inspectBotRange);
+  await inspectActiveBotRange(page, inspectBotRange, {
+    actionPattern: /Preflop: .* · Flop: .*(checked|called|bet|raised)/,
+    expectCombos: true,
+  });
 
   const feedback = player1.actionPanel.locator(".decision-feedback");
   let gradedWhileWaiting = false;
