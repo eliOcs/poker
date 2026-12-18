@@ -1,24 +1,41 @@
+import { BOTS } from "./bot-roster.js";
 import { CHARON } from "./learn-coach.js";
 import { LEARNER } from "./learn-chapter.js";
 import { bigBlinds } from "../shared/big-blinds.js";
 
 /** @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex */
 
+/** @param {number} index */
+const bot = (index) =>
+  /** @type {(typeof BOTS)[number]} */ (BOTS[index]).player;
 const LEARNER_SEAT = /** @type {SeatIndex} */ (0);
-const CHARON_SEAT = /** @type {SeatIndex} */ (1);
+// Opposite the learner, at the top of the table, under the coach's bubble.
+const CHARON_SEAT = /** @type {SeatIndex} */ (3);
+/** @param {number} seat */
+const fold = (seat) => ({
+  kind: /** @type {const} */ ("bot"),
+  seat: /** @type {SeatIndex} */ (seat),
+  action: /** @type {const} */ ("fold"),
+});
 
 /**
- * One heads-up hand, checked down to a river bet: every street and a
- * showdown, with as few betting decisions as a whole hand allows.
+ * One hand at a full six-player table, where everyone but Charon folds and
+ * the two of them check it down to a river bet: every street and a
+ * showdown, with as few betting decisions as a whole hand allows. The
+ * learner is the big blind, so they owe nothing preflop and act first after.
  * @type {import('./learn-chapter.js').ChapterScript}
  */
 export const HOW_A_HAND_WORKS = {
   slug: "how-a-hand-works",
   blinds: { ante: 0, small: 50, big: 100 },
-  button: CHARON_SEAT,
+  button: /** @type {SeatIndex} */ (4),
   seats: [
     { player: LEARNER, stack: 10000, cards: ["9h", "8h"] },
+    { player: bot(0), stack: 10000, cards: ["4c", "2d"] },
+    { player: bot(1), stack: 10000, cards: ["9c", "3s"] },
     { player: CHARON.player, stack: 10000, cards: ["Kc", "Js"] },
+    { player: bot(2), stack: 10000, cards: ["Qd", "5c"] },
+    { player: bot(3), stack: 10000, cards: ["8s", "3h"] },
   ],
   board: ["7h", "2c", "Kh", "6s", "Td"],
   entries: [
@@ -28,17 +45,25 @@ export const HOW_A_HAND_WORKS = {
     },
     {
       kind: "say",
-      line: "You've been dealt two cards face down: your **hole cards**. Only you can see them. I have two of my own.",
+      line: "You've been dealt two cards face down: your **hole cards**. Only you can see them. Everyone else has two of their own.",
       focus: { target: "ownCards" },
     },
     {
       kind: "say",
-      line: "We've both put chips in already: the **blinds**, forced bets that give everyone something to play for. A later chapter covers them.",
+      line: "Dot and you have already put chips in: the **blinds**, forced bets that give everyone something to play for. A later chapter covers them.",
     },
+    {
+      kind: "say",
+      line: "Now each player takes a turn, going **clockwise** around the table: fold, or put in chips to stay in. Watch what the others do.",
+    },
+    fold(1),
+    fold(2),
     { kind: "bot", seat: CHARON_SEAT, action: "call" },
+    fold(4),
+    fold(5),
     {
       kind: "act",
-      line: "I call, matching your blind. Nobody owes anything, so you can **check**: stay in without adding chips. Tap Check.",
+      line: "Everyone folded except me: I **called**, putting in as much as your blind to stay in. You owe nothing more, so you can **check**: stay in without adding chips. Tap Check.",
       focus: { target: "action", action: "check" },
       expect: "check",
       wrong: {
@@ -92,7 +117,7 @@ export const HOW_A_HAND_WORKS = {
     { kind: "bot", seat: CHARON_SEAT, action: "bet", amount: bigBlinds(3) },
     {
       kind: "act",
-      line: "I **bet** 3 BB. To stay in the hand you have to **call**: put in as much as I did. Your straight is strong, so call.",
+      line: "I **bet** 3 BB. To stay in the hand you have to call it, putting in as much as I did. Your straight is strong, so call.",
       focus: { target: "action", action: "call" },
       expect: "call",
       wrong: {

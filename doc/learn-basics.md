@@ -95,8 +95,10 @@ never change while the server runs.
 Charon, the coach, is the learner's opponent. Further opponents are bots
 from the existing roster, with their names and avatars, so the faces a learner
 meets in the basics are the ones waiting in Play vs bots. Each chapter uses as
-few seats as its concept needs (two players for _How a hand works_, six for
-positions).
+few seats as its concept needs. _How a hand works_ uses a full six-player
+table even though it needs only two players in the hand: heads-up, both
+players post a blind and the button acts first before the flop and last
+after it, which makes a first hand harder to follow.
 
 Amounts are shown in big blinds, like the preflop trainer, unless the _Table
 amounts_ setting says otherwise.

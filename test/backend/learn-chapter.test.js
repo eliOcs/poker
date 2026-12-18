@@ -45,15 +45,17 @@ describe("learn chapters", () => {
       isSplit: false,
       playerName: "You",
       handRank: "Straight, 10 high",
-      amount: 800,
+      amount: 850,
     });
   });
 
   it("keeps the opponent's cards and the expected answers from the learner until showdown", () => {
     const step = getStepView(chapter, firstStep("act"));
-    const opponent = step.view.seats[1];
+    const opponent = step.view.seats.find(
+      (seat) => !seat.empty && seat.player.id === "charon",
+    );
 
-    assert.ok(!opponent.empty);
+    assert.ok(opponent && !opponent.empty);
     assert.deepEqual(opponent.cards, ["??", "??"]);
     assert.deepEqual(Object.keys(step).sort(), [
       "chapter",
