@@ -5,6 +5,18 @@ import {
   LearnStrategy,
 } from "./learn.js";
 
+/**
+ * @param {import('http').ServerResponse} res
+ * @param {unknown} body
+ */
+function sendJson(res, body) {
+  res.writeHead(200, {
+    "content-type": "application/json",
+    "cache-control": "no-store",
+  });
+  res.end(JSON.stringify(body));
+}
+
 /** @returns {import('./http-routes.js').Route[]} */
 export function createLearnRoutes() {
   return [
@@ -12,25 +24,17 @@ export function createLearnRoutes() {
       method: "GET",
       path: "/api/learn/scenario",
       handler: ({ res }) => {
-        res.writeHead(200, {
-          "content-type": "application/json",
-          "cache-control": "no-store",
-        });
-        res.end(JSON.stringify(createLearnScenario()));
+        sendJson(res, createLearnScenario());
       },
     },
     {
       method: "POST",
       path: "/api/learn/evaluate",
       handler: async ({ req, res }) => {
-        const result = evaluateLearnStrategy(
-          await parseBody(req, LearnStrategy),
+        sendJson(
+          res,
+          evaluateLearnStrategy(await parseBody(req, LearnStrategy)),
         );
-        res.writeHead(200, {
-          "content-type": "application/json",
-          "cache-control": "no-store",
-        });
-        res.end(JSON.stringify(result));
       },
     },
   ];
