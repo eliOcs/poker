@@ -23,8 +23,16 @@ const step = (kind, phase) =>
     .map((_, index) => catalogStep(index))
     .find((view) => view.kind === kind && view.view.hand.phase === phase);
 
+const focusing = (target) =>
+  catalogStep(
+    chapter.steps.findIndex((entry) => entry.entry.focus?.target === target),
+  );
+
 const states = [
   { name: "line", state: { step: step("say", "preflop") } },
+  { name: "hole-cards", state: { step: focusing("ownCards") } },
+  { name: "board", state: { step: focusing("board") } },
+  { name: "pot", state: { step: focusing("pot") } },
   { name: "action", state: { step: step("act", "river") } },
   {
     name: "correction",

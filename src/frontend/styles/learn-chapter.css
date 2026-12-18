@@ -24,6 +24,8 @@
    * the bubble fits its words and sits just above Charon, at the table's top.
    */
   .learn-coach {
+    position: relative;
+    z-index: 2;
     display: flex;
     align-items: end;
     justify-content: center;
@@ -52,5 +54,55 @@
     flex: 1 0 280px;
     align-self: stretch;
     min-height: 280px;
+  }
+
+  /* Charon's words and the way on stay lit while the rest is dimmed. */
+  :is(phg-action-panel, .table-action-panel) {
+    position: relative;
+    z-index: 1;
+  }
+
+  /*
+   * What Charon talks about gets a yellow border, and a shadow as large as
+   * the page dims everything else. Its container rises above the other
+   * seats, which sit one layer up from the felt.
+   */
+  :scope:is([data-focus="board"], [data-focus="pot"]) phg-board,
+  :scope[data-focus="ownCards"] phg-seat.current-player,
+  phg-seat.learn-focus {
+    z-index: 3;
+  }
+
+  :scope[data-focus="ownCards"] phg-seat.current-player .hole-cards,
+  :scope[data-focus="board"] .community-cards,
+  :scope[data-focus="pot"] :is(.pots, .winner-message),
+  phg-seat.learn-focus::after,
+  [data-focus="fold"] [data-intent="fold"],
+  [data-focus="check"] [data-intent="check"],
+  [data-focus="call"] [data-intent^="call:"],
+  [data-focus="bet"] [data-intent="bet"],
+  [data-focus="raise"] [data-intent="raise"],
+  [data-focus="allIn"] [data-intent^="allIn:"] {
+    position: relative;
+    z-index: 1;
+    outline: 3px solid var(--learn-focus-color, #f6d32d);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+  }
+
+  /* Just the two cards, which sit centered under the whole seat. */
+  :scope[data-focus="ownCards"] phg-seat.current-player .hole-cards {
+    align-self: center;
+    width: fit-content;
+    margin-left: 0;
+    translate: -22px;
+  }
+
+  /* The cards and the panel, under the seat's own content. */
+  phg-seat.learn-focus::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 var(--seat-panel-bottom, 0);
+    z-index: -1;
   }
 }

@@ -105,6 +105,30 @@ describe("Learn chapter", () => {
     );
   });
 
+  it("points at what the coach talks about, until the chapter ends", async () => {
+    replies.push({ ...say, focus: { target: "seat", seat: 3 } });
+    const element = await open();
+    expect(element.dataset.focus).to.equal("seat");
+    expect(element.querySelector("phg-seat.learn-focus").dataset.seat).to.equal(
+      "3",
+    );
+
+    replies.push({
+      correct: true,
+      next: { ...act, focus: { target: "action", action: "check" } },
+    });
+    button(element, "Next").click();
+    await waitUntil(() => element.dataset.focus === "action");
+    expect(element.querySelector("phg-action-panel").dataset.focus).to.equal(
+      "check",
+    );
+    expect(element.querySelector("phg-seat.learn-focus")).to.not.exist;
+
+    element.finished = true;
+    await element.updateComplete;
+    expect(element.dataset.focus).to.be.undefined;
+  });
+
   it("says when the lesson cannot be reached, keeping the learner's place", async () => {
     replies.push(new Response("", { status: 503 }));
     const element = await fixture(

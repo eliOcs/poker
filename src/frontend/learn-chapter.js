@@ -109,6 +109,16 @@ export class LearnChapter extends LitElement {
     else this.step = result.next;
   }
 
+  /** What Charon points at: nothing once the chapter is over. */
+  get coachFocus() {
+    return this.finished ? undefined : this.step?.focus;
+  }
+
+  willUpdate() {
+    if (this.coachFocus) this.dataset.focus = this.coachFocus.target;
+    else delete this.dataset.focus;
+  }
+
   get displayBigBlind() {
     return getDisplayBigBlind(
       this.user?.settings,
@@ -122,6 +132,8 @@ export class LearnChapter extends LitElement {
     const own = /** @type {NonNullable<ReturnType<typeof findOwnSeat>>} */ (
       findOwnSeat(view.seats)
     );
+    const focus = this.coachFocus;
+    const focusSeat = focus?.target === "seat" ? focus.seat : undefined;
     return html`<phg-table-layout>
       <div class="table-surface">
         <phg-board
@@ -137,6 +149,7 @@ export class LearnChapter extends LitElement {
           ${view.seats.map(
             (seat, i) =>
               html`<phg-seat
+                class=${i === focusSeat ? "learn-focus" : ""}
                 data-seat=${i}
                 data-slot=${visualSeat(i, view.seats)}
                 data-table-size=${view.seats.length}
@@ -173,7 +186,9 @@ export class LearnChapter extends LitElement {
     const own = /** @type {NonNullable<ReturnType<typeof findOwnSeat>>} */ (
       findOwnSeat(step.view.seats)
     );
+    const focus = this.coachFocus;
     return html`<phg-action-panel
+      data-focus=${focus?.target === "action" ? focus.action : ""}
       .actions=${own.seat.actions}
       .seatIndex=${own.index}
       .smallBlind=${step.view.blinds.small}
