@@ -8,39 +8,39 @@
     align-items: center;
     height: 100%;
     min-height: 0;
-    padding-top: 32px;
+    padding-top: var(--space-lg);
     overflow: auto;
+  }
+
+  /* Clear the navigation drawer's toggle in the top left corner. */
+  @media (width < 800px) {
+    :scope {
+      padding-top: 48px;
+    }
+  }
+
+  /* Charon sits at the top of the table, so his bubble points down at him. */
+  .learn-coach {
+    position: relative;
+    width: min(480px, calc(100% - 2 * var(--space-md)));
+    min-height: calc(4lh + 18px);
+    margin: 0 0 var(--space-md);
+    font-size: var(--font-sm);
+    line-height: 1.6;
+  }
+
+  .learn-coach strong {
+    color: var(--color-secondary);
+  }
+
+  [role="alert"] {
+    margin: 0;
+    color: var(--color-error);
   }
 
   phg-table-layout {
     flex: 1 0 280px;
     align-self: stretch;
     min-height: 280px;
-  }
-
-  .learn-coach {
-    box-sizing: border-box;
-    display: grid;
-    align-content: start;
-    gap: var(--space-sm);
-    width: min(560px, calc(100vw - 2 * var(--space-md)));
-    min-height: calc(5lh + 2 * var(--space-md));
-    padding: var(--space-md);
-    background: var(--color-bg-medium);
-    border: 2px solid var(--color-bg-dark);
-    font-size: var(--font-sm);
-    line-height: 1.6;
-  }
-
-  .learn-coach p {
-    margin: 0;
-  }
-
-  .learn-coach-name {
-    color: var(--color-primary);
-  }
-
-  .learn-coach p strong {
-    color: var(--color-fg-white);
   }
 }

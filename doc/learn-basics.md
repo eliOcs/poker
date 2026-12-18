@@ -92,10 +92,11 @@ a real game, and an engine change cannot make a lesson teach a wrong rule
 without its tests failing. Snapshots are built once at startup, as chapters
 never change while the server runs.
 
-Opponents are bots from the existing roster, with their names and avatars, so
-the faces a learner meets in the basics are the ones waiting in Play vs bots.
-Each chapter uses as few seats as its concept needs (two players for _How a
-hand works_, six for positions).
+Charon, the coach, is the learner's opponent. Further opponents are bots
+from the existing roster, with their names and avatars, so the faces a learner
+meets in the basics are the ones waiting in Play vs bots. Each chapter uses as
+few seats as its concept needs (two players for _How a hand works_, six for
+positions).
 
 Amounts are shown in big blinds, like the preflop trainer, unless the _Table
 amounts_ setting says otherwise.
@@ -103,9 +104,11 @@ amounts_ setting says otherwise.
 ## The coach
 
 The coach is a character drawn with the avatar system, using a fixed
-configuration defined in code the way the bots' avatars are. It is not a
-seated player: it appears in a speech panel beside the table (below it on
-phones), with its portrait and the current line.
+configuration defined in code the way the bots' avatars are. It sits at the
+table and plays the hand against the learner, so the learner meets it the way
+they will meet every opponent. Its lines appear in a speech bubble like a
+seat's chat bubble, which stays up until the step changes. It sits at the top
+of the table, so the bubble sits above the table and points down at it.
 
 Proposal: **Charon**, named after Pluto's largest moon. It orbits the table
 the way the moon orbits Pluto and keeps the learner company. It looks like a
@@ -156,7 +159,7 @@ Each step is one or more small vertical slices on `learn-basics`, merged to
 master when the path is worth showing:
 
 1. **How a hand works**, end to end: the step engine, the chapter route and
-   page, the coach panel with focus highlighting, server progress with sign-in merge and cleanup, the
+   page, the coach at the table with focus highlighting, server progress with sign-in merge and cleanup, the
    path page with checkmarks, meta tags and sitemap.
 2. Its help article, "How to play Texas Hold'em".
 3. **Hand rankings** (adds _pick_ steps), then its article.

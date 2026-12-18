@@ -8,6 +8,7 @@ import {
 } from "./poker/hand-history/io.js";
 import { getUserAvatarRevision } from "./avatar.js";
 import { getBotAvatar, isBotTableHand } from "./bot-roster.js";
+import { getCoachAvatar } from "./learn-coach.js";
 import { wasDealtIn } from "./poker/hand-history/index.js";
 import { getTournamentNetWinnings } from "./mtt-view.js";
 
@@ -71,13 +72,15 @@ export async function getPlayerProfile(games, playerId, getLiveTournament) {
 }
 
 /**
- * The avatar a player chose, or the one a bot was given.
+ * The avatar a player chose, or the one a bot or the coach was given.
  * @param {string} playerId
  * @returns {import('../shared/avatar.js').AvatarConfiguration|undefined}
  */
 export function findPlayerAvatar(playerId) {
   return (
-    getBotAvatar(playerId) ?? Store.loadUserProfile(playerId)?.settings.avatar
+    getBotAvatar(playerId) ??
+    getCoachAvatar(playerId) ??
+    Store.loadUserProfile(playerId)?.settings.avatar
   );
 }
 

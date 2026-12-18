@@ -43,7 +43,7 @@ function button(root, label) {
 
 /** @param {Element} element */
 function coachLine(element) {
-  return element.querySelector(".learn-coach p")?.textContent.trim();
+  return element.querySelector(".learn-coach")?.textContent.trim();
 }
 
 describe("Learn chapter", () => {
@@ -76,7 +76,9 @@ describe("Learn chapter", () => {
 
   it("walks the learner through the coach's lines and the table's actions", async () => {
     const element = await open();
-    expect(element.querySelector(".learn-coach strong + p strong")).to.exist;
+    expect(element.querySelector(".learn-coach strong")).to.have.text(
+      "hole cards",
+    );
     expect(coachLine(element)).to.equal("These are your hole cards.");
 
     replies.push({ correct: true, next: act });

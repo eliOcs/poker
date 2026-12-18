@@ -15,8 +15,6 @@ import "./action-panel.js";
  * @typedef {import('../backend/game-routes.js').UserResponse} User
  */
 
-const COACH = "Charon";
-
 /**
  * A coach's line marks each new term with **double asterisks**.
  * @param {string} line
@@ -28,8 +26,9 @@ function renderLine(line) {
 }
 
 /**
- * One chapter of the basics: a scripted hand at a real table, where the
- * coach explains each moment and the learner takes the actions it teaches.
+ * One chapter of the basics: a scripted hand at a real table against
+ * Charon, who explains each moment in a speech bubble while the learner
+ * takes the actions he teaches.
  */
 export class LearnChapter extends LitElement {
   static properties = {
@@ -213,12 +212,10 @@ export class LearnChapter extends LitElement {
     const line = this.finished
       ? "Well played! You finished the chapter."
       : (this.correction ?? step.line);
-    return html`${this.renderTable(step.view)}
-      <div class="learn-coach" aria-live="polite">
-        <strong class="learn-coach-name">${COACH}</strong>
-        <p>${renderLine(line)}</p>
-        ${this.renderError()}
-      </div>
+    return html`<p class="learn-coach speech-bubble" aria-live="polite">
+        ${renderLine(line)}
+      </p>
+      ${this.renderTable(step.view)} ${this.renderError()}
       ${this.renderControls(step)}`;
   }
 }
