@@ -1,9 +1,13 @@
-import { parseBody } from "./http-route-utils.js";
+import { parseBody, routeParam } from "./http-route-utils.js";
+import { getStepView } from "./learn-chapter.js";
+import { findChapter } from "./learn-chapters.js";
 import {
   createLearnScenario,
   evaluateLearnStrategy,
   LearnStrategy,
 } from "./learn.js";
+
+const CHAPTER_STEP = /^\/api\/learn\/chapters\/([a-z-]+)\/steps\/(\d+)$/;
 
 /**
  * @param {import('http').ServerResponse} res
@@ -34,6 +38,19 @@ export function createLearnRoutes() {
         sendJson(
           res,
           evaluateLearnStrategy(await parseBody(req, LearnStrategy)),
+        );
+      },
+    },
+    {
+      method: "GET",
+      path: CHAPTER_STEP,
+      handler: ({ res, match }) => {
+        sendJson(
+          res,
+          getStepView(
+            findChapter(routeParam(match, 1)),
+            Number(routeParam(match, 2)),
+          ),
         );
       },
     },

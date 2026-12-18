@@ -218,4 +218,12 @@ describe("http routes", () => {
     assert.equal(typeof scenario.id, "string");
     assert.equal((await graded.json()).grade, "optimal");
   });
+
+  it("serves a chapter's steps", async () => {
+    const step = await (
+      await server.request("/api/learn/chapters/how-a-hand-works/steps/0")
+    ).json();
+
+    assert.equal(step.kind, "say");
+  });
 });
