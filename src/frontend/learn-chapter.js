@@ -212,9 +212,9 @@ export class LearnChapter extends LitElement {
     const line = this.finished
       ? "Well played! You finished the chapter."
       : (this.correction ?? step.line);
-    return html`<p class="learn-coach speech-bubble" aria-live="polite">
-        ${renderLine(line)}
-      </p>
+    return html`<div class="learn-coach" aria-live="polite">
+        <p class="speech-bubble">${renderLine(line)}</p>
+      </div>
       ${this.renderTable(step.view)} ${this.renderError()}
       ${this.renderControls(step)}`;
   }

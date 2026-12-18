@@ -19,14 +19,24 @@
     }
   }
 
-  /* Charon sits at the top of the table, so his bubble points down at him. */
+  /*
+   * Room for the longest line keeps the table still as lines change, while
+   * the bubble fits its words and sits just above Charon, at the table's top.
+   */
   .learn-coach {
-    position: relative;
+    display: flex;
+    align-items: end;
+    justify-content: center;
     width: min(480px, calc(100% - 2 * var(--space-md)));
-    min-height: calc(4lh + 18px);
-    margin: 0 0 var(--space-md);
+    min-height: calc(5lh + 18px);
+    margin-bottom: var(--space-md);
     font-size: var(--font-sm);
     line-height: 1.6;
+  }
+
+  .learn-coach .speech-bubble {
+    position: relative;
+    margin: 0;
   }
 
   .learn-coach strong {
