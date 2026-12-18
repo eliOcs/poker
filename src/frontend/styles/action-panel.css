@@ -51,6 +51,21 @@
     width: 100%;
   }
 
+  /*
+   * On wide screens a button alone on its row is centered and at least as
+   * wide as each of a pair, growing to fit its label, rather than stretched
+   * across the whole panel. Betting rows keep their columns, which line up
+   * with the bet buttons.
+   */
+  @media (width >= 800px) {
+    :is(:scope, .waiting-panel) > .button,
+    .action-row:not(.betting-row) > .button:only-child {
+      place-self: center;
+      width: auto;
+      min-width: calc(50% - var(--space-md) / 2);
+    }
+  }
+
   .betting-row {
     grid-template-columns: repeat(3, minmax(0, 1fr));
     grid-auto-rows: 1fr;
