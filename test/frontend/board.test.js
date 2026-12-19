@@ -177,21 +177,23 @@ describe("phg-board", () => {
   }
 
   describe("winner message", () => {
-    it("displays winner name when winnerMessage is set", async () => {
-      element.game = createMockGameWithWinner({
-        playerName: "player1",
-        handRank: "Full House, Kings over 5s",
-        amount: 20000, // $200 in cents
-      });
-      await element.updateComplete;
+    for (const [playerName, line] of [
+      ["player1", "player1 wins!"],
+      ["You", "You win!"],
+    ]) {
+      it(`announces "${line}"`, async () => {
+        element.game = createMockGameWithWinner({
+          playerName,
+          handRank: "Full House, Kings over 5s",
+          amount: 20000, // $200 in cents
+        });
+        await element.updateComplete;
 
-      const board = element.querySelector("phg-board");
-      await board.updateComplete;
-      const winnerName = board.querySelector(".winner-name");
-      expect(winnerName).to.exist;
-      expect(winnerName.textContent).to.include("player1");
-      expect(winnerName.textContent).to.include("wins");
-    });
+        const board = element.querySelector("phg-board");
+        await board.updateComplete;
+        expect(board.querySelector(".winner-name")).to.have.trimmed.text(line);
+      });
+    }
 
     it("displays hand rank when winner has one", async () => {
       element.game = createMockGameWithWinner({

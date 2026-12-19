@@ -27,6 +27,14 @@ function isHandCleared(before, after) {
   return hadHand && !hasHand && animatesLeaving();
 }
 
+/**
+ * A player without a name of their own is "You", which takes "win".
+ * @param {string} playerName
+ */
+function announceWinner(playerName) {
+  return `${playerName} ${playerName === "You" ? "win" : "wins"}!`;
+}
+
 class Board extends LitElement {
   createRenderRoot() {
     return this;
@@ -139,7 +147,7 @@ class Board extends LitElement {
           ${
             winnerMessage.isSplit
               ? "Split pot!"
-              : `${winnerMessage.playerName} wins!`
+              : announceWinner(winnerMessage.playerName)
           }
         </div>
         ${handRank ? html`<div class="winner-hand">${handRank}</div>` : ""}
