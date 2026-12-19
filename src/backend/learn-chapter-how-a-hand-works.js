@@ -51,6 +51,7 @@ export const HOW_A_HAND_WORKS = {
     {
       kind: "say",
       line: "Dot and you have already put chips in: the **blinds**, forced bets that give everyone something to play for. A later chapter covers them.",
+      focus: { target: "bets" },
     },
     {
       kind: "say",

@@ -31,6 +31,7 @@ const focusing = (target) =>
 const states = [
   { name: "line", state: { step: step("say", "preflop") } },
   { name: "hole-cards", state: { step: focusing("ownCards") } },
+  { name: "bets", state: { step: focusing("bets") } },
   { name: "board", state: { step: focusing("board") } },
   { name: "pot", state: { step: focusing("pot") } },
   { name: "action", state: { step: step("act", "river") } },

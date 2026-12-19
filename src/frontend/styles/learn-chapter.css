@@ -63,9 +63,8 @@
   }
 
   /*
-   * What Charon talks about stands out, cards with the border winning cards
-   * get and anything else with a yellow one, and a shadow as large as the
-   * page dims everything else. Its container rises above the other
+   * What Charon talks about stands out, in the border winning cards get,
+   * and a shadow as large as the page dims everything else. Its container rises above the other
    * seats, which sit one layer up from the felt.
    */
   :scope:is([data-focus="board"], [data-focus="pot"]) phg-board,
@@ -96,9 +95,28 @@
   [data-focus="allIn"] [data-intent^="allIn:"] {
     position: relative;
     z-index: 1;
-    outline: 3px solid var(--learn-focus-color, #f6d32d);
+    outline: 3px solid var(--color-primary);
     outline-offset: 3px;
     box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+  }
+
+  /*
+   * Bets sit in different seats, and each one's shadow would cover the
+   * other: they share one dimming layer instead, under them and over the
+   * rest of the table.
+   */
+  :scope[data-focus="bets"] .table-surface::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    z-index: 2;
+    box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+  }
+
+  :scope[data-focus="bets"] .bet-indicator {
+    z-index: 3;
+    outline: 3px solid var(--color-primary);
+    outline-offset: 3px;
   }
 
   /* Just the two cards, which sit centered under the whole seat. */

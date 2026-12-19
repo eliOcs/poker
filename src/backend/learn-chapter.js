@@ -23,7 +23,7 @@ import { HttpError } from "./http-error.js";
  * @typedef {"check" | "call" | "fold" | "bet" | "raise" | "allIn"} TableActionName
  * @typedef {{ action: "check" | "call" | "fold" | "allIn" } | { action: "bet" | "raise", amount: BigBlinds }} ScriptAction
  *
- * @typedef {{ target: "ownCards" | "board" | "pot" } | { target: "seat", seat: SeatIndex } | { target: "action", action: TableActionName }} Focus
+ * @typedef {{ target: "ownCards" | "board" | "pot" | "bets" } | { target: "seat", seat: SeatIndex } | { target: "action", action: TableActionName }} Focus
  *   What the coach points at while saying its line
  *
  * @typedef {{ kind: "say", line: string, focus?: Focus }} SayEntry
