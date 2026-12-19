@@ -63,9 +63,23 @@ describe("learn chapters", () => {
       "focus",
       "index",
       "kind",
+      "lead",
       "line",
       "view",
     ]);
+  });
+
+  it("lets the learner watch each player act in turn before the coach explains", () => {
+    const step = getStepView(chapter, firstStep("act"));
+    const playing = (/** @type {typeof step.view} */ view) =>
+      view.seats.filter((seat) => !seat.empty && !seat.folded).length;
+
+    assert.deepEqual(
+      [...step.lead, step.view].map(playing),
+      [6, 5, 4, 4, 3, 2],
+      "one fold at a time, then Charon's call",
+    );
+    assert.deepEqual(getStepView(chapter, 0).lead, []);
   });
 
   it("explains a legal action other than the expected one, and refuses an illegal one", () => {

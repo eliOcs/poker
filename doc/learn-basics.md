@@ -56,6 +56,10 @@ line, and one of these kinds:
   wins the pot or the five cards that make the best hand. It is needed from
   chapter 2 on, so it arrives with that chapter.
 
+Other players' actions come between steps. Before a step, the learner watches
+them one at a time, under the coach's last line, so they see what happened
+before the coach explains it.
+
 **The coach points at what it is talking about.** A step can name a focus,
 such as your hole cards, the board, the pot, a seat or an action button. The
 server names the focus by role, and the browser maps it to an element. That

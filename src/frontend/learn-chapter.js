@@ -15,6 +15,9 @@ import "./action-panel.js";
  * @typedef {import('../backend/game-routes.js').UserResponse} User
  */
 
+/** How long each player's turn shows before the next one. */
+const TURN_MS = 900;
+
 /**
  * A coach's line marks each new term with **double asterisks**.
  * @param {string} line
@@ -39,6 +42,7 @@ export class LearnChapter extends LitElement {
     finished: { state: true },
     busy: { state: true },
     error: { state: true },
+    playing: { state: true },
   };
 
   constructor() {
@@ -54,6 +58,13 @@ export class LearnChapter extends LitElement {
     this.finished = false;
     this.busy = false;
     this.error = "";
+    /**
+     * The table as another player is about to act, on the way to the next step.
+     * @type {PlayerView | undefined}
+     */
+    this.playing = undefined;
+    /** @type {ReturnType<typeof setTimeout> | undefined} */
+    this.turnTimer = undefined;
   }
 
   createRenderRoot() {
@@ -63,6 +74,11 @@ export class LearnChapter extends LitElement {
   connectedCallback() {
     super.connectedCallback();
     this.start();
+  }
+
+  disconnectedCallback() {
+    super.disconnectedCallback();
+    clearTimeout(this.turnTimer);
   }
 
   get stepsPath() {
@@ -106,12 +122,27 @@ export class LearnChapter extends LitElement {
     }
     this.correction = undefined;
     if ("finished" in result) this.finished = true;
-    else this.step = result.next;
+    else this.watchTurnsUpTo(result.next);
   }
 
-  /** What Charon points at: nothing once the chapter is over. */
+  /**
+   * Shows the others act one at a time, under the coach's last line, so
+   * the learner sees what happened before it is explained.
+   * @param {StepView} next
+   */
+  watchTurnsUpTo(next) {
+    const turns = [...next.lead];
+    const showNextTurn = () => {
+      this.playing = turns.shift();
+      if (this.playing) this.turnTimer = setTimeout(showNextTurn, TURN_MS);
+      else this.step = next;
+    };
+    showNextTurn();
+  }
+
+  /** What Charon points at: nothing while others act or once it is over. */
   get coachFocus() {
-    return this.finished ? undefined : this.step?.focus;
+    return this.finished || this.playing ? undefined : this.step?.focus;
   }
 
   willUpdate() {
@@ -172,11 +203,11 @@ export class LearnChapter extends LitElement {
         <a class="button button--primary" href="/learn">Back to Learn</a>
       </section>`;
     }
-    if (step.kind === "say") {
+    if (step.kind === "say" || this.playing) {
       return html`<section class="table-action-panel">
         <button
           class="button button--primary"
-          ?disabled=${this.busy}
+          ?disabled=${this.busy || this.playing}
           @click=${() => this.answer({ action: "next" })}
         >
           ${step.index === step.count - 1 ? "Finish" : "Next"}
@@ -230,7 +261,7 @@ export class LearnChapter extends LitElement {
     return html`<div class="learn-coach" aria-live="polite">
         <p class="speech-bubble">${renderLine(line)}</p>
       </div>
-      ${this.renderTable(step.view)} ${this.renderError()}
+      ${this.renderTable(this.playing ?? step.view)} ${this.renderError()}
       ${this.renderControls(step)}`;
   }
 }

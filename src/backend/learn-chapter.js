@@ -12,7 +12,7 @@ import { HttpError } from "./http-error.js";
 /**
  * A chapter is authored as a script of entries played on a real table: the
  * coach's lines, the learner's expected actions, and the bots' actions in
- * between, which the learner sees only through their effect on the table.
+ * between, which the learner watches one at a time before the coach speaks.
  *
  * @typedef {import('./poker/types.js').Cents} Cents
  * @typedef {import('./poker/deck.js').Card} Card
@@ -39,7 +39,7 @@ import { HttpError } from "./http-error.js";
  * @property {Card[]} board - The five community cards, in the order they are dealt
  * @property {(SayEntry | ActEntry | BotEntry)[]} entries
  *
- * @typedef {{ entry: SayEntry, view: PlayerView } | { entry: ActEntry, view: PlayerView, game: Game.Game }} ChapterStep
+ * @typedef {{ entry: SayEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game }} ChapterStep
  *   An act step keeps its table, so answers are checked by the engine itself
  * @typedef {{ slug: string, steps: ChapterStep[] }} Chapter
  *
@@ -50,6 +50,7 @@ import { HttpError } from "./http-error.js";
  * @property {"say" | "act"} kind
  * @property {string} line
  * @property {Focus} [focus]
+ * @property {PlayerView[]} lead - The table as each bot is about to act, since the step before
  * @property {PlayerView} view
  *
  * @typedef {{ correct: false, line: string } | { correct: true, next: StepView } | { correct: true, finished: true }} AnswerResult
@@ -148,14 +149,19 @@ export function buildChapter(script) {
 
   /** @type {ChapterStep[]} */
   const steps = [];
+  /** @type {PlayerView[]} */
+  let lead = [];
   for (const entry of script.entries) {
     if (entry.kind === "say") {
-      steps.push({ entry, view: snapshot(game) });
+      steps.push({ entry, lead, view: snapshot(game) });
+      lead = [];
       continue;
     }
     if (entry.kind === "act") {
-      steps.push({ entry, view: snapshot(game), game: structuredClone(game) });
-    }
+      const view = snapshot(game);
+      steps.push({ entry, lead, view, game: structuredClone(game) });
+      lead = [];
+    } else lead.push(snapshot(game));
     const player =
       entry.kind === "bot"
         ? Seat.occupiedAt(game.seats, entry.seat).player
@@ -197,6 +203,7 @@ export function getStepView(chapter, index) {
     kind,
     line,
     ...(focus ? { focus } : {}),
+    lead: step.lead,
     view: step.view,
   };
 }

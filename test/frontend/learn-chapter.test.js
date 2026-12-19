@@ -1,5 +1,7 @@
 import { fixture, html, expect, waitUntil } from "@open-wc/testing";
 import { OriginalFetch } from "./setup.js";
+import { createFakeClock } from "./fake-clock.js";
+import { rendered } from "./rendered.js";
 import { learnScenario } from "./fixtures/learn.js";
 import "../../src/frontend/learn-chapter.js";
 
@@ -21,6 +23,7 @@ const say = {
   count: 2,
   kind: "say",
   line: "These are your **hole cards**.",
+  lead: [],
   view: view([]),
 };
 const act = {
@@ -28,6 +31,7 @@ const act = {
   count: 3,
   kind: "act",
   line: "Tap Check.",
+  lead: [],
   view: view([{ action: "check" }, { action: "allIn", amount: 9900 }]),
 };
 const last = { ...say, index: 2, count: 3, line: "That's a whole hand." };
@@ -127,6 +131,42 @@ describe("Learn chapter", () => {
     element.finished = true;
     await element.updateComplete;
     expect(element.dataset.focus).to.be.undefined;
+  });
+
+  it("shows each other player's turn before the coach explains it", async () => {
+    const element = await open();
+    const clock = createFakeClock();
+    /** @param {number} totalPot */
+    const table = (totalPot) => ({
+      ...view([]),
+      hand: { phase: "preflop", totalPot, currentBet: 100 },
+    });
+    const pot = () => element.querySelector("phg-board").hand.totalPot;
+
+    try {
+      replies.push({
+        correct: true,
+        next: { ...act, lead: [table(150), table(250)] },
+      });
+      button(element, "Next").click();
+      await rendered(element, () => pot() === 150);
+      const turns = [
+        [pot(), coachLine(element), button(element, "Next").disabled],
+      ];
+      clock.advance(900);
+      await element.updateComplete;
+      turns.push([pot(), coachLine(element), button(element, "Next").disabled]);
+      clock.advance(900);
+      await element.updateComplete;
+
+      expect(turns).to.deep.equal([
+        [150, "These are your hole cards.", true],
+        [250, "These are your hole cards.", true],
+      ]);
+      expect([pot(), coachLine(element)]).to.deep.equal([750, "Tap Check."]);
+    } finally {
+      clock.restore();
+    }
   });
 
   it("says when the lesson cannot be reached, keeping the learner's place", async () => {
