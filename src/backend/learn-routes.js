@@ -1,4 +1,4 @@
-import { parseBody, routeParam } from "./http-route-utils.js";
+import { getOrCreateUser, parseBody, routeParam } from "./http-route-utils.js";
 import { answerStep, getStepView, StepAnswer } from "./learn-chapter.js";
 import { findChapter } from "./learn-chapters.js";
 import {
@@ -6,6 +6,9 @@ import {
   evaluateLearnStrategy,
   LearnStrategy,
 } from "./learn.js";
+import * as Store from "./store.js";
+
+/** @typedef {{ finished: string[] }} LearnProgress The chapters a player finished, by slug */
 
 const CHAPTER_STEP = /^\/api\/learn\/chapters\/([a-z-]+)\/steps\/(\d+)$/;
 
@@ -57,14 +60,34 @@ export function createLearnRoutes() {
     {
       method: "POST",
       path: CHAPTER_STEP,
-      handler: async ({ req, res, match }) => {
+      handler: async ({ req, res, match, users, log }) => {
+        const chapter = findChapter(routeParam(match, 1));
+        const result = answerStep(
+          chapter,
+          Number(routeParam(match, 2)),
+          await parseBody(req, StepAnswer),
+        );
+        if ("finished" in result) {
+          const { id } = getOrCreateUser(req, res, users, log);
+          Store.recordChapterFinished(
+            id,
+            chapter.slug,
+            new Date().toISOString(),
+          );
+        }
+        sendJson(res, result);
+      },
+    },
+    {
+      method: "GET",
+      path: "/api/learn/progress",
+      handler: ({ req, res, users, log }) => {
+        const { id } = getOrCreateUser(req, res, users, log);
         sendJson(
           res,
-          answerStep(
-            findChapter(routeParam(match, 1)),
-            Number(routeParam(match, 2)),
-            await parseBody(req, StepAnswer),
-          ),
+          /** @satisfies {LearnProgress} */ ({
+            finished: Store.listFinishedChapters(id),
+          }),
         );
       },
     },

@@ -76,7 +76,8 @@ Anyone can play without an account. The first request creates a guest user,
 which is persisted, and stores its ID in the `phg` cookie. Signing in uses
 passwordless email links (`sign-in*.js`, sent through AWS SES by `email.js`).
 Completing sign-in merges the guest into the registered account. Hand
-histories, activity rows, live seats and open connections are all rewritten
+histories, activity rows, finished chapters, live seats and open connections
+are all rewritten
 to the registered ID, so nothing played as a guest is lost. The guest's tables that left memory are brought back first, so its seats there
 are checked and moved like any other. One player cannot hold two seats, so
 sign-in is refused while the guest sits
@@ -90,8 +91,8 @@ check and the move of the seats.
 
 Sign-in tokens are short-lived and kept in memory. On a single instance this is
 enough: a restart only invalidates links that have not been used yet. Old
-guests that no recorded hand lists, even as sitting out, are deleted
-periodically.
+guests that no recorded hand lists, even as sitting out, and that finished no
+chapter are deleted periodically.
 
 When an MTT starts, every other registered player gets an email
 (`tournament-start-emails.js`) whose sign-in link leads back to it. An MTT
@@ -108,14 +109,14 @@ Start.
 
 ## Persistence
 
-| Store                    | Holds                                                           | Why                                                                                 |
-| ------------------------ | --------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
-| Memory                   | Live games, tournaments, connections, sign-in tokens            | Single process; play reaches disk only between hands                                |
-| `data/poker.db` (SQLite) | Users (guests and registered), who played at which table or MTT | Accounts and indexed lookups for profiles and history                               |
-| `data/<id>.ohh`          | Every hand at a table, appended as it finishes                  | Open format, append-only, one file per table. This is the system of record for play |
-| `data/<id>.ots`          | Tournament summaries                                            | Open format for results                                                             |
-| `data/<id>.game.json`    | A table's state between hands                                   | Restores live games after a restart; never the record of play                       |
-| `data/<id>.mtt.json`     | An MTT in registration or running, with its tables              | Restores it after a restart, or after eviction in registration                      |
+| Store                    | Holds                                                                              | Why                                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------- |
+| Memory                   | Live games, tournaments, connections, sign-in tokens                               | Single process; play reaches disk only between hands                                |
+| `data/poker.db` (SQLite) | Users (guests and registered), who played at which table or MTT, finished chapters | Accounts and indexed lookups for profiles and history                               |
+| `data/<id>.ohh`          | Every hand at a table, appended as it finishes                                     | Open format, append-only, one file per table. This is the system of record for play |
+| `data/<id>.ots`          | Tournament summaries                                                               | Open format for results                                                             |
+| `data/<id>.game.json`    | A table's state between hands                                                      | Restores live games after a restart; never the record of play                       |
+| `data/<id>.mtt.json`     | An MTT in registration or running, with its tables                                 | Restores it after a restart, or after eviction in registration                      |
 
 `DATA_DIR` sets the directory; production mounts it from a dedicated EBS volume
 (see [infrastructure](../../doc/infrastructure.md)).
@@ -195,10 +196,15 @@ tables.
 
 ## Lessons
 
-`/learn` offers two training modes: `/learn/preflop` (stateless preflop
-scenarios graded against reference charts; see
-[Preflop lessons](../../doc/learn.md)) and `/learn/bots` (Play vs bots,
-below).
+`/learn` offers the basics chapters, such as `/learn/how-a-hand-works`
+(scripted hands with a coach; see [Poker basics](../../doc/learn-basics.md)),
+and two training modes: `/learn/preflop` (stateless preflop scenarios graded
+against reference charts; see [Preflop lessons](../../doc/learn.md)) and
+`/learn/bots` (Play vs bots, below).
+
+Answering a chapter's last step records it as finished for the session's
+player, guests included, so the path can show what is done. The first finish
+is the one kept, also when sign-in merges a guest who finished it too.
 
 ## Bot tables
 

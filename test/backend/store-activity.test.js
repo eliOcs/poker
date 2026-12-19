@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "assert";
 import { rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
 import * as Store from "../../src/backend/store.js";
 import { createTempDataDir, restoreDataDir } from "./temp-data-dir.js";
 
@@ -90,6 +91,40 @@ describe("store activity", function () {
           lastPlayedAt: "2026-01-02T00:00:00.000Z",
         },
       ]);
+    });
+
+    it("keeps the first finish when both players finished a chapter", function () {
+      Store.initialize();
+      Store.recordChapterFinished("guest", "a", "2026-01-01T00:00:00.000Z");
+      Store.recordChapterFinished("guest", "b", "2026-01-03T00:00:00.000Z");
+      Store.recordChapterFinished(
+        "registered",
+        "b",
+        "2026-01-02T00:00:00.000Z",
+      );
+      Store.recordChapterFinished(
+        "registered",
+        "b",
+        "2026-01-04T00:00:00.000Z",
+      );
+
+      Store.migratePlayerData("guest", "registered");
+
+      assert.deepStrictEqual(Store.listFinishedChapters("guest"), []);
+      const database = new DatabaseSync(`${testDataDir}/poker.db`);
+      assert.deepStrictEqual(
+        database
+          .prepare(
+            "SELECT chapter, completed_at FROM learn_progress WHERE player_id = 'registered' ORDER BY chapter",
+          )
+          .all()
+          .map((row) => ({ ...row })),
+        [
+          { chapter: "a", completed_at: "2026-01-01T00:00:00.000Z" },
+          { chapter: "b", completed_at: "2026-01-02T00:00:00.000Z" },
+        ],
+      );
+      database.close();
     });
 
     it("refuses activity rows that are not whole hand numbers", function () {

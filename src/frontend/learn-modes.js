@@ -1,9 +1,13 @@
 import { html, LitElement } from "lit";
 import { ICONS } from "./icons.js";
 
+/** @typedef {import('../backend/learn-routes.js').LearnProgress} LearnProgress */
+
+/** @type {{ href: string, chapter?: string, icon: unknown, title: string, text: string, action: string }[]} */
 const MODES = [
   {
     href: "/learn/how-a-hand-works",
+    chapter: "how-a-hand-works",
     icon: ICONS.play,
     title: "How a hand works",
     text: "New to poker? Play one hand with a coach who explains every step, from your first two cards to the showdown.",
@@ -25,13 +29,69 @@ const MODES = [
   },
 ];
 
-/** The Learn section's start page: one card per training mode. */
+/**
+ * The Learn section's start page: one card per training mode, in the order
+ * to take them, marking the chapters the player finished and the next stage.
+ */
 class LearnModes extends LitElement {
+  static properties = { finished: { state: true } };
+
+  constructor() {
+    super();
+    /** @type {string[] | undefined} Until the server answers, nothing is marked */
+    this.finished = undefined;
+  }
+
   createRenderRoot() {
     return this;
   }
 
+  connectedCallback() {
+    super.connectedCallback();
+    void this.loadProgress();
+  }
+
+  async loadProgress() {
+    const response = await fetch("/api/learn/progress").catch(() =>
+      Response.error(),
+    );
+    if (!response.ok) return;
+    this.finished = /** @type {LearnProgress} */ (
+      await response.json()
+    ).finished;
+  }
+
+  /** @param {(typeof MODES)[number]} mode */
+  isFinished({ chapter }) {
+    return chapter !== undefined && Boolean(this.finished?.includes(chapter));
+  }
+
+  /** @param {(typeof MODES)[number]} mode */
+  renderIcon(mode) {
+    return this.isFinished(mode)
+      ? html`<span class="finished" role="img" aria-label="Finished"
+          >${ICONS.check}</span
+        >`
+      : mode.icon;
+  }
+
+  /**
+   * @param {(typeof MODES)[number]} mode
+   * @param {(typeof MODES)[number] | undefined} next
+   */
+  renderMode(mode, next) {
+    const isNext = mode === next;
+    return html`<article class=${isNext ? "mode next" : "mode"}>
+      <h2>${this.renderIcon(mode)} ${mode.title}</h2>
+      <p>${mode.text}</p>
+      <a class=${isNext ? "button button--primary" : "button"} href=${mode.href}
+        >${mode.action}</a
+      >
+    </article>`;
+  }
+
   render() {
+    const next = this.finished && MODES.find((mode) => !this.isFinished(mode));
     return html`<div class="main">
       <div class="content">
         <section class="panel">
@@ -41,14 +101,7 @@ class LearnModes extends LitElement {
             Start with the basics, then practice. Free, with no account needed.
           </p>
           <div class="modes">
-            ${MODES.map(
-              ({ href, icon, title, text, action }) =>
-                html`<article class="mode">
-                  <h2>${icon} ${title}</h2>
-                  <p>${text}</p>
-                  <a class="button" href=${href}>${action}</a>
-                </article>`,
-            )}
+            ${MODES.map((mode) => this.renderMode(mode, next))}
           </div>
         </section>
       </div>

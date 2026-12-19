@@ -150,8 +150,8 @@ function handleRequest(req, res) {
 }
 
 /**
- * Answers for a player's avatar or a page's preview picture, as the server
- * would, from catalog fixtures.
+ * Answers for a player's avatar or learn progress, or a page's preview
+ * picture, as the server would, from catalog fixtures.
  * @param {http.ServerResponse} res
  * @param {string} pathname
  * @returns {boolean} whether the path was one of those
@@ -169,6 +169,13 @@ function respondWithPlayerData(res, pathname) {
     const avatar = getCatalogAvatar(playerId);
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(avatar));
+    return true;
+  }
+
+  if (pathname === "/api/learn/progress") {
+    // The Learn page shows a finished chapter and, after it, the next stage.
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ finished: ["how-a-hand-works"] }));
     return true;
   }
   return false;

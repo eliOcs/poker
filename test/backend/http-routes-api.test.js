@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { createRoutes } from "../../src/backend/http-routes.js";
+import { findChapter } from "../../src/backend/learn-chapters.js";
 import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
@@ -240,5 +241,23 @@ describe("http routes", () => {
 
     assert.equal(step.kind, "say");
     assert.equal((await answered.json()).next.index, 1);
+  });
+
+  it("counts a chapter finished once its last step is answered", async () => {
+    const { steps } = findChapter("how-a-hand-works");
+    const last = steps.length - 1;
+    const { entry } = /** @type {(typeof steps)[number]} */ (steps[last]);
+    const progress = async () =>
+      (await server.request("/api/learn/progress", { userId: user.id })).json();
+    const before = await progress();
+
+    await server.request(`/api/learn/chapters/how-a-hand-works/steps/${last}`, {
+      method: "POST",
+      userId: user.id,
+      body: { action: entry.kind === "act" ? entry.expect : "next" },
+    });
+
+    assert.deepEqual(before, { finished: [] });
+    assert.deepEqual(await progress(), { finished: ["how-a-hand-works"] });
   });
 });
