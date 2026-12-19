@@ -161,8 +161,9 @@ phg-home .radio-group input[type="radio"]:checked {
 }
 
 /* Headings keep the display font; running text uses the reading font, large
-   enough to read at length, in lines of about 70 characters. Space above a
-   heading is larger than below it, so it sits with the section it opens. */
+   enough to read at length, in lines of about 70 characters (40 on phones).
+   Space above a heading is larger than below it, so it sits with the section
+   it opens. */
 .static-article {
   max-width: 720px;
   padding-bottom: clamp(24px, 6vw, 64px);
@@ -174,12 +175,6 @@ phg-home .radio-group input[type="radio"]:checked {
   font-size: 22px;
   line-height: 1.3;
   color: var(--color-fg-light);
-}
-
-@media (width < 600px) {
-  .static-article :is(p, li) {
-    font-size: 20px;
-  }
 }
 
 .static-article h1 {
@@ -224,7 +219,12 @@ phg-home .radio-group input[type="radio"]:checked {
   margin: 0 0 16px;
 }
 
-.static-article strong {
+/* VT323 has no bold, so emphasis switches to the display font, sized so its
+   capitals match the reading font's. */
+.static-article :is(p, li) strong {
+  font-family: "Press Start 2P", monospace;
+  font-size: 12px;
+  font-weight: normal;
   color: var(--color-fg-white);
 }
 

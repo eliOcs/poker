@@ -64,7 +64,8 @@ rule corrects it. That avoids per-component nudges.
 Press Start 2P is a display font: its wide, heavy letters suit headings and
 controls but tire the eye in long text. Running text in articles (help,
 About, release notes) uses VT323, a slimmer pixel font, at a size and line
-length meant for reading.
+length meant for reading. VT323 has no bold, so bold terms switch back to
+Press Start 2P.
 
 ## Application shell and state
 
