@@ -63,8 +63,9 @@
   }
 
   /*
-   * What Charon talks about gets a yellow border, and a shadow as large as
-   * the page dims everything else. Its container rises above the other
+   * What Charon talks about stands out, cards with the border winning cards
+   * get and anything else with a yellow one, and a shadow as large as the
+   * page dims everything else. Its container rises above the other
    * seats, which sit one layer up from the felt.
    */
   :scope:is([data-focus="board"], [data-focus="pot"]) phg-board,
@@ -74,7 +75,17 @@
   }
 
   :scope[data-focus="ownCards"] phg-seat.current-player .hole-cards,
-  :scope[data-focus="board"] .community-cards,
+  :scope[data-focus="board"] .community-cards {
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+  }
+
+  :scope[data-focus="ownCards"] phg-seat.current-player .card,
+  :scope[data-focus="board"] .community-cards .card {
+    border-color: var(--color-primary);
+  }
+
   :scope[data-focus="pot"] :is(.pots, .winner-message),
   phg-seat.learn-focus::after,
   [data-focus="fold"] [data-intent="fold"],

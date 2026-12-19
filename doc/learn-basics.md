@@ -59,7 +59,8 @@ line, and one of these kinds:
 **The coach points at what it is talking about.** A step can name a focus,
 such as your hole cards, the board, the pot, a seat or an action button. The
 server names the focus by role, and the browser maps it to an element. That
-element gets a yellow border, and the rest of the table dims. The exact look
+element stands out, and the rest of the table dims: cards take the border
+winning cards get at showdown, anything else a yellow one. The exact look
 gets refined in the UI catalog until it fits the current theme.
 
 **Wrong moves are explained, then retried.** In an _act_ or _pick_ step, any
