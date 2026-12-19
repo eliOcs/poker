@@ -9,6 +9,12 @@ export const HELP_PATH = "/help";
 /** @type {HelpArticle[]} */
 export const HELP_ARTICLES = [
   {
+    slug: "how-to-play-texas-holdem",
+    title: "How to play Texas Hold'em: the rules for beginners",
+    description:
+      "The rules of Texas Hold'em step by step: the blinds, your two hole cards, the four betting rounds, the flop, turn and river, the showdown and which hands win.",
+  },
+  {
     slug: "host-a-home-game",
     title: "Host a home poker game online with friends",
     description:

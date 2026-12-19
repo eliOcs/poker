@@ -92,6 +92,7 @@ const routes = {
   "/about": "src/frontend/index.html",
   "/help": "src/frontend/index.html",
   "/help/host-a-home-game": "src/frontend/index.html",
+  "/help/how-to-play-texas-holdem": "src/frontend/index.html",
   "/avatar": "src/frontend/index.html",
   "/learn": "src/frontend/index.html",
   "/learn/how-a-hand-works": "src/frontend/index.html",

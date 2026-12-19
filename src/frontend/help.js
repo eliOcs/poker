@@ -1,6 +1,7 @@
 import { html, LitElement } from "lit";
 import { HELP_ARTICLES, getHelpArticlePath } from "../shared/help-articles.js";
 import { renderHostAHomeGame } from "./help/host-a-home-game.js";
+import { renderHowToPlayTexasHoldem } from "./help/how-to-play-texas-holdem.js";
 
 /**
  * @typedef {import("../shared/help-articles.js").HelpArticle} HelpArticle
@@ -8,6 +9,7 @@ import { renderHostAHomeGame } from "./help/host-a-home-game.js";
 
 /** @type {Record<string, () => import("lit").TemplateResult>} */
 const ARTICLE_CONTENT = {
+  "how-to-play-texas-holdem": renderHowToPlayTexasHoldem,
   "host-a-home-game": renderHostAHomeGame,
 };
 

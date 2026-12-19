@@ -458,6 +458,7 @@ for (const [path, selector] of [
   ["release-notes", "phg-release-notes"],
   ["help", "phg-help h1"],
   ["help/host-a-home-game", "phg-help h1"],
+  ["help/how-to-play-texas-holdem", "phg-help h1"],
 ]) {
   test(path, async ({ page }) => {
     await page.goto(`/${path}`);
