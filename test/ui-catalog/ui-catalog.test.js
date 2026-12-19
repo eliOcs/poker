@@ -464,6 +464,7 @@ for (const [path, selector] of [
     await page.goto(`/${path}`);
 
     await page.locator(selector).waitFor();
+    await page.evaluate(() => document.fonts.ready);
 
     await expect(page).toHaveScreenshot(`${path.replace("/", "-")}.png`, {
       fullPage: true,

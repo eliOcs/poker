@@ -6,6 +6,16 @@
   src: url("./fonts/press-start-2p.woff2") format("woff2");
 }
 
+/* Long text reads easier in a slimmer pixel font. Only its Latin subset is
+   bundled; other characters fall back to the system's monospace font. */
+@font-face {
+  font-family: "VT323";
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url("./fonts/vt323.woff2") format("woff2");
+}
+
 :root {
   --font-xs: 8px;
   --font-sm: 10px;

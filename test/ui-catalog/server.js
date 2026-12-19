@@ -89,6 +89,7 @@ const routes = {
   "/styles/avatar-maker.css": "src/frontend/styles/avatar-maker.css",
   "/styles/avatar.css": "src/frontend/styles/avatar.css",
   "/fonts/press-start-2p.woff2": "src/frontend/fonts/press-start-2p.woff2",
+  "/fonts/vt323.woff2": "src/frontend/fonts/vt323.woff2",
   "/about": "src/frontend/index.html",
   "/help": "src/frontend/index.html",
   "/help/host-a-home-game": "src/frontend/index.html",
