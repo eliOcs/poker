@@ -102,10 +102,6 @@
     vertical-align: top;
   }
 
-  .kicker {
-    opacity: 0.35;
-  }
-
   /* Fit all ten hands without scrolling on short desktop viewports. */
   @media (width >= 800px) {
     ol {

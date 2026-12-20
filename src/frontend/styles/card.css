@@ -171,6 +171,11 @@
     border-color: var(--color-primary);
   }
 
+  /* A card that is not part of the hand it shows. */
+  :scope.kicker {
+    opacity: 0.35;
+  }
+
   /* Larger cards on desktop */
   @media (width >= 800px) {
     :scope {
