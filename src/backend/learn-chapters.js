@@ -1,11 +1,12 @@
 import { buildChapter } from "./learn-chapter.js";
 import { HOW_A_HAND_WORKS } from "./learn-chapter-how-a-hand-works.js";
 import { HAND_RANKINGS } from "./learn-chapter-hand-rankings.js";
+import { BETTING_BASICS } from "./learn-chapter-betting-basics.js";
 import { HttpError } from "./http-error.js";
 
 /** Chapters never change while the server runs, so each is played once. */
 const CHAPTERS = new Map(
-  [HOW_A_HAND_WORKS, HAND_RANKINGS].map((script) => [
+  [HOW_A_HAND_WORKS, HAND_RANKINGS, BETTING_BASICS].map((script) => [
     script.slug,
     buildChapter(script),
   ]),

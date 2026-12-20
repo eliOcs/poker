@@ -22,6 +22,14 @@ const MODES = [
     action: "Learn the rankings",
   },
   {
+    href: "/learn/betting-basics",
+    chapter: "betting-basics",
+    icon: ICONS.dealerButton,
+    title: "Blinds and positions",
+    text: "Who posts the blinds, and who acts first? Play hands with the coach as the button goes round the table.",
+    action: "Take your seat",
+  },
+  {
     href: "/learn/preflop",
     icon: ICONS.learn,
     title: "Preflop trainer",

@@ -4,8 +4,8 @@ import { LEARNER } from "./learn-chapter.js";
 
 /**
  * The table the basics chapters play at: six seats, the learner at the
- * bottom as the big blind, Charon opposite, and four roster bots who fold
- * every hand, so a beginner meets a full table without a crowd in the pot.
+ * bottom, Charon opposite, and four roster bots, so a beginner meets a full
+ * table.
  *
  * @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex
  * @typedef {import('./poker/deck.js').Card} Card
@@ -28,12 +28,17 @@ const STACK = 10000;
  * A hand at the basics table, with the cards each seat is dealt, from the
  * learner's seat around.
  * @param {[Card, Card][]} cards
+ * @param {SeatIndex} [button] - By default the seat that makes the learner
+ *   the big blind
  * @returns {Pick<HandScript, "blinds" | "button" | "seats">}
  */
-export function dealAtBasicsTable(cards) {
+export function dealAtBasicsTable(
+  cards,
+  button = /** @type {SeatIndex} */ (4),
+) {
   return {
     blinds: BLINDS,
-    button: /** @type {SeatIndex} */ (4),
+    button,
     seats: PLAYERS.map((player, index) => ({
       player,
       stack: STACK,

@@ -415,6 +415,19 @@ export const ICONS = {
       d="M3 3h10v4h-2V5H5v10h4v2H3V3Zm6 4h12v14H9V7Zm2 2v10h8V9h-8Zm3 3h2v4h-2v-4Z"
     />
   </svg>`,
+  dealerButton: svg`<svg
+    width="1em"
+    height="1em"
+    fill="currentColor"
+    fill-rule="evenodd"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <path
+      d="M8 2h8v2h2v2h2v2h2v8h-2v2h-2v2h-2v2H8v-2H6v-2H4v-2H2V8h2V6h2V4h2V2Zm0 2v2H6v2H4v8h2v2h2v2h8v-2h2v-2h2V8h-2V6h-2V4H8Zm1 3h4v2h2v6h-2v2H9V7Zm2 2v6h2V9h-2Z"
+    />
+  </svg>`,
   plus: svg`<svg
     width="1em"
     height="1em"

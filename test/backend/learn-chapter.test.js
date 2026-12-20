@@ -97,6 +97,29 @@ describe("learn chapters", () => {
     assert.deepEqual(river?.lead, [], "skips to the river unseen");
   });
 
+  it("plays Blinds and positions as the button goes round: first to act, then the big blind", () => {
+    const views = playThrough(findChapter("betting-basics"));
+    const afterFolding = views.find(
+      ({ view }) => view.button === 3 && view.hand.phase === "flop",
+    );
+
+    assert.deepEqual(
+      [...new Set(views.map(({ view }) => view.button))],
+      [3, 4],
+    );
+    assert.equal(
+      afterFolding?.lead.length,
+      5,
+      "watches the other five act after folding",
+    );
+    assert.deepEqual(views.at(-1)?.view.winnerMessage, {
+      isSplit: false,
+      playerName: "You",
+      handRank: "Flush, K high",
+      amount: 1250,
+    });
+  });
+
   it("asks who wins as the cards turn over, before the pot is awarded", () => {
     const rankings = findChapter("hand-rankings");
     const index = rankings.steps.findIndex(

@@ -19,6 +19,12 @@ export const LEARN_CHAPTERS = [
     description:
       "Learn the poker hand rankings at the table: a coach deals three showdowns to show which hand beats which, how a kicker breaks a tie, and when the pot is split. Free, no signup.",
   },
+  {
+    slug: "betting-basics",
+    title: "Poker blinds, positions and actions: learn by playing",
+    description:
+      "Learn who posts the blinds, how the dealer button moves, who acts first before and after the flop, and when to fold, check, call, bet or raise, at the table with a coach. Free, no signup.",
+  },
 ];
 
 /** @param {LearnChapter} chapter */

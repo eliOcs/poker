@@ -114,7 +114,9 @@ players post a blind and the button acts first before the flop and last
 after it, which makes a first hand harder to follow. _Hand rankings_ is
 about showdowns only, so it seats just the learner and Charon, in the same
 seats with the others left empty; skipping ahead covers Charon's call before
-the flop too.
+the flop too. _Blinds, positions and actions_ is about the whole table, so
+there the bots play too, and each hand moves the button: the learner sits
+first to act, then in the big blind, then on the button.
 
 Amounts are shown in big blinds, like the preflop trainer, unless the _Table
 amounts_ setting says otherwise.
