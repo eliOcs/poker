@@ -219,11 +219,12 @@ phg-home .radio-group input[type="radio"]:checked {
   margin: 0 0 16px;
 }
 
-/* VT323 has no bold, so emphasis switches to the display font, sized so its
-   capitals match the reading font's. */
+/* VT323 has no bold, so emphasis switches to the display font. The display
+   font's letters are all as tall as capitals, so it is sized to the reading
+   font's lowercase, which keeps it from shouting. */
 .static-article :is(p, li) strong {
   font-family: "Press Start 2P", monospace;
-  font-size: 12px;
+  font-size: 10px;
   font-weight: normal;
   color: var(--color-fg-white);
 }
@@ -348,6 +349,12 @@ phg-home .radio-group input[type="radio"]:checked {
   margin-bottom: 16px;
 }
 
+.static-article .help-articles a {
+  font-family: "Press Start 2P", monospace;
+  font-size: var(--font-md);
+  line-height: 1.6;
+}
+
 .static-article .help-articles p {
-  margin-top: var(--space-sm);
+  margin-top: var(--space-md);
 }
