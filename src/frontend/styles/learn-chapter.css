@@ -67,7 +67,8 @@
    * and a shadow as large as the page dims everything else. Its container rises above the other
    * seats, which sit one layer up from the felt.
    */
-  :scope:is([data-focus="board"], [data-focus="pot"]) phg-board,
+  :scope:is([data-focus="board"], [data-focus="pot"], [data-focus="handRank"])
+    phg-board,
   :scope[data-focus="ownCards"] phg-seat.current-player,
   phg-seat.learn-focus {
     z-index: 3;
@@ -86,6 +87,7 @@
   }
 
   :scope[data-focus="pot"] :is(.pots, .winner-message),
+  :scope[data-focus="handRank"] .current-hand-rank,
   phg-seat.learn-focus::after,
   [data-focus="fold"] [data-intent="fold"],
   [data-focus="check"] [data-intent="check"],

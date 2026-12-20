@@ -2,7 +2,9 @@ import { html, LitElement, nothing } from "lit";
 import { getDisplayBigBlind } from "./currency.js";
 import { visualSeat } from "./table-layout.js";
 import { findOwnSeat, findWinningCards } from "./seat-utils.js";
+import { renderModal } from "./modal.js";
 import "./board.js";
+import "./hand-rankings-panel.js";
 import "./card.js";
 import "./seat.js";
 import "./action-panel.js";
@@ -46,6 +48,7 @@ export class LearnChapter extends LitElement {
     error: { state: true },
     playing: { state: true },
     picked: { state: true },
+    showRankings: { state: true },
   };
 
   constructor() {
@@ -70,6 +73,7 @@ export class LearnChapter extends LitElement {
     this.turnTimer = undefined;
     /** @type {Card[]} The cards picked for the best hand so far. */
     this.picked = [];
+    this.showRankings = false;
   }
 
   createRenderRoot() {
@@ -186,6 +190,33 @@ export class LearnChapter extends LitElement {
     } else if (this.picked.length < 5) this.picked = [...this.picked, card];
   }
 
+  /**
+   * Opens the hand rankings from the hand's name under the board, as at a
+   * live table, which is also what a rankings step waits for.
+   */
+  openRankings() {
+    this.showRankings = true;
+    const waiting = this.step?.kind === "rankings" && !this.playing;
+    if (waiting && !this.busy) void this.answer({ action: "openRankings" });
+  }
+
+  /** @param {PlayerView} view */
+  renderRankings(view) {
+    if (!this.showRankings) return "";
+    const own = /** @type {NonNullable<ReturnType<typeof findOwnSeat>>} */ (
+      findOwnSeat(view.seats)
+    );
+    return renderModal(
+      "Hand Rankings",
+      () => {
+        this.showRankings = false;
+      },
+      html`<phg-hand-rankings-panel
+        .handName=${own.seat.handName}
+      ></phg-hand-rankings-panel>`,
+    );
+  }
+
   /** @param {number | "split"} winner */
   pickWinner(winner) {
     if (!this.busy) void this.answer({ action: "pickWinner", winner });
@@ -264,6 +295,9 @@ export class LearnChapter extends LitElement {
           .winningCards=${this.picksCards ? this.picked : findWinningCards(view.seats)}
           .seats=${view.seats}
           .displayBigBlind=${this.displayBigBlind}
+          @show-hand-rankings=${() => {
+            this.openRankings();
+          }}
         ></phg-board>
         <div id="seats" data-table-size=${view.seats.length}>
           ${view.seats.map((_, index) => this.renderSeat(view, index))}
@@ -315,38 +349,35 @@ export class LearnChapter extends LitElement {
     </section>`;
   }
 
+  renderSplitPot() {
+    return html`<section class="table-action-panel">
+      <button
+        class="button"
+        ?disabled=${this.busy}
+        @click=${() => {
+          this.pickWinner("split");
+        }}
+      >
+        Split pot
+      </button>
+    </section>`;
+  }
+
   /** @param {StepView} step */
-  renderControls(step) {
-    if (this.picksCards) return this.renderCardPicker(step);
-    if (this.finished) {
-      return html`<section class="table-action-panel">
-        <a class="button button--primary" href="/learn">Back to Learn</a>
-      </section>`;
-    }
-    if (this.picksWinner) {
-      return html`<section class="table-action-panel">
-        <button
-          class="button"
-          ?disabled=${this.busy}
-          @click=${() => {
-            this.pickWinner("split");
-          }}
-        >
-          Split pot
-        </button>
-      </section>`;
-    }
-    if (step.kind === "say" || this.playing) {
-      return html`<section class="table-action-panel">
-        <button
-          class="button button--primary"
-          ?disabled=${this.busy || this.playing}
-          @click=${() => this.answer({ action: "next" })}
-        >
-          ${step.index === step.count - 1 ? "Finish" : "Next"}
-        </button>
-      </section>`;
-    }
+  renderNext(step) {
+    return html`<section class="table-action-panel">
+      <button
+        class="button button--primary"
+        ?disabled=${this.busy || this.playing}
+        @click=${() => this.answer({ action: "next" })}
+      >
+        ${step.index === step.count - 1 ? "Finish" : "Next"}
+      </button>
+    </section>`;
+  }
+
+  /** @param {StepView} step */
+  renderActionPanel(step) {
     const own = /** @type {NonNullable<ReturnType<typeof findOwnSeat>>} */ (
       findOwnSeat(step.view.seats)
     );
@@ -368,6 +399,21 @@ export class LearnChapter extends LitElement {
         this.answer(event.detail);
       }}
     ></phg-action-panel>`;
+  }
+
+  /** @param {StepView} step */
+  renderControls(step) {
+    if (this.finished) {
+      return html`<section class="table-action-panel">
+        <a class="button button--primary" href="/learn">Back to Learn</a>
+      </section>`;
+    }
+    if (this.picksCards) return this.renderCardPicker(step);
+    if (this.picksWinner) return this.renderSplitPot();
+    if (this.playing || step.kind === "say") return this.renderNext(step);
+    if (step.kind === "act") return this.renderActionPanel(step);
+    // A rankings step moves on from the hand's name under the board.
+    return html`<section class="table-action-panel"></section>`;
   }
 
   renderError() {
@@ -395,7 +441,7 @@ export class LearnChapter extends LitElement {
         <p class="speech-bubble">${renderLine(line)}</p>
       </div>
       ${this.renderTable(this.playing ?? step.view)} ${this.renderError()}
-      ${this.renderControls(step)}`;
+      ${this.renderControls(step)} ${this.renderRankings(step.view)}`;
   }
 }
 

@@ -25,7 +25,7 @@ function expectedAnswer(step) {
   if ("winner" in step) return { action: "pickWinner", winner: step.winner };
   if ("cards" in step)
     return { action: "pickCards", cards: ["Ah", "4h", "Kh", "7h", "2h"] };
-  return { action: "next" };
+  return { action: step.entry.kind === "rankings" ? "openRankings" : "next" };
 }
 
 /**
@@ -160,6 +160,24 @@ describe("learn chapters", () => {
     assert.throws(() => pick(["Ah", "4h", "Kh", "7h"]), { status: 400 });
     assert.throws(() => pick(["Ah", "4h", "Kh", "7h", "Js"]), { status: 400 });
     assert.throws(() => answerStep(rankings, index, { action: "next" }), {
+      status: 400,
+    });
+  });
+
+  it("moves past the rankings step once the learner opens the rankings, not on Next", () => {
+    const rankings = findChapter("hand-rankings");
+    const index = rankings.steps.findIndex(
+      ({ entry }) => entry.kind === "rankings",
+    );
+
+    assert.equal(
+      answerStep(rankings, index, { action: "openRankings" }).correct,
+      true,
+    );
+    assert.throws(() => answerStep(rankings, index, { action: "next" }), {
+      status: 400,
+    });
+    assert.throws(() => answerStep(chapter, 0, { action: "openRankings" }), {
       status: 400,
     });
   });

@@ -26,10 +26,13 @@ import { HttpError } from "./http-error.js";
  * @typedef {"check" | "call" | "fold" | "bet" | "raise" | "allIn"} TableActionName
  * @typedef {{ action: "check" | "call" | "fold" | "allIn" } | { action: "bet" | "raise", amount: BigBlinds }} ScriptAction
  *
- * @typedef {{ target: "ownCards" | "board" | "pot" | "bets" } | { target: "seat", seat: SeatIndex } | { target: "action", action: TableActionName }} Focus
+ * @typedef {{ target: "ownCards" | "board" | "pot" | "bets" | "handRank" } | { target: "seat", seat: SeatIndex } | { target: "action", action: TableActionName }} Focus
  *   What the coach points at while saying its line
  *
  * @typedef {{ kind: "say", line: string, focus?: Focus }} SayEntry
+ * @typedef {{ kind: "rankings", line: string, focus?: Focus }} RankingsEntry
+ *   The learner opens the hand rankings, by tapping their hand's name under
+ *   the board, instead of Next
  * @typedef {{ kind: "act", line: string, focus?: Focus, expect: TableActionName, wrong?: Partial<Record<TableActionName, string>> }} ActEntry
  *   A line in a coach's `line` marks a term with **double asterisks**.
  * @typedef {{ kind: "bot", seat: SeatIndex } & ScriptAction} BotEntry
@@ -48,12 +51,12 @@ import { HttpError } from "./http-error.js";
  * @property {SeatIndex} button
  * @property {{ player: Player, stack: Cents, cards: [Card, Card] }[]} seats
  * @property {Card[]} board - The five community cards, in the order they are dealt
- * @property {(SayEntry | ActEntry | BotEntry | WinnerEntry | BestHandEntry | SkipEntry)[]} entries
+ * @property {(SayEntry | RankingsEntry | ActEntry | BotEntry | WinnerEntry | BestHandEntry | SkipEntry)[]} entries
  *
  * @typedef {{ slug: string, hands: HandScript[] }} ChapterScript
  *   A chapter plays one hand after another, each on a fresh table
  *
- * @typedef {{ entry: SayEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game } | { entry: WinnerEntry, lead: PlayerView[], view: PlayerView, winner: SeatIndex | "split" } | { entry: BestHandEntry, lead: PlayerView[], view: PlayerView, cards: Card[] }} ChapterStep
+ * @typedef {{ entry: SayEntry | RankingsEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game } | { entry: WinnerEntry, lead: PlayerView[], view: PlayerView, winner: SeatIndex | "split" } | { entry: BestHandEntry, lead: PlayerView[], view: PlayerView, cards: Card[] }} ChapterStep
  *   An act step keeps its table, so answers are checked by the engine
  *   itself, a winner step the showdown's result, and a best hand step the
  *   learner's seven cards
@@ -63,7 +66,7 @@ import { HttpError } from "./http-error.js";
  * @property {string} chapter
  * @property {number} index
  * @property {number} count
- * @property {"say" | "act" | "winner" | "bestHand"} kind
+ * @property {"say" | "rankings" | "act" | "winner" | "bestHand"} kind
  * @property {string} line
  * @property {Focus} [focus]
  * @property {PlayerView[]} lead - The table as each bot is about to act, since the step before
@@ -80,7 +83,7 @@ const NOT_THIS_TIME =
 
 /** What a learner sends to move past a step. */
 export const StepAnswer = z.discriminatedUnion("action", [
-  z.object({ action: z.literal("next") }),
+  z.object({ action: z.literal(["next", "openRankings"]) }),
   z.object({ action: z.literal(["check", "call", "fold", "allIn"]) }),
   z.object({ action: z.literal(["bet", "raise"]), amount: z.int().min(0) }),
   z.object({
@@ -265,6 +268,26 @@ export function buildChapter(script) {
 }
 
 /**
+ * A step where the table waits for the learner: a line, the rankings, or a
+ * pick.
+ * @param {SayEntry | RankingsEntry | BestHandEntry | WinnerEntry} entry
+ * @param {PlayerView[]} lead
+ * @param {Game.Game} game
+ * @param {PlayerView | undefined} revealed - The last showdown's cards turning over
+ * @returns {ChapterStep}
+ */
+function pause(entry, lead, game, revealed) {
+  if (entry.kind === "bestHand") {
+    return { entry, lead, view: snapshot(game), cards: learnerCards(game) };
+  }
+  if (entry.kind === "winner") {
+    if (!revealed) throw new Error("A winner step follows a showdown");
+    return { entry, lead, view: revealed, winner: findWinner(game) };
+  }
+  return { entry, lead, view: snapshot(game) };
+}
+
+/**
  * @param {HandScript} script
  * @returns {ChapterStep[]}
  */
@@ -282,15 +305,9 @@ function playHand(script) {
     lead = [];
   };
   for (const entry of script.entries) {
-    if (entry.kind === "say") stop({ entry, lead, view: snapshot(game) });
-    else if (entry.kind === "bestHand") {
-      stop({ entry, lead, view: snapshot(game), cards: learnerCards(game) });
-    } else if (entry.kind === "winner") {
-      if (!revealed) throw new Error("A winner step follows a showdown");
-      stop({ entry, lead, view: revealed, winner: findWinner(game) });
-    } else if (entry.kind === "skip") {
+    if (entry.kind === "skip") {
       revealed = skipTo(game, entry.to, script.board) ?? revealed;
-    } else {
+    } else if (entry.kind === "act" || entry.kind === "bot") {
       if (entry.kind === "act") {
         stop({
           entry,
@@ -300,7 +317,7 @@ function playHand(script) {
         });
       } else lead.push(snapshot(game));
       revealed = play(game, entry, script.board) ?? revealed;
-    }
+    } else stop(pause(entry, lead, game, revealed));
   }
   HandHistory.clearRecorder(game.id);
   return steps;
@@ -421,7 +438,15 @@ function assertShowsDown(view, index) {
 }
 
 /**
- * Moves past a step: a coach's line on _Next_, an action at the table, which
+ * @param {SayEntry | RankingsEntry} entry
+ * @returns {StepAnswerType["action"]} what moves past a step that asks nothing
+ */
+function moveOn(entry) {
+  return entry.kind === "rankings" ? "openRankings" : "next";
+}
+
+/**
+ * Moves past a step: a coach's line on _Next_, the hand rankings opened, an action at the table, which
  * must be the one the step teaches, the winner of a showdown, or the five
  * cards of the learner's best hand.
  * @param {Chapter} chapter
@@ -436,7 +461,8 @@ export function answerStep(chapter, index, answer) {
   if ("game" in step) correction = checkAction(step, answer);
   else if ("winner" in step) correction = checkWinner(step, answer);
   else if ("cards" in step) correction = checkBestHand(step, answer);
-  else if (answer.action !== "next") throw wrongKindOfAnswer(answer);
+  else if (answer.action !== moveOn(step.entry))
+    throw wrongKindOfAnswer(answer);
   if (correction) return { correct: false, line: correction };
   return index + 1 < chapter.steps.length
     ? { correct: true, next: getStepView(chapter, index + 1) }

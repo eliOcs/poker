@@ -52,9 +52,18 @@ line, and one of these kinds:
 - **act**: the learner must take a table action (for example "call", or
   "raise to at least 4 BB"). The action panel offers every legal action, not
   only the expected one.
-- **pick**: the learner taps something on the table, such as the seat that
-  wins the pot or the five cards that make the best hand. It is needed from
-  chapter 2 on, so it arrives with that chapter.
+- **pick**: the learner picks the seat that wins a showdown, or _Split pot_,
+  as the cards turn over and before the pot is awarded; or the five of their
+  seven cards that make their best hand. The engine decides what is right:
+  the showdown's winner, or any five as good as the best hand. Cards are
+  picked from a row of toggle buttons under the table, which light the
+  picks up on the table too, because cards on the table cannot take
+  keyboard focus.
+- **rankings**: the learner opens the hand rankings by tapping their hand's
+  name under the board, where they can look them up at any table.
+
+A script can also skip ahead: everyone still in checks, unseen, to a street
+or the showdown, for a hand that is only about its showdown.
 
 Other players' actions come between steps. Before a step, the learner watches
 them one at a time, under the coach's last line, so they see what happened

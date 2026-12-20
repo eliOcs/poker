@@ -57,8 +57,13 @@ export const HAND_RANKINGS = {
           },
         },
         {
+          kind: "rankings",
+          line: "Under the board I name your best hand so far: **ace high**, as nothing pairs your cards. Tap it to see all ten kinds of hand, best at the top.",
+          focus: { target: "handRank" },
+        },
+        {
           kind: "say",
-          line: "Nothing pairs your cards yet, so your hand is your highest card: **ace high**, the weakest kind of hand. But look: three hearts already.",
+          line: "Ace high is the weakest kind of hand. But look: three hearts already.",
           focus: { target: "board" },
         },
         { kind: "skip", to: "river" },

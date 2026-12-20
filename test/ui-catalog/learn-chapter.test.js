@@ -46,6 +46,25 @@ const states = [
   { name: "showdown", state: { step: step("say", "waiting") } },
   { name: "finished", state: { step: step("say", "waiting"), finished: true } },
   {
+    name: "hand-rank",
+    state: {
+      step: catalogStep(
+        handRankings.steps.findIndex(({ entry }) => entry.kind === "rankings"),
+        handRankings,
+      ),
+    },
+  },
+  {
+    name: "rankings-open",
+    state: {
+      step: catalogStep(
+        handRankings.steps.findIndex(({ entry }) => entry.kind === "rankings"),
+        handRankings,
+      ),
+      showRankings: true,
+    },
+  },
+  {
     name: "best-hand",
     state: {
       step: catalogStep(

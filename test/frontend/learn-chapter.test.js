@@ -208,6 +208,43 @@ describe("Learn chapter", () => {
     expect(element.querySelector(".pick-cards")).to.not.exist;
   });
 
+  it("opens the hand rankings from the hand's name, which answers a rankings step", async () => {
+    const ranked = {
+      ...view([]),
+      seats: view([]).seats.map((seat) =>
+        seat.isCurrentPlayer
+          ? { ...seat, handRank: "Pair of As", handName: "pair" }
+          : seat,
+      ),
+    };
+    replies.push({ ...say, kind: "rankings", line: "Tap it.", view: ranked });
+    const element = await open();
+    const panel = () => element.querySelector("phg-hand-rankings-panel");
+    const nextButton = button(element, "Next");
+
+    replies.push({ correct: true, next: { ...say, index: 1, view: ranked } });
+    /** @type {HTMLElement} */ (
+      element.querySelector(".current-hand-rank")
+    ).click();
+    await waitUntil(
+      () => coachLine(element) === "These are your hole cards.",
+      "moves on",
+    );
+    const opened = panel()?.handName;
+    element.querySelector("phg-modal").dispatchEvent(new Event("close"));
+    await element.updateComplete;
+    const closed = panel();
+    /** @type {HTMLElement} */ (
+      element.querySelector(".current-hand-rank")
+    ).click();
+    await element.updateComplete;
+
+    expect(nextButton).to.equal(undefined);
+    expect([opened, closed]).to.deep.equal(["pair", null]);
+    expect(panel()).to.exist;
+    expect(answers).to.deep.equal([{ action: "openRankings" }]);
+  });
+
   it("shows each other player's turn before the coach explains it", async () => {
     const element = await open();
     const clock = createFakeClock();
