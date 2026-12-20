@@ -144,7 +144,7 @@ describe("Learn chapter", () => {
     const element = await open();
     const choices = () =>
       /** @type {HTMLButtonElement[]} */ ([
-        ...element.querySelectorAll(".pick-winner button"),
+        ...element.querySelectorAll(".pick-player button"),
       ]);
     const labels = choices().map((choice) => choice.textContent.trim());
 
@@ -165,7 +165,22 @@ describe("Learn chapter", () => {
       { action: "pickWinner", winner: "split" },
       { action: "pickWinner", winner: 4 },
     ]);
-    expect(element.querySelector(".pick-winner")).to.not.exist;
+    expect(element.querySelector(".pick-player")).to.not.exist;
+  });
+
+  it("asks whose turn it is with a button for each player still in, and no split pot", async () => {
+    replies.push({ ...say, kind: "nextToAct", line: "Whose turn?" });
+    const element = await open();
+    const choices = /** @type {HTMLButtonElement[]} */ ([
+      ...element.querySelectorAll(".pick-player button"),
+    ]);
+
+    replies.push({ correct: true, next: last });
+    choices[1]?.click();
+    await waitUntil(() => button(element, "Finish"), "moves on");
+
+    expect(choices).to.have.length(2);
+    expect(answers).to.deep.equal([{ action: "pickPlayer", seat: 5 }]);
   });
 
   it("picks five of the learner's seven cards, lighting them up on the table", async () => {

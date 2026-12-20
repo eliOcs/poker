@@ -155,7 +155,7 @@
   }
 
   /* Who won: one choice per player and one for a tie, side by side. */
-  .pick-winner {
+  .pick-player {
     flex-flow: row wrap;
     place-content: flex-end center;
     gap: var(--space-sm);

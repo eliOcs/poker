@@ -83,6 +83,12 @@ export const BETTING_BASICS = {
           line: "Next hand. The button moved one seat clockwise to Chip, and the blinds moved with it: Dot is the small blind, and you're the big blind.",
           focus: { target: "bets" },
         },
+        {
+          kind: "nextToAct",
+          line: "Before the flop, the player to the big blind's left acts first. Who is it this time?",
+          wrong:
+            "You're the big blind now, so count one seat clockwise from you.",
+        },
         fold(1),
         fold(2),
         {
@@ -95,7 +101,7 @@ export const BETTING_BASICS = {
         fold(5),
         {
           kind: "act",
-          line: "I raised to 3 BB and everyone else folded. To stay in, you must put in 2 BB more. Your 10 and 9 of hearts are worth it: **call**.",
+          line: "Right, Ada. Then I raised to 3 BB, and everyone else folded. To stay in, you must put in 2 BB more. Your 10 and 9 of hearts are worth it: **call**.",
           focus: { target: "action", action: "call" },
           expect: "call",
           wrong: {
@@ -180,11 +186,17 @@ export const BETTING_BASICS = {
         fold(1),
         { kind: "bot", seat: BIT_SEAT, action: "call" },
         { kind: "bot", seat: CHARON_SEAT, action: "call" },
+        {
+          kind: "nextToAct",
+          line: "Ada folded, and Bit and I called. Three of us see the flop: who acts first now?",
+          wrong:
+            "After the flop, count clockwise from the button, your seat. Ada folded, so it's the next player still in.",
+        },
         { kind: "bot", seat: BIT_SEAT, action: "check" },
         { kind: "bot", seat: CHARON_SEAT, action: "check" },
         {
           kind: "act",
-          line: "Bit and I checked, and you saw both before you decide: that's position. Your king makes a pair with the best kicker, so **bet** half the pot: tap 1/2, then Bet.",
+          line: "Right, Bit. We both checked, and you saw that before deciding: that's position. Your king makes a pair with the best kicker, so **bet** half the pot: tap 1/2, then Bet.",
           focus: { target: "action", action: "bet" },
           expect: "bet",
           amount: bigBlinds(4),

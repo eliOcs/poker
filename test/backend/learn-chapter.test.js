@@ -32,6 +32,7 @@ function expectedAnswer(step) {
       : { action: entry.expect };
   }
   if ("winner" in step) return { action: "pickWinner", winner: step.winner };
+  if ("acting" in step) return { action: "pickPlayer", seat: step.acting };
   if ("cards" in step)
     return { action: "pickCards", cards: ["Ah", "4h", "Kh", "7h", "2h"] };
   return { action: step.entry.kind === "rankings" ? "openRankings" : "next" };
@@ -223,16 +224,26 @@ describe("learn chapters", () => {
     });
   });
 
-  it("refuses a script that asks who wins before any showdown", () => {
-    const [hand] = HOW_A_HAND_WORKS.hands;
-    const early = {
-      .../** @type {NonNullable<typeof hand>} */ (hand),
-      entries: [{ kind: "winner", line: "Who wins?", wrong: "No." }],
-    };
+  it("refuses a script that asks who wins before any showdown, or whose turn it is after the hand", () => {
+    const hand =
+      /** @type {NonNullable<(typeof HOW_A_HAND_WORKS.hands)[0]>} */ (
+        HOW_A_HAND_WORKS.hands[0]
+      );
+    /** @param {typeof hand.entries} entries */
+    const build = (entries) =>
+      buildChapter({ slug: "wrong", hands: [{ ...hand, entries }] });
 
     assert.throws(
-      () => buildChapter({ slug: "early", hands: [early] }),
+      () => build([{ kind: "winner", line: "Who wins?", wrong: "No." }]),
       /follows a showdown/,
+    );
+    assert.throws(
+      () =>
+        build([
+          { kind: "skip", to: "showdown" },
+          { kind: "nextToAct", line: "Whose turn?", wrong: "No." },
+        ]),
+      /waits for a turn/,
     );
   });
 
@@ -279,6 +290,39 @@ describe("learn chapters", () => {
     assert.throws(() => answerStep(chapter, index, { action: "call" }), {
       status: 400,
     });
+  });
+
+  it("asks whose turn it is on a table that does not show it, and explains a wrong pick", () => {
+    const basics = findChapter("betting-basics");
+    const index = basics.steps.findLastIndex(
+      ({ entry }) => entry.kind === "nextToAct",
+    );
+    const { view } = getStepView(basics, index);
+
+    assert.equal(view.hand.actingSeat, undefined);
+    assert.deepEqual(
+      view.seats.filter((seat) => !seat.empty && seat.isActing),
+      [],
+    );
+    assert.deepEqual(
+      answerStep(basics, index, { action: "pickPlayer", seat: 3 }),
+      {
+        correct: false,
+        line: "After the flop, count clockwise from the button, your seat. Ada folded, so it's the next player still in.",
+      },
+    );
+    assert.throws(
+      () => answerStep(basics, index, { action: "pickPlayer", seat: 1 }),
+      { status: 400 },
+      "Ada folded",
+    );
+    assert.throws(() => answerStep(basics, index, { action: "next" }), {
+      status: 400,
+    });
+    assert.equal(
+      answerStep(basics, index, { action: "pickPlayer", seat: 2 }).correct,
+      true,
+    );
   });
 
   it("explains another amount than the bet or raise the coach names", () => {

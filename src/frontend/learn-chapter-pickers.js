@@ -3,7 +3,7 @@ import "./card.js";
 
 /**
  * The controls a chapter shows when Charon asks the learner to pick: the
- * cards of their best hand, or the winner of a showdown.
+ * cards of their best hand, the winner of a showdown, or whose turn it is.
  * @typedef {import('../backend/poker/player-view.js').PlayerView} PlayerView
  * @typedef {import('../backend/poker/deck.js').Card} Card
  */
@@ -49,32 +49,34 @@ export function renderCardPicker({ cards, picked, busy, onToggle, onConfirm }) {
 }
 
 /**
- * A button for each player with a hand to compare, and one for a tie.
+ * A button for each player still in the hand, and for a showdown's winner,
+ * one for a tie.
  * @param {{
  *   seats: PlayerView["seats"],
  *   busy: boolean,
- *   onPick: (winner: number | "split") => void,
+ *   split: boolean,
+ *   onPick: (pick: number | "split") => void,
  * }} picker
  */
-export function renderWinnerPicker({ seats, busy, onPick }) {
+export function renderPlayerPicker({ seats, busy, split, onPick }) {
   const players = seats.flatMap((seat, index) =>
     seat.empty || seat.folded
       ? []
       : [{ index, name: seat.player.name ?? `Seat ${index + 1}` }],
   );
-  /** @param {number | "split"} winner @param {string} label */
-  const pick = (winner, label) =>
+  /** @param {number | "split"} pick @param {string} label */
+  const button = (pick, label) =>
     html`<button
       class="button"
       ?disabled=${busy}
       @click=${() => {
-        onPick(winner);
+        onPick(pick);
       }}
     >
       ${label}
     </button>`;
-  return html`<section class="table-action-panel pick-winner">
-    ${players.map(({ index, name }) => pick(index, name))}
-    ${pick("split", "Split pot")}
+  return html`<section class="table-action-panel pick-player">
+    ${players.map(({ index, name }) => button(index, name))}
+    ${split ? button("split", "Split pot") : ""}
   </section>`;
 }

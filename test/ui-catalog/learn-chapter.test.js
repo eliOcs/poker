@@ -9,6 +9,7 @@ test.describe.configure({ mode: "parallel" });
 // The chapter's content is covered by test/backend/learn-chapter.test.js.
 const chapter = findChapter("how-a-hand-works");
 const handRankings = findChapter("hand-rankings");
+const bettingBasics = findChapter("betting-basics");
 /** The catalog serves its own avatars, under its own revision. */
 function catalogStep(index, from = chapter) {
   const step = structuredClone(getStepView(from, index));
@@ -80,6 +81,17 @@ const states = [
       step: catalogStep(
         handRankings.steps.findIndex(({ entry }) => entry.kind === "winner"),
         handRankings,
+      ),
+    },
+  },
+  {
+    name: "next-to-act",
+    state: {
+      step: catalogStep(
+        bettingBasics.steps.findLastIndex(
+          ({ entry }) => entry.kind === "nextToAct",
+        ),
+        bettingBasics,
       ),
     },
   },

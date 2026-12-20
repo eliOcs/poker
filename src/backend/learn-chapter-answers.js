@@ -24,7 +24,7 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  * @property {string} chapter
  * @property {number} index
  * @property {number} count
- * @property {"say" | "rankings" | "act" | "winner" | "bestHand"} kind
+ * @property {"say" | "rankings" | "act" | "winner" | "nextToAct" | "bestHand"} kind
  * @property {string} line
  * @property {Focus} [focus]
  * @property {PlayerView[]} lead - The table as each bot is about to act, since the step before
@@ -46,6 +46,7 @@ export const StepAnswer = z.discriminatedUnion("action", [
     winner: z.union([z.int().min(0), z.literal("split")]),
   }),
   z.object({ action: z.literal("pickCards"), cards: z.array(CardSchema) }),
+  z.object({ action: z.literal("pickPlayer"), seat: z.int().min(0) }),
 ]);
 
 /** @type {ReadonlySet<StepAnswerType["action"]>} */
@@ -155,7 +156,7 @@ function checkWinner(step, answer) {
   if (answer.action !== "pickWinner") throw wrongKindOfAnswer(answer);
   const { winner } = answer;
   if (winner === step.winner) return;
-  if (winner !== "split") assertShowsDown(step.view, winner);
+  if (winner !== "split") assertInHand(step.view, winner);
   return step.entry.wrong;
 }
 
@@ -179,14 +180,26 @@ function checkBestHand(step, answer) {
 }
 
 /**
- * Refuses a seat without a hand to compare: empty, or folded.
+ * @param {Extract<ChapterStep, { acting: unknown }>} step
+ * @param {StepAnswerType} answer
+ * @returns {string | undefined} the coach's correction, for a wrong pick
+ */
+function checkNextToAct(step, answer) {
+  if (answer.action !== "pickPlayer") throw wrongKindOfAnswer(answer);
+  if (answer.seat === step.acting) return;
+  assertInHand(step.view, answer.seat);
+  return step.entry.wrong;
+}
+
+/**
+ * Refuses a seat without a hand: empty, or folded.
  * @param {PlayerView} view
  * @param {number} index
  */
-function assertShowsDown(view, index) {
+function assertInHand(view, index) {
   const seat = view.seats[index];
   if (!seat || seat.empty || seat.folded) {
-    throw new HttpError(400, "That seat has no hand at the showdown");
+    throw new HttpError(400, "That seat has no hand");
   }
 }
 
@@ -199,9 +212,10 @@ function moveOn(entry) {
 }
 
 /**
- * Moves past a step: a coach's line on _Next_, the hand rankings opened, an action at the table, which
- * must be the one the step teaches, the winner of a showdown, or the five
- * cards of the learner's best hand.
+ * Moves past a step: a coach's line on _Next_, the hand rankings opened, an
+ * action at the table, which must be the one the step teaches, the winner of
+ * a showdown, the player whose turn it is, or the five cards of the learner's
+ * best hand.
  * @param {Chapter} chapter
  * @param {number} index
  * @param {StepAnswerType} answer
@@ -214,6 +228,7 @@ export function answerStep(chapter, index, answer) {
   if ("game" in step) correction = checkAction(step, answer);
   else if ("winner" in step) correction = checkWinner(step, answer);
   else if ("cards" in step) correction = checkBestHand(step, answer);
+  else if ("acting" in step) correction = checkNextToAct(step, answer);
   else if (answer.action !== moveOn(step.entry))
     throw wrongKindOfAnswer(answer);
   if (correction) return { correct: false, line: correction };

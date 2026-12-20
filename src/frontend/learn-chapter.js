@@ -5,7 +5,7 @@ import { findOwnSeat, findWinningCards } from "./seat-utils.js";
 import { renderModal } from "./modal.js";
 import {
   renderCardPicker,
-  renderWinnerPicker,
+  renderPlayerPicker,
 } from "./learn-chapter-pickers.js";
 import "./board.js";
 import "./hand-rankings-panel.js";
@@ -173,9 +173,11 @@ export class LearnChapter extends LitElement {
     );
   }
 
-  /** Whether Charon is waiting to hear who wins the showdown. */
-  get picksWinner() {
-    return this.step?.kind === "winner" && !this.playing && !this.finished;
+  /** Whether Charon is waiting to hear who wins the showdown, or whose turn it is. */
+  get picksPlayer() {
+    const kind = this.step?.kind;
+    const asks = kind === "winner" || kind === "nextToAct";
+    return asks && !this.playing && !this.finished;
   }
 
   /** Whether Charon is waiting for the five cards of the learner's best hand. */
@@ -220,9 +222,14 @@ export class LearnChapter extends LitElement {
     );
   }
 
-  /** @param {number | "split"} winner */
-  pickWinner(winner) {
-    if (!this.busy) void this.answer({ action: "pickWinner", winner });
+  /** @param {number | "split"} pick - A seat, or a split pot at a showdown */
+  pickPlayer(pick) {
+    if (this.busy) return;
+    void this.answer(
+      /** @type {StepView} */ (this.step).kind === "winner"
+        ? { action: "pickWinner", winner: pick }
+        : { action: "pickPlayer", seat: /** @type {number} */ (pick) },
+    );
   }
 
   /** @param {number} index */
@@ -350,12 +357,13 @@ export class LearnChapter extends LitElement {
       </section>`;
     }
     if (this.picksCards) return this.renderCardPicker(step);
-    if (this.picksWinner) {
-      return renderWinnerPicker({
+    if (this.picksPlayer) {
+      return renderPlayerPicker({
         seats: step.view.seats,
         busy: this.busy,
-        onPick: (winner) => {
-          this.pickWinner(winner);
+        split: step.kind === "winner",
+        onPick: (pick) => {
+          this.pickPlayer(pick);
         },
       });
     }
