@@ -11,9 +11,9 @@ import "./action-panel.js";
 
 /**
  * @typedef {import('../shared/learn-chapters.js').LearnChapter} Chapter
- * @typedef {import('../backend/learn-chapter.js').StepView} StepView
- * @typedef {import('../backend/learn-chapter.js').AnswerResult} AnswerResult
- * @typedef {import('../backend/learn-chapter.js').StepAnswerType} StepAnswer
+ * @typedef {import('../backend/learn-chapter-answers.js').StepView} StepView
+ * @typedef {import('../backend/learn-chapter-answers.js').AnswerResult} AnswerResult
+ * @typedef {import('../backend/learn-chapter-answers.js').StepAnswerType} StepAnswer
  * @typedef {import('../backend/poker/player-view.js').PlayerView} PlayerView
  * @typedef {import('../backend/poker/deck.js').Card} Card
  * @typedef {import('../backend/game-routes.js').UserResponse} User

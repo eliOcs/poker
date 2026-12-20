@@ -1,6 +1,6 @@
 import { test, expect } from "@playwright/test";
 import { findChapter } from "../../src/backend/learn-chapters.js";
-import { getStepView } from "../../src/backend/learn-chapter.js";
+import { getStepView } from "../../src/backend/learn-chapter-answers.js";
 import { waitForAnimations, waitForAvatars } from "./visual-assets.js";
 import { getCatalogAvatar } from "./avatar-fixtures.js";
 

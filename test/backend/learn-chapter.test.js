@@ -1,10 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { buildChapter } from "../../src/backend/learn-chapter.js";
 import {
   answerStep,
-  buildChapter,
   getStepView,
-} from "../../src/backend/learn-chapter.js";
+} from "../../src/backend/learn-chapter-answers.js";
 import { findChapter } from "../../src/backend/learn-chapters.js";
 import { HOW_A_HAND_WORKS } from "../../src/backend/learn-chapter-how-a-hand-works.js";
 
@@ -18,7 +18,7 @@ function firstStep(kind) {
 /**
  * @typedef {import("../../src/backend/learn-chapter.js").Chapter} Chapter
  * @param {Chapter["steps"][number]} step
- * @returns {import("../../src/backend/learn-chapter.js").StepAnswerType}
+ * @returns {import("../../src/backend/learn-chapter-answers.js").StepAnswerType}
  */
 function expectedAnswer(step) {
   if ("game" in step) return { action: step.entry.expect };

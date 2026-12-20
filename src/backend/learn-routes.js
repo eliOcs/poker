@@ -1,5 +1,9 @@
 import { getOrCreateUser, parseBody, routeParam } from "./http-route-utils.js";
-import { answerStep, getStepView, StepAnswer } from "./learn-chapter.js";
+import {
+  answerStep,
+  getStepView,
+  StepAnswer,
+} from "./learn-chapter-answers.js";
 import { findChapter } from "./learn-chapters.js";
 import {
   createLearnScenario,
