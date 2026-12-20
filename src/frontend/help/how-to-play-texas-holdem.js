@@ -1,59 +1,14 @@
 import { html } from "lit";
-import { HAND_RANKING_EXAMPLES } from "../hand-ranking-examples.js";
-import "../card.js";
+import {
+  renderCards,
+  renderHandRankings,
+  renderShowdown,
+} from "./article-cards.js";
 
 /** @typedef {import("../../backend/poker/deck.js").Card} Card */
-/** @typedef {import("../../backend/poker/hand-rankings.js").HandName} HandName */
 
 /** The board of the example hand, all five cards dealt. */
 const BOARD = /** @type {Card[]} */ (["Qs", "Jd", "4c", "Th", "2s"]);
-
-/** @type {Record<HandName, { name: string, rule: string }>} */
-const HAND_RULES = {
-  "royal flush": {
-    name: "Royal flush",
-    rule: "A, K, Q, J and 10 of one suit.",
-  },
-  "straight flush": {
-    name: "Straight flush",
-    rule: "five cards in a row of one suit.",
-  },
-  "4 of a kind": { name: "Four of a kind", rule: "four cards of one rank." },
-  "full house": { name: "Full house", rule: "three of a kind and a pair." },
-  flush: { name: "Flush", rule: "five cards of one suit." },
-  straight: {
-    name: "Straight",
-    rule: "five cards in a row. An ace can start one (A, 2, 3, 4, 5) or end one (10, J, Q, K, A).",
-  },
-  "3 of a kind": { name: "Three of a kind", rule: "three cards of one rank." },
-  "2 pair": { name: "Two pair", rule: "two pairs of different ranks." },
-  pair: { name: "One pair", rule: "two cards of one rank." },
-  "high card": { name: "High card", rule: "none of the above." },
-};
-
-/**
- * Cards drawn as on the table. The text around them says what they show, so
- * screen readers skip them.
- * @param {Card[]} cards
- * @param {{ highlighted?: Card[], madeCards?: number }} [options]
- *   `highlighted` cards get the gold border; cards past `madeCards` are kickers.
- */
-function renderCards(
-  cards,
-  { highlighted = [], madeCards = cards.length } = {},
-) {
-  return html`<span class="cards" aria-hidden="true">
-    ${cards.map(
-      (card, index) =>
-        html`<phg-card
-          class=${index < madeCards ? "" : "kicker"}
-          .card=${card}
-          ?winning=${highlighted.includes(card)}
-          noAnimation
-        ></phg-card>`,
-    )}
-  </span>`;
-}
 
 /** The board as it stands after each round that deals cards. */
 function renderStreets() {
@@ -79,43 +34,18 @@ function renderStreets() {
   </figure>`;
 }
 
-function renderShowdown() {
+function renderExampleShowdown() {
   const straight = /** @type {Card[]} */ (["As", "Kh", "Qs", "Jd", "Th"]);
-  return html`<figure>
-    <figure>
-      ${renderCards(BOARD, { highlighted: straight })}
-      <figcaption>The board</figcaption>
-    </figure>
-    <div class="figure-row">
-      <figure>
-        ${renderCards(["As", "Kh"], { highlighted: straight })}
-        <figcaption>You: a straight</figcaption>
-      </figure>
-      <figure>
-        ${renderCards(["Qd", "Jc"])}
-        <figcaption>Opponent: two pair</figcaption>
-      </figure>
-    </div>
-    <figcaption>
-      Your ace and king make a straight with the queen, jack and 10 on the
-      board, which beats your opponent's two pair.
-    </figcaption>
-  </figure>`;
-}
-
-function renderHandRankings() {
-  return html`<ol class="hand-ranking-list">
-    ${HAND_RANKING_EXAMPLES.map(
-      ({ handName, cards, madeCards }) =>
-        html`<li>
-          ${renderCards(cards, { madeCards })}
-          <span class="hand-rule"
-            ><strong>${HAND_RULES[handName].name}:</strong>
-            ${HAND_RULES[handName].rule}</span
-          >
-        </li>`,
-    )}
-  </ol>`;
+  return renderShowdown({
+    board: BOARD,
+    players: [
+      { cards: ["As", "Kh"], label: "You: a straight" },
+      { cards: ["Qd", "Jc"], label: "Opponent: two pair" },
+    ],
+    winning: straight,
+    caption:
+      "Your ace and king make a straight with the queen, jack and 10 on the board, which beats your opponent's two pair.",
+  });
 }
 
 /** The rules of a hand of No-Limit Texas Hold'em, from the deal to the showdown. */
@@ -217,7 +147,7 @@ export function renderHowToPlayTexasHoldem() {
       hole cards and the five on the board, using both, one or none of their own
       cards. The best hand wins the pot, and equal hands split it.
     </p>
-    ${renderShowdown()}
+    ${renderExampleShowdown()}
     <p>
       If everyone else folds at any point, the last player left wins the pot at
       once, and nobody has to show their cards.
