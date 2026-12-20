@@ -79,7 +79,10 @@ gets refined in the UI catalog until it fits the current theme.
 legal answer is accepted as input. If it is not the expected one, the coach
 says what it would have done ("Folding gives up the pot, and you've already
 put a chip in. Try calling.") and the step stays open. Scripts write a line
-for each likely wrong answer, and fall back to a generic one. The script does
+for each likely wrong answer, and fall back to a generic one. A bet or raise
+step names its size, and the coach says which preset button makes it; another
+amount gets a generic correction, since sizing rules come in a later
+chapter. The script does
 not branch: a tutorial teaches one thing at a time, and branching would
 multiply the scripts to write and test.
 

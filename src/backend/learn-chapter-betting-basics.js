@@ -1,4 +1,9 @@
-import { CHARON_SEAT, dealAtBasicsTable, fold } from "./learn-chapter-table.js";
+import {
+  CHARON_SEAT,
+  LEARNER_SEAT,
+  dealAtBasicsTable,
+  fold,
+} from "./learn-chapter-table.js";
 import { bigBlinds } from "../shared/big-blinds.js";
 
 /** @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex */
@@ -8,7 +13,7 @@ const BIT_SEAT = /** @type {SeatIndex} */ (2);
 /**
  * Hands at the basics table as the button goes round, the bots playing
  * along: the learner acts first and folds, then plays from the big blind,
- * where they act first after the flop.
+ * where they act first after the flop, and last from the button.
  * @type {import('./learn-chapter.js').ChapterScript}
  */
 export const BETTING_BASICS = {
@@ -132,7 +137,70 @@ export const BETTING_BASICS = {
         { kind: "skip", to: "showdown" },
         {
           kind: "say",
-          line: "Your flush beats my pair of kings. That's the blinds and the order of play! Next: how much you can bet, in No-limit betting.",
+          line: "Your flush beats my pair of kings. A few hands from now, the button comes round to you.",
+          focus: { target: "pot" },
+        },
+      ],
+    },
+    {
+      ...dealAtBasicsTable(
+        [
+          ["As", "Kh"],
+          ["9c", "3d"],
+          ["Qd", "Tc"],
+          ["8h", "8c"],
+          ["6d", "2c"],
+          ["Jh", "4s"],
+        ],
+        LEARNER_SEAT,
+      ),
+      board: ["Kd", "7s", "2d", "5h", "Qs"],
+      entries: [
+        {
+          kind: "say",
+          line: "Now you have the button: after the flop you act last, every round. That's the best seat at the table. Ada and Bit post the blinds.",
+          focus: { target: "seat", seat: LEARNER_SEAT },
+        },
+        { kind: "bot", seat: CHARON_SEAT, action: "call" },
+        fold(4),
+        fold(5),
+        {
+          kind: "act",
+          line: "I called 1 BB, and Chip and Dot folded. An ace and a king make a strong start, so **raise**: tap 2.5 BB, then Raise.",
+          focus: { target: "action", action: "raise" },
+          expect: "raise",
+          amount: bigBlinds(2.5),
+          wrong: {
+            fold: "Folding an ace and a king gives up a strong hand. Raise to 2.5 BB.",
+            call: "Calling works, but a hand this strong wants more chips in. Raise to 2.5 BB.",
+            allIn:
+              "All-in risks every chip you have. That comes in the next chapter. Raise to 2.5 BB.",
+          },
+        },
+        fold(1),
+        { kind: "bot", seat: BIT_SEAT, action: "call" },
+        { kind: "bot", seat: CHARON_SEAT, action: "call" },
+        { kind: "bot", seat: BIT_SEAT, action: "check" },
+        { kind: "bot", seat: CHARON_SEAT, action: "check" },
+        {
+          kind: "act",
+          line: "Bit and I checked, and you saw both before you decide: that's position. Your king makes a pair with the best kicker, so **bet** half the pot: tap 1/2, then Bet.",
+          focus: { target: "action", action: "bet" },
+          expect: "bet",
+          amount: bigBlinds(4),
+          wrong: {
+            check:
+              "Checking is allowed, but a pair of kings is worth a bet. Tap 1/2, then Bet.",
+            fold: "Never fold when checking is free! Tap 1/2, then Bet.",
+            allIn:
+              "All-in risks every chip you have. That comes in the next chapter. Tap 1/2, then Bet.",
+          },
+        },
+        fold(2),
+        fold(CHARON_SEAT),
+        {
+          kind: "say",
+          line: "We both folded, so the pot is yours, and nobody saw your cards. That's every action: fold, check, call, bet and raise. Next: how much you can bet, in No-limit betting.",
           focus: { target: "pot" },
         },
       ],

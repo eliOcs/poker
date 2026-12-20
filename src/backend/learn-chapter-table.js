@@ -12,7 +12,7 @@ import { LEARNER } from "./learn-chapter.js";
  * @typedef {import('./learn-chapter.js').HandScript} HandScript
  */
 
-const LEARNER_SEAT = /** @type {SeatIndex} */ (0);
+export const LEARNER_SEAT = /** @type {SeatIndex} */ (0);
 // Opposite the learner, at the top of the table, under the coach's bubble.
 export const CHARON_SEAT = /** @type {SeatIndex} */ (3);
 

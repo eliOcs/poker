@@ -4,6 +4,7 @@ import { Card as CardSchema } from "./poker/hand-history/ohh-values.js";
 import { processPokerAction } from "./websocket-handler.js";
 import { HttpError } from "./http-error.js";
 import { LEARNER } from "./learn-chapter.js";
+import { bigBlindsToCents } from "../shared/big-blinds.js";
 
 /**
  * A learner moves through a chapter one step at a time: each step is shown
@@ -125,8 +126,24 @@ function assertLegal(game, answer) {
 function checkAction(step, answer) {
   if (!isTableAction(answer)) throw wrongKindOfAnswer(answer);
   assertLegal(step.game, answer);
-  if (answer.action === step.entry.expect) return;
-  return step.entry.wrong?.[answer.action] ?? NOT_THIS_TIME;
+  if (answer.action !== step.entry.expect) {
+    return step.entry.wrong?.[answer.action] ?? NOT_THIS_TIME;
+  }
+  return checkAmount(step, answer);
+}
+
+/**
+ * @param {Extract<ChapterStep, { game: Game }>} step
+ * @param {TableAnswer} answer - The expected action
+ * @returns {string | undefined} the coach's correction, for another amount
+ */
+function checkAmount({ entry, game }, answer) {
+  if (!("amount" in entry)) return;
+  const { amount } = /** @type {Extract<TableAnswer, { amount: number }>} */ (
+    answer
+  );
+  if (amount === bigBlindsToCents(entry.amount, game.blinds.big)) return;
+  return `Right move, but make it ${entry.amount} BB this time.`;
 }
 
 /**

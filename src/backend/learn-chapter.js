@@ -29,8 +29,9 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  * @typedef {{ kind: "rankings", line: string, focus?: Focus }} RankingsEntry
  *   The learner opens the hand rankings, by tapping their hand's name under
  *   the board, instead of Next
- * @typedef {{ kind: "act", line: string, focus?: Focus, expect: TableActionName, wrong?: Partial<Record<TableActionName, string>> }} ActEntry
- *   A line in a coach's `line` marks a term with **double asterisks**.
+ * @typedef {{ kind: "act", line: string, focus?: Focus, wrong?: Partial<Record<TableActionName, string>> } & ({ expect: "check" | "call" | "fold" | "allIn" } | { expect: "bet" | "raise", amount: BigBlinds })} ActEntry
+ *   A line in a coach's `line` marks a term with **double asterisks**. A bet
+ *   or raise names its amount, which the learner must match.
  * @typedef {{ kind: "bot", seat: SeatIndex } & ScriptAction} BotEntry
  * @typedef {{ kind: "winner", line: string, focus?: Focus, wrong: string }} WinnerEntry
  *   The learner taps the seat that wins the showdown just reached, or Split
@@ -165,6 +166,16 @@ function skipTo(game, street, board) {
 }
 
 /**
+ * @param {ActEntry} entry
+ * @returns {ScriptAction}
+ */
+function expectedAction(entry) {
+  return "amount" in entry
+    ? { action: entry.expect, amount: entry.amount }
+    : { action: entry.expect };
+}
+
+/**
  * Plays a bot's action, or the one an act step expects of the learner.
  * @param {Game.Game} game
  * @param {ActEntry | BotEntry} entry
@@ -175,7 +186,7 @@ function play(game, entry, board) {
   const [player, action] =
     entry.kind === "bot"
       ? [Seat.occupiedAt(game.seats, entry.seat).player, entry]
-      : [LEARNER, /** @type {ScriptAction} */ ({ action: entry.expect })];
+      : [LEARNER, expectedAction(entry)];
   processPokerAction(game, player, toMessage(action, game.blinds.big));
   return settle(game, board);
 }

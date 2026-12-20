@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { buildChapter } from "../../src/backend/learn-chapter.js";
+import { bigBlindsToCents } from "../../src/shared/big-blinds.js";
 import {
   answerStep,
   getStepView,
@@ -21,7 +22,15 @@ function firstStep(kind) {
  * @returns {import("../../src/backend/learn-chapter-answers.js").StepAnswerType}
  */
 function expectedAnswer(step) {
-  if ("game" in step) return { action: step.entry.expect };
+  if ("game" in step) {
+    const { entry, game } = step;
+    return "amount" in entry
+      ? {
+          action: entry.expect,
+          amount: bigBlindsToCents(entry.amount, game.blinds.big),
+        }
+      : { action: entry.expect };
+  }
   if ("winner" in step) return { action: "pickWinner", winner: step.winner };
   if ("cards" in step)
     return { action: "pickCards", cards: ["Ah", "4h", "Kh", "7h", "2h"] };
@@ -97,7 +106,7 @@ describe("learn chapters", () => {
     assert.deepEqual(river?.lead, [], "skips to the river unseen");
   });
 
-  it("plays Blinds and positions as the button goes round: first to act, then the big blind", () => {
+  it("plays Blinds and positions as the button goes round: first to act, the big blind, the button", () => {
     const views = playThrough(findChapter("betting-basics"));
     const afterFolding = views.find(
       ({ view }) => view.button === 3 && view.hand.phase === "flop",
@@ -105,19 +114,28 @@ describe("learn chapters", () => {
 
     assert.deepEqual(
       [...new Set(views.map(({ view }) => view.button))],
-      [3, 4],
+      [3, 4, 0],
     );
     assert.equal(
       afterFolding?.lead.length,
       5,
       "watches the other five act after folding",
     );
-    assert.deepEqual(views.at(-1)?.view.winnerMessage, {
-      isSplit: false,
-      playerName: "You",
-      handRank: "Flush, K high",
-      amount: 1250,
-    });
+    assert.deepEqual(
+      views.flatMap(({ view }) =>
+        view.winnerMessage ? [view.winnerMessage] : [],
+      ),
+      [
+        {
+          isSplit: false,
+          playerName: "You",
+          handRank: "Flush, K high",
+          amount: 1250,
+        },
+        { isSplit: false, playerName: "You", amount: 1200 },
+      ],
+      "wins at a showdown, then when everyone else folds",
+    );
   });
 
   it("asks who wins as the cards turn over, before the pot is awarded", () => {
@@ -261,6 +279,22 @@ describe("learn chapters", () => {
     assert.throws(() => answerStep(chapter, index, { action: "call" }), {
       status: 400,
     });
+  });
+
+  it("explains another amount than the bet or raise the coach names", () => {
+    const basics = findChapter("betting-basics");
+    const index = basics.steps.findIndex(
+      ({ entry }) => entry.kind === "act" && entry.expect === "raise",
+    );
+
+    assert.deepEqual(
+      answerStep(basics, index, { action: "raise", amount: 300 }),
+      { correct: false, line: "Right move, but make it 2.5 BB this time." },
+    );
+    assert.equal(
+      answerStep(basics, index, { action: "raise", amount: 250 }).correct,
+      true,
+    );
   });
 
   it("falls back to a general hint for a legal action the script did not foresee", () => {
