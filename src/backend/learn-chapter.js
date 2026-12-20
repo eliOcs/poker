@@ -31,13 +31,15 @@ import { HttpError } from "./http-error.js";
  *   A line in a coach's `line` marks a term with **double asterisks**.
  * @typedef {{ kind: "bot", seat: SeatIndex } & ScriptAction} BotEntry
  *
- * @typedef {object} ChapterScript
- * @property {string} slug
+ * @typedef {object} HandScript
  * @property {import('./poker/game.js').Blinds} blinds
  * @property {SeatIndex} button
  * @property {{ player: Player, stack: Cents, cards: [Card, Card] }[]} seats
  * @property {Card[]} board - The five community cards, in the order they are dealt
  * @property {(SayEntry | ActEntry | BotEntry)[]} entries
+ *
+ * @typedef {{ slug: string, hands: HandScript[] }} ChapterScript
+ *   A chapter plays one hand after another, each on a fresh table
  *
  * @typedef {{ entry: SayEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game }} ChapterStep
  *   An act step keeps its table, so answers are checked by the engine itself
@@ -123,12 +125,20 @@ function snapshot(game) {
 }
 
 /**
- * Runs the script on a real table and keeps what the learner sees at each
+ * Runs the script on real tables and keeps what the learner sees at each
  * step, so a lesson's pots and legal actions are the engine's own.
  * @param {ChapterScript} script
  * @returns {Chapter}
  */
 export function buildChapter(script) {
+  return { slug: script.slug, steps: script.hands.flatMap(playHand) };
+}
+
+/**
+ * @param {HandScript} script
+ * @returns {ChapterStep[]}
+ */
+function playHand(script) {
   const game = Game.create({
     kind: "bots",
     seats: script.seats.length,
@@ -174,7 +184,7 @@ export function buildChapter(script) {
     settle(game, script.board);
   }
   HandHistory.clearRecorder(game.id);
-  return { slug: script.slug, steps };
+  return steps;
 }
 
 /**

@@ -38,7 +38,7 @@ describe("learn chapters", () => {
     );
     assert.deepEqual(
       views.at(-1)?.view.board.cards,
-      HOW_A_HAND_WORKS.board,
+      HOW_A_HAND_WORKS.hands[0]?.board,
       "deals the scripted board in order",
     );
     assert.deepEqual(views.at(-1)?.view.winnerMessage, {
