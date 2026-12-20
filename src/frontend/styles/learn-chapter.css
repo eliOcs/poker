@@ -147,29 +147,25 @@
   }
 
   /* The cards and the panel, under the seat's own content. */
-  phg-seat:is(.learn-focus, .learn-pick)::after {
+  phg-seat.learn-focus::after {
     content: "";
     position: absolute;
     inset: 0 0 var(--seat-panel-bottom, 0);
     z-index: -1;
   }
 
-  /*
-   * While Charon asks who wins, each seat with a hand is a choice: a dashed
-   * gold outline, solid under the pointer or keyboard focus.
-   */
-  phg-seat.learn-pick {
-    cursor: pointer;
-    outline: none;
-  }
+  /* Who won: one choice per player and one for a tie, side by side. */
+  .pick-winner {
+    flex-flow: row wrap;
+    place-content: flex-end center;
+    gap: var(--space-sm);
 
-  phg-seat.learn-pick::after {
-    outline: 2px dashed var(--color-primary);
-    outline-offset: 3px;
-  }
-
-  phg-seat.learn-pick:is(:hover, :focus-visible)::after {
-    outline: 3px solid var(--color-primary);
+    /* Outranks the panel's half-width minimum for a lone button or a pair. */
+    &.table-action-panel > .button {
+      flex: 1 1 0;
+      min-width: 0;
+      max-width: 200px;
+    }
   }
 
   /* The learner's seven cards in a row; a picked one rises, bordered in gold. */

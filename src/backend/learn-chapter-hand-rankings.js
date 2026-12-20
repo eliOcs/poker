@@ -59,7 +59,7 @@ export const HAND_RANKINGS = {
         { kind: "skip", to: "showdown" },
         {
           kind: "winner",
-          line: "Cards up! I have a **straight**: five cards in a row, 7 to jack. Who wins? Tap the winner, or Split pot if it's a tie.",
+          line: "Cards up! I have a **straight**: five cards in a row, 7 to jack. Who wins? Tap their name, or Split pot if it's a tie.",
           wrong:
             "A straight is strong, but a flush ranks one place higher, so one of us wins outright. Who is it?",
         },

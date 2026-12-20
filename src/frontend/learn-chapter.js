@@ -1,4 +1,4 @@
-import { html, LitElement, nothing } from "lit";
+import { html, LitElement } from "lit";
 import { getDisplayBigBlind } from "./currency.js";
 import { visualSeat } from "./table-layout.js";
 import { findOwnSeat, findWinningCards } from "./seat-utils.js";
@@ -222,32 +222,12 @@ export class LearnChapter extends LitElement {
     if (!this.busy) void this.answer({ action: "pickWinner", winner });
   }
 
-  /**
-   * A seat answers Charon's question while it has a hand to compare.
-   * @param {PlayerView["seats"][number]} seat
-   */
-  canPick(seat) {
-    return this.picksWinner && !seat.empty && !seat.folded;
-  }
-
-  /**
-   * @param {number} index
-   * @param {boolean} pickable
-   */
-  seatClass(index, pickable) {
+  /** @param {number} index */
+  seatClass(index) {
     const focus = this.coachFocus;
-    if (focus?.target === "seat" && focus.seat === index) return "learn-focus";
-    return pickable ? "learn-pick" : "";
-  }
-
-  /**
-   * @param {KeyboardEvent} event
-   * @param {number} index
-   */
-  pickWinnerByKey(event, index) {
-    if (event.key !== "Enter" && event.key !== " ") return;
-    event.preventDefault();
-    this.pickWinner(index);
+    return focus?.target === "seat" && focus.seat === index
+      ? "learn-focus"
+      : "";
   }
 
   /**
@@ -256,22 +236,13 @@ export class LearnChapter extends LitElement {
    */
   renderSeat(view, index) {
     const seat = /** @type {PlayerView["seats"][number]} */ (view.seats[index]);
-    const pickable = this.canPick(seat);
     const own = findOwnSeat(view.seats);
     const shown =
       this.picksCards && index === own?.index
         ? { ...seat, winningCards: this.picked }
         : seat;
     return html`<phg-seat
-      class=${this.seatClass(index, pickable)}
-      role=${pickable ? "button" : nothing}
-      tabindex=${pickable ? 0 : nothing}
-      @click=${() => {
-        if (this.canPick(seat)) this.pickWinner(index);
-      }}
-      @keydown=${(/** @type {KeyboardEvent} */ event) => {
-        if (this.canPick(seat)) this.pickWinnerByKey(event, index);
-      }}
+      class=${this.seatClass(index)}
       data-seat=${index}
       data-slot=${visualSeat(index, view.seats)}
       data-table-size=${view.seats.length}
@@ -349,17 +320,30 @@ export class LearnChapter extends LitElement {
     </section>`;
   }
 
-  renderSplitPot() {
-    return html`<section class="table-action-panel">
-      <button
+  /**
+   * A button for each player with a hand to compare, and one for a tie.
+   * @param {StepView} step
+   */
+  renderWinnerPicker(step) {
+    const players = step.view.seats.flatMap((seat, index) =>
+      seat.empty || seat.folded
+        ? []
+        : [{ index, name: seat.player.name ?? `Seat ${index + 1}` }],
+    );
+    /** @param {number | "split"} winner @param {string} label */
+    const pick = (winner, label) =>
+      html`<button
         class="button"
         ?disabled=${this.busy}
         @click=${() => {
-          this.pickWinner("split");
+          this.pickWinner(winner);
         }}
       >
-        Split pot
-      </button>
+        ${label}
+      </button>`;
+    return html`<section class="table-action-panel pick-winner">
+      ${players.map(({ index, name }) => pick(index, name))}
+      ${pick("split", "Split pot")}
     </section>`;
   }
 
@@ -409,7 +393,7 @@ export class LearnChapter extends LitElement {
       </section>`;
     }
     if (this.picksCards) return this.renderCardPicker(step);
-    if (this.picksWinner) return this.renderSplitPot();
+    if (this.picksWinner) return this.renderWinnerPicker(step);
     if (this.playing || step.kind === "say") return this.renderNext(step);
     if (step.kind === "act") return this.renderActionPanel(step);
     // A rankings step moves on from the hand's name under the board.

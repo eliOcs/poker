@@ -52,13 +52,12 @@ line, and one of these kinds:
 - **act**: the learner must take a table action (for example "call", or
   "raise to at least 4 BB"). The action panel offers every legal action, not
   only the expected one.
-- **pick**: the learner picks the seat that wins a showdown, or _Split pot_,
-  as the cards turn over and before the pot is awarded; or the five of their
-  seven cards that make their best hand. The engine decides what is right:
-  the showdown's winner, or any five as good as the best hand. Cards are
-  picked from a row of toggle buttons under the table, which light the
-  picks up on the table too, because cards on the table cannot take
-  keyboard focus.
+- **pick**: the learner picks who wins a showdown, or _Split pot_, as the
+  cards turn over and before the pot is awarded; or the five of their seven
+  cards that make their best hand. The engine decides what is right: the
+  showdown's winner, or any five as good as the best hand. Both are picked
+  with buttons under the table, one per player or card, like the actions
+  of a live hand; picked cards light up on the table too.
 - **rankings**: the learner opens the hand rankings by tapping their hand's
   name under the board, where they can look them up at any table.
 
