@@ -3,9 +3,12 @@ import { getDisplayBigBlind } from "./currency.js";
 import { visualSeat } from "./table-layout.js";
 import { findOwnSeat, findWinningCards } from "./seat-utils.js";
 import { renderModal } from "./modal.js";
+import {
+  renderCardPicker,
+  renderWinnerPicker,
+} from "./learn-chapter-pickers.js";
 import "./board.js";
 import "./hand-rankings-panel.js";
-import "./card.js";
 import "./seat.js";
 import "./action-panel.js";
 
@@ -285,66 +288,20 @@ export class LearnChapter extends LitElement {
     const own = /** @type {NonNullable<ReturnType<typeof findOwnSeat>>} */ (
       findOwnSeat(step.view.seats)
     );
-    const cards = /** @type {Card[]} */ ([
-      ...own.seat.cards,
-      ...step.view.board.cards,
-    ]);
-    return html`<section class="table-action-panel">
-      <div class="pick-cards" role="group" aria-label="Your seven cards">
-        ${cards.map(
-          (card) =>
-            html`<button
-              class="pick-card"
-              aria-pressed=${this.picked.includes(card)}
-              @click=${() => {
-                this.toggleCard(card);
-              }}
-            >
-              <phg-card
-                .card=${card}
-                ?winning=${this.picked.includes(card)}
-                noAnimation
-              ></phg-card>
-            </button>`,
-        )}
-      </div>
-      <button
-        class="button button--primary"
-        ?disabled=${this.busy || this.picked.length < 5}
-        @click=${() => {
-          void this.answer({ action: "pickCards", cards: this.picked });
-        }}
-      >
-        Confirm
-      </button>
-    </section>`;
-  }
-
-  /**
-   * A button for each player with a hand to compare, and one for a tie.
-   * @param {StepView} step
-   */
-  renderWinnerPicker(step) {
-    const players = step.view.seats.flatMap((seat, index) =>
-      seat.empty || seat.folded
-        ? []
-        : [{ index, name: seat.player.name ?? `Seat ${index + 1}` }],
-    );
-    /** @param {number | "split"} winner @param {string} label */
-    const pick = (winner, label) =>
-      html`<button
-        class="button"
-        ?disabled=${this.busy}
-        @click=${() => {
-          this.pickWinner(winner);
-        }}
-      >
-        ${label}
-      </button>`;
-    return html`<section class="table-action-panel pick-winner">
-      ${players.map(({ index, name }) => pick(index, name))}
-      ${pick("split", "Split pot")}
-    </section>`;
+    return renderCardPicker({
+      cards: /** @type {Card[]} */ ([
+        ...own.seat.cards,
+        ...step.view.board.cards,
+      ]),
+      picked: this.picked,
+      busy: this.busy,
+      onToggle: (card) => {
+        this.toggleCard(card);
+      },
+      onConfirm: () => {
+        void this.answer({ action: "pickCards", cards: this.picked });
+      },
+    });
   }
 
   /** @param {StepView} step */
@@ -393,7 +350,15 @@ export class LearnChapter extends LitElement {
       </section>`;
     }
     if (this.picksCards) return this.renderCardPicker(step);
-    if (this.picksWinner) return this.renderWinnerPicker(step);
+    if (this.picksWinner) {
+      return renderWinnerPicker({
+        seats: step.view.seats,
+        busy: this.busy,
+        onPick: (winner) => {
+          this.pickWinner(winner);
+        },
+      });
+    }
     if (this.playing || step.kind === "say") return this.renderNext(step);
     if (step.kind === "act") return this.renderActionPanel(step);
     // A rankings step moves on from the hand's name under the board.
