@@ -63,8 +63,7 @@ export const HAND_RANKINGS = {
         },
         {
           kind: "say",
-          line: "Ace high is the weakest kind of hand. But look: three hearts already.",
-          focus: { target: "board" },
+          line: "Ace high is the weakest kind of hand. But look: four hearts already, two in your hand and two on the board. One more makes a flush.",
         },
         { kind: "skip", to: "river" },
         {
