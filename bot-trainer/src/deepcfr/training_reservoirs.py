@@ -152,14 +152,17 @@ def make_reservoir(
 
 
 _FEATURE_LOG_SCALE = 5.0
+_DEFAULT_STACK_SCALE_WEIGHT = 0.5
 
 
-def compute_infoset_regret_scale(feats_np: np.ndarray) -> np.ndarray:
+def compute_infoset_regret_scale(
+    feats_np: np.ndarray, *, stack_weight: float = _DEFAULT_STACK_SCALE_WEIGHT
+) -> np.ndarray:
     pot_bb = np.maximum(
         np.expm1(feats_np[:, SCALAR_OFFSET + 0].astype(np.float64) * _FEATURE_LOG_SCALE), 1.5
     )
     eff_bb = np.expm1(feats_np[:, SCALAR_OFFSET + 4].astype(np.float64) * _FEATURE_LOG_SCALE)
-    scale = pot_bb + 0.5 * np.sqrt(pot_bb * eff_bb)
+    scale = pot_bb + stack_weight * np.sqrt(pot_bb * eff_bb)
     return scale.astype(np.float32)
 
 

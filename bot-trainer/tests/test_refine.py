@@ -16,9 +16,11 @@ from deepcfr.refine import (
     OpponentPool,
     Refinement,
     minimax_pool_weights,
+    neurd_policy_loss,
     policy_loss,
     refine_strategy,
 )
+from deepcfr.training_reservoirs import compute_infoset_regret_scale
 
 
 def test_policy_gradient_favors_profitable_legal_actions_and_penalizes_drift() -> None:
@@ -43,6 +45,55 @@ def test_policy_gradient_favors_profitable_legal_actions_and_penalizes_drift() -
         )
         == 0
     )
+
+
+def test_neurd_policy_loss_revives_collapsed_actions_and_clamps_dead_losers() -> None:
+    collapsed = torch.tensor([[0.0, -10.0, 5.0]], requires_grad=True)
+    legal = torch.tensor([[True, True, False]])
+    adv = torch.tensor([[0.0, 1.0, 500.0]])
+    neurd_policy_loss(collapsed, collapsed.detach(), legal, adv, kl_weight=0.0).backward()
+    torch.testing.assert_close(collapsed.grad, torch.tensor([[0.25, -0.25, 0.0]]))
+
+    dead_loser = torch.tensor([[0.0, -1.39, -6.9]], requires_grad=True)
+    all_legal = torch.tensor([[True, True, True]])
+    bias_adv = torch.tensor([[0.0, 0.01, -1.5]])
+    neurd_policy_loss(
+        dead_loser, dead_loser.detach(), all_legal, bias_adv, kl_weight=0.0
+    ).backward()
+    torch.testing.assert_close(
+        dead_loser.grad, torch.tensor([[0.0025, -0.0025, 0.0]]), rtol=0, atol=1e-6
+    )
+
+    drift = torch.tensor([[1.0, 0.0, 0.0]], requires_grad=True)
+    ref = torch.zeros_like(drift)
+    neutral = torch.zeros_like(drift)
+    neurd_policy_loss(drift, ref, legal, neutral, kl_weight=1.0).backward()
+    assert drift.grad is not None
+    assert float(drift.grad[0, 0]) > 0.0 > float(drift.grad[0, 1])
+    assert float(drift.grad[0, 2]) == 0.0
+
+    prox_drift = torch.tensor([[1.0, 0.0, 0.0]], requires_grad=True)
+    neurd_policy_loss(
+        prox_drift, ref, legal, neutral, kl_weight=0.0, prev_logits=ref, prox_weight=0.5
+    ).backward()
+    assert prox_drift.grad is not None
+    assert float(prox_drift.grad[0, 0]) > 0.0 > float(prox_drift.grad[0, 1])
+
+    no_prox = torch.tensor([[1.0, 0.0, 0.0]], requires_grad=True)
+    neurd_policy_loss(
+        no_prox, ref, legal, neutral, kl_weight=0.0, prev_logits=ref, prox_weight=0.0
+    ).backward()
+    torch.testing.assert_close(no_prox.grad, torch.zeros_like(no_prox))
+
+
+def test_infoset_regret_scale_reduces_deep_stack_compression_with_smaller_stack_weight() -> None:
+    feats = np.zeros((1, NLHE_FEATURE_DIM), dtype=np.float32)
+    feats[0, SCALAR_OFFSET + 0] = np.log1p(4.0) / 5.0
+    feats[0, SCALAR_OFFSET + 4] = np.log1p(99.0) / 5.0
+    default_scale = float(compute_infoset_regret_scale(feats)[0])
+    defend_scale = float(compute_infoset_regret_scale(feats, stack_weight=0.15)[0])
+    assert default_scale == pytest.approx(13.949874, rel=1e-4)
+    assert defend_scale == pytest.approx(6.984962, rel=1e-4)
 
 
 def test_minimax_pool_weights_focus_on_active_challengers_and_shift_to_self_play_when_neutral() -> (

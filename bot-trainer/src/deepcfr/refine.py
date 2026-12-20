@@ -28,6 +28,11 @@ _NEUTRALIZED_THRESHOLD_BB100 = 1.0
 _NEUTRALIZED_SELF_WEIGHT = 0.60
 _EV_EMA_ALPHA = 0.35
 _SEATS_PER_DEFENDER = NUM_SEATS - 1
+_NEURD_PRIOR_FLOOR = 0.005
+_NEURD_LOGIT_FLOOR = -6.5
+_NEURD_LOG_CLAMP = -8.0
+_DEFAULT_STACK_SCALE_WEIGHT = 0.5
+_DEFEND_STACK_SCALE_WEIGHT = 0.15
 
 
 @dataclass(frozen=True, slots=True)
@@ -70,6 +75,44 @@ def policy_loss(
         log_prev = prev_logits.masked_fill(~legal, -1e9).log_softmax(dim=-1)
         total = total + prox_weight * (probs * (log_p - log_prev)).sum(dim=-1)
     return total.mean()
+
+
+def neurd_policy_loss(
+    logits: torch.Tensor,
+    reference_logits: torch.Tensor,
+    legal: torch.Tensor,
+    advantages: torch.Tensor,
+    kl_weight: float,
+    *,
+    prev_logits: torch.Tensor | None = None,
+    prox_weight: float = 0.0,
+) -> torch.Tensor:
+    legal_f = legal.to(dtype=logits.dtype)
+    unif = legal_f / legal_f.sum(dim=-1, keepdim=True).clamp(min=1.0)
+    with torch.no_grad():
+        log_p = logits.masked_fill(~legal, -1e9).log_softmax(dim=-1)
+        probs = log_p.exp() * legal_f
+        ref_probs = reference_logits.masked_fill(~legal, -1e9).softmax(dim=-1) * legal_f
+        log_ref = (
+            ((1.0 - _NEURD_PRIOR_FLOOR) * ref_probs + _NEURD_PRIOR_FLOOR * unif)
+            .clamp(min=1e-8)
+            .log()
+        )
+        log_p_c = log_p.clamp(min=_NEURD_LOG_CLAMP)
+        g = advantages - kl_weight * (log_p_c - log_ref.clamp(min=_NEURD_LOG_CLAMP))
+        if prev_logits is not None and prox_weight > 0.0:
+            log_prev_c = (
+                prev_logits.masked_fill(~legal, -1e9)
+                .log_softmax(dim=-1)
+                .clamp(min=_NEURD_LOG_CLAMP)
+            )
+            g = g - prox_weight * (log_p_c - log_prev_c)
+        g_p_bar = (probs * g).sum(dim=-1, keepdim=True)
+        active = (legal & ~((log_p < _NEURD_LOGIT_FLOOR) & (g < g_p_bar))).to(dtype=logits.dtype)
+        active_cnt = active.sum(dim=-1, keepdim=True).clamp(min=1.0)
+        g_mean = (g * active).sum(dim=-1, keepdim=True) / active_cnt
+        grad_target = (g - g_mean) * active / active_cnt
+    return -(logits * grad_target).sum(dim=-1).mean()
 
 
 def minimax_pool_weights(challenger_evs: Sequence[float], self_floor: float) -> list[float]:
@@ -223,7 +266,12 @@ def apply_wave_update(
         return
     if prev_net is not None:
         prev_net.load_state_dict(student.state_dict())
-    scale = compute_infoset_regret_scale(features)
+    loss_fn, stack_weight = (
+        (neurd_policy_loss, _DEFEND_STACK_SCALE_WEIGHT)
+        if cfg.mode == "defend"
+        else (policy_loss, _DEFAULT_STACK_SCALE_WEIGHT)
+    )
+    scale = compute_infoset_regret_scale(features, stack_weight=stack_weight)
     x = torch.from_numpy(features).to(device)
     legal = torch.from_numpy(masks).to(device)
     advantages = torch.from_numpy(regrets / scale[:, None]).to(device)
@@ -235,7 +283,7 @@ def apply_wave_update(
             logits = student(batch)
             reference = anchor(batch)
             prev_logits = prev_net(batch).float() if prev_net is not None else None
-        loss = policy_loss(
+        loss = loss_fn(
             logits.float(),
             reference.float(),
             legal[indices],
