@@ -88,7 +88,7 @@ const states = [
     name: "next-to-act",
     state: {
       step: catalogStep(
-        bettingBasics.steps.findLastIndex(
+        bettingBasics.steps.findIndex(
           ({ entry }) => entry.kind === "nextToAct",
         ),
         bettingBasics,

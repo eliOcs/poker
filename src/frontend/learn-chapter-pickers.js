@@ -49,6 +49,16 @@ export function renderCardPicker({ cards, picked, busy, onToggle, onConfirm }) {
 }
 
 /**
+ * Up to three choices share a row; more split into two even rows, so a
+ * six-handed table's names still fit a phone.
+ * @param {number} count
+ * @returns {number}
+ */
+function pickerColumns(count) {
+  return count <= 3 ? count : Math.ceil(count / 2);
+}
+
+/**
  * A button for each player still in the hand, and for a showdown's winner,
  * one for a tie.
  * @param {{
@@ -75,8 +85,14 @@ export function renderPlayerPicker({ seats, busy, split, onPick }) {
     >
       ${label}
     </button>`;
-  return html`<section class="table-action-panel pick-player">
-    ${players.map(({ index, name }) => button(index, name))}
-    ${split ? button("split", "Split pot") : ""}
+  const buttons = [
+    ...players.map(({ index, name }) => button(index, name)),
+    ...(split ? [button("split", "Split pot")] : []),
+  ];
+  return html`<section
+    class="table-action-panel pick-player"
+    style=${`--columns: ${pickerColumns(buttons.length)}`}
+  >
+    ${buttons}
   </section>`;
 }

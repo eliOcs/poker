@@ -154,17 +154,17 @@
     z-index: -1;
   }
 
-  /* Who won: one choice per player and one for a tie, side by side. */
+  /* One choice per player, and one for a tie, in the rows the picker sets. */
   .pick-player {
-    flex-flow: row wrap;
-    place-content: flex-end center;
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 200px));
+    place-content: end center;
     gap: var(--space-sm);
 
-    /* Outranks the panel's half-width minimum for a lone button or a pair. */
+    /* Outranks the panel's centered, half-width lone button on wide screens. */
     &.table-action-panel > .button {
-      flex: 1 1 0;
+      place-self: stretch;
       min-width: 0;
-      max-width: 200px;
     }
   }
 

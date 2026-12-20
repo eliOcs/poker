@@ -183,6 +183,22 @@ describe("Learn chapter", () => {
     expect(answers).to.deep.equal([{ action: "pickPlayer", seat: 5 }]);
   });
 
+  it("keeps up to three choices in a row, and splits more into two even rows", async () => {
+    const fullTable = view([]);
+    fullTable.seats = fullTable.seats.map((seat) => ({
+      ...seat,
+      folded: false,
+    }));
+    replies.push({ ...say, kind: "nextToAct", view: fullTable });
+    const element = await open();
+    const picker = /** @type {HTMLElement} */ (
+      element.querySelector(".pick-player")
+    );
+
+    expect(picker.querySelectorAll("button")).to.have.length(6);
+    expect(picker.style.getPropertyValue("--columns")).to.equal("3");
+  });
+
   it("picks five of the learner's seven cards, lighting them up on the table", async () => {
     replies.push({
       ...say,
