@@ -102,6 +102,23 @@
     box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
   }
 
+  /* What Charon waits for the learner to tap pulses, unlike what he only shows. */
+  :scope[data-focus="handRank"] .current-hand-rank {
+    animation: learn-tap-pulse 1s step-end infinite;
+  }
+
+  @keyframes learn-tap-pulse {
+    50% {
+      outline-offset: 6px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :scope[data-focus="handRank"] .current-hand-rank {
+      animation: none;
+    }
+  }
+
   /*
    * Bets sit in different seats, and each one's shadow would cover the
    * other: they share one dimming layer instead, under them and over the

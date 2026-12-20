@@ -58,7 +58,7 @@ export const HAND_RANKINGS = {
         },
         {
           kind: "rankings",
-          line: "Under the board I name your best hand so far: **ace high**, as nothing pairs your cards. Tap it to see all ten kinds of hand, best at the top.",
+          line: "That box under the board names your best hand so far: **ace high**, as nothing pairs your cards. It's a button too: **tap it** now to see all ten kinds of hand, best at the top.",
           focus: { target: "handRank" },
         },
         {
