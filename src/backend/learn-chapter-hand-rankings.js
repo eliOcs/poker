@@ -69,8 +69,14 @@ export const HAND_RANKINGS = {
         },
         { kind: "skip", to: "showdown" },
         {
+          kind: "winner",
+          line: "Cards up! I have a **straight**: five cards in a row, 7 to jack. Who wins? Tap the winner, or Split pot if it's a tie.",
+          wrong:
+            "A straight is strong, but a flush ranks one place higher, so one of us wins outright. Who is it?",
+        },
+        {
           kind: "say",
-          line: "Cards up! I have a **straight**: five cards in a row, 7 to jack. A flush ranks above a straight, so the pot is yours.",
+          line: "Right: a flush ranks above a straight, so the pot is yours.",
           focus: { target: "seat", seat: LEARNER_SEAT },
         },
       ],
@@ -93,13 +99,19 @@ export const HAND_RANKINGS = {
         ...CHARON_CALLS,
         { kind: "skip", to: "showdown" },
         {
+          kind: "winner",
+          line: "We both have a **pair** of kings. Who wins this time?",
+          wrong:
+            "Same pair, so the next highest card decides: your queen against my 9.",
+        },
+        {
           kind: "say",
-          line: "We both have a **pair** of kings. With the same kind of hand, the next highest card decides, and your queen beats my 9.",
+          line: "Yes! With the same kind of hand, the next highest card decides. Your queen beats my 9: it's your **kicker**.",
           focus: { target: "seat", seat: LEARNER_SEAT },
         },
         {
           kind: "say",
-          line: "That deciding card is a **kicker**. Only five cards count: your pair and your three highest other cards.",
+          line: "Only five cards count: your pair and your three highest other cards.",
           focus: { target: "pot" },
         },
       ],
@@ -121,6 +133,12 @@ export const HAND_RANKINGS = {
         },
         ...CHARON_CALLS,
         { kind: "skip", to: "showdown" },
+        {
+          kind: "winner",
+          line: "We both have a straight, 5 to 9. Who wins this one?",
+          wrong:
+            "Look closer: the board itself is the straight, and neither of us has a card that beats it.",
+        },
         {
           kind: "say",
           line: "The board itself is a straight, 5 to 9, and neither of us has a card that beats it. Equal hands **split** the pot: we each get half.",

@@ -46,6 +46,15 @@ const states = [
   { name: "showdown", state: { step: step("say", "waiting") } },
   { name: "finished", state: { step: step("say", "waiting"), finished: true } },
   {
+    name: "who-wins",
+    state: {
+      step: catalogStep(
+        handRankings.steps.findIndex(({ entry }) => entry.kind === "winner"),
+        handRankings,
+      ),
+    },
+  },
+  {
     name: "split-pot",
     state: {
       step: catalogStep(

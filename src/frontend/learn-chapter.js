@@ -1,4 +1,4 @@
-import { html, LitElement } from "lit";
+import { html, LitElement, nothing } from "lit";
 import { getDisplayBigBlind } from "./currency.js";
 import { visualSeat } from "./table-layout.js";
 import { findOwnSeat, findWinningCards } from "./seat-utils.js";
@@ -158,13 +158,75 @@ export class LearnChapter extends LitElement {
     );
   }
 
+  /** Whether Charon is waiting to hear who wins the showdown. */
+  get picksWinner() {
+    return this.step?.kind === "winner" && !this.playing && !this.finished;
+  }
+
+  /** @param {number | "split"} winner */
+  pickWinner(winner) {
+    if (!this.busy) void this.answer({ action: "pickWinner", winner });
+  }
+
+  /**
+   * A seat answers Charon's question while it has a hand to compare.
+   * @param {PlayerView["seats"][number]} seat
+   */
+  canPick(seat) {
+    return this.picksWinner && !seat.empty && !seat.folded;
+  }
+
+  /**
+   * @param {number} index
+   * @param {boolean} pickable
+   */
+  seatClass(index, pickable) {
+    const focus = this.coachFocus;
+    if (focus?.target === "seat" && focus.seat === index) return "learn-focus";
+    return pickable ? "learn-pick" : "";
+  }
+
+  /**
+   * @param {KeyboardEvent} event
+   * @param {number} index
+   */
+  pickWinnerByKey(event, index) {
+    if (event.key !== "Enter" && event.key !== " ") return;
+    event.preventDefault();
+    this.pickWinner(index);
+  }
+
+  /**
+   * @param {PlayerView} view
+   * @param {number} index
+   */
+  renderSeat(view, index) {
+    const seat = /** @type {PlayerView["seats"][number]} */ (view.seats[index]);
+    const pickable = this.canPick(seat);
+    const own = findOwnSeat(view.seats);
+    return html`<phg-seat
+      class=${this.seatClass(index, pickable)}
+      role=${pickable ? "button" : nothing}
+      tabindex=${pickable ? 0 : nothing}
+      @click=${() => {
+        if (this.canPick(seat)) this.pickWinner(index);
+      }}
+      @keydown=${(/** @type {KeyboardEvent} */ event) => {
+        if (this.canPick(seat)) this.pickWinnerByKey(event, index);
+      }}
+      data-seat=${index}
+      data-slot=${visualSeat(index, view.seats)}
+      data-table-size=${view.seats.length}
+      .seat=${seat}
+      .avatar=${index === own?.index ? this.user?.settings.avatar : undefined}
+      .displayBigBlind=${this.displayBigBlind}
+      .seatNumber=${index}
+      .isButton=${view.button === index}
+    ></phg-seat>`;
+  }
+
   /** @param {PlayerView} view */
   renderTable(view) {
-    const own = /** @type {NonNullable<ReturnType<typeof findOwnSeat>>} */ (
-      findOwnSeat(view.seats)
-    );
-    const focus = this.coachFocus;
-    const focusSeat = focus?.target === "seat" ? focus.seat : undefined;
     return html`<phg-table-layout>
       <div class="table-surface">
         <phg-board
@@ -177,20 +239,7 @@ export class LearnChapter extends LitElement {
           .displayBigBlind=${this.displayBigBlind}
         ></phg-board>
         <div id="seats" data-table-size=${view.seats.length}>
-          ${view.seats.map(
-            (seat, i) =>
-              html`<phg-seat
-                class=${i === focusSeat ? "learn-focus" : ""}
-                data-seat=${i}
-                data-slot=${visualSeat(i, view.seats)}
-                data-table-size=${view.seats.length}
-                .seat=${seat}
-                .avatar=${i === own.index ? this.user?.settings.avatar : undefined}
-                .displayBigBlind=${this.displayBigBlind}
-                .seatNumber=${i}
-                .isButton=${view.button === i}
-              ></phg-seat>`,
-          )}
+          ${view.seats.map((_, index) => this.renderSeat(view, index))}
         </div>
       </div>
     </phg-table-layout>`;
@@ -201,6 +250,19 @@ export class LearnChapter extends LitElement {
     if (this.finished) {
       return html`<section class="table-action-panel">
         <a class="button button--primary" href="/learn">Back to Learn</a>
+      </section>`;
+    }
+    if (this.picksWinner) {
+      return html`<section class="table-action-panel">
+        <button
+          class="button"
+          ?disabled=${this.busy}
+          @click=${() => {
+            this.pickWinner("split");
+          }}
+        >
+          Split pot
+        </button>
       </section>`;
     }
     if (step.kind === "say" || this.playing) {

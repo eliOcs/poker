@@ -128,10 +128,28 @@
   }
 
   /* The cards and the panel, under the seat's own content. */
-  phg-seat.learn-focus::after {
+  phg-seat:is(.learn-focus, .learn-pick)::after {
     content: "";
     position: absolute;
     inset: 0 0 var(--seat-panel-bottom, 0);
     z-index: -1;
+  }
+
+  /*
+   * While Charon asks who wins, each seat with a hand is a choice: a dashed
+   * gold outline, solid under the pointer or keyboard focus.
+   */
+  phg-seat.learn-pick {
+    cursor: pointer;
+    outline: none;
+  }
+
+  phg-seat.learn-pick::after {
+    outline: 2px dashed var(--color-primary);
+    outline-offset: 3px;
+  }
+
+  phg-seat.learn-pick:is(:hover, :focus-visible)::after {
+    outline: 3px solid var(--color-primary);
   }
 }

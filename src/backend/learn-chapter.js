@@ -3,6 +3,7 @@ import * as Game from "./poker/game.js";
 import * as Seat from "./poker/seat.js";
 import * as Betting from "./poker/betting.js";
 import * as HandHistory from "./poker/hand-history/index.js";
+import * as Showdown from "./poker/showdown.js";
 import playerView from "./poker/player-view.js";
 import { finishCollectBets, openTurn } from "./poker/game-flow.js";
 import { processPokerAction } from "./websocket-handler.js";
@@ -30,6 +31,10 @@ import { HttpError } from "./http-error.js";
  * @typedef {{ kind: "act", line: string, focus?: Focus, expect: TableActionName, wrong?: Partial<Record<TableActionName, string>> }} ActEntry
  *   A line in a coach's `line` marks a term with **double asterisks**.
  * @typedef {{ kind: "bot", seat: SeatIndex } & ScriptAction} BotEntry
+ * @typedef {{ kind: "winner", line: string, focus?: Focus, wrong: string }} WinnerEntry
+ *   The learner taps the seat that wins the showdown just reached, or Split
+ *   pot, as the cards turn over and before the pot is awarded. A wrong pick
+ *   gets the `wrong` line.
  * @typedef {{ kind: "skip", to: "river" | "showdown" }} SkipEntry
  *   Everyone still in checks until the street, the learner too, unseen
  *
@@ -38,20 +43,21 @@ import { HttpError } from "./http-error.js";
  * @property {SeatIndex} button
  * @property {{ player: Player, stack: Cents, cards: [Card, Card] }[]} seats
  * @property {Card[]} board - The five community cards, in the order they are dealt
- * @property {(SayEntry | ActEntry | BotEntry | SkipEntry)[]} entries
+ * @property {(SayEntry | ActEntry | BotEntry | WinnerEntry | SkipEntry)[]} entries
  *
  * @typedef {{ slug: string, hands: HandScript[] }} ChapterScript
  *   A chapter plays one hand after another, each on a fresh table
  *
- * @typedef {{ entry: SayEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game }} ChapterStep
- *   An act step keeps its table, so answers are checked by the engine itself
+ * @typedef {{ entry: SayEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game } | { entry: WinnerEntry, lead: PlayerView[], view: PlayerView, winner: SeatIndex | "split" }} ChapterStep
+ *   An act step keeps its table, so answers are checked by the engine
+ *   itself, and a winner step the showdown's result
  * @typedef {{ slug: string, steps: ChapterStep[] }} Chapter
  *
  * @typedef {object} StepView
  * @property {string} chapter
  * @property {number} index
  * @property {number} count
- * @property {"say" | "act"} kind
+ * @property {"say" | "act" | "winner"} kind
  * @property {string} line
  * @property {Focus} [focus]
  * @property {PlayerView[]} lead - The table as each bot is about to act, since the step before
@@ -71,6 +77,10 @@ export const StepAnswer = z.discriminatedUnion("action", [
   z.object({ action: z.literal("next") }),
   z.object({ action: z.literal(["check", "call", "fold", "allIn"]) }),
   z.object({ action: z.literal(["bet", "raise"]), amount: z.int().min(0) }),
+  z.object({
+    action: z.literal("pickWinner"),
+    winner: z.union([z.int().min(0), z.literal("split")]),
+  }),
 ]);
 
 /** @typedef {z.output<typeof StepAnswer>} StepAnswerType */
@@ -96,29 +106,41 @@ function finishRoundFromScript(game, board) {
  * @param {Card[]} board
  */
 function settle(game, board) {
+  /** @type {PlayerView | undefined} */
+  let revealed;
   for (;;) {
-    if (game.collectingBets === "queued") finishRoundFromScript(game, board);
-    else if (Betting.isTurnPending(game)) openTurn(game);
+    if (game.collectingBets === "queued") {
+      if (game.hand.phase === "river") revealed = revealCards(game);
+      finishRoundFromScript(game, board);
+    } else if (Betting.isTurnPending(game)) openTurn(game);
     else break;
   }
   delete game.countdown;
+  return revealed;
 }
 
 /**
- * Plays every check up to a street, or to the end of the hand, without the
- * learner watching: the coach skips ahead.
- * @param {Game.Game} game
- * @param {SkipEntry["to"]} street
- * @param {Card[]} board
+ * The table as the cards turn over at showdown, before the pot is awarded:
+ * the moment a learner works out who wins.
+ * @param {Game.Game} game - At the end of the river's betting
  */
-function skipTo(game, street, board) {
-  for (;;) {
-    const acting = Betting.actingSeatIndex(game);
-    if (acting === undefined || game.hand.phase === street) return;
-    const { player } = Seat.occupiedAt(game.seats, acting);
-    processPokerAction(game, player, { action: "check" });
-    settle(game, board);
-  }
+function revealCards(game) {
+  const table = structuredClone(game);
+  Showdown.showdown(table).next();
+  // Each seat names its hand instead of its last action, as once it is over.
+  for (const seat of table.seats) if (!seat.empty) delete seat.lastAction;
+  return snapshot(table);
+}
+
+/**
+ * @param {Game.Game} game - After a showdown
+ * @returns {SeatIndex | "split"}
+ */
+function findWinner(game) {
+  const winners = game.seats.flatMap((seat, index) =>
+    !seat.empty && seat.winningCards ? [/** @type {SeatIndex} */ (index)] : [],
+  );
+  return winners.length === 1 ? /** @type {SeatIndex} */ (winners[0]) : "split";
 }
 
 /**
@@ -144,20 +166,46 @@ function snapshot(game) {
 }
 
 /**
- * Runs the script on real tables and keeps what the learner sees at each
- * step, so a lesson's pots and legal actions are the engine's own.
- * @param {ChapterScript} script
- * @returns {Chapter}
+ * Plays every check up to a street, or to the end of the hand, without the
+ * learner watching: the coach skips ahead.
+ * @param {Game.Game} game
+ * @param {SkipEntry["to"]} street
+ * @param {Card[]} board
+ * @returns {PlayerView | undefined} the cards turning over, at a showdown
  */
-export function buildChapter(script) {
-  return { slug: script.slug, steps: script.hands.flatMap(playHand) };
+function skipTo(game, street, board) {
+  /** @type {PlayerView | undefined} */
+  let revealed;
+  for (;;) {
+    const acting = Betting.actingSeatIndex(game);
+    if (acting === undefined || game.hand.phase === street) return revealed;
+    const { player } = Seat.occupiedAt(game.seats, acting);
+    processPokerAction(game, player, { action: "check" });
+    revealed = settle(game, board) ?? revealed;
+  }
+}
+
+/**
+ * Plays a bot's action, or the one an act step expects of the learner.
+ * @param {Game.Game} game
+ * @param {ActEntry | BotEntry} entry
+ * @param {Card[]} board
+ * @returns {PlayerView | undefined} the cards turning over, at a showdown
+ */
+function play(game, entry, board) {
+  const [player, action] =
+    entry.kind === "bot"
+      ? [Seat.occupiedAt(game.seats, entry.seat).player, entry]
+      : [LEARNER, /** @type {ScriptAction} */ ({ action: entry.expect })];
+  processPokerAction(game, player, toMessage(action, game.blinds.big));
+  return settle(game, board);
 }
 
 /**
  * @param {HandScript} script
- * @returns {ChapterStep[]}
+ * @returns {Game.Game} the hand dealt, the first player to act
  */
-function playHand(script) {
+function deal(script) {
   const game = Game.create({
     kind: "bots",
     seats: script.seats.length,
@@ -175,36 +223,54 @@ function playHand(script) {
     ];
   }
   settle(game, script.board);
+  return game;
+}
 
+/**
+ * Runs the script on real tables and keeps what the learner sees at each
+ * step, so a lesson's pots and legal actions are the engine's own.
+ * @param {ChapterScript} script
+ * @returns {Chapter}
+ */
+export function buildChapter(script) {
+  return { slug: script.slug, steps: script.hands.flatMap(playHand) };
+}
+
+/**
+ * @param {HandScript} script
+ * @returns {ChapterStep[]}
+ */
+function playHand(script) {
+  const game = deal(script);
   /** @type {ChapterStep[]} */
   const steps = [];
   /** @type {PlayerView[]} */
   let lead = [];
+  /** @type {PlayerView | undefined} */
+  let revealed;
+  /** @param {ChapterStep} step */
+  const stop = (step) => {
+    steps.push(step);
+    lead = [];
+  };
   for (const entry of script.entries) {
-    if (entry.kind === "skip") {
-      skipTo(game, entry.to, script.board);
-      continue;
+    if (entry.kind === "say") stop({ entry, lead, view: snapshot(game) });
+    else if (entry.kind === "winner") {
+      if (!revealed) throw new Error("A winner step follows a showdown");
+      stop({ entry, lead, view: revealed, winner: findWinner(game) });
+    } else if (entry.kind === "skip") {
+      revealed = skipTo(game, entry.to, script.board) ?? revealed;
+    } else {
+      if (entry.kind === "act") {
+        stop({
+          entry,
+          lead,
+          view: snapshot(game),
+          game: structuredClone(game),
+        });
+      } else lead.push(snapshot(game));
+      revealed = play(game, entry, script.board) ?? revealed;
     }
-    if (entry.kind === "say") {
-      steps.push({ entry, lead, view: snapshot(game) });
-      lead = [];
-      continue;
-    }
-    if (entry.kind === "act") {
-      const view = snapshot(game);
-      steps.push({ entry, lead, view, game: structuredClone(game) });
-      lead = [];
-    } else lead.push(snapshot(game));
-    const player =
-      entry.kind === "bot"
-        ? Seat.occupiedAt(game.seats, entry.seat).player
-        : LEARNER;
-    const action =
-      entry.kind === "bot"
-        ? entry
-        : /** @type {ScriptAction} */ ({ action: entry.expect });
-    processPokerAction(game, player, toMessage(action, game.blinds.big));
-    settle(game, script.board);
   }
   HandHistory.clearRecorder(game.id);
   return steps;
@@ -247,9 +313,18 @@ function wrongKindOfAnswer(answer) {
 }
 
 /**
+ * @typedef {Extract<StepAnswerType, { action: TableActionName }>} TableAnswer
+ * @param {StepAnswerType} answer
+ * @returns {answer is TableAnswer}
+ */
+function isTableAction(answer) {
+  return answer.action !== "next" && answer.action !== "pickWinner";
+}
+
+/**
  * Refuses an action the table would refuse, by trying it on a copy.
  * @param {Game.Game} game
- * @param {Exclude<StepAnswerType, { action: "next" }>} answer
+ * @param {TableAnswer} answer
  */
 function assertLegal(game, answer) {
   try {
@@ -260,8 +335,45 @@ function assertLegal(game, answer) {
 }
 
 /**
- * Moves past a step: a coach's line on _Next_, or an action at the table,
- * which must be the one the step teaches.
+ * @param {Extract<ChapterStep, { game: Game.Game }>} step
+ * @param {StepAnswerType} answer
+ * @returns {string | undefined} the coach's correction, for another action
+ */
+function checkAction(step, answer) {
+  if (!isTableAction(answer)) throw wrongKindOfAnswer(answer);
+  assertLegal(step.game, answer);
+  if (answer.action === step.entry.expect) return;
+  return step.entry.wrong?.[answer.action] ?? NOT_THIS_TIME;
+}
+
+/**
+ * @param {Extract<ChapterStep, { winner: unknown }>} step
+ * @param {StepAnswerType} answer
+ * @returns {string | undefined} the coach's correction, for a wrong pick
+ */
+function checkWinner(step, answer) {
+  if (answer.action !== "pickWinner") throw wrongKindOfAnswer(answer);
+  const { winner } = answer;
+  if (winner === step.winner) return;
+  if (winner !== "split") assertShowsDown(step.view, winner);
+  return step.entry.wrong;
+}
+
+/**
+ * Refuses a seat without a hand to compare: empty, or folded.
+ * @param {PlayerView} view
+ * @param {number} index
+ */
+function assertShowsDown(view, index) {
+  const seat = view.seats[index];
+  if (!seat || seat.empty || seat.folded) {
+    throw new HttpError(400, "That seat has no hand at the showdown");
+  }
+}
+
+/**
+ * Moves past a step: a coach's line on _Next_, an action at the table, which
+ * must be the one the step teaches, or the winner of a showdown.
  * @param {Chapter} chapter
  * @param {number} index
  * @param {StepAnswerType} answer
@@ -269,16 +381,12 @@ function assertLegal(game, answer) {
  */
 export function answerStep(chapter, index, answer) {
   const step = findStep(chapter, index);
-  if ("game" in step) {
-    if (answer.action === "next") throw wrongKindOfAnswer(answer);
-    assertLegal(step.game, answer);
-    if (answer.action !== step.entry.expect) {
-      return {
-        correct: false,
-        line: step.entry.wrong?.[answer.action] ?? NOT_THIS_TIME,
-      };
-    }
-  } else if (answer.action !== "next") throw wrongKindOfAnswer(answer);
+  /** @type {string | undefined} */
+  let correction;
+  if ("game" in step) correction = checkAction(step, answer);
+  else if ("winner" in step) correction = checkWinner(step, answer);
+  else if (answer.action !== "next") throw wrongKindOfAnswer(answer);
+  if (correction) return { correct: false, line: correction };
   return index + 1 < chapter.steps.length
     ? { correct: true, next: getStepView(chapter, index + 1) }
     : { correct: true, finished: true };

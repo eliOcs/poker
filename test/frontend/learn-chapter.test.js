@@ -133,6 +133,44 @@ describe("Learn chapter", () => {
     expect(element.dataset.focus).to.be.undefined;
   });
 
+  it("asks who wins: a seat with a hand or Split pot answers, by tap or key", async () => {
+    replies.push({ ...say, kind: "winner", line: "Who wins?" });
+    const element = await open();
+    /** @param {number} index */
+    const seat = (index) =>
+      /** @type {HTMLElement} */ (
+        element.querySelector(`phg-seat[data-seat="${index}"]`)
+      );
+    /** @param {number} index @param {string} key */
+    const press = (index, key) =>
+      seat(index).dispatchEvent(new KeyboardEvent("keydown", { key }));
+    const pickable = [...element.querySelectorAll("phg-seat.learn-pick")].map(
+      (picked) => picked.getAttribute("data-seat"),
+    );
+
+    seat(0).click();
+    press(0, "Enter");
+    press(5, "Tab");
+    replies.push({ correct: false, line: "Look again." });
+    seat(5).click();
+    seat(5).click();
+    await waitUntil(() => coachLine(element) === "Look again.");
+    replies.push({ correct: false, line: "Not a tie." });
+    button(element, "Split pot").click();
+    await waitUntil(() => coachLine(element) === "Not a tie.");
+    replies.push({ correct: true, next: last });
+    press(4, "Enter");
+    await waitUntil(() => button(element, "Finish"), "moves on");
+
+    expect(pickable).to.deep.equal(["4", "5"]);
+    expect(answers).to.deep.equal([
+      { action: "pickWinner", winner: 5 },
+      { action: "pickWinner", winner: "split" },
+      { action: "pickWinner", winner: 4 },
+    ]);
+    expect(element.querySelector("phg-seat.learn-pick")).to.not.exist;
+  });
+
   it("shows each other player's turn before the coach explains it", async () => {
     const element = await open();
     const clock = createFakeClock();

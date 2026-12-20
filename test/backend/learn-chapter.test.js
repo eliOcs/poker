@@ -1,6 +1,10 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { answerStep, getStepView } from "../../src/backend/learn-chapter.js";
+import {
+  answerStep,
+  buildChapter,
+  getStepView,
+} from "../../src/backend/learn-chapter.js";
 import { findChapter } from "../../src/backend/learn-chapters.js";
 import { HOW_A_HAND_WORKS } from "../../src/backend/learn-chapter-how-a-hand-works.js";
 
@@ -12,8 +16,19 @@ function firstStep(kind) {
 }
 
 /**
+ * @typedef {import("../../src/backend/learn-chapter.js").Chapter} Chapter
+ * @param {Chapter["steps"][number]} step
+ * @returns {import("../../src/backend/learn-chapter.js").StepAnswerType}
+ */
+function expectedAnswer(step) {
+  if ("game" in step) return { action: step.entry.expect };
+  if ("winner" in step) return { action: "pickWinner", winner: step.winner };
+  return { action: "next" };
+}
+
+/**
  * Answers every step as the script expects, collecting the views.
- * @param {import("../../src/backend/learn-chapter.js").Chapter} chapter
+ * @param {Chapter} chapter
  */
 function playThrough(chapter) {
   const views = [getStepView(chapter, 0)];
@@ -22,9 +37,7 @@ function playThrough(chapter) {
     const step = /** @type {(typeof chapter.steps)[number]} */ (
       chapter.steps[current.index]
     );
-    const result = answerStep(chapter, current.index, {
-      action: step.entry.kind === "act" ? step.entry.expect : "next",
-    });
+    const result = answerStep(chapter, current.index, expectedAnswer(step));
     assert.equal(result.correct, true);
     if ("finished" in result) return views;
     if ("next" in result) views.push(result.next);
@@ -80,6 +93,64 @@ describe("learn chapters", () => {
       ],
     );
     assert.deepEqual(river?.lead, [], "skips to the river unseen");
+  });
+
+  it("asks who wins as the cards turn over, before the pot is awarded", () => {
+    const rankings = findChapter("hand-rankings");
+    const index = rankings.steps.findIndex(
+      ({ entry }) => entry.kind === "winner",
+    );
+    const { view } = getStepView(rankings, index);
+    const contenders = view.seats.filter((seat) => !seat.empty && !seat.folded);
+
+    assert.equal(view.hand.phase, "showdown");
+    assert.equal(view.winnerMessage, undefined);
+    assert.deepEqual(
+      contenders.map((seat) => [
+        seat.player.name,
+        seat.handRank,
+        seat.lastAction,
+        seat.stack,
+      ]),
+      [
+        ["You", "Flush, A high", undefined, 9900],
+        ["Charon", "Straight, J high", undefined, 9900],
+      ],
+    );
+  });
+
+  it("explains a wrong winner, and refuses a seat without a hand", () => {
+    const rankings = findChapter("hand-rankings");
+    const [flush, , split] = rankings.steps.flatMap((step, index) =>
+      "winner" in step ? [index] : [],
+    );
+    /** @param {number} step @param {number | "split"} winner */
+    const pick = (step, winner) =>
+      answerStep(rankings, step, { action: "pickWinner", winner });
+
+    assert.match(pick(flush, 3).line ?? "", /a flush ranks one place higher/);
+    assert.match(
+      pick(flush, "split").line ?? "",
+      /flush ranks one place higher/,
+    );
+    assert.match(pick(split, 0).line ?? "", /the board itself is the straight/);
+    assert.throws(() => pick(flush, 1), { status: 400 });
+    assert.throws(() => answerStep(rankings, flush, { action: "next" }), {
+      status: 400,
+    });
+  });
+
+  it("refuses a script that asks who wins before any showdown", () => {
+    const [hand] = HOW_A_HAND_WORKS.hands;
+    const early = {
+      .../** @type {NonNullable<typeof hand>} */ (hand),
+      entries: [{ kind: "winner", line: "Who wins?", wrong: "No." }],
+    };
+
+    assert.throws(
+      () => buildChapter({ slug: "early", hands: [early] }),
+      /follows a showdown/,
+    );
   });
 
   it("keeps the opponent's cards and the expected answers from the learner until showdown", () => {
