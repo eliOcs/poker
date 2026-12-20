@@ -158,7 +158,10 @@ export function renderHowToPlayTexasHoldem() {
     ${renderHandRankings()}
     <p>
       Between two hands of the same kind, the higher cards win. Suits never
-      break a tie.
+      break a tie. Kickers, ties and split pots are explained in
+      <a class="text-link" href="/help/poker-hand-rankings"
+        >poker hand rankings</a
+      >.
     </p>
 
     <h2>No limit</h2>

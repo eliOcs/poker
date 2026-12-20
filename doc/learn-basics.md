@@ -180,7 +180,8 @@ master when the path is worth showing:
    page, the coach at the table with focus highlighting, server progress with sign-in merge and cleanup, the
    path page with checkmarks, meta tags and sitemap.
 2. Its help article, "How to play Texas Hold'em".
-3. **Hand rankings** (adds _pick_ steps), then its article.
+3. **Hand rankings** (adds _pick_ steps), then its article, "Poker hand
+   rankings".
 4. **Blinds, positions and actions**, then its article.
 5. **No-limit betting**, then its article.
 6. **Decision history** for the advanced stages: correct, close and wrong

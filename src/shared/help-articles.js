@@ -15,6 +15,12 @@ export const HELP_ARTICLES = [
       "The rules of Texas Hold'em step by step: the blinds, your two hole cards, the four betting rounds, the flop, turn and river, the showdown and which hands win.",
   },
   {
+    slug: "poker-hand-rankings",
+    title: "Poker hand rankings, from royal flush to high card",
+    description:
+      "All ten poker hands from best to worst, with pictures: royal flush, straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair and high card. Plus kickers, ties and split pots.",
+  },
+  {
     slug: "host-a-home-game",
     title: "Host a home poker game online with friends",
     description:
