@@ -8,9 +8,10 @@ test.describe.configure({ mode: "parallel" });
 
 // The chapter's content is covered by test/backend/learn-chapter.test.js.
 const chapter = findChapter("how-a-hand-works");
+const handRankings = findChapter("hand-rankings");
 /** The catalog serves its own avatars, under its own revision. */
-function catalogStep(index) {
-  const step = structuredClone(getStepView(chapter, index));
+function catalogStep(index, from = chapter) {
+  const step = structuredClone(getStepView(from, index));
   for (const seat of step.view.seats) {
     if (seat.player?.avatarRevision) {
       seat.player.avatarRevision = getCatalogAvatar(seat.player.id).revision;
@@ -44,6 +45,15 @@ const states = [
   },
   { name: "showdown", state: { step: step("say", "waiting") } },
   { name: "finished", state: { step: step("say", "waiting"), finished: true } },
+  {
+    name: "split-pot",
+    state: {
+      step: catalogStep(
+        handRankings.steps.findIndex(({ view }) => view.winnerMessage?.isSplit),
+        handRankings,
+      ),
+    },
+  },
 ];
 
 for (const { name, state } of states) {

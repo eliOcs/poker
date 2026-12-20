@@ -13,6 +13,12 @@ export const LEARN_CHAPTERS = [
     description:
       "Learn to play Texas Hold'em by playing: a coach walks you through one hand, from your first two cards over the flop, turn and river to the showdown. Free, no signup.",
   },
+  {
+    slug: "hand-rankings",
+    title: "Poker hand rankings: learn which hand wins by playing",
+    description:
+      "Learn the poker hand rankings at the table: a coach deals three showdowns to show which hand beats which, how a kicker breaks a tie, and when the pot is split. Free, no signup.",
+  },
 ];
 
 /** @param {LearnChapter} chapter */

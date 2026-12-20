@@ -14,6 +14,14 @@ const MODES = [
     action: "Start the basics",
   },
   {
+    href: "/learn/hand-rankings",
+    chapter: "hand-rankings",
+    icon: ICONS.cards,
+    title: "Hand rankings",
+    text: "Which hand wins? Play three showdowns with the coach to learn the order of hands, kickers and split pots.",
+    action: "Learn the rankings",
+  },
+  {
     href: "/learn/preflop",
     icon: ICONS.learn,
     title: "Preflop trainer",

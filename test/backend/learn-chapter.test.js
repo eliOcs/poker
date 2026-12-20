@@ -11,8 +11,11 @@ function firstStep(kind) {
   return chapter.steps.findIndex((step) => step.entry.kind === kind);
 }
 
-/** Answers every step as the script expects, collecting the views. */
-function playThrough() {
+/**
+ * Answers every step as the script expects, collecting the views.
+ * @param {import("../../src/backend/learn-chapter.js").Chapter} chapter
+ */
+function playThrough(chapter) {
   const views = [getStepView(chapter, 0)];
   for (;;) {
     const current = /** @type {(typeof views)[number]} */ (views.at(-1));
@@ -30,7 +33,7 @@ function playThrough() {
 
 describe("learn chapters", () => {
   it("plays How a hand works through every street to a showdown the learner wins", () => {
-    const views = playThrough();
+    const views = playThrough(chapter);
 
     assert.deepEqual(
       [...new Set(views.map(({ view }) => view.hand.phase))],
@@ -47,6 +50,36 @@ describe("learn chapters", () => {
       handRank: "Straight, 10 high",
       amount: 850,
     });
+  });
+
+  it("plays Hand rankings to three showdowns: a higher kind, a kicker, a split pot", () => {
+    const views = playThrough(findChapter("hand-rankings"));
+    const results = new Set(
+      views.flatMap(({ view }) =>
+        view.winnerMessage ? [JSON.stringify(view.winnerMessage)] : [],
+      ),
+    );
+    const river = views.find(({ view }) => view.hand.phase === "river");
+
+    assert.deepEqual(
+      [...results].map((result) => JSON.parse(result)),
+      [
+        {
+          isSplit: false,
+          playerName: "You",
+          handRank: "Flush, A high",
+          amount: 250,
+        },
+        {
+          isSplit: false,
+          playerName: "You",
+          handRank: "Pair of Ks",
+          amount: 250,
+        },
+        { isSplit: true, handRank: "Straight, 9 high", amount: 250 },
+      ],
+    );
+    assert.deepEqual(river?.lead, [], "skips to the river unseen");
   });
 
   it("keeps the opponent's cards and the expected answers from the learner until showdown", () => {

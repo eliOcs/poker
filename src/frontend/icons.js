@@ -403,6 +403,18 @@ export const ICONS = {
       d="M3 20h2v-2h2v4H1v-4h2v2Zm8 0h2V10h4v2h-2v10H9V12H7v-2h4v10Zm8 0h2v-4h2v6h-6v-6h2v4ZM5 18H3v-2h2v2Zm16-2h-2v-2h2v2ZM7 10H5V8h2v2Zm12 0h-2V8h2v2ZM9 8H7V6h2v2Zm8 0h-2V6h2v2Zm-6-2H9V4h2v2Zm4 0h-2V4h2v2Zm-2-2h-2V2h2v2Z"
     />
   </svg>`,
+  cards: svg`<svg
+    width="1em"
+    height="1em"
+    fill="currentColor"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <path
+      d="M3 3h10v4h-2V5H5v10h4v2H3V3Zm6 4h12v14H9V7Zm2 2v10h8V9h-8Zm3 3h2v4h-2v-4Z"
+    />
+  </svg>`,
   plus: svg`<svg
     width="1em"
     height="1em"

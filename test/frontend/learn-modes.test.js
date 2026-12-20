@@ -31,7 +31,8 @@ describe("phg-learn-modes", () => {
 
     expect(cards(element)).to.deep.equal([
       { title: "How a hand works", next: false, finished: true },
-      { title: "Preflop trainer", next: true, finished: false },
+      { title: "Hand rankings", next: true, finished: false },
+      { title: "Preflop trainer", next: false, finished: false },
       { title: "Play vs bots", next: false, finished: false },
     ]);
   });

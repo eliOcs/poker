@@ -30,13 +30,15 @@ import { HttpError } from "./http-error.js";
  * @typedef {{ kind: "act", line: string, focus?: Focus, expect: TableActionName, wrong?: Partial<Record<TableActionName, string>> }} ActEntry
  *   A line in a coach's `line` marks a term with **double asterisks**.
  * @typedef {{ kind: "bot", seat: SeatIndex } & ScriptAction} BotEntry
+ * @typedef {{ kind: "skip", to: "river" | "showdown" }} SkipEntry
+ *   Everyone still in checks until the street, the learner too, unseen
  *
  * @typedef {object} HandScript
  * @property {import('./poker/game.js').Blinds} blinds
  * @property {SeatIndex} button
  * @property {{ player: Player, stack: Cents, cards: [Card, Card] }[]} seats
  * @property {Card[]} board - The five community cards, in the order they are dealt
- * @property {(SayEntry | ActEntry | BotEntry)[]} entries
+ * @property {(SayEntry | ActEntry | BotEntry | SkipEntry)[]} entries
  *
  * @typedef {{ slug: string, hands: HandScript[] }} ChapterScript
  *   A chapter plays one hand after another, each on a fresh table
@@ -103,6 +105,23 @@ function settle(game, board) {
 }
 
 /**
+ * Plays every check up to a street, or to the end of the hand, without the
+ * learner watching: the coach skips ahead.
+ * @param {Game.Game} game
+ * @param {SkipEntry["to"]} street
+ * @param {Card[]} board
+ */
+function skipTo(game, street, board) {
+  for (;;) {
+    const acting = Betting.actingSeatIndex(game);
+    if (acting === undefined || game.hand.phase === street) return;
+    const { player } = Seat.occupiedAt(game.seats, acting);
+    processPokerAction(game, player, { action: "check" });
+    settle(game, board);
+  }
+}
+
+/**
  * @param {ScriptAction} action
  * @param {Cents} bigBlind
  * @returns {import('./websocket-handler.js').PlayerActionMessage}
@@ -162,6 +181,10 @@ function playHand(script) {
   /** @type {PlayerView[]} */
   let lead = [];
   for (const entry of script.entries) {
+    if (entry.kind === "skip") {
+      skipTo(game, entry.to, script.board);
+      continue;
+    }
     if (entry.kind === "say") {
       steps.push({ entry, lead, view: snapshot(game) });
       lead = [];
