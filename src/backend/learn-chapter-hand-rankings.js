@@ -1,8 +1,4 @@
-import {
-  CHARON_SEAT,
-  LEARNER_SEAT,
-  dealHeadsUp,
-} from "./learn-chapter-table.js";
+import { CHARON_SEAT, dealHeadsUp } from "./learn-chapter-table.js";
 
 /**
  * Before the flop, Charon, on the button, calls the big blind.
@@ -66,7 +62,6 @@ export const HAND_RANKINGS = {
         {
           kind: "say",
           line: "Right: a flush ranks above a straight, so the pot is yours.",
-          focus: { target: "seat", seat: LEARNER_SEAT },
         },
       ],
     },
@@ -88,7 +83,6 @@ export const HAND_RANKINGS = {
         {
           kind: "say",
           line: "Yes! With the same kind of hand, the next highest card decides. Your queen beats my 9: it's your **kicker**.",
-          focus: { target: "seat", seat: LEARNER_SEAT },
         },
         {
           kind: "say",

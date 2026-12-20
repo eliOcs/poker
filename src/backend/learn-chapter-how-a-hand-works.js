@@ -1,9 +1,4 @@
-import {
-  CHARON_SEAT,
-  LEARNER_SEAT,
-  dealAtBasicsTable,
-  fold,
-} from "./learn-chapter-table.js";
+import { CHARON_SEAT, dealAtBasicsTable, fold } from "./learn-chapter-table.js";
 import { bigBlinds } from "../shared/big-blinds.js";
 
 /**
@@ -120,7 +115,6 @@ export const HOW_A_HAND_WORKS = {
         {
           kind: "say",
           line: "**Showdown**: the cards are turned face up. Each player makes the best five-card hand out of seven cards: their two hole cards and the five on the board. Your straight beats my pair of kings.",
-          focus: { target: "seat", seat: LEARNER_SEAT },
         },
         {
           kind: "say",
