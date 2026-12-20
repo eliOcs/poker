@@ -1,4 +1,124 @@
 import { html } from "lit";
+import { HAND_RANKING_EXAMPLES } from "../hand-ranking-examples.js";
+import "../card.js";
+
+/** @typedef {import("../../backend/poker/deck.js").Card} Card */
+/** @typedef {import("../../backend/poker/hand-rankings.js").HandName} HandName */
+
+/** The board of the example hand, all five cards dealt. */
+const BOARD = /** @type {Card[]} */ (["Qs", "Jd", "4c", "Th", "2s"]);
+
+/** @type {Record<HandName, { name: string, rule: string }>} */
+const HAND_RULES = {
+  "royal flush": {
+    name: "Royal flush",
+    rule: "A, K, Q, J and 10 of one suit.",
+  },
+  "straight flush": {
+    name: "Straight flush",
+    rule: "five cards in a row of one suit.",
+  },
+  "4 of a kind": { name: "Four of a kind", rule: "four cards of one rank." },
+  "full house": { name: "Full house", rule: "three of a kind and a pair." },
+  flush: { name: "Flush", rule: "five cards of one suit." },
+  straight: {
+    name: "Straight",
+    rule: "five cards in a row. An ace can start one (A, 2, 3, 4, 5) or end one (10, J, Q, K, A).",
+  },
+  "3 of a kind": { name: "Three of a kind", rule: "three cards of one rank." },
+  "2 pair": { name: "Two pair", rule: "two pairs of different ranks." },
+  pair: { name: "One pair", rule: "two cards of one rank." },
+  "high card": { name: "High card", rule: "none of the above." },
+};
+
+/**
+ * Cards drawn as on the table. The text around them says what they show, so
+ * screen readers skip them.
+ * @param {Card[]} cards
+ * @param {{ size?: "medium" | "large", highlighted?: Card[], madeCards?: number }} [options]
+ *   `highlighted` cards get the gold border; cards past `madeCards` are kickers.
+ */
+function renderCards(
+  cards,
+  { size = "large", highlighted = [], madeCards = cards.length } = {},
+) {
+  return html`<span class="cards" aria-hidden="true">
+    ${cards.map(
+      (card, index) =>
+        html`<phg-card
+          class=${index < madeCards ? "" : "kicker"}
+          .card=${card}
+          ?winning=${highlighted.includes(card)}
+          noAnimation
+          size=${size}
+        ></phg-card>`,
+    )}
+  </span>`;
+}
+
+/** The board as it stands after each round that deals cards. */
+function renderStreets() {
+  /** @type {[name: string, firstNew: number, dealt: number][]} */
+  const streets = [
+    ["The flop", 0, 3],
+    ["The turn", 3, 4],
+    ["The river", 4, 5],
+  ];
+  return html`<figure>
+    <div class="figure-row streets">
+      ${streets.map(
+        ([name, firstNew, dealt]) =>
+          html`<figure>
+            ${renderCards(BOARD.slice(0, dealt), {
+              size: "medium",
+              highlighted: BOARD.slice(firstNew, dealt),
+            })}
+            <figcaption>${name}</figcaption>
+          </figure>`,
+      )}
+    </div>
+    <figcaption>The board after each round, its new cards outlined.</figcaption>
+  </figure>`;
+}
+
+function renderShowdown() {
+  const straight = /** @type {Card[]} */ (["As", "Kh", "Qs", "Jd", "Th"]);
+  return html`<figure>
+    <figure>
+      ${renderCards(BOARD, { highlighted: straight })}
+      <figcaption>The board</figcaption>
+    </figure>
+    <div class="figure-row">
+      <figure>
+        ${renderCards(["As", "Kh"], { highlighted: straight })}
+        <figcaption>You: a straight</figcaption>
+      </figure>
+      <figure>
+        ${renderCards(["Qd", "Jc"])}
+        <figcaption>Opponent: two pair</figcaption>
+      </figure>
+    </div>
+    <figcaption>
+      Your ace and king make a straight with the queen, jack and 10 on the
+      board, which beats your opponent's two pair.
+    </figcaption>
+  </figure>`;
+}
+
+function renderHandRankings() {
+  return html`<ol class="hand-ranking-list">
+    ${HAND_RANKING_EXAMPLES.map(
+      ({ handName, cards, madeCards }) =>
+        html`<li>
+          ${renderCards(cards, { size: "medium", madeCards })}
+          <span class="hand-rule"
+            ><strong>${HAND_RULES[handName].name}:</strong>
+            ${HAND_RULES[handName].rule}</span
+          >
+        </li>`,
+    )}
+  </ol>`;
+}
 
 /** The rules of a hand of No-Limit Texas Hold'em, from the deal to the showdown. */
 export function renderHowToPlayTexasHoldem() {
@@ -39,6 +159,12 @@ export function renderHowToPlayTexasHoldem() {
       <strong>hole cards</strong>. Only you see yours, and only you can use
       them.
     </p>
+    <figure>
+      ${renderCards(["As", "Kh"])}
+      <figcaption>
+        Hole cards: the ace of spades and the king of hearts.
+      </figcaption>
+    </figure>
 
     <h2>Your options on your turn</h2>
     <p>Players act one at a time, clockwise. When it is your turn, you can:</p>
@@ -80,6 +206,7 @@ export function renderHowToPlayTexasHoldem() {
       <li><strong>The turn.</strong> A fourth community card.</li>
       <li><strong>The river.</strong> The fifth and last community card.</li>
     </ol>
+    ${renderStreets()}
     <p>
       Each new card brings a new round of betting. From the flop on, the first
       player still in the hand to the left of the button acts first.
@@ -92,6 +219,7 @@ export function renderHowToPlayTexasHoldem() {
       hole cards and the five on the board, using both, one or none of their own
       cards. The best hand wins the pot, and equal hands split it.
     </p>
+    ${renderShowdown()}
     <p>
       If everyone else folds at any point, the last player left wins the pot at
       once, and nobody has to show their cards.
@@ -99,21 +227,7 @@ export function renderHowToPlayTexasHoldem() {
 
     <h2>Which hands win</h2>
     <p>From the strongest hand to the weakest:</p>
-    <ol>
-      <li><strong>Royal flush:</strong> A, K, Q, J and 10 of one suit.</li>
-      <li><strong>Straight flush:</strong> five cards in a row of one suit.</li>
-      <li><strong>Four of a kind:</strong> four cards of one rank.</li>
-      <li><strong>Full house:</strong> three of a kind and a pair.</li>
-      <li><strong>Flush:</strong> five cards of one suit.</li>
-      <li>
-        <strong>Straight:</strong> five cards in a row. An ace can start one (A,
-        2, 3, 4, 5) or end one (10, J, Q, K, A).
-      </li>
-      <li><strong>Three of a kind:</strong> three cards of one rank.</li>
-      <li><strong>Two pair:</strong> two pairs of different ranks.</li>
-      <li><strong>One pair:</strong> two cards of one rank.</li>
-      <li><strong>High card:</strong> none of the above.</li>
-    </ol>
+    ${renderHandRankings()}
     <p>
       Between two hands of the same kind, the higher cards win. Suits never
       break a tie.
