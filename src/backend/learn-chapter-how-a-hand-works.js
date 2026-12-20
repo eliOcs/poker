@@ -1,22 +1,10 @@
-import { BOTS } from "./bot-roster.js";
-import { CHARON } from "./learn-coach.js";
-import { LEARNER } from "./learn-chapter.js";
+import {
+  CHARON_SEAT,
+  LEARNER_SEAT,
+  dealAtBasicsTable,
+  fold,
+} from "./learn-chapter-table.js";
 import { bigBlinds } from "../shared/big-blinds.js";
-
-/** @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex */
-
-/** @param {number} index */
-const bot = (index) =>
-  /** @type {(typeof BOTS)[number]} */ (BOTS[index]).player;
-const LEARNER_SEAT = /** @type {SeatIndex} */ (0);
-// Opposite the learner, at the top of the table, under the coach's bubble.
-const CHARON_SEAT = /** @type {SeatIndex} */ (3);
-/** @param {number} seat */
-const fold = (seat) => ({
-  kind: /** @type {const} */ ("bot"),
-  seat: /** @type {SeatIndex} */ (seat),
-  action: /** @type {const} */ ("fold"),
-});
 
 /**
  * One hand at a full six-player table, where everyone but Charon folds and
@@ -29,16 +17,14 @@ export const HOW_A_HAND_WORKS = {
   slug: "how-a-hand-works",
   hands: [
     {
-      blinds: { ante: 0, small: 50, big: 100 },
-      button: /** @type {SeatIndex} */ (4),
-      seats: [
-        { player: LEARNER, stack: 10000, cards: ["9h", "8h"] },
-        { player: bot(0), stack: 10000, cards: ["4c", "2d"] },
-        { player: bot(1), stack: 10000, cards: ["9c", "3s"] },
-        { player: CHARON.player, stack: 10000, cards: ["Kc", "Js"] },
-        { player: bot(2), stack: 10000, cards: ["Qd", "5c"] },
-        { player: bot(3), stack: 10000, cards: ["8s", "3h"] },
-      ],
+      ...dealAtBasicsTable([
+        ["9h", "8h"],
+        ["4c", "2d"],
+        ["9c", "3s"],
+        ["Kc", "Js"],
+        ["Qd", "5c"],
+        ["8s", "3h"],
+      ]),
       board: ["7h", "2c", "Kh", "6s", "Td"],
       entries: [
         {
