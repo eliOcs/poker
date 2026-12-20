@@ -15,6 +15,7 @@ from deepcfr.policy import load_policy, save_checkpoint
 from deepcfr.refine import (
     OpponentPool,
     Refinement,
+    apply_wave_update,
     minimax_pool_weights,
     neurd_policy_loss,
     policy_loss,
@@ -405,6 +406,59 @@ def test_multi_challenger_defense_records_pool_and_diverges_from_single_adversar
     payload = torch.load(pool_out, map_location="cpu", weights_only=True)
     assert payload["refinement"]["adversaries"] == (str(caller), str(folder))
     assert payload["refinement"]["self_play_floor"] == 0.4
+
+
+def test_defend_wave_uses_standard_kl_mmd_for_hu_and_neurd_for_multiway() -> None:
+    torch.manual_seed(0)
+    base = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=16, card_embed_dim=4, num_blocks=1
+    )
+    with torch.no_grad():
+        base.head.weight.zero_()
+        base.head.bias.zero_()
+        base.head.bias[ACT_CHECK_CALL] = -10.0
+
+    feats = np.zeros((1, NLHE_FEATURE_DIM), dtype=np.float32)
+    feats[0, SCALAR_OFFSET + 0] = np.log1p(4.0) / 5.0
+    feats[0, SCALAR_OFFSET + 4] = np.log1p(99.0) / 5.0
+    masks = np.zeros((1, NUM_ACTIONS), dtype=np.bool_)
+    masks[0, [ACT_FOLD, ACT_CHECK_CALL]] = True
+    regrets = np.zeros((1, NUM_ACTIONS), dtype=np.float32)
+    regrets[0, ACT_CHECK_CALL] = 10.0
+    wave = (feats, masks, regrets)
+
+    def step(cfg: Refinement) -> torch.Tensor:
+        anchor = NLHEDeepCFRNet(
+            NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=16, card_embed_dim=4, num_blocks=1
+        )
+        anchor.load_state_dict(base.state_dict())
+        student = NLHEDeepCFRNet(
+            NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=16, card_embed_dim=4, num_blocks=1
+        )
+        student.load_state_dict(base.state_dict())
+        opt = torch.optim.SGD(student.parameters(), lr=1.0)
+        rng = torch.Generator(device="cpu").manual_seed(0)
+        apply_wave_update(
+            wave, student, anchor, None, opt, None, cfg, torch.device("cpu"), rng, amp=False
+        )
+        return student.head.bias.detach().clone()
+
+    base_cfg = Refinement(
+        traversals=1,
+        batch_size=1,
+        seed=0,
+        lr=1.0,
+        kl_weight=0.0,
+        mode="self-play",
+        preflop_weight=1.0,
+        minibatch_size=1,
+    )
+    std_bias = step(base_cfg)
+    hu_bias = step(replace(base_cfg, mode="defend", adversaries=("a.pt",), hu_pct=100))
+    multiway_bias = step(replace(base_cfg, mode="defend", adversaries=("a.pt",), hu_pct=0))
+
+    torch.testing.assert_close(hu_bias, std_bias, rtol=0, atol=0)
+    assert float(multiway_bias[ACT_CHECK_CALL] - hu_bias[ACT_CHECK_CALL]) > 0.1
 
 
 def test_stream_policy_rollouts_respects_custom_stack_range() -> None:

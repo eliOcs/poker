@@ -129,11 +129,12 @@ leaves off-policy blind spots (such as over-folding to river jams).
 2. Defend against an adaptive minimax mixture of self-play and all prior
    challengers (`--mode defend` with repeatable `--adversary`,
    `--self-play-floor`, and a proximal KL trust region `--prox-weight` toward
-   the pre-wave policy). Defense waves update logits with active-set uniform
-   NeuRD against a floored anchor and milder deep-stack advantage scaling so
-   collapsed actions (such as deep-stack flop check-raises or marginal BB
-   defenses) revive without vanishing softmax gradients, while challengers keep
-   standard variational KL-MMD to stay sharp. Wave opponent weights update
+   the pre-wave policy). Multiway (3–6 player) defense waves update logits with
+   active-set uniform NeuRD against a floored anchor and milder deep-stack
+   advantage scaling so collapsed actions (such as deep-stack flop check-raises
+   or marginal BB defenses) revive without vanishing softmax gradients, while
+   challengers and heads-up defense waves (which warm-start far from 6-max
+   priors) keep standard variational KL-MMD. Wave opponent weights update
    online from native per-wave root payoffs, shifting mass back to self-play
    once challengers are neutralized so old challengers are not over-exploited.
 3. Move the KL anchor forward to each round's averaged defender while gently

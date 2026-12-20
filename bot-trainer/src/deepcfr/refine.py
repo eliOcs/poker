@@ -268,7 +268,7 @@ def apply_wave_update(
         prev_net.load_state_dict(student.state_dict())
     loss_fn, stack_weight = (
         (neurd_policy_loss, _DEFEND_STACK_SCALE_WEIGHT)
-        if cfg.mode == "defend"
+        if cfg.mode == "defend" and cfg.hu_pct == 0
         else (policy_loss, _DEFAULT_STACK_SCALE_WEIGHT)
     )
     scale = compute_infoset_regret_scale(features, stack_weight=stack_weight)
