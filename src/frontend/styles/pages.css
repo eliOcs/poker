@@ -260,9 +260,31 @@ phg-home .radio-group input[type="radio"]:checked {
   text-align: center;
 }
 
+/* Cards as on the table, which draws them at one size and scales itself. */
+.static-article phg-card {
+  --card-width: 42px;
+  --card-height: 56px;
+  --card-rank-size: 14px;
+  --card-suit-size: 26px;
+  --card-border-width: 2px;
+}
+
 .static-article .cards {
   display: flex;
-  gap: var(--space-sm);
+  gap: 5px;
+}
+
+/* As much as the table grows on desktop. The rankings list keeps the base
+   size, leaving room for its text. */
+@media (width >= 800px) {
+  .static-article figure .cards {
+    zoom: 1.5;
+  }
+}
+
+.static-article .streets {
+  display: grid;
+  gap: var(--space-lg);
 }
 
 .static-article .figure-row {
@@ -270,13 +292,6 @@ phg-home .radio-group input[type="radio"]:checked {
   flex-wrap: wrap;
   justify-content: center;
   gap: var(--space-lg) 32px;
-}
-
-/* One board per line on phones, so each keeps cards large enough to read. */
-@media (width < 600px) {
-  .static-article .streets {
-    flex-direction: column;
-  }
 }
 
 /* Each hand's cards stand in for its number. */

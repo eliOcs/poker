@@ -1,6 +1,7 @@
 @scope (phg-card) {
   :where(:scope) {
     display: inline-block;
+    font-family: "Press Start 2P", monospace;
 
     --card-width: 42px;
     --card-height: 56px;

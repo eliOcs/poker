@@ -35,12 +35,12 @@ const HAND_RULES = {
  * Cards drawn as on the table. The text around them says what they show, so
  * screen readers skip them.
  * @param {Card[]} cards
- * @param {{ size?: "medium" | "large", highlighted?: Card[], madeCards?: number }} [options]
+ * @param {{ highlighted?: Card[], madeCards?: number }} [options]
  *   `highlighted` cards get the gold border; cards past `madeCards` are kickers.
  */
 function renderCards(
   cards,
-  { size = "large", highlighted = [], madeCards = cards.length } = {},
+  { highlighted = [], madeCards = cards.length } = {},
 ) {
   return html`<span class="cards" aria-hidden="true">
     ${cards.map(
@@ -50,7 +50,6 @@ function renderCards(
           .card=${card}
           ?winning=${highlighted.includes(card)}
           noAnimation
-          size=${size}
         ></phg-card>`,
     )}
   </span>`;
@@ -65,12 +64,11 @@ function renderStreets() {
     ["The river", 4, 5],
   ];
   return html`<figure>
-    <div class="figure-row streets">
+    <div class="streets">
       ${streets.map(
         ([name, firstNew, dealt]) =>
           html`<figure>
             ${renderCards(BOARD.slice(0, dealt), {
-              size: "medium",
               highlighted: BOARD.slice(firstNew, dealt),
             })}
             <figcaption>${name}</figcaption>
@@ -110,7 +108,7 @@ function renderHandRankings() {
     ${HAND_RANKING_EXAMPLES.map(
       ({ handName, cards, madeCards }) =>
         html`<li>
-          ${renderCards(cards, { size: "medium", madeCards })}
+          ${renderCards(cards, { madeCards })}
           <span class="hand-rule"
             ><strong>${HAND_RULES[handName].name}:</strong>
             ${HAND_RULES[handName].rule}</span
