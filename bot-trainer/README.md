@@ -12,10 +12,11 @@ Neural 6-handed No-Limit Hold'em AI with native variable-stack support, built on
   static chance folding, dual-lane reach buffers, and **CUDA Graph Replay**.
   Used both for an exact GPU-CFR+ verification oracle on Leduc Hold'em and for
   CUDA-graphed neural SGD steps.
-- **_Modern Poker Theory_ (Michael Acevedo)** — Pluton's extracted 6-max 100 BB
-  GTO preflop charts (`../src/backend/learn-ranges.json`) serve as an automated
-  preflop alignment benchmark alongside scripted-opponent evals and head-to-head
-  matches against external engines over the shared JSON-lines protocol.
+- **Head-to-head & exploitability evaluation** — duplicate 6-max/short-handed/HU
+  matches against scripted archetypes, concrete checkpoints, fresh trained
+  attackers, and external engines over the shared JSON-lines protocol (with
+  `../src/backend/learn-ranges.json` retained only for spot-level preflop
+  diagnostics, not as an optimization target).
 
 ## Quick Start
 
@@ -38,7 +39,7 @@ bash scripts/fix.sh
 # 3. Train 6-max variable-stack NLHE Deep CFR on GPU (supports --auto-resume)
 .venv/bin/deepcfr train --stack-mode variable --out-dir runs/exp1
 
-# 4. Evaluate vs scripted archetypes, multiway LBR, and Acevedo preflop charts
+# 4. Evaluate vs scripted archetypes, multiway LBR, and preflop spot diagnostics
 .venv/bin/deepcfr eval --blueprint runs/exp1/latest.pt --deals 500 --verbose
 
 # 5. Head-to-head duplicate 6-max arena against another Pluton-protocol engine
@@ -279,9 +280,20 @@ production.
   require algorithmic improvements rather than larger networks.
 - **Measurement discipline.** Runs are evaluated with duplicate deals against
   scripted recreational archetypes, unrestricted concrete-action off-tree
-  home-game pools, a multiway LBR probe, Acevedo's 6-max preflop charts,
-  concrete checkpoint-vs-checkpoint matches, and head-to-head matches over the
-  shared Pluton JSON-lines protocol.
+  home-game pools, a multiway LBR probe, fresh trained attackers, concrete
+  checkpoint-vs-checkpoint matches, and head-to-head matches over the shared
+  Pluton JSON-lines protocol.
+- **No Acevedo preflop target.** Alignment to _Modern Poker Theory_ (Acevedo)
+  6-max 100 BB charts is no longer tracked as a strength target or considered
+  as a training prior. Acevedo's solver assumed 5% rake capped at \$3, whereas
+  Pluton's home games are rake-free, where equilibrium preflop play is looser.
+  Over 300,000 paired 100 BB 6-max deals (3.6M hands) holding postflop fixed to
+  the `23b5c715` blueprint, the production engine already matched or edged out
+  a full 53-chart Acevedo-preflop hybrid (`+0.70 ± 0.70 BB/100` with exact
+  Acevedo sizes; `+0.43 ± 0.66 BB/100` with abstract sizes), winning in every
+  non-BB position (`LJ` through `SB`). Optimizing toward those charts would
+  introduce 5%-rake bias; if rake-aware play is ever wanted, rake should be
+  modeled explicitly as a game parameter and input feature.
 
 ## Validation & Testing
 
