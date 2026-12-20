@@ -63,9 +63,10 @@ export const HAND_RANKINGS = {
         },
         { kind: "skip", to: "river" },
         {
-          kind: "say",
-          line: "Let's skip to the river. The 2 of hearts gives you five hearts: a **flush**, five cards of one suit.",
-          focus: { target: "board" },
+          kind: "bestHand",
+          line: "Let's skip to the river. The 2 of hearts gives you a **flush**: five cards of one suit. Pick the five cards that make it.",
+          wrong:
+            "A flush is five cards of one suit. Pick your five hearts: two in your hand, three on the board.",
         },
         { kind: "skip", to: "showdown" },
         {

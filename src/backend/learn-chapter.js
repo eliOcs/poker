@@ -4,6 +4,8 @@ import * as Seat from "./poker/seat.js";
 import * as Betting from "./poker/betting.js";
 import * as HandHistory from "./poker/hand-history/index.js";
 import * as Showdown from "./poker/showdown.js";
+import HandRankings from "./poker/hand-rankings.js";
+import { Card as CardSchema } from "./poker/hand-history/ohh-values.js";
 import playerView from "./poker/player-view.js";
 import { finishCollectBets, openTurn } from "./poker/game-flow.js";
 import { processPokerAction } from "./websocket-handler.js";
@@ -35,6 +37,9 @@ import { HttpError } from "./http-error.js";
  *   The learner taps the seat that wins the showdown just reached, or Split
  *   pot, as the cards turn over and before the pot is awarded. A wrong pick
  *   gets the `wrong` line.
+ * @typedef {{ kind: "bestHand", line: string, focus?: Focus, wrong: string }} BestHandEntry
+ *   The learner picks the five of their seven cards that make their best
+ *   hand, or a hand as good. A worse five gets the `wrong` line.
  * @typedef {{ kind: "skip", to: "river" | "showdown" }} SkipEntry
  *   Everyone still in checks until the street, the learner too, unseen
  *
@@ -43,21 +48,22 @@ import { HttpError } from "./http-error.js";
  * @property {SeatIndex} button
  * @property {{ player: Player, stack: Cents, cards: [Card, Card] }[]} seats
  * @property {Card[]} board - The five community cards, in the order they are dealt
- * @property {(SayEntry | ActEntry | BotEntry | WinnerEntry | SkipEntry)[]} entries
+ * @property {(SayEntry | ActEntry | BotEntry | WinnerEntry | BestHandEntry | SkipEntry)[]} entries
  *
  * @typedef {{ slug: string, hands: HandScript[] }} ChapterScript
  *   A chapter plays one hand after another, each on a fresh table
  *
- * @typedef {{ entry: SayEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game } | { entry: WinnerEntry, lead: PlayerView[], view: PlayerView, winner: SeatIndex | "split" }} ChapterStep
+ * @typedef {{ entry: SayEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game } | { entry: WinnerEntry, lead: PlayerView[], view: PlayerView, winner: SeatIndex | "split" } | { entry: BestHandEntry, lead: PlayerView[], view: PlayerView, cards: Card[] }} ChapterStep
  *   An act step keeps its table, so answers are checked by the engine
- *   itself, and a winner step the showdown's result
+ *   itself, a winner step the showdown's result, and a best hand step the
+ *   learner's seven cards
  * @typedef {{ slug: string, steps: ChapterStep[] }} Chapter
  *
  * @typedef {object} StepView
  * @property {string} chapter
  * @property {number} index
  * @property {number} count
- * @property {"say" | "act" | "winner"} kind
+ * @property {"say" | "act" | "winner" | "bestHand"} kind
  * @property {string} line
  * @property {Focus} [focus]
  * @property {PlayerView[]} lead - The table as each bot is about to act, since the step before
@@ -81,6 +87,17 @@ export const StepAnswer = z.discriminatedUnion("action", [
     action: z.literal("pickWinner"),
     winner: z.union([z.int().min(0), z.literal("split")]),
   }),
+  z.object({ action: z.literal("pickCards"), cards: z.array(CardSchema) }),
+]);
+
+/** @type {ReadonlySet<StepAnswerType["action"]>} */
+const TABLE_ACTIONS = new Set([
+  "check",
+  "call",
+  "fold",
+  "bet",
+  "raise",
+  "allIn",
 ]);
 
 /** @typedef {z.output<typeof StepAnswer>} StepAnswerType */
@@ -202,6 +219,17 @@ function play(game, entry, board) {
 }
 
 /**
+ * @param {Game.Game} game
+ * @returns {Card[]} the learner's hole cards and the board
+ */
+function learnerCards(game) {
+  const index = /** @type {SeatIndex} */ (
+    Game.findPlayerSeatIndex(game, LEARNER)
+  );
+  return [...Seat.occupiedAt(game.seats, index).cards, ...game.board.cards];
+}
+
+/**
  * @param {HandScript} script
  * @returns {Game.Game} the hand dealt, the first player to act
  */
@@ -255,7 +283,9 @@ function playHand(script) {
   };
   for (const entry of script.entries) {
     if (entry.kind === "say") stop({ entry, lead, view: snapshot(game) });
-    else if (entry.kind === "winner") {
+    else if (entry.kind === "bestHand") {
+      stop({ entry, lead, view: snapshot(game), cards: learnerCards(game) });
+    } else if (entry.kind === "winner") {
       if (!revealed) throw new Error("A winner step follows a showdown");
       stop({ entry, lead, view: revealed, winner: findWinner(game) });
     } else if (entry.kind === "skip") {
@@ -318,7 +348,7 @@ function wrongKindOfAnswer(answer) {
  * @returns {answer is TableAnswer}
  */
 function isTableAction(answer) {
-  return answer.action !== "next" && answer.action !== "pickWinner";
+  return TABLE_ACTIONS.has(answer.action);
 }
 
 /**
@@ -360,6 +390,25 @@ function checkWinner(step, answer) {
 }
 
 /**
+ * @param {Extract<ChapterStep, { cards: Card[] }>} step
+ * @param {StepAnswerType} answer
+ * @returns {string | undefined} the coach's correction, for a weaker five
+ */
+function checkBestHand(step, answer) {
+  if (answer.action !== "pickCards") throw wrongKindOfAnswer(answer);
+  const picked = new Set(answer.cards);
+  if (
+    picked.size !== 5 ||
+    !answer.cards.every((card) => step.cards.includes(card))
+  ) {
+    throw new HttpError(400, "Pick five different cards of your seven");
+  }
+  const best = HandRankings.bestCombination(step.cards).hand;
+  const hand = HandRankings.calculate(answer.cards);
+  return HandRankings.compare(hand, best) === 0 ? undefined : step.entry.wrong;
+}
+
+/**
  * Refuses a seat without a hand to compare: empty, or folded.
  * @param {PlayerView} view
  * @param {number} index
@@ -373,7 +422,8 @@ function assertShowsDown(view, index) {
 
 /**
  * Moves past a step: a coach's line on _Next_, an action at the table, which
- * must be the one the step teaches, or the winner of a showdown.
+ * must be the one the step teaches, the winner of a showdown, or the five
+ * cards of the learner's best hand.
  * @param {Chapter} chapter
  * @param {number} index
  * @param {StepAnswerType} answer
@@ -385,6 +435,7 @@ export function answerStep(chapter, index, answer) {
   let correction;
   if ("game" in step) correction = checkAction(step, answer);
   else if ("winner" in step) correction = checkWinner(step, answer);
+  else if ("cards" in step) correction = checkBestHand(step, answer);
   else if (answer.action !== "next") throw wrongKindOfAnswer(answer);
   if (correction) return { correct: false, line: correction };
   return index + 1 < chapter.steps.length

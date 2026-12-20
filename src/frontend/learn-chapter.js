@@ -3,6 +3,7 @@ import { getDisplayBigBlind } from "./currency.js";
 import { visualSeat } from "./table-layout.js";
 import { findOwnSeat, findWinningCards } from "./seat-utils.js";
 import "./board.js";
+import "./card.js";
 import "./seat.js";
 import "./action-panel.js";
 
@@ -12,6 +13,7 @@ import "./action-panel.js";
  * @typedef {import('../backend/learn-chapter.js').AnswerResult} AnswerResult
  * @typedef {import('../backend/learn-chapter.js').StepAnswerType} StepAnswer
  * @typedef {import('../backend/poker/player-view.js').PlayerView} PlayerView
+ * @typedef {import('../backend/poker/deck.js').Card} Card
  * @typedef {import('../backend/game-routes.js').UserResponse} User
  */
 
@@ -43,6 +45,7 @@ export class LearnChapter extends LitElement {
     busy: { state: true },
     error: { state: true },
     playing: { state: true },
+    picked: { state: true },
   };
 
   constructor() {
@@ -65,6 +68,8 @@ export class LearnChapter extends LitElement {
     this.playing = undefined;
     /** @type {ReturnType<typeof setTimeout> | undefined} */
     this.turnTimer = undefined;
+    /** @type {Card[]} The cards picked for the best hand so far. */
+    this.picked = [];
   }
 
   createRenderRoot() {
@@ -135,7 +140,10 @@ export class LearnChapter extends LitElement {
     const showNextTurn = () => {
       this.playing = turns.shift();
       if (this.playing) this.turnTimer = setTimeout(showNextTurn, TURN_MS);
-      else this.step = next;
+      else {
+        this.step = next;
+        this.picked = [];
+      }
     };
     showNextTurn();
   }
@@ -161,6 +169,21 @@ export class LearnChapter extends LitElement {
   /** Whether Charon is waiting to hear who wins the showdown. */
   get picksWinner() {
     return this.step?.kind === "winner" && !this.playing && !this.finished;
+  }
+
+  /** Whether Charon is waiting for the five cards of the learner's best hand. */
+  get picksCards() {
+    return this.step?.kind === "bestHand" && !this.playing && !this.finished;
+  }
+
+  /**
+   * Picks a card, or puts it back; a sixth card waits for one to go back.
+   * @param {Card} card
+   */
+  toggleCard(card) {
+    if (this.picked.includes(card)) {
+      this.picked = this.picked.filter((picked) => picked !== card);
+    } else if (this.picked.length < 5) this.picked = [...this.picked, card];
   }
 
   /** @param {number | "split"} winner */
@@ -204,6 +227,10 @@ export class LearnChapter extends LitElement {
     const seat = /** @type {PlayerView["seats"][number]} */ (view.seats[index]);
     const pickable = this.canPick(seat);
     const own = findOwnSeat(view.seats);
+    const shown =
+      this.picksCards && index === own?.index
+        ? { ...seat, winningCards: this.picked }
+        : seat;
     return html`<phg-seat
       class=${this.seatClass(index, pickable)}
       role=${pickable ? "button" : nothing}
@@ -217,7 +244,7 @@ export class LearnChapter extends LitElement {
       data-seat=${index}
       data-slot=${visualSeat(index, view.seats)}
       data-table-size=${view.seats.length}
-      .seat=${seat}
+      .seat=${shown}
       .avatar=${index === own?.index ? this.user?.settings.avatar : undefined}
       .displayBigBlind=${this.displayBigBlind}
       .seatNumber=${index}
@@ -234,7 +261,7 @@ export class LearnChapter extends LitElement {
           .hand=${view.hand}
           .handNumber=${view.handNumber}
           .winnerMessage=${view.winnerMessage}
-          .winningCards=${findWinningCards(view.seats)}
+          .winningCards=${this.picksCards ? this.picked : findWinningCards(view.seats)}
           .seats=${view.seats}
           .displayBigBlind=${this.displayBigBlind}
         ></phg-board>
@@ -245,8 +272,52 @@ export class LearnChapter extends LitElement {
     </phg-table-layout>`;
   }
 
+  /**
+   * The learner's seven cards, to pick five from, mirrored on the table.
+   * @param {StepView} step
+   */
+  renderCardPicker(step) {
+    const own = /** @type {NonNullable<ReturnType<typeof findOwnSeat>>} */ (
+      findOwnSeat(step.view.seats)
+    );
+    const cards = /** @type {Card[]} */ ([
+      ...own.seat.cards,
+      ...step.view.board.cards,
+    ]);
+    return html`<section class="table-action-panel">
+      <div class="pick-cards" role="group" aria-label="Your seven cards">
+        ${cards.map(
+          (card) =>
+            html`<button
+              class="pick-card"
+              aria-pressed=${this.picked.includes(card)}
+              @click=${() => {
+                this.toggleCard(card);
+              }}
+            >
+              <phg-card
+                .card=${card}
+                ?winning=${this.picked.includes(card)}
+                noAnimation
+              ></phg-card>
+            </button>`,
+        )}
+      </div>
+      <button
+        class="button button--primary"
+        ?disabled=${this.busy || this.picked.length < 5}
+        @click=${() => {
+          void this.answer({ action: "pickCards", cards: this.picked });
+        }}
+      >
+        Confirm
+      </button>
+    </section>`;
+  }
+
   /** @param {StepView} step */
   renderControls(step) {
+    if (this.picksCards) return this.renderCardPicker(step);
     if (this.finished) {
       return html`<section class="table-action-panel">
         <a class="button button--primary" href="/learn">Back to Learn</a>

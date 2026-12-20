@@ -23,6 +23,8 @@ function firstStep(kind) {
 function expectedAnswer(step) {
   if ("game" in step) return { action: step.entry.expect };
   if ("winner" in step) return { action: "pickWinner", winner: step.winner };
+  if ("cards" in step)
+    return { action: "pickCards", cards: ["Ah", "4h", "Kh", "7h", "2h"] };
   return { action: "next" };
 }
 
@@ -136,6 +138,28 @@ describe("learn chapters", () => {
     assert.match(pick(split, 0).line ?? "", /the board itself is the straight/);
     assert.throws(() => pick(flush, 1), { status: 400 });
     assert.throws(() => answerStep(rankings, flush, { action: "next" }), {
+      status: 400,
+    });
+  });
+
+  it("takes any five cards as good as the learner's best hand, and explains a weaker five", () => {
+    const rankings = findChapter("hand-rankings");
+    const index = rankings.steps.findIndex(
+      ({ entry }) => entry.kind === "bestHand",
+    );
+    /** @param {import("../../src/backend/poker/deck.js").Card[]} cards */
+    const pick = (cards) =>
+      answerStep(rankings, index, { action: "pickCards", cards });
+
+    assert.equal(pick(["2h", "7h", "Kh", "4h", "Ah"]).correct, true);
+    assert.match(
+      pick(["Ah", "Kh", "7h", "2h", "Td"]).line ?? "",
+      /Pick your five hearts/,
+    );
+    assert.throws(() => pick(["Ah", "Ah", "Kh", "7h", "2h"]), { status: 400 });
+    assert.throws(() => pick(["Ah", "4h", "Kh", "7h"]), { status: 400 });
+    assert.throws(() => pick(["Ah", "4h", "Kh", "7h", "Js"]), { status: 400 });
+    assert.throws(() => answerStep(rankings, index, { action: "next" }), {
       status: 400,
     });
   });

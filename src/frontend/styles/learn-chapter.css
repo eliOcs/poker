@@ -152,4 +152,30 @@
   phg-seat.learn-pick:is(:hover, :focus-visible)::after {
     outline: 3px solid var(--color-primary);
   }
+
+  /* The learner's seven cards in a row; a picked one rises, bordered in gold. */
+  .pick-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding-top: 8px;
+  }
+
+  .pick-card {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    transition: translate 0.1s;
+  }
+
+  .pick-card[aria-pressed="true"] {
+    translate: 0 -8px;
+  }
+
+  .pick-card:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
 }

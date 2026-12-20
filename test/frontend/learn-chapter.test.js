@@ -171,6 +171,43 @@ describe("Learn chapter", () => {
     expect(element.querySelector("phg-seat.learn-pick")).to.not.exist;
   });
 
+  it("picks five of the learner's seven cards, lighting them up on the table", async () => {
+    replies.push({
+      ...say,
+      kind: "bestHand",
+      line: "Pick your best five.",
+      view: { ...view([]), board: { cards: ["Ks", "Qs", "Js", "Ts", "2c"] } },
+    });
+    const element = await open();
+    /** @param {string} card */
+    const pick = (card) =>
+      /** @type {HTMLElement} */ (
+        [...element.querySelectorAll(".pick-card")].find(
+          (picker) => picker.querySelector("phg-card").card === card,
+        )
+      ).click();
+    const lit = () => [
+      element.querySelector("phg-board").winningCards,
+      element.querySelector("phg-seat.current-player").seat.winningCards,
+    ];
+
+    for (const card of ["2c", "As", "Ks", "Qs", "Js", "Ts"]) pick(card);
+    await element.updateComplete;
+    const full = button(element, "Confirm").disabled;
+    pick("2c");
+    pick("Ts");
+    await element.updateComplete;
+    const picked = ["As", "Ks", "Qs", "Js", "Ts"];
+    expect(lit()).to.deep.equal([picked, picked]);
+    replies.push({ correct: true, next: last });
+    button(element, "Confirm").click();
+    await waitUntil(() => button(element, "Finish"), "moves on");
+
+    expect(full).to.equal(false);
+    expect(answers).to.deep.equal([{ action: "pickCards", cards: picked }]);
+    expect(element.querySelector(".pick-cards")).to.not.exist;
+  });
+
   it("shows each other player's turn before the coach explains it", async () => {
     const element = await open();
     const clock = createFakeClock();
