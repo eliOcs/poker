@@ -64,15 +64,17 @@ export function countAlivePlayersWithChips(game) {
 }
 
 /**
- * Whether the next hand can be dealt. A bot table deals only while every seat
- * plays: the bots never play on without the learner, and the engine always
- * gets the six-handed game it was trained for.
+ * Whether the next hand can be dealt. A bot table deals only while every
+ * player in a seat plays: the bots never play on without the learner. Its
+ * seats are all filled, so the engine always gets the six-handed game it was
+ * trained for; only a lesson's scripted hands leave seats empty.
  * @param {Game} game
  * @returns {boolean}
  */
 export function canDealHand(game) {
   if (game.kind === "bots") {
-    return countPlayersWithChips(game) === game.seats.length;
+    const occupied = game.seats.filter((seat) => !seat.empty).length;
+    return countPlayersWithChips(game) === occupied;
   }
   const playersWithChips = game.tournament
     ? countAlivePlayersWithChips(game)

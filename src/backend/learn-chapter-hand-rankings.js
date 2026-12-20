@@ -1,23 +1,14 @@
 import {
   CHARON_SEAT,
   LEARNER_SEAT,
-  dealAtBasicsTable,
-  fold,
+  dealHeadsUp,
 } from "./learn-chapter-table.js";
 
-/** @typedef {import('./learn-chapter.js').HandScript["entries"]} Entries */
-
 /**
- * Before the flop, everyone folds to Charon, who calls the big blind.
- * @type {Entries}
+ * Before the flop, Charon, on the button, calls the big blind.
+ * @type {import('./learn-chapter.js').HandScript["entries"]}
  */
-const CHARON_CALLS = [
-  fold(1),
-  fold(2),
-  { kind: "bot", seat: CHARON_SEAT, action: "call" },
-  fold(4),
-  fold(5),
-];
+const CHARON_CALLS = [{ kind: "bot", seat: CHARON_SEAT, action: "call" }];
 
 /**
  * Three hands that meet at showdown, one idea each: a higher kind of hand
@@ -30,14 +21,7 @@ export const HAND_RANKINGS = {
   slug: "hand-rankings",
   hands: [
     {
-      ...dealAtBasicsTable([
-        ["Ah", "4h"],
-        ["5c", "2d"],
-        ["Qs", "6d"],
-        ["Js", "9c"],
-        ["9d", "4s"],
-        ["Jc", "3s"],
-      ]),
+      ...dealHeadsUp(["Ah", "4h"], ["Js", "9c"]),
       board: ["Kh", "7h", "8c", "2h", "Td"],
       entries: [
         {
@@ -47,7 +31,7 @@ export const HAND_RANKINGS = {
         ...CHARON_CALLS,
         {
           kind: "act",
-          line: "Everyone folded but me, and I called. Check to see the flop.",
+          line: "Just the two of us this time. I called your big blind: check to see the flop.",
           focus: { target: "action", action: "check" },
           expect: "check",
           wrong: {
@@ -87,21 +71,13 @@ export const HAND_RANKINGS = {
       ],
     },
     {
-      ...dealAtBasicsTable([
-        ["Ks", "Qd"],
-        ["Jh", "5d"],
-        ["Th", "3c"],
-        ["Kd", "9c"],
-        ["6s", "3d"],
-        ["Ah", "5s"],
-      ]),
+      ...dealHeadsUp(["Ks", "Qd"], ["Kd", "9c"]),
       board: ["Kc", "7d", "4s", "2h", "8c"],
       entries: [
         {
           kind: "say",
           line: "New hand! This time we'll skip straight to the showdown.",
         },
-        ...CHARON_CALLS,
         { kind: "skip", to: "showdown" },
         {
           kind: "winner",
@@ -122,21 +98,13 @@ export const HAND_RANKINGS = {
       ],
     },
     {
-      ...dealAtBasicsTable([
-        ["Qc", "2d"],
-        ["Kh", "4d"],
-        ["As", "2c"],
-        ["Jd", "3c"],
-        ["Qh", "3h"],
-        ["Kd", "4c"],
-      ]),
+      ...dealHeadsUp(["Qc", "2d"], ["Jd", "3c"]),
       board: ["5s", "6d", "7c", "8h", "9s"],
       entries: [
         {
           kind: "say",
           line: "Last hand. Let's skip to the showdown again.",
         },
-        ...CHARON_CALLS,
         { kind: "skip", to: "showdown" },
         {
           kind: "winner",

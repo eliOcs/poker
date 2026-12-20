@@ -49,7 +49,8 @@ import { HttpError } from "./http-error.js";
  * @typedef {object} HandScript
  * @property {import('./poker/game.js').Blinds} blinds
  * @property {SeatIndex} button
- * @property {{ player: Player, stack: Cents, cards: [Card, Card] }[]} seats
+ * @property {({ player: Player, stack: Cents, cards: [Card, Card] } | undefined)[]} seats
+ *   From seat 0 around, undefined for an empty seat
  * @property {Card[]} board - The five community cards, in the order they are dealt
  * @property {(SayEntry | RankingsEntry | ActEntry | BotEntry | WinnerEntry | BestHandEntry | SkipEntry)[]} entries
  *
@@ -186,8 +187,8 @@ function snapshot(game) {
 }
 
 /**
- * Plays every check up to a street, or to the end of the hand, without the
- * learner watching: the coach skips ahead.
+ * Has everyone still in call what they owe, or check, up to a street or the
+ * end of the hand, without the learner watching: the coach skips ahead.
  * @param {Game.Game} game
  * @param {SkipEntry["to"]} street
  * @param {Card[]} board
@@ -199,8 +200,9 @@ function skipTo(game, street, board) {
   for (;;) {
     const acting = Betting.actingSeatIndex(game);
     if (acting === undefined || game.hand.phase === street) return revealed;
-    const { player } = Seat.occupiedAt(game.seats, acting);
-    processPokerAction(game, player, { action: "check" });
+    const seat = Seat.occupiedAt(game.seats, acting);
+    const action = Betting.getCallAmount(game, seat) > 0 ? "call" : "check";
+    processPokerAction(game, seat.player, { action });
     revealed = settle(game, board) ?? revealed;
   }
 }
@@ -242,15 +244,16 @@ function deal(script) {
     seats: script.seats.length,
     blinds: script.blinds,
   });
-  for (const [index, { player, stack }] of script.seats.entries()) {
-    game.seats[index] = Seat.occupied(player, stack);
+  for (const [index, seat] of script.seats.entries()) {
+    if (seat) game.seats[index] = Seat.occupied(seat.player, seat.stack);
   }
   game.button = script.button;
   Game.startHand(game);
   delete game.handLog;
-  for (const [index, { cards }] of script.seats.entries()) {
+  for (const [index, seat] of script.seats.entries()) {
+    if (!seat) continue;
     Seat.occupiedAt(game.seats, /** @type {SeatIndex} */ (index)).cards = [
-      ...cards,
+      ...seat.cards,
     ];
   }
   settle(game, script.board);

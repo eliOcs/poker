@@ -83,15 +83,15 @@ describe("learn chapters", () => {
           isSplit: false,
           playerName: "You",
           handRank: "Flush, A high",
-          amount: 250,
+          amount: 200,
         },
         {
           isSplit: false,
           playerName: "You",
           handRank: "Pair of Ks",
-          amount: 250,
+          amount: 200,
         },
-        { isSplit: true, handRank: "Straight, 9 high", amount: 250 },
+        { isSplit: true, handRank: "Straight, 9 high", amount: 200 },
       ],
     );
     assert.deepEqual(river?.lead, [], "skips to the river unseen");

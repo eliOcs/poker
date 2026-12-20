@@ -21,6 +21,8 @@ const bot = (index) =>
   /** @type {(typeof BOTS)[number]} */ (BOTS[index]).player;
 
 const PLAYERS = [LEARNER, bot(0), bot(1), CHARON.player, bot(2), bot(3)];
+const BLINDS = { ante: 0, small: 50, big: 100 };
+const STACK = 10000;
 
 /**
  * A hand at the basics table, with the cards each seat is dealt, from the
@@ -30,13 +32,36 @@ const PLAYERS = [LEARNER, bot(0), bot(1), CHARON.player, bot(2), bot(3)];
  */
 export function dealAtBasicsTable(cards) {
   return {
-    blinds: { ante: 0, small: 50, big: 100 },
+    blinds: BLINDS,
     button: /** @type {SeatIndex} */ (4),
     seats: PLAYERS.map((player, index) => ({
       player,
-      stack: 10000,
+      stack: STACK,
       cards: /** @type {[Card, Card]} */ (cards[index]),
     })),
+  };
+}
+
+/**
+ * A hand at the basics table with the bots' seats empty, for a lesson only
+ * the learner and Charon play: Charon has the button, so heads-up he posts
+ * the small blind and the learner stays the big blind.
+ * @param {[Card, Card]} learnerCards
+ * @param {[Card, Card]} charonCards
+ * @returns {Pick<HandScript, "blinds" | "button" | "seats">}
+ */
+export function dealHeadsUp(learnerCards, charonCards) {
+  const dealt = new Map([
+    [LEARNER_SEAT, learnerCards],
+    [CHARON_SEAT, charonCards],
+  ]);
+  return {
+    blinds: BLINDS,
+    button: CHARON_SEAT,
+    seats: PLAYERS.map((player, index) => {
+      const cards = dealt.get(/** @type {SeatIndex} */ (index));
+      return cards ? { player, stack: STACK, cards } : undefined;
+    }),
   };
 }
 
