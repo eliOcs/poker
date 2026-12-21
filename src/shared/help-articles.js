@@ -21,6 +21,12 @@ export const HELP_ARTICLES = [
       "All ten poker hands from best to worst, with pictures: royal flush, straight flush, four of a kind, full house, flush, straight, three of a kind, two pair, one pair and high card. Plus kickers, ties and split pots.",
   },
   {
+    slug: "poker-betting-rules",
+    title: "Poker betting rules: blinds, positions and the order of play",
+    description:
+      "How betting works in Texas Hold'em: the small and big blinds, the dealer button and the positions at the table, who acts first before and after the flop, and when you can fold, check, call, bet or raise.",
+  },
+  {
     slug: "host-a-home-game",
     title: "Host a home poker game online with friends",
     description:

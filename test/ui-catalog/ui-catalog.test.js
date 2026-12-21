@@ -460,6 +460,7 @@ for (const [path, selector] of [
   ["help/host-a-home-game", "phg-help h1"],
   ["help/how-to-play-texas-holdem", "phg-help h1"],
   ["help/poker-hand-rankings", "phg-help h1"],
+  ["help/poker-betting-rules", "phg-help h1"],
 ]) {
   test(path, async ({ page }) => {
     await page.goto(`/${path}`);

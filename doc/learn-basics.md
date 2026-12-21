@@ -189,7 +189,8 @@ master when the path is worth showing:
 2. Its help article, "How to play Texas Hold'em".
 3. **Hand rankings** (adds _pick_ steps), then its article, "Poker hand
    rankings".
-4. **Blinds, positions and actions**, then its article.
+4. **Blinds, positions and actions**, then its article, "Poker betting
+   rules".
 5. **No-limit betting**, then its article.
 6. **Decision history** for the advanced stages: correct, close and wrong
    counts per mode (per situation for preflop) and a list of recent decisions

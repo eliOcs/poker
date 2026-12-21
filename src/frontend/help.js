@@ -3,6 +3,7 @@ import { HELP_ARTICLES, getHelpArticlePath } from "../shared/help-articles.js";
 import { renderHostAHomeGame } from "./help/host-a-home-game.js";
 import { renderHowToPlayTexasHoldem } from "./help/how-to-play-texas-holdem.js";
 import { renderPokerHandRankings } from "./help/poker-hand-rankings.js";
+import { renderPokerBettingRules } from "./help/poker-betting-rules.js";
 
 /**
  * @typedef {import("../shared/help-articles.js").HelpArticle} HelpArticle
@@ -12,6 +13,7 @@ import { renderPokerHandRankings } from "./help/poker-hand-rankings.js";
 const ARTICLE_CONTENT = {
   "how-to-play-texas-holdem": renderHowToPlayTexasHoldem,
   "poker-hand-rankings": renderPokerHandRankings,
+  "poker-betting-rules": renderPokerBettingRules,
   "host-a-home-game": renderHostAHomeGame,
 };
 

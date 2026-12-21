@@ -116,7 +116,11 @@ export function renderHowToPlayTexasHoldem() {
     </ul>
     <p>
       A round of betting ends once everyone still in the hand has put in the
-      same amount, or checked.
+      same amount, or checked. The
+      <a class="text-link" href="/help/poker-betting-rules"
+        >poker betting rules</a
+      >
+      cover the positions, who acts when, and the big blind's option.
     </p>
 
     <h2>Four rounds of betting</h2>

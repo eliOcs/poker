@@ -358,3 +358,57 @@ phg-home .radio-group input[type="radio"]:checked {
 .static-article .help-articles p {
   margin-top: var(--space-md);
 }
+
+/* Seats round an oval of felt, as the table draws them in portrait. */
+.static-article .positions {
+  position: relative;
+  display: grid;
+  grid-template:
+    ". top ." auto
+    "upper-left . upper-right" auto
+    "lower-left . lower-right" auto
+    ". bottom ." auto / 1fr 1fr 1fr;
+  gap: 28px var(--space-sm);
+  width: min(100%, 420px);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.static-article .positions::before {
+  content: "";
+  position: absolute;
+  inset: 24px 24%;
+  border-radius: 999px;
+  background: var(--color-table);
+}
+
+.static-article .positions li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: var(--space-sm);
+  margin: 0;
+  background: var(--color-bg-light);
+  border: 3px solid var(--color-fg-muted);
+  box-shadow: 3px 3px 0 var(--color-bg-dark);
+  line-height: 1.1;
+  text-align: center;
+}
+
+.static-article .positions .dealer-button {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding-left: 0.1em;
+  border: 2px solid var(--color-bg-dark);
+  border-radius: 50%;
+  background: var(--color-fg-white);
+  color: var(--color-bg-dark);
+  font-family: "Press Start 2P", monospace;
+  font-size: 10px;
+}
