@@ -25,6 +25,12 @@ export const LEARN_CHAPTERS = [
     description:
       "Learn who posts the blinds, how the dealer button moves, who acts first before and after the flop, and when to fold, check, call, bet or raise, at the table with a coach. Free, no signup.",
   },
+  {
+    slug: "no-limit-betting",
+    title: "The minimum bet and raise: learn no-limit betting by playing",
+    description:
+      "Learn no-limit Hold'em betting at the table with a coach: the smallest bet you can make, and how much a raise must add. Free, no signup.",
+  },
 ];
 
 /** @param {LearnChapter} chapter */

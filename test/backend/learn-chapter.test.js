@@ -107,6 +107,29 @@ describe("learn chapters", () => {
     assert.deepEqual(river?.lead, [], "skips to the river unseen");
   });
 
+  it("plays No-limit betting from the smallest bet and raise", () => {
+    const views = playThrough(findChapter("no-limit-betting"));
+    const limits = views.flatMap(({ view }) =>
+      (
+        view.seats.find((seat) => !seat.empty && seat.isCurrentPlayer)
+          ?.actions ?? []
+      ).flatMap((action) =>
+        "min" in action ? [[action.action, action.min]] : [],
+      ),
+    );
+
+    assert.deepEqual(limits, [
+      ["raise", 200],
+      ["bet", 100],
+      ["raise", 600],
+    ]);
+    assert.deepEqual(views.at(-1)?.view.winnerMessage, {
+      isSplit: false,
+      playerName: "You",
+      amount: 1150,
+    });
+  });
+
   it("plays Blinds and positions as the button goes round: first to act, the big blind, the button", () => {
     const views = playThrough(findChapter("betting-basics"));
     const afterFolding = views.find(

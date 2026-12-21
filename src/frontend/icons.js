@@ -429,5 +429,18 @@ export const ICONS = {
       d="M8 2h8v2h2v2h2v2h2v8h-2v2h-2v2h-2v2H8v-2H6v-2H4v-2H2V8h2V6h2V4h2V2Zm0 2v2H6v2H4v8h2v2h2v2h8v-2h2v-2h2V8h-2V6h-2V4H8Zm1 3h4v2h2v6h-2v2H9V7Zm2 2v6h2V9h-2Z"
     />
   </svg>`,
+  chips: svg`<svg
+    width="1em"
+    height="1em"
+    fill="currentColor"
+    fill-rule="evenodd"
+    viewBox="0 0 24 24"
+    xmlns="http://www.w3.org/2000/svg"
+    aria-hidden="true"
+  >
+    <path
+      d="M5 5h14v1h2v3h-2v1H5V9H3V6h2V5Zm3 2v1h2V7H8Zm6 0v1h2V7h-2ZM5 11h14v1h2v3h-2v1H5v-1H3v-3h2v-1Zm3 2v1h2v-1H8Zm6 0v1h2v-1h-2ZM5 17h14v1h2v3h-2v1H5v-1H3v-3h2v-1Zm3 2v1h2v-1H8Zm6 0v1h2v-1h-2Z"
+    />
+  </svg>`,
   ...ARROW_ICONS,
 };

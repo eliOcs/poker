@@ -30,6 +30,14 @@ const MODES = [
     action: "Take your seat",
   },
   {
+    href: "/learn/no-limit-betting",
+    chapter: "no-limit-betting",
+    icon: ICONS.chips,
+    title: "No-limit betting",
+    text: "How small can a bet or a raise be? Find out at the table with the coach.",
+    action: "Place your bets",
+  },
+  {
     href: "/learn/preflop",
     icon: ICONS.learn,
     title: "Preflop trainer",
