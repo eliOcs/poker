@@ -523,10 +523,11 @@ def test_heads_up_rollouts_deal_btn_sb_vs_bb_and_match_analytical_payoffs() -> N
         return np.eye(masks.shape[1], dtype=np.float32)[np.ones(len(masks), dtype=np.int32)]
 
     stream_policy_rollouts(
-        check_call, lambda _w: None, num_traversals=4, batch_size=4, seed=11, hu_pct=100
+        check_call, lambda _w: None, num_traversals=120, batch_size=120, seed=11, hu_pct=100
     )
-    assert seen_pos == {0, 2} and seen_live == {2}
-    assert flop_order[0] == (2, 0.0) and (0, 1.0) in flop_order
+    assert seen_pos == {0, 1, 2, 3, 4, 5} and seen_live == {2}
+    assert all((behind == 1.0) == (pos == 0) for pos, behind in flop_order)
+    assert any(pos == 0 for pos, _ in flop_order) and any(pos != 0 for pos, _ in flop_order)
 
     # In HU: BB wins 0.5 BB when BTN folds, BTN wins 1.0 BB when BB folds -> mean = 0.75 BB.
     hu_evs: list[float] = []
@@ -557,13 +558,13 @@ def test_heads_up_rollouts_deal_btn_sb_vs_bb_and_match_analytical_payoffs() -> N
     stream_policy_rollouts(
         record_roots,
         lambda _w: None,
-        num_traversals=240,
-        batch_size=240,
+        num_traversals=600,
+        batch_size=600,
         seed=9,
         hu_pct=20,
         shorthanded_pct=60,
     )
-    assert root_actors == {2: {0}, 3: {0}, 4: {5}, 5: {4}, 6: {3}}
+    assert root_actors == {2: {0}, 3: {0}, 4: {3, 4, 5}, 5: {3, 4}, 6: {3}}
     with pytest.raises(ValueError, match="hu_pct"):
         run_native_traversals(_fold_or_check, num_traversals=6, batch_size=6, hu_pct=101)
     with pytest.raises(ValueError, match="<= 100"):

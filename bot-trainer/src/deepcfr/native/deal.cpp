@@ -109,22 +109,27 @@ DealSizing jittered_sizing(Xoshiro256PlusPlus& rng) {
   return sz;
 }
 
-void restrict_active_seats(DealData& d, int target_seats) {
-  static constexpr int DROP_ORDER[4] = {3, 4, 5, 1};
+void restrict_active_seats(DealData& d, int target_seats, Xoshiro256PlusPlus& rng) {
+  int offsets[NUM_SEATS - 1] = {1, 2, 3, 4, 5};
   const int to_drop = NUM_SEATS - target_seats;
-  for (int j = 0; j < to_drop; ++j) { d.initial_stacks[(d.button + DROP_ORDER[j]) % NUM_SEATS] = 0; }
+  for (int j = 0; j < to_drop; ++j) {
+    const int k = j + rng.next_int(NUM_SEATS - 1 - j);
+    std::swap(offsets[j], offsets[k]);
+    d.initial_stacks[(d.button + offsets[j]) % NUM_SEATS] = 0;
+  }
 }
 
-void maybe_restrict_table_size(DealData& d, int32_t hu_pct, int32_t shorthanded_pct, uint64_t deal_seed) {
+void maybe_restrict_table_size(DealData& d, int32_t hu_pct, int32_t shorthanded_pct, uint64_t deal_seed,
+                               Xoshiro256PlusPlus& rng) {
   if (hu_pct == 0 && shorthanded_pct == 0) return;
   const int bucket = static_cast<int>((deal_seed >> 16) % 100);
   if (hu_pct == 100 || bucket < hu_pct) {
-    restrict_active_seats(d, 2);
+    restrict_active_seats(d, 2, rng);
     return;
   }
   if (shorthanded_pct > 0 && (shorthanded_pct == 100 || bucket < hu_pct + shorthanded_pct)) {
     const int target = 3 + static_cast<int>((deal_seed >> 24) % 3);
-    restrict_active_seats(d, target);
+    restrict_active_seats(d, target, rng);
   }
 }
 
@@ -152,7 +157,7 @@ void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, in
     deal_boards(d, deck, rng, chance_branches, num_rivers);
     d.button = rng.next_int(NUM_SEATS);
     sample_initial_stacks(d.initial_stacks, rng, stack_mode, log_min, log_max);
-    maybe_restrict_table_size(d, hu_pct, shorthanded_pct, deal_seed);
+    maybe_restrict_table_size(d, hu_pct, shorthanded_pct, deal_seed, rng);
     d.sizing = (pct_bucket < sizing_jitter_pct) ? jittered_sizing(rng) : DealSizing{};
   }
 }
