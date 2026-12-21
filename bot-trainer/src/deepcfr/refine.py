@@ -53,6 +53,7 @@ class Refinement:
     min_stack_bb: float = 20.0
     max_stack_bb: float = 200.0
     sizing_jitter_pct: int = 0
+    hu_neurd: bool = False
     minibatch_size: int = 4096
 
 
@@ -223,13 +224,14 @@ def _build_opponent_hooks(
     student: torch.nn.Module,
     cfg: Refinement,
     device: torch.device,
-    predict: Callable[[torch.nn.Module, np.ndarray, np.ndarray], np.ndarray],
+    frozen_predict: Callable[[torch.nn.Module, np.ndarray, np.ndarray], np.ndarray],
+    student_predict: Callable[[torch.nn.Module, np.ndarray, np.ndarray], np.ndarray],
 ) -> tuple[
     Callable[[np.ndarray, np.ndarray], np.ndarray] | None,
     OpponentPool | None,
 ]:
     if cfg.mode == "attack":
-        return partial(predict, anchor), None
+        return partial(frozen_predict, anchor), None
     if not cfg.adversaries:
         return None, None
     challengers = [
@@ -237,7 +239,7 @@ def _build_opponent_hooks(
         for path in cfg.adversaries
     ]
     if len(challengers) == 1 and cfg.self_play_floor == 0.0:
-        return partial(predict, challengers[0]), None
+        return partial(frozen_predict, challengers[0]), None
     pool = OpponentPool(
         student,
         challengers,
@@ -246,7 +248,13 @@ def _build_opponent_hooks(
         hu_pct=cfg.hu_pct,
         shorthanded_pct=cfg.shorthanded_pct,
     )
-    return (lambda feats, masks: predict(pool.current_model(), feats, masks)), pool
+
+    def predict_opponent(feats: np.ndarray, masks: np.ndarray) -> np.ndarray:
+        opp = pool.current_model()
+        fn = student_predict if opp is student else frozen_predict
+        return fn(opp, feats, masks)
+
+    return predict_opponent, pool
 
 
 def apply_wave_update(
@@ -267,9 +275,10 @@ def apply_wave_update(
         return
     if prev_net is not None:
         prev_net.load_state_dict(student.state_dict())
+    use_neurd = cfg.mode == "defend" and (cfg.hu_pct == 0 or cfg.hu_neurd)
     loss_fn, stack_weight = (
         (neurd_policy_loss, _DEFEND_STACK_SCALE_WEIGHT)
-        if cfg.mode == "defend" and cfg.hu_pct == 0
+        if use_neurd
         else (policy_loss, _DEFAULT_STACK_SCALE_WEIGHT)
     )
     scale = compute_infoset_regret_scale(features, stack_weight=stack_weight)
@@ -302,7 +311,7 @@ def apply_wave_update(
 
 
 def make_predictor(
-    device: torch.device, *, amp: bool
+    device: torch.device, *, amp: bool, prob_cutoff: float = PROB_CUTOFF
 ) -> Callable[[torch.nn.Module, np.ndarray, np.ndarray], np.ndarray]:
     @torch.inference_mode()
     def predict(model: torch.nn.Module, features: np.ndarray, masks: np.ndarray) -> np.ndarray:
@@ -313,7 +322,8 @@ def make_predictor(
         if was_training:
             model.train()
         probs = masked_softmax(logits.float(), torch.from_numpy(masks).to(device))
-        return prune_probs(probs.cpu().numpy(), PROB_CUTOFF)
+        probs_np = probs.cpu().numpy()
+        return prune_probs(probs_np, prob_cutoff) if prob_cutoff > 0.0 else probs_np
 
     return predict
 
@@ -332,12 +342,16 @@ def _train(
     optimizer = torch.optim.AdamW(student.parameters(), lr=cfg.lr, fused=use_cuda)
     rng = torch.Generator(device=device).manual_seed(cfg.seed)
     batch_number = 0
-    predict = make_predictor(device, amp=amp)
+    frozen_predict = make_predictor(device, amp=amp)
+    student_predict = make_predictor(device, amp=amp, prob_cutoff=0.0)
+    rollout_predict = frozen_predict if cfg.mode == "response" else student_predict
 
-    frozen_fn, pool = _build_opponent_hooks(anchor, student, cfg, device, predict)
+    frozen_fn, pool = _build_opponent_hooks(
+        anchor, student, cfg, device, frozen_predict, student_predict
+    )
 
     def infer(features: np.ndarray, masks: np.ndarray) -> np.ndarray:
-        strategy = predict(rollout_policy, features, masks)
+        strategy = rollout_predict(rollout_policy, features, masks)
         if loose and batch_number % 4 == 0:
             position = (batch_number // 4) % NUM_SEATS
             caller = (features[:, POSITION_OFFSET + position] > 0) & masks[:, ACT_CHECK_CALL]

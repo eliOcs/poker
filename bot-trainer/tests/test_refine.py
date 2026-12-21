@@ -16,6 +16,7 @@ from deepcfr.refine import (
     OpponentPool,
     Refinement,
     apply_wave_update,
+    make_predictor,
     minimax_pool_weights,
     neurd_policy_loss,
     policy_loss,
@@ -455,10 +456,21 @@ def test_defend_wave_uses_standard_kl_mmd_for_hu_and_neurd_for_multiway() -> Non
     )
     std_bias = step(base_cfg)
     hu_bias = step(replace(base_cfg, mode="defend", adversaries=("a.pt",), hu_pct=100))
+    hu_neurd_bias = step(
+        replace(base_cfg, mode="defend", adversaries=("a.pt",), hu_pct=100, hu_neurd=True)
+    )
     multiway_bias = step(replace(base_cfg, mode="defend", adversaries=("a.pt",), hu_pct=0))
 
     torch.testing.assert_close(hu_bias, std_bias, rtol=0, atol=0)
+    torch.testing.assert_close(hu_neurd_bias, multiway_bias, rtol=0, atol=0)
     assert float(multiway_bias[ACT_CHECK_CALL] - hu_bias[ACT_CHECK_CALL]) > 0.1
+
+    with torch.no_grad():
+        base.head.bias[ACT_CHECK_CALL] = -3.0
+    pruned = make_predictor(torch.device("cpu"), amp=False)(base, feats, masks)
+    unpruned = make_predictor(torch.device("cpu"), amp=False, prob_cutoff=0.0)(base, feats, masks)
+    assert pruned[0, ACT_CHECK_CALL] == 0.0
+    assert 0.01 < unpruned[0, ACT_CHECK_CALL] < 0.10
 
 
 def test_stream_policy_rollouts_respects_custom_stack_range_and_sizing_jitter() -> None:

@@ -33,7 +33,7 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
             "--device",
             "cpu",
             "--rounds",
-            "2",
+            "3",
             "--attack-traversals",
             "24",
             "--defend-traversals",
@@ -66,12 +66,15 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
             "7",
         ]
     )
-    c1, c2 = out_dir / "challenger_r01.pt", out_dir / "challenger_r02.pt"
-    d1_path, d2_path = out_dir / "defender_r01.pt", out_dir / "defender_r02.pt"
+    c1, c2, c3 = (out_dir / f"challenger_r0{r}.pt" for r in (1, 2, 3))
+    d1_path, d2_path, d3_path = (out_dir / f"defender_r0{r}.pt" for r in (1, 2, 3))
     d1_meta = torch.load(d1_path, map_location="cpu", weights_only=True)["refinement"]
     d2_meta = torch.load(d2_path, map_location="cpu", weights_only=True)["refinement"]
+    d3_meta = torch.load(d3_path, map_location="cpu", weights_only=True)["refinement"]
     assert d1_meta["adversaries"] == (str(c1),)
     assert d2_meta["adversaries"] == (str(c1), str(c2))
+    assert d3_meta["adversaries"] == (str(c1), str(c2), str(c3))
+    assert [d1_meta["hu_neurd"], d2_meta["hu_neurd"], d3_meta["hu_neurd"]] == [False, False, True]
     assert d1_meta["kl_weight"] == pytest.approx(0.02)
     assert d2_meta["kl_weight"] == pytest.approx(0.03)
     assert d1_meta["lr"] == pytest.approx(1e-4)
@@ -86,11 +89,12 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
 
     d1, _ = load_policy(d1_path)
     d2, _ = load_policy(d2_path)
+    d3, _ = load_policy(d3_path)
     latest, meta = load_policy(out_dir / "latest.pt")
     assert meta.iteration == 4
     assert not torch.equal(d1.model.head.weight, net.head.weight)
     assert not torch.equal(d2.model.head.weight, d1.model.head.weight)
-    torch.testing.assert_close(latest.model.state_dict(), d2.model.state_dict())
+    torch.testing.assert_close(latest.model.state_dict(), d3.model.state_dict())
 
     quiet_dir = tmp_path / "eq_quiet"
     quiet_latest = run_equilibrium(
@@ -165,6 +169,8 @@ def test_per_format_equilibrium_trains_separate_pools_and_warms_up_kl(tmp_path: 
     assert metas[2]["hu_kl_weight"] == pytest.approx(0.035)
     assert metas[0]["shorthanded_kl_weight"] == pytest.approx(0.007)
     assert metas[0]["sizing_jitter_pct"] == 25
+    assert [m["hu_neurd"] for m in metas] == [False, False, True]
+    assert [m["shorthanded_neurd"] for m in metas] == [True, True, True]
     assert metas[1]["shorthanded_kl_weight"] == pytest.approx(0.0185)
     assert metas[2]["shorthanded_kl_weight"] == pytest.approx(0.035)
     assert len(metas[2]["adversaries"]) == 3

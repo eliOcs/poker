@@ -142,7 +142,8 @@ def _defend_per_format(
     amp = use_cuda and torch.cuda.is_bf16_supported()
     optimizer = torch.optim.AdamW(student.parameters(), lr=primary.lr, fused=use_cuda)
     rng = torch.Generator(device=device).manual_seed(primary.seed)
-    predict = make_predictor(device, amp=amp)
+    frozen_predict = make_predictor(device, amp=amp)
+    student_predict = make_predictor(device, amp=amp, prob_cutoff=0.0)
 
     bs = primary.batch_size
     pool_specs: list[tuple[str, Refinement, OpponentPool, int]] = []
@@ -169,8 +170,13 @@ def _defend_per_format(
             )
             pool.select_next()
 
+        def predict_opponent(f: np.ndarray, m: np.ndarray) -> np.ndarray:
+            opp = pool.current_model()
+            fn = student_predict if opp is student else frozen_predict
+            return fn(opp, f, m)
+
         stats = stream_policy_rollouts(
-            lambda f, m: predict(student, f, m),
+            lambda f, m: student_predict(student, f, m),
             on_wave,
             num_traversals=n_waves * fmt_cfg.batch_size,
             batch_size=fmt_cfg.batch_size,
@@ -180,7 +186,7 @@ def _defend_per_format(
             sizing_jitter_pct=fmt_cfg.sizing_jitter_pct,
             hu_pct=fmt_cfg.hu_pct,
             shorthanded_pct=fmt_cfg.shorthanded_pct,
-            frozen=lambda f, m: predict(pool.current_model(), f, m),
+            frozen=predict_opponent,
             single_opponent=True,
             on_wave_ev=pool.record_wave_ev,
         )
@@ -203,6 +209,7 @@ def _defend_per_format(
     for name, fmt_cfg in extras:
         meta[f"{name}_adversaries"] = fmt_cfg.adversaries
         meta[f"{name}_kl_weight"] = fmt_cfg.kl_weight
+        meta[f"{name}_neurd"] = fmt_cfg.hu_pct == 0 or fmt_cfg.hu_neurd
         meta[f"{name}_adv_samples"] = samples[name]
     payload["strategy_state_dict"] = dict(average.module.cpu().state_dict())
     payload["refinement"] = meta
@@ -266,6 +273,7 @@ def run_equilibrium(
             min_stack_bb=cfg.min_stack_bb,
             max_stack_bb=cfg.max_stack_bb,
             sizing_jitter_pct=cfg.sizing_jitter_pct,
+            hu_neurd=cfg.hu_pct > 0 and round_idx >= 3,
         )
         if extra_formats:
             extra_defends: list[tuple[str, Refinement]] = []
@@ -310,6 +318,7 @@ def run_equilibrium(
                             min_stack_bb=cfg.min_stack_bb,
                             max_stack_bb=cfg.max_stack_bb,
                             sizing_jitter_pct=cfg.sizing_jitter_pct,
+                            hu_neurd=fmt.hu_pct > 0 and round_idx >= 3,
                         ),
                     )
                 )
