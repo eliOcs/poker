@@ -202,7 +202,7 @@ export const NO_LIMIT_BETTING = {
         },
         {
           kind: "act",
-          line: "I bet 10 BB. Ada can't match it, so it goes into a **side pot** that only you and I can win. Your kings are worth a **call**.",
+          line: "I bet 10 BB, which Ada has no chips left to match. Your kings are worth a **call**.",
           focus: { target: "action", action: "call" },
           expect: "call",
           wrong: {
@@ -211,18 +211,21 @@ export const NO_LIMIT_BETTING = {
             allIn: "All-in risks every chip you have. Call the 10 BB.",
           },
         },
+        {
+          kind: "say",
+          line: "Now there are two pots. The **main pot**, 24.5 BB, holds what all three of us put in: 8 BB each, and Dot's small blind. The **side pot**, 20 BB, holds my bet and your call, which Ada had no chips to match, so only you and I can win it.",
+          focus: { target: "pot" },
+        },
         { kind: "skip", to: "showdown" },
         {
           kind: "winner",
-          line: "We checked to the end, and the cards turn over. The **main pot**, 24.5 BB, holds what all three of us put in: 8 BB each, and Dot's small blind. Who wins it?",
-          focus: { target: "pot" },
+          line: "We checked to the end, and the cards turn over. Who wins the main pot, 24.5 BB?",
           wrong:
             "All three of us play for the main pot, so the best of the three hands wins it.",
         },
         {
           kind: "winner",
-          line: "Right. Now the **side pot**, 20 BB: my bet and your call, which Ada had no chips to match. Who wins it?",
-          focus: { target: "pot" },
+          line: "Right. And who wins the side pot, 20 BB?",
           pot: 1,
           wrong:
             "Ada put in only 8 BB, so Ada can't win the side pot. Compare only your hand and mine.",

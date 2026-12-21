@@ -133,8 +133,9 @@ const states = [
     name: "side-pot",
     state: {
       step: catalogStep(
-        noLimitBetting.steps.findLastIndex(
-          ({ entry }) => entry.kind === "winner",
+        noLimitBetting.steps.findIndex(
+          ({ entry, view }) =>
+            entry.kind === "say" && view.hand.pots.length === 2,
         ),
         noLimitBetting,
       ),
