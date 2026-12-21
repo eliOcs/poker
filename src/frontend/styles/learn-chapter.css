@@ -102,7 +102,8 @@
 
   /*
    * A bet or raise is sized first: the presets and slider stay lit with the
-   * button, which keeps its outline while the whole panel casts the shadow.
+   * button, and the outline marks the preset of Charon's size, then the
+   * button once the bet reaches it, while the whole panel casts the shadow.
    */
   :is([data-focus="bet"], [data-focus="raise"]) .betting-panel {
     position: relative;
@@ -110,8 +111,7 @@
     box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
   }
 
-  [data-focus="bet"] [data-intent="bet"],
-  [data-focus="raise"] [data-intent="raise"] {
+  :is([data-focus="bet"], [data-focus="raise"]) [data-suggested] {
     outline: 3px solid var(--color-primary);
     outline-offset: 3px;
   }

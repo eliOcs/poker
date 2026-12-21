@@ -78,12 +78,12 @@ function renderCheckOrCallButton(panel, actionMap) {
 /**
  * @param {BettingPanel} panel
  * @param {ActionMap} actionMap
- * @param {{ action: "bet" | "raise", amount: Cents, isAllIn: boolean }} wager
+ * @param {{ action: "bet" | "raise", amount: Cents, isAllIn: boolean, suggested: boolean }} wager
  */
 export function renderWagerButtons(
   panel,
   actionMap,
-  { action, amount, isAllIn },
+  { action, amount, isAllIn, suggested },
 ) {
   return renderBettingRow([
     renderFoldButton(panel, actionMap),
@@ -92,6 +92,7 @@ export function renderWagerButtons(
       type="button"
       class=${`button button--${isAllIn ? "primary" : "action"} button--full-width`}
       data-intent=${action}
+      ?data-suggested=${suggested}
       @click=${() => {
         panel.sendAction(isAllIn ? { action: "allIn" } : { action, amount });
       }}

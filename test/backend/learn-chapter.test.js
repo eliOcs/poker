@@ -325,12 +325,14 @@ describe("learn chapters", () => {
     );
   });
 
-  it("explains another amount than the bet or raise the coach names", () => {
+  it("names the bet or raise to make, and explains another amount", () => {
     const basics = findChapter("betting-basics");
     const index = basics.steps.findIndex(
       ({ entry }) => entry.kind === "act" && entry.expect === "raise",
     );
 
+    assert.equal(getStepView(basics, index).amount, 250);
+    assert.equal(getStepView(basics, index - 1).amount, undefined);
     assert.deepEqual(
       answerStep(basics, index, { action: "raise", amount: 300 }),
       { correct: false, line: "Right move, but make it 2.5 BB this time." },

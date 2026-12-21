@@ -341,6 +341,7 @@ export class LearnChapter extends LitElement {
       .phase=${step.view.hand.phase}
       .currentBet=${step.view.hand.currentBet}
       .myBet=${own.seat.bet}
+      .suggestedAmount=${step.amount}
       .actionPending=${this.busy}
       @game-action=${(/** @type {CustomEvent<StepAnswer>} */ event) => {
         event.stopPropagation();

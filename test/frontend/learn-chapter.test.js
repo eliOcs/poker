@@ -183,6 +183,30 @@ describe("Learn chapter", () => {
     expect(answers).to.deep.equal([{ action: "pickPlayer", seat: 5 }]);
   });
 
+  it("marks the preset of the size the coach names, then the raise once it's sized", async () => {
+    replies.push({
+      ...act,
+      focus: { target: "action", action: "raise" },
+      amount: 1250,
+      view: view([
+        { action: "call", amount: 250 },
+        { action: "raise", min: 1000, max: 50000, step: 250 },
+      ]),
+    });
+    const element = await open();
+    const suggested = () =>
+      [...element.querySelectorAll("[data-suggested]")].map((marked) =>
+        marked.textContent.trim().replace(/\s+/g, " "),
+      );
+    const before = suggested();
+
+    button(element, "2.5 BB").click();
+    await element.querySelector("phg-action-panel").updateComplete;
+
+    expect(before).to.deep.equal(["2.5 BB"]);
+    expect(suggested()).to.deep.equal(["Raise to 2.5 BB"]);
+  });
+
   it("keeps up to three choices in a row, and splits more into two even rows", async () => {
     const fullTable = view([]);
     fullTable.seats = fullTable.seats.map((seat) => ({

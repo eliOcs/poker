@@ -196,12 +196,18 @@ function renderBettingSlider(panel, actionMap, betAction) {
   if (panel.betAmount < min) panel.betAmount = min;
   const currentValue = snapToStep(panel.betAmount, betAction);
   const isAllIn = currentValue >= max;
+  const sized = currentValue === panel.suggestedAmount;
 
   return html`
     <div class="betting-panel">
-      ${renderBetPresets(panel, betAction, (value) => {
-        panel.betAmount = value;
-      })}
+      ${renderBetPresets(
+        panel,
+        betAction,
+        (value) => {
+          panel.betAmount = value;
+        },
+        sized ? undefined : panel.suggestedAmount,
+      )}
       <phg-currency-slider
         .displayBigBlind=${panel.displayBigBlind}
         .value=${currentValue}
@@ -216,6 +222,7 @@ function renderBettingSlider(panel, actionMap, betAction) {
         action: betAction.action,
         amount: currentValue,
         isAllIn,
+        suggested: sized,
       })}
     </div>
   `;

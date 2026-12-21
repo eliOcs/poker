@@ -12,6 +12,7 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  *
  * @typedef {import('./poker/deck.js').Card} Card
  * @typedef {import('./poker/game.js').Game} Game
+ * @typedef {import('./poker/types.js').Cents} Cents
  * @typedef {import('./poker/player-view.js').PlayerView} PlayerView
  * @typedef {import('./learn-chapter.js').Chapter} Chapter
  * @typedef {import('./learn-chapter.js').ChapterStep} ChapterStep
@@ -27,6 +28,7 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  * @property {"say" | "rankings" | "act" | "winner" | "nextToAct" | "bestHand"} kind
  * @property {string} line
  * @property {Focus} [focus]
+ * @property {Cents} [amount] - The bet or raise the coach names, to the chip
  * @property {PlayerView[]} lead - The table as each bot is about to act, since the step before
  * @property {PlayerView} view
  *
@@ -79,7 +81,8 @@ function findStep(chapter, index) {
  */
 export function getStepView(chapter, index) {
   const step = findStep(chapter, index);
-  const { kind, line, focus } = step.entry;
+  const { entry } = step;
+  const { kind, line, focus } = entry;
   return {
     chapter: chapter.slug,
     index,
@@ -87,6 +90,9 @@ export function getStepView(chapter, index) {
     kind,
     line,
     ...(focus ? { focus } : {}),
+    ...("amount" in entry
+      ? { amount: bigBlindsToCents(entry.amount, step.view.blinds.big) }
+      : {}),
     lead: step.lead,
     view: step.view,
   };
