@@ -52,6 +52,7 @@ class Refinement:
     shorthanded_pct: int = 0
     min_stack_bb: float = 20.0
     max_stack_bb: float = 200.0
+    sizing_jitter_pct: int = 0
     minibatch_size: int = 4096
 
 
@@ -362,6 +363,7 @@ def _train(
         min_stack_bb=cfg.min_stack_bb,
         max_stack_bb=cfg.max_stack_bb,
         home_game=loose,
+        sizing_jitter_pct=cfg.sizing_jitter_pct,
         hu_pct=cfg.hu_pct,
         shorthanded_pct=cfg.shorthanded_pct,
         frozen=frozen_fn,

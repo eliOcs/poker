@@ -339,6 +339,7 @@ def _cmd_refine(args: argparse.Namespace) -> None:
         shorthanded_pct=args.shorthanded_pct,
         min_stack_bb=args.min_stack_bb,
         max_stack_bb=args.max_stack_bb,
+        sizing_jitter_pct=args.sizing_jitter_pct,
     )
     samples = refine_strategy(args.checkpoint, args.out, cfg, args.device)
     print(f"Refined {samples:,} decisions from {args.checkpoint} -> {args.out}")
@@ -367,6 +368,7 @@ def _cmd_equilibrium(args: argparse.Namespace) -> None:
         shorthanded_pct=args.shorthanded_pct,
         min_stack_bb=args.min_stack_bb,
         max_stack_bb=args.max_stack_bb,
+        sizing_jitter_pct=args.sizing_jitter_pct,
         seed=args.seed,
     )
     latest = run_equilibrium(
@@ -437,6 +439,12 @@ def configure_refine_parser(refine: argparse.ArgumentParser, default_dev: str) -
     )
     refine.add_argument("--min-stack-bb", type=stack_bb_float, default=20.0)
     refine.add_argument("--max-stack-bb", type=stack_bb_float, default=200.0)
+    refine.add_argument(
+        "--sizing-jitter-pct",
+        type=percent_int,
+        default=0,
+        help="Percent of rollout deals using continuous off-tree bet-size jitter",
+    )
     refine.add_argument("--seed", type=non_negative_int, default=42)
     refine.add_argument("--device", type=parse_torch_device, default=default_dev)
     refine.set_defaults(func=_cmd_refine)
@@ -466,6 +474,12 @@ def configure_equilibrium_parser(eq: argparse.ArgumentParser, default_dev: str) 
     eq.add_argument("--shorthanded-pct", type=percent_int, default=0)
     eq.add_argument("--min-stack-bb", type=stack_bb_float, default=20.0)
     eq.add_argument("--max-stack-bb", type=stack_bb_float, default=200.0)
+    eq.add_argument(
+        "--sizing-jitter-pct",
+        type=percent_int,
+        default=25,
+        help="Percent of rollout deals using continuous off-tree bet-size jitter",
+    )
     eq.add_argument("--seed", type=non_negative_int, default=51_000)
     eq.add_argument("--device", type=parse_torch_device, default=default_dev)
     eq.set_defaults(func=_cmd_equilibrium)

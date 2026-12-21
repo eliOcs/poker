@@ -60,6 +60,8 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
             "5",
             "--max-stack-bb",
             "50",
+            "--sizing-jitter-pct",
+            "30",
             "--seed",
             "7",
         ]
@@ -80,6 +82,7 @@ def test_equilibrium_grows_challenger_pool_and_anneals_schedule_across_rounds(
     assert d2_meta["shorthanded_pct"] == 25
     assert d2_meta["min_stack_bb"] == pytest.approx(5.0)
     assert d2_meta["max_stack_bb"] == pytest.approx(50.0)
+    assert d2_meta["sizing_jitter_pct"] == 30
 
     d1, _ = load_policy(d1_path)
     d2, _ = load_policy(d2_path)
@@ -161,6 +164,7 @@ def test_per_format_equilibrium_trains_separate_pools_and_warms_up_kl(tmp_path: 
     assert metas[1]["hu_kl_weight"] == pytest.approx(0.0175)
     assert metas[2]["hu_kl_weight"] == pytest.approx(0.035)
     assert metas[0]["shorthanded_kl_weight"] == pytest.approx(0.007)
+    assert metas[0]["sizing_jitter_pct"] == 25
     assert metas[1]["shorthanded_kl_weight"] == pytest.approx(0.0185)
     assert metas[2]["shorthanded_kl_weight"] == pytest.approx(0.035)
     assert len(metas[2]["adversaries"]) == 3

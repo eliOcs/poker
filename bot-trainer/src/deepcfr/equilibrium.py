@@ -45,6 +45,7 @@ class EquilibriumConfig:
     shorthanded_pct: int = 0
     min_stack_bb: float = 20.0
     max_stack_bb: float = 200.0
+    sizing_jitter_pct: int = 25
     seed: int = 51_000
 
 
@@ -176,6 +177,7 @@ def _defend_per_format(
             seed=wave_seed,
             min_stack_bb=fmt_cfg.min_stack_bb,
             max_stack_bb=fmt_cfg.max_stack_bb,
+            sizing_jitter_pct=fmt_cfg.sizing_jitter_pct,
             hu_pct=fmt_cfg.hu_pct,
             shorthanded_pct=fmt_cfg.shorthanded_pct,
             frozen=lambda f, m: predict(pool.current_model(), f, m),
@@ -241,6 +243,7 @@ def run_equilibrium(
                 shorthanded_pct=cfg.shorthanded_pct,
                 min_stack_bb=cfg.min_stack_bb,
                 max_stack_bb=cfg.max_stack_bb,
+                sizing_jitter_pct=cfg.sizing_jitter_pct,
             ),
             device,
         )
@@ -262,6 +265,7 @@ def run_equilibrium(
             shorthanded_pct=cfg.shorthanded_pct,
             min_stack_bb=cfg.min_stack_bb,
             max_stack_bb=cfg.max_stack_bb,
+            sizing_jitter_pct=cfg.sizing_jitter_pct,
         )
         if extra_formats:
             extra_defends: list[tuple[str, Refinement]] = []
@@ -282,6 +286,7 @@ def run_equilibrium(
                         shorthanded_pct=fmt.shorthanded_pct,
                         min_stack_bb=cfg.min_stack_bb,
                         max_stack_bb=cfg.max_stack_bb,
+                        sizing_jitter_pct=cfg.sizing_jitter_pct,
                     ),
                     device,
                 )
@@ -304,6 +309,7 @@ def run_equilibrium(
                             shorthanded_pct=fmt.shorthanded_pct,
                             min_stack_bb=cfg.min_stack_bb,
                             max_stack_bb=cfg.max_stack_bb,
+                            sizing_jitter_pct=cfg.sizing_jitter_pct,
                         ),
                     )
                 )

@@ -6,8 +6,8 @@ import pytest
 import torch
 
 from deepcfr.cli import main
-from deepcfr.features import NLHE_FEATURE_DIM, SCALAR_OFFSET
-from deepcfr.games.abstraction import ACT_CHECK_CALL, ACT_FOLD, NUM_ACTIONS
+from deepcfr.features import LEGAL_ACTION_OFFSET, NLHE_FEATURE_DIM, SCALAR_OFFSET
+from deepcfr.games.abstraction import ACT_CHECK_CALL, ACT_FOLD, ACT_RAISE_SMALL, NUM_ACTIONS
 from deepcfr.native import stream_policy_rollouts
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
@@ -461,24 +461,38 @@ def test_defend_wave_uses_standard_kl_mmd_for_hu_and_neurd_for_multiway() -> Non
     assert float(multiway_bias[ACT_CHECK_CALL] - hu_bias[ACT_CHECK_CALL]) > 0.1
 
 
-def test_stream_policy_rollouts_respects_custom_stack_range() -> None:
-    root_stacks_bb: list[float] = []
+def test_stream_policy_rollouts_respects_custom_stack_range_and_sizing_jitter() -> None:
+    def root_open_sizes_and_stacks(sizing_jitter_pct: int) -> tuple[list[float], list[float]]:
+        stacks_bb: list[float] = []
+        open_sizes_bb: list[float] = []
 
-    def record_root(f: np.ndarray, m: np.ndarray) -> np.ndarray:
-        if not root_stacks_bb:
-            root_stacks_bb.extend(np.expm1(f[:, SCALAR_OFFSET + 3] * 5.0).tolist())
-        choices = np.where(m[:, ACT_FOLD], ACT_FOLD, ACT_CHECK_CALL)
-        return np.eye(m.shape[1], dtype=np.float32)[choices]
+        def record_root(f: np.ndarray, m: np.ndarray) -> np.ndarray:
+            if not stacks_bb:
+                stacks_bb.extend(np.expm1(f[:, SCALAR_OFFSET + 3] * 5.0).tolist())
+                open_sizes_bb.extend(
+                    np.expm1(f[:, LEGAL_ACTION_OFFSET + ACT_RAISE_SMALL * 2 + 1] * 5.0).tolist()
+                )
+            choices = np.where(m[:, ACT_FOLD], ACT_FOLD, ACT_CHECK_CALL)
+            return np.eye(m.shape[1], dtype=np.float32)[choices]
 
-    stream_policy_rollouts(
-        record_root,
-        lambda _w: None,
-        num_traversals=60,
-        batch_size=60,
-        seed=11,
-        min_stack_bb=5.0,
-        max_stack_bb=10.0,
-    )
-    assert root_stacks_bb
-    assert min(root_stacks_bb) >= 4.95
-    assert max(root_stacks_bb) <= 10.05
+        stream_policy_rollouts(
+            record_root,
+            lambda _w: None,
+            num_traversals=60,
+            batch_size=60,
+            seed=11,
+            min_stack_bb=5.0,
+            max_stack_bb=10.0,
+            sizing_jitter_pct=sizing_jitter_pct,
+        )
+        return stacks_bb, open_sizes_bb
+
+    stacks_bb, canonical_opens = root_open_sizes_and_stacks(0)
+    assert stacks_bb
+    assert min(stacks_bb) >= 4.95
+    assert max(stacks_bb) <= 10.05
+    assert canonical_opens == pytest.approx([2.5] * len(canonical_opens), abs=0.02)
+
+    _, jittered_opens = root_open_sizes_and_stacks(100)
+    assert min(jittered_opens) < 2.2
+    assert max(jittered_opens) > 2.6

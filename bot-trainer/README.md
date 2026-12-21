@@ -138,7 +138,10 @@ leaves off-policy blind spots (such as over-folding to river jams).
    online from native per-wave root payoffs, shifting mass back to self-play
    once challengers are neutralized so old challengers are not over-exploited.
 3. Move the KL anchor forward to each round's averaged defender while gently
-   increasing `kl_weight` and decaying `lr`.
+   increasing `kl_weight` and decaying `lr`. Both challenger and defense waves
+   mix in continuous bet-size jitter (`--sizing-jitter-pct`, default `25`) so
+   off-tree opens (such as 2 BB min-raises) and postflop sizings stay in
+   distribution instead of drifting across rounds.
 
 ```bash
 .venv/bin/deepcfr equilibrium \
