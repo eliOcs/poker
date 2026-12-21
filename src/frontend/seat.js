@@ -74,6 +74,19 @@ function cardChoiceOf(seat) {
   return seat?.empty === false ? seat.cardChoice : undefined;
 }
 
+/**
+ * The hand rank takes the status line: the seat panel fits three lines.
+ * @param {OccupiedSeatData} seat
+ */
+function showsHandRank(seat) {
+  return Boolean(
+    seat.handRank &&
+    !seat.isCurrentPlayer &&
+    !seat.lastAction &&
+    seat.netResult === undefined,
+  );
+}
+
 /** @param {number|undefined} frame */
 function cancelFrame(frame) {
   if (frame !== undefined) cancelAnimationFrame(frame);
@@ -291,6 +304,7 @@ class Seat extends LitElement {
       </div>`;
     }
     if ((seat.handResult ?? seat.netResult) !== undefined) return "";
+    if (showsHandRank(seat)) return "";
     const status = this._getStatusLabel(seat);
     if (!status) return "";
     return status.isStatus
@@ -344,10 +358,7 @@ class Seat extends LitElement {
   }
   /** @param {OccupiedSeatData} seat */
   _renderHandRank(seat) {
-    return seat.handRank &&
-      !seat.isCurrentPlayer &&
-      !seat.lastAction &&
-      seat.netResult === undefined
+    return showsHandRank(seat)
       ? html`<div class="hand-rank">${seat.handRank}</div>`
       : "";
   }

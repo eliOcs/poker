@@ -514,4 +514,23 @@ describe("phg-seat", () => {
     const statusLabel = seats[0].querySelector(".status-label");
     expect(statusLabel.textContent).to.include("ALL-IN");
   });
+
+  it("shows an all-in opponent's hand rank in place of the status", async () => {
+    element.game = createMockGameState({
+      seats: [
+        { ...mockAllInSeat, isCurrentPlayer: false, handRank: "Pair of As" },
+        { ...mockEmptySeat, actions: [{ action: "sit", seat: 1 }] },
+        { ...mockEmptySeat, actions: [{ action: "sit", seat: 2 }] },
+        { ...mockEmptySeat, actions: [{ action: "sit", seat: 3 }] },
+        { ...mockEmptySeat, actions: [{ action: "sit", seat: 4 }] },
+        { ...mockEmptySeat, actions: [{ action: "sit", seat: 5 }] },
+      ],
+    });
+    await element.updateComplete;
+
+    const seat = element.querySelector("phg-seat");
+    await seat.updateComplete;
+    expect(seat.querySelector(".status-label")).to.not.exist;
+    expect(seat.querySelector(".hand-rank").textContent).to.equal("Pair of As");
+  });
 });
