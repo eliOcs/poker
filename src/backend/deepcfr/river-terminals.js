@@ -1,5 +1,5 @@
 import { NUM_CARDS, RIVER_COMBOS, TURN_COMBOS } from "./river-ranges.js";
-import { at } from "./at.js";
+import { atCard, atF32, atI32 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -45,13 +45,13 @@ const OPP_V = createOppBuffers();
 function accumulateCardMass(cardSum, reach, c0, c1, start, end) {
   let added = 0;
   for (let i = start; i < end; i += 1) {
-    const r = at(reach, i);
+    const r = atF32(reach, i);
     if (r === 0) continue;
     added += r;
-    const a = at(c0, i);
-    const b = at(c1, i);
-    cardSum[a] = at(cardSum, a) + r;
-    cardSum[b] = at(cardSum, b) + r;
+    const a = atCard(c0, i);
+    const b = atCard(c1, i);
+    cardSum[a] = atF32(cardSum, a) + r;
+    cardSum[b] = atF32(cardSum, b) + r;
   }
   return added;
 }
@@ -69,10 +69,10 @@ function computeValidOnly(reach, combos, buf) {
   const total = accumulateCardMass(buf.cardAll, reach, c0, c1, 0, combos.count);
   if (total === 0) return 0;
   for (let i = 0; i < combos.count; i += 1) {
-    const a = at(c0, i);
-    const b = at(c1, i);
+    const a = atCard(c0, i);
+    const b = atCard(c1, i);
     buf.valid[i] =
-      total - at(buf.cardAll, a) - at(buf.cardAll, b) + at(reach, i);
+      total - atF32(buf.cardAll, a) - atF32(buf.cardAll, b) + atF32(reach, i);
   }
   return total;
 }
@@ -87,12 +87,12 @@ function computeValidOnly(reach, combos, buf) {
  */
 function flushGroupIntoPrefix(reach, c0, c1, start, end, buf) {
   for (let i = start; i < end; i += 1) {
-    const r = at(reach, i);
+    const r = atF32(reach, i);
     if (r === 0) continue;
-    const a = at(c0, i);
-    const b = at(c1, i);
-    buf.cardPref[a] = at(buf.cardPref, a) + r;
-    buf.cardPref[b] = at(buf.cardPref, b) + r;
+    const a = atCard(c0, i);
+    const b = atCard(c1, i);
+    buf.cardPref[a] = atF32(buf.cardPref, a) + r;
+    buf.cardPref[b] = atF32(buf.cardPref, b) + r;
     buf.cardGrp[a] = 0;
     buf.cardGrp[b] = 0;
   }
@@ -115,16 +115,16 @@ function computeShowdownStats(reach, combos, buf) {
   buf.cardGrp.fill(0);
   let prefix = 0;
   for (let g = 0; g < combos.numGroups; g += 1) {
-    const start = at(combos.groupStarts, g);
-    const end = at(combos.groupEnds, g);
+    const start = atI32(combos.groupStarts, g);
+    const end = atI32(combos.groupEnds, g);
     const grpTotal = accumulateCardMass(buf.cardGrp, reach, c0, c1, start, end);
     for (let i = start; i < end; i += 1) {
-      const a = at(c0, i);
-      const b = at(c1, i);
-      const ri = at(reach, i);
-      const valid = total - at(buf.cardAll, a) - at(buf.cardAll, b) + ri;
-      const win = prefix - at(buf.cardPref, a) - at(buf.cardPref, b);
-      const tie = grpTotal - at(buf.cardGrp, a) - at(buf.cardGrp, b) + ri;
+      const a = atCard(c0, i);
+      const b = atCard(c1, i);
+      const ri = atF32(reach, i);
+      const valid = total - atF32(buf.cardAll, a) - atF32(buf.cardAll, b) + ri;
+      const win = prefix - atF32(buf.cardPref, a) - atF32(buf.cardPref, b);
+      const tie = grpTotal - atF32(buf.cardGrp, a) - atF32(buf.cardGrp, b) + ri;
       buf.valid[i] = valid;
       buf.win[i] = win;
       buf.tie[i] = tie;
@@ -147,7 +147,7 @@ function evalThreeWayConst(outEv, rU, rV, val, combos) {
     return;
   }
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
-    outEv[i] = val * at(OPP_U.valid, i) * at(OPP_V.valid, i);
+    outEv[i] = val * atF32(OPP_U.valid, i) * atF32(OPP_V.valid, i);
   }
 }
 
@@ -174,9 +174,9 @@ function evalThreeWayAfterOneFold(
   const halfPlusEff = halfDeadMain + eff;
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
     outEv[i] =
-      at(OPP_V.valid, i) *
-      (baseEv * at(OPP_U.valid, i) +
-        halfPlusEff * (at(OPP_U.win, i) - at(OPP_U.lose, i)));
+      atF32(OPP_V.valid, i) *
+      (baseEv * atF32(OPP_U.valid, i) +
+        halfPlusEff * (atF32(OPP_U.win, i) - atF32(OPP_U.lose, i)));
   }
 }
 
@@ -193,16 +193,16 @@ function evalThreeWayShowdown(outEv, rU, rV, cT, cU, cV, combos) {
   const sideU = Math.max(0, Math.min(cT, cU) - cMin);
   const sideV = Math.max(0, Math.min(cT, cV) - cMin);
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
-    const wU = at(OPP_U.win, i);
-    const tU = at(OPP_U.tie, i);
-    const vU = at(OPP_U.valid, i);
-    const wV = at(OPP_V.win, i);
-    const tV = at(OPP_V.tie, i);
-    const vV = at(OPP_V.valid, i);
+    const wU = atF32(OPP_U.win, i);
+    const tU = atF32(OPP_U.tie, i);
+    const vU = atF32(OPP_U.valid, i);
+    const wV = atF32(OPP_V.win, i);
+    const tV = atF32(OPP_V.tie, i);
+    const vV = atF32(OPP_V.valid, i);
     const s = mainPot * (wU * wV + 0.5 * (tU * wV + wU * tV) + THIRD * tU * tV);
     const side =
-      (sideU > 0 ? sideU * (wU - at(OPP_U.lose, i)) * vV : 0) +
-      (sideV > 0 ? sideV * (wV - at(OPP_V.lose, i)) * vU : 0);
+      (sideU > 0 ? sideU * (wU - atF32(OPP_U.lose, i)) * vV : 0) +
+      (sideV > 0 ? sideV * (wV - atF32(OPP_V.lose, i)) * vU : 0);
     outEv[i] = s - cMin * vU * vV + side;
   }
 }
@@ -271,7 +271,9 @@ export function evalTwoWayFold(out, rOpp, val, combos) {
     out.fill(0, 0, combos.count);
     return;
   }
-  for (let i = 0; i < combos.count; i += 1) out[i] = val * at(OPP_U.valid, i);
+  for (let i = 0; i < combos.count; i += 1) {
+    out[i] = val * atF32(OPP_U.valid, i);
+  }
 }
 
 /** @param {Float32Array} outEv @param {Float32Array} rOpp @param {number} halfTotal @param {GroupedCombos} combos @param {{ val: number, out: Float32Array }} [fold] */
@@ -282,8 +284,9 @@ export function evalTwoWayShowdown(outEv, rOpp, halfTotal, combos, fold) {
     return false;
   }
   for (let i = 0; i < combos.count; i += 1) {
-    const valid = at(OPP_U.valid, i);
-    outEv[i] = 0.5 * valid + halfTotal * (at(OPP_U.win, i) - at(OPP_U.lose, i));
+    const valid = atF32(OPP_U.valid, i);
+    outEv[i] =
+      0.5 * valid + halfTotal * (atF32(OPP_U.win, i) - atF32(OPP_U.lose, i));
     if (fold) fold.out[i] = fold.val * valid;
   }
   return true;

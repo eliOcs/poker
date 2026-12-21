@@ -111,11 +111,17 @@ describe("bot engine river search", () => {
     });
 
     it(`checks air back more often than the nuts on a ${spot} river`, () => {
-      const strategy = refinedStrategy(
+      const air = refinedStrategy(
         riverDecision(BUTTON, SEVEN_HIGH, BROADWAY_BOARD, [...actions]),
       );
+      const nuts = refinedStrategy(
+        riverDecision(BUTTON, ROYAL_FLUSH, ROYAL_BOARD, [...actions]),
+      );
 
-      assert.ok(betShare(strategy) < 0.6, `bet share ${betShare(strategy)}`);
+      assert.ok(
+        betShare(air) < betShare(nuts) - 0.15,
+        `air bet share ${betShare(air)} vs nuts ${betShare(nuts)}`,
+      );
     });
   }
 
@@ -134,6 +140,38 @@ describe("bot engine river search", () => {
       );
 
     assert.ok(leadShare(600) > leadShare(10000));
+  });
+
+  it("avoids deep-SPR all-in shoves with a weak flush facing a river bet", () => {
+    const state = reconstructStateFromRequest({
+      id: 1,
+      button: BUTTON,
+      stacks: [20000, 20000, 0, 0, 0, 0],
+      seat: SMALL_BLIND,
+      hole: ["4d", "3d"],
+      board: ["Td", "8d", "3c", "Kh", "2d"],
+      actions: [
+        { type: "raise", to: 200 },
+        CALL,
+        ...CHECKS_ON_FLOP_AND_TURN_HEADS_UP,
+        CALL,
+        { type: "raise", to: 200 },
+      ],
+    }).state;
+    const legal = computeLegalActions(state);
+    const uniform = new Float32Array(NUM_ACTIONS);
+    for (const action of legal) uniform[action.actionId] = 1 / legal.length;
+    const probs = refineRiverProbs(state, legal, uniform);
+    assert.ok(probs, "the search refines the decision");
+
+    const allIn = legal.find(
+      (action) => action.kind === "raise" && action.raiseTo === 19800,
+    );
+    assert.ok(allIn, "all-in is legal");
+    assert.ok(
+      (probs[allIn.actionId] ?? 0) < 0.05,
+      `all-in share ${probs[allIn.actionId]}`,
+    );
   });
 
   it("leaves a river to the blueprint when no villain would play to it", () => {

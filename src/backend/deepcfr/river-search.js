@@ -12,7 +12,7 @@ import {
   identifyRiverSubgame,
 } from "./river-tree.js";
 import { NUM_ACTIONS } from "./state.js";
-import { at } from "./at.js";
+import { at, atCard, atF32 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -29,10 +29,10 @@ import { at } from "./at.js";
  * @typedef {(node: FoldNode | ShowdownNode, reaches: RiverReaches, player: RiverPlayer, outEv: Float32Array, leafCtx: LeafEvalCtx) => void} LeafEvaluator
  */
 
-const DCFR_ITERS_HU = 16;
-const DCFR_WARMUP_HU = 4;
-const DCFR_ITERS_MW = 12;
-const DCFR_WARMUP_MW = 3;
+const DCFR_ITERS_HU = 64;
+const DCFR_WARMUP_HU = 16;
+const DCFR_ITERS_MW = 32;
+const DCFR_WARMUP_MW = 8;
 const MAX_CFR_DEPTH = 24;
 const MAX_NODE_ACTIONS = 8;
 const PIKL_ETA_CHECK = 6.0;
@@ -70,7 +70,7 @@ let activeCombos = RIVER_COMBOS;
  */
 function scaleReach(dst, reach, strat, base) {
   for (let i = 0; i < activeCombos; i += 1) {
-    dst[i] = at(reach, i) * at(strat, base + i);
+    dst[i] = atF32(reach, i) * atF32(strat, base + i);
   }
 }
 
@@ -80,7 +80,7 @@ function scaleReach(dst, reach, strat, base) {
  */
 function addInPlace(dst, src) {
   for (let i = 0; i < activeCombos; i += 1) {
-    dst[i] = at(dst, i) + at(src, i);
+    dst[i] = atF32(dst, i) + atF32(src, i);
   }
 }
 
@@ -92,7 +92,7 @@ function addInPlace(dst, src) {
  */
 function addWeightedEv(dst, strat, base, childEv) {
   for (let i = 0; i < activeCombos; i += 1) {
-    dst[i] = at(dst, i) + at(strat, base + i) * at(childEv, i);
+    dst[i] = atF32(dst, i) + atF32(strat, base + i) * atF32(childEv, i);
   }
 }
 
@@ -106,16 +106,16 @@ function regretMatchInto(values, numActions, outStrat) {
   for (let a = 0; a < numActions; a += 1) {
     const base = a * activeCombos;
     for (let i = 0; i < activeCombos; i += 1) {
-      const r = at(values, base + i);
-      if (r > 0) REGRET_SUM[i] = at(REGRET_SUM, i) + r;
+      const r = atF32(values, base + i);
+      if (r > 0) REGRET_SUM[i] = atF32(REGRET_SUM, i) + r;
     }
   }
   const uniform = 1 / numActions;
   for (let a = 0; a < numActions; a += 1) {
     const base = a * activeCombos;
     for (let i = 0; i < activeCombos; i += 1) {
-      const sum = at(REGRET_SUM, i);
-      const r = at(values, base + i);
+      const sum = atF32(REGRET_SUM, i);
+      const r = atF32(values, base + i);
       outStrat[base + i] = sum > 0 ? (r > 0 ? r / sum : 0) : uniform;
     }
   }
@@ -150,7 +150,8 @@ function updateTraverserRegrets(
     const base = a * activeCombos;
     const ce = at(childEvs, a);
     for (let i = 0; i < activeCombos; i += 1) {
-      const next = at(reg, base + i) * posDisc + (at(ce, i) - at(outEv, i));
+      const next =
+        atF32(reg, base + i) * posDisc + (atF32(ce, i) - atF32(outEv, i));
       reg[base + i] = next > 0 ? next : 0;
     }
   }
@@ -161,7 +162,8 @@ function updateTraverserRegrets(
     const base = a * activeCombos;
     for (let i = 0; i < activeCombos; i += 1) {
       ss[base + i] =
-        at(ss, base + i) + stratW * at(myReach, i) * at(strat, base + i);
+        atF32(ss, base + i) +
+        stratW * atF32(myReach, i) * atF32(strat, base + i);
     }
   }
 }
@@ -284,14 +286,14 @@ function dcfrTraverse(node, ctx, depth, outEv) {
  */
 function sumDisjointOppMass(combos, oppReach) {
   const heroIdx = combos.heroIdx;
-  const hc0 = at(combos.c0, heroIdx);
-  const hc1 = at(combos.c1, heroIdx);
+  const hc0 = atCard(combos.c0, heroIdx);
+  const hc1 = atCard(combos.c1, heroIdx);
   let mass = 0;
   for (let i = 0; i < activeCombos; i += 1) {
-    const a = at(combos.c0, i);
-    const b = at(combos.c1, i);
+    const a = atCard(combos.c0, i);
+    const b = atCard(combos.c1, i);
     if (a === hc0 || a === hc1 || b === hc0 || b === hc1) continue;
-    mass += at(oppReach, i);
+    mass += atF32(oppReach, i);
   }
   return mass;
 }
