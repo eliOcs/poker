@@ -92,14 +92,28 @@
   [data-focus="fold"] [data-intent="fold"],
   [data-focus="check"] [data-intent="check"],
   [data-focus="call"] [data-intent^="call:"],
-  [data-focus="bet"] [data-intent="bet"],
-  [data-focus="raise"] [data-intent="raise"],
   [data-focus="allIn"] [data-intent^="allIn:"] {
     position: relative;
     z-index: 1;
     outline: 3px solid var(--color-primary);
     outline-offset: 3px;
     box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+  }
+
+  /*
+   * A bet or raise is sized first: the presets and slider stay lit with the
+   * button, which keeps its outline while the whole panel casts the shadow.
+   */
+  :is([data-focus="bet"], [data-focus="raise"]) .betting-panel {
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+  }
+
+  [data-focus="bet"] [data-intent="bet"],
+  [data-focus="raise"] [data-intent="raise"] {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 3px;
   }
 
   /* What Charon waits for the learner to tap pulses, unlike what he only shows. */

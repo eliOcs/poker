@@ -96,6 +96,17 @@ const states = [
     },
   },
   {
+    name: "raise-to-size",
+    state: {
+      step: catalogStep(
+        bettingBasics.steps.findIndex(
+          ({ entry }) => entry.kind === "act" && entry.expect === "raise",
+        ),
+        bettingBasics,
+      ),
+    },
+  },
+  {
     name: "split-pot",
     state: {
       step: catalogStep(
