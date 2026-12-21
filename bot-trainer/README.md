@@ -209,6 +209,20 @@ separate opponent pools and warmed-up KL anchors (`--hu-kl-warmup`,
   3,200 hands; **+29.28 ± 30.16** HU 100 BB over 1,600 hands; Python ↔ Node
   parity `max_diff = 1e-6` across 2–6 seats and 5–100 BB).
 
+- **10-round 3-pool NeuRD-hybrid 2–6 player, 5–200 BB** (export SHA-256 prefix
+  `1fda7e71`, active-set uniform NeuRD + milder deep-stack regret scaling on
+  3–6-player defense waves while keeping standard KL-MMD on HU defense and
+  challengers): cuts fresh 3M attacker winnings by 27–44% vs `23b5c715` across
+  2–5 players on 120,000 paired deals (**26.07 / 26.57 / 7.15** HU `777001`,
+  **21.15 / 15.32 / 0.91** 3-max, **17.81 / 11.74 / 0.53** 4-max, and
+  **11.78 / 8.48 / 0.15** 5-max at 100 / 20–200 / 5–20 BB; 6-max 3-seed mean
+  **11.71 / 6.33 / 0.27** vs 9.00 / 5.71 / 0.18), improves 100 BB counterfactual
+  `BB_VS_BTN_OPEN` postflop EV (+0.842 to **+1.100 BB** on defended hands and
+  −0.188 to **+0.114 BB** on marginal calls over 1M deals), lifts `BB_VS_LJ_OPEN`
+  participation from 20.0% to **33.3%** and pruned 100 BB flop check-raises from
+  0.36% to **2.44%**, and passes live Node turn+river search verification
+  (67,562 requests, 0 errors, Python ↔ Node parity `max_diff = 2.95e-6`).
+
 Test fresh attackers against the search-enabled strategy and reserve unseen
 deals before any production rollout.
 
