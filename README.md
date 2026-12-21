@@ -16,7 +16,7 @@ area explains its own design in a README next to its code (see
 
 ## Quick start
 
-Requires Node.js 26+ and Git LFS (UI catalog baselines are LFS files).
+Requires Node.js 26.15.1+ and Git LFS (UI catalog baselines are LFS files).
 
 ```bash
 npm install            # also points Git at the shared hooks in .githooks/

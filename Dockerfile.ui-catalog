@@ -1,5 +1,5 @@
-FROM node:26-bookworm-slim AS node
-FROM mcr.microsoft.com/playwright:v1.65.0-noble
+FROM node:26.15.1-bookworm-slim AS node
+FROM mcr.microsoft.com/playwright:v1.66.1-noble
 
 # Keep the browser image aligned with @playwright/test and use the app's runtime.
 COPY --from=node /usr/local/ /usr/local/

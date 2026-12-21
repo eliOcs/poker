@@ -38,7 +38,7 @@ Elastic IP keeps the IPv4 address; the IPv6 address and SSH host key change.
 After a replacement, run **Deploy to Production** to start the app on it.
 
 **Bot engine.** Production runs the pure Node.js Deep CFR inference server
-(`src/backend/deepcfr/serve.js`), which ships inside the `node:26-alpine` image
+(`src/backend/deepcfr/serve.js`), which ships inside the Alpine Node.js image
 with no extra runtime dependencies or native build steps. Exported strategy
 weights (`.dcp`) live on the data volume under `engine/`.
 `npm run upload:blueprint -- <model.dcp>` copies a model there, and
