@@ -217,6 +217,39 @@ describe("bot engine requests", () => {
     assert.equal(raises[0]?.raiseTo, 2160);
   });
 
+  it("omits unopened preflop all-ins above 30 BB while keeping short, faced, and postflop jams", () => {
+    const deepOpen = openingRequest();
+    headsUp(deepOpen, [], [10000, 10000]);
+    const deepIds = computeLegalActions(
+      reconstructStateFromRequest(deepOpen).state,
+    ).map((action) => action.actionId);
+    assert.equal(deepIds.includes(7), false);
+
+    const shortOpen = openingRequest();
+    headsUp(shortOpen, [], [3000, 3000]);
+    const shortIds = computeLegalActions(
+      reconstructStateFromRequest(shortOpen).state,
+    ).map((action) => action.actionId);
+    assert.equal(shortIds.includes(7), true);
+
+    const facingOpen = openingRequest();
+    headsUp(facingOpen, [{ type: "raise", to: 250 }], [10000, 10000]);
+    facingOpen.seat = 1;
+    const facingIds = computeLegalActions(
+      reconstructStateFromRequest(facingOpen).state,
+    ).map((action) => action.actionId);
+    assert.equal(facingIds.includes(7), true);
+
+    const flopSpot = openingRequest();
+    headsUp(flopSpot, calls(2), [10000, 10000]);
+    flopSpot.seat = 1;
+    flopSpot.board = ["2c", "7d", "Jc"];
+    const flopIds = computeLegalActions(
+      reconstructStateFromRequest(flopSpot).state,
+    ).map((action) => action.actionId);
+    assert.equal(flopIds.includes(7), true);
+  });
+
   it("offers no actions once the hand is over", () => {
     const { state } = reconstructStateFromRequest(openingRequest());
     for (let i = 0; i < 5; i += 1) {

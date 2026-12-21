@@ -53,6 +53,7 @@ const SMALL_BLIND = 50;
 /** @type {Cents} */
 const BIG_BLIND = 100;
 const MAX_RAISES_PER_STREET = 4;
+const MAX_PREFLOP_OPEN_ALL_IN_BB = 30;
 
 const ACT_FOLD = 0;
 const ACT_CHECK_CALL = 1;
@@ -300,7 +301,13 @@ function computeLegalRaises(state, stack, seatBet, toCall, allInTo) {
     stack,
     state.bigBlind,
   ).map(({ key, raiseTo }) => ({ kind: "raise", actionId: key, raiseTo }));
-  raises.push({ kind: "raise", actionId: ACT_ALL_IN, raiseTo: allInTo });
+  const skipOpenAllIn =
+    state.street === 0 &&
+    state.raisesThisStreet === 0 &&
+    allInTo > MAX_PREFLOP_OPEN_ALL_IN_BB * state.bigBlind;
+  if (!skipOpenAllIn) {
+    raises.push({ kind: "raise", actionId: ACT_ALL_IN, raiseTo: allInTo });
+  }
   return raises;
 }
 

@@ -24,12 +24,12 @@ from deepcfr.games.abstraction import (
     ACT_CHECK_CALL,
     ACT_FOLD,
     ACT_RAISE_LARGE,
+    ACT_RAISE_SMALL,
     NUM_ACTIONS,
     AbstractActionId,
 )
 from deepcfr.games.cards import CardId, parse_card
 from deepcfr.games.nlhe6max import (
-    apply_abstract_action,
     apply_concrete_action,
     deal_hand,
     sample_random_hands,
@@ -153,7 +153,7 @@ def test_scripted_opponents_strength_and_decision_lines() -> None:
     assert postflop_heuristic_strength(no_draw, 1) == pytest.approx(0.24)
 
     shove_st = _make_hand(4, ("Ah", "Ad"), ["2c", "7d", "Jc", "4s", "8h"])
-    apply_abstract_action(shove_st, ACT_ALL_IN, in_place=True)
+    apply_concrete_action(shove_st, RaiseAction(to=10000), in_place=True)
     assert ScriptedAgent("maniac").act_batch([shove_st], np.random.default_rng(0))[0] == ACT_FOLD
 
     tag = ScriptedAgent("tag_rec")
@@ -183,7 +183,7 @@ def test_duplicate_eval_head_to_head_and_lbr_probe() -> None:
     policy = _tiny_policy()
     tag_hero = ScriptedAgent("tag_rec")
     expected_pools: dict[OpponentPoolName, tuple[tuple[ArchetypeStyle, ...], float, float]] = {
-        "random": (("random",) * 5, 16166.666667, 26711.635261),
+        "random": (("random",) * 5, 3239.583333, 10215.537874),
         "station": (("station",) * 5, 29504.375, 32783.575802),
         "nit": (("nit",) * 5, -427.5, 1044.564327),
         "maniac": (("maniac",) * 5, 654.166667, 6837.395396),
@@ -198,17 +198,17 @@ def test_duplicate_eval_head_to_head_and_lbr_probe() -> None:
         assert res.ci95_mbb == pytest.approx(expected_ci95, abs=1e-4)
 
     always_fold = _tiny_policy(dominant_action=ACT_FOLD, bias_value=20.0)
-    always_shove = _tiny_policy(dominant_action=ACT_ALL_IN, bias_value=20.0)
-    shove_vs_fold = evaluate_agents_head_to_head(
-        NeuralAgent(always_shove),
+    always_open = _tiny_policy(dominant_action=ACT_RAISE_SMALL, bias_value=20.0)
+    open_vs_fold = evaluate_agents_head_to_head(
+        NeuralAgent(always_open),
         NeuralAgent(always_fold),
         opponent_name="always_fold",
         num_deals=4,
         stack_mode="fixed",
         seed=7,
     )
-    assert shove_vs_fold.mbb_per_hand == pytest.approx(1250.0)
-    assert shove_vs_fold.ci95_mbb == pytest.approx(0.0, abs=1e-9)
+    assert open_vs_fold.mbb_per_hand == pytest.approx(1250.0)
+    assert open_vs_fold.ci95_mbb == pytest.approx(0.0, abs=1e-9)
 
     fold_vs_station = evaluate_duplicate_6max(
         NeuralAgent(always_fold), "station", num_deals=8, stack_mode="fixed", seed=100
@@ -268,7 +268,6 @@ def test_offtree_neural_concrete_agent_h2h_and_3bet_lines() -> None:
         FOLD_ACTION,
         RaiseAction(to=250),
         RaiseAction(to=350),
-        RaiseAction(to=10000),
     }
 
     hands = sample_random_hands(np.random.default_rng(4), 6, stack_mode="variable")

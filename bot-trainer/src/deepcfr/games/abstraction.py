@@ -20,6 +20,7 @@ ACT_RAISE_OVERBET: Literal[6] = 6
 ACT_ALL_IN: Literal[7] = 7
 
 MAX_RAISES_PER_STREET = 4
+MAX_PREFLOP_OPEN_ALL_IN_BB = 30
 
 
 @dataclass(frozen=True, slots=True)
@@ -197,5 +198,11 @@ def compute_legal_actions(
         actions.append(LegalRaise(action_id=act_id, raise_to=amt))
         accepted_amounts.append(amt)
 
-    actions.append(LegalRaise(action_id=ACT_ALL_IN, raise_to=all_in_to))
+    skip_open_all_in = (
+        street == 0
+        and raises_this_street == 0
+        and all_in_to > MAX_PREFLOP_OPEN_ALL_IN_BB * big_blind
+    )
+    if not skip_open_all_in:
+        actions.append(LegalRaise(action_id=ACT_ALL_IN, raise_to=all_in_to))
     return LegalActionSet(tuple(actions))

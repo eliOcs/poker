@@ -4,6 +4,7 @@ import numpy as np
 import pytest
 
 from deepcfr.games.abstraction import (
+    ACT_ALL_IN,
     ACT_CHECK_CALL,
     ACT_FOLD,
     ACT_RAISE_OVERBET,
@@ -199,3 +200,32 @@ def test_nlhe_domain_and_action_boundary_validation() -> None:
     apply_concrete_action(st, RaiseAction(to=1000), in_place=True)
     with pytest.raises(ValueError, match="cannot raise"):
         apply_concrete_action(st, RaiseAction(to=1100))
+
+
+def test_unopened_preflop_all_in_capped_at_30bb() -> None:
+    board = (
+        parse_card("2c"),
+        parse_card("7d"),
+        parse_card("Jc"),
+        parse_card("4s"),
+        parse_card("8h"),
+    )
+    holes = [(parse_card("As"), parse_card("Ad")), (parse_card("Ks"), parse_card("Kd"))]
+
+    deep_open = deal_hand(button=0, stacks=[10000, 10000], hole=holes, board=board)
+    assert not deep_open.legal_actions().mask()[ACT_ALL_IN]
+
+    above_cap = deal_hand(button=0, stacks=[3100, 3100], hole=holes, board=board)
+    assert not above_cap.legal_actions().mask()[ACT_ALL_IN]
+
+    at_cap = deal_hand(button=0, stacks=[3000, 3000], hole=holes, board=board)
+    assert at_cap.legal_actions().mask()[ACT_ALL_IN]
+
+    apply_concrete_action(deep_open, RaiseAction(to=250), in_place=True)
+    assert deep_open.legal_actions().mask()[ACT_ALL_IN]
+
+    flop_spot = deal_hand(button=0, stacks=[10000, 10000], hole=holes, board=board)
+    apply_concrete_action(flop_spot, CALL_ACTION, in_place=True)
+    apply_concrete_action(flop_spot, CALL_ACTION, in_place=True)
+    assert flop_spot.street == 1
+    assert flop_spot.legal_actions().mask()[ACT_ALL_IN]

@@ -16,6 +16,7 @@ namespace fast_trav {
 namespace {
 
 constexpr int ALLIN_MC_RUNOUTS = 24;
+constexpr int MAX_PREFLOP_OPEN_ALL_IN_BB = 30;
 
 struct LiveSeats {
   int idx[NUM_SEATS]{};
@@ -323,8 +324,12 @@ void compute_legal_actions(const HandState& st, const DealData& deal, uint8_t ma
     const int all_in_thresh = st.street_bets[s] + static_cast<int>(std::llrint(0.85 * actor_stack));
     accept_distinct_raises(cand, min_raise_to, all_in_thresh, all_in_to, mask, amounts);
   }
-  mask[ACT_ALL_IN] = 1;
-  amounts[ACT_ALL_IN] = all_in_to;
+  const bool skip_open_all_in = (st.street == Street::Preflop && st.raises_this_street == 0 &&
+                                 all_in_to > MAX_PREFLOP_OPEN_ALL_IN_BB * BIG_BLIND);
+  if (!skip_open_all_in) {
+    mask[ACT_ALL_IN] = 1;
+    amounts[ACT_ALL_IN] = all_in_to;
+  }
 }
 
 namespace {

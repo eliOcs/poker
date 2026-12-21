@@ -257,8 +257,10 @@ production.
   betting-history features let a single neural network generalize across
   arbitrary stack depths and exact human bet sizes without a shadow tree.
 - **Compact action tree & no non-SB open-limping.** Keeping a small Pluribus-style
-  set of raise sizes per street (plus all-in) cuts branching factor sharply
-  while preserving small, medium/large, and overbet leverage. Disallowing
+  set of raise sizes per street (plus all-in, omitting unopened preflop
+  open-shoves above 30 BB while keeping short-stack push/fold and all 3-bet+ or
+  postflop jams) cuts branching factor sharply while preserving small,
+  medium/large, and overbet leverage. Disallowing
   open-limps from non-SB seats (while keeping SB limping and over-limping vs a
   limper legal) avoids zero-rake open-limp equilibrium traps, speeds traversal,
   and improves preflop GTO alignment and big-blind defense. Training optionally
