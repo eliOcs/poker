@@ -130,6 +130,17 @@ const states = [
     },
   },
   {
+    name: "side-pot",
+    state: {
+      step: catalogStep(
+        noLimitBetting.steps.findLastIndex(
+          ({ entry }) => entry.kind === "winner",
+        ),
+        noLimitBetting,
+      ),
+    },
+  },
+  {
     name: "split-pot",
     state: {
       step: catalogStep(

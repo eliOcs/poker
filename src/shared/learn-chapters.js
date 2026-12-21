@@ -27,9 +27,9 @@ export const LEARN_CHAPTERS = [
   },
   {
     slug: "no-limit-betting",
-    title: "The minimum raise and all-in: learn no-limit betting by playing",
+    title: "All-in and side pots: learn no-limit betting by playing",
     description:
-      "Learn no-limit Hold'em betting at the table with a coach: the smallest bet you can make, how much a raise must add, and going all-in with a short stack. Free, no signup.",
+      "Learn no-limit Hold'em betting at the table with a coach: the smallest bet and raise you can make, going all-in with a short stack, and how a side pot is won. Free, no signup.",
   },
 ];
 

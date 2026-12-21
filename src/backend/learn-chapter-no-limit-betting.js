@@ -6,10 +6,15 @@ import {
 } from "./learn-chapter-table.js";
 import { bigBlinds } from "../shared/big-blinds.js";
 
+/** @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex */
+
+const ADA_SEAT = /** @type {SeatIndex} */ (1);
+
 /**
  * Hands at the basics table on what no-limit allows: the smallest bet and
  * raise, which the learner makes against Charon's bet, then every chip, as
- * the learner goes all-in with a short stack.
+ * the learner goes all-in with a short stack, and last the side pot that
+ * opens when another player is all-in.
  * @type {import('./learn-chapter.js').ChapterScript}
  */
 export const NO_LIMIT_BETTING = {
@@ -138,6 +143,94 @@ export const NO_LIMIT_BETTING = {
         {
           kind: "say",
           line: "I had more chips than you, but all-in you can't be bet out of a hand, and each player can win from another only as much as they put in themselves.",
+        },
+      ],
+    },
+    {
+      ...dealAtBasicsTable(
+        [
+          ["Kh", "Jh"],
+          ["As", "Ad"],
+          ["7d", "2c"],
+          ["Qc", "Qd"],
+          ["9h", "4d"],
+          ["Ts", "5s"],
+        ],
+        undefined,
+        { [ADA_SEAT]: bigBlinds(8) },
+      ),
+      board: ["Kd", "8h", "3c", "6s", "2h"],
+      entries: [
+        {
+          kind: "say",
+          line: "Last hand. Ada is short this time, with 8 BB, and you're the big blind.",
+          focus: { target: "seat", seat: ADA_SEAT },
+        },
+        { kind: "bot", seat: ADA_SEAT, action: "allIn" },
+        fold(2),
+        { kind: "bot", seat: CHARON_SEAT, action: "call" },
+        fold(4),
+        fold(5),
+        {
+          kind: "act",
+          line: "Ada went all-in for 8 BB, and I called. With 1 BB in already, king-jack suited is worth the 7 BB more: **call**.",
+          focus: { target: "action", action: "call" },
+          expect: "call",
+          wrong: {
+            fold: "With 1 BB in already and a big pot, king-jack suited is worth a call. Call.",
+            raise:
+              "Raising is allowed, but this hand is about calling. Call the 7 BB.",
+            allIn: "All-in risks every chip you have. Call the 7 BB this time.",
+          },
+        },
+        {
+          kind: "act",
+          line: "A king on the flop gives you a pair. Ada has no chips left to bet, so only you and I can still act. **Check** to me.",
+          focus: { target: "action", action: "check" },
+          expect: "check",
+          wrong: {
+            bet: "Betting works too, but check this time and see what I do.",
+            allIn:
+              "All-in is allowed, but it risks 90 BB more. Check, and see what I do.",
+          },
+        },
+        {
+          kind: "bot",
+          seat: CHARON_SEAT,
+          action: "bet",
+          amount: bigBlinds(10),
+        },
+        {
+          kind: "act",
+          line: "I bet 10 BB. Ada can't match it, so it goes into a **side pot** that only you and I can win. Your kings are worth a **call**.",
+          focus: { target: "action", action: "call" },
+          expect: "call",
+          wrong: {
+            fold: "Your pair of kings is worth a call. Call the 10 BB.",
+            raise: "Raising works too, but call the 10 BB this time.",
+            allIn: "All-in risks every chip you have. Call the 10 BB.",
+          },
+        },
+        { kind: "skip", to: "showdown" },
+        {
+          kind: "winner",
+          line: "We checked to the end, and the cards turn over. The **main pot**, 24.5 BB, holds what all three of us put in: 8 BB each, and Dot's small blind. Who wins it?",
+          focus: { target: "pot" },
+          wrong:
+            "All three of us play for the main pot, so the best of the three hands wins it.",
+        },
+        {
+          kind: "winner",
+          line: "Right. Now the **side pot**, 20 BB: my bet and your call, which Ada had no chips to match. Who wins it?",
+          focus: { target: "pot" },
+          pot: 1,
+          wrong:
+            "Ada put in only 8 BB, so Ada can't win the side pot. Compare only your hand and mine.",
+        },
+        {
+          kind: "say",
+          line: "Ada's aces win the main pot, and your kings beat my queens for the side pot. An all-in player wins at most what they matched from each other player.",
+          focus: { target: "pot" },
         },
       ],
     },

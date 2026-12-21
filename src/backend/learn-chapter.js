@@ -37,10 +37,11 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  *   A line in a coach's `line` marks a term with **double asterisks**. A bet
  *   or raise names its amount, which the learner must match.
  * @typedef {{ kind: "bot", seat: SeatIndex } & ScriptAction} BotEntry
- * @typedef {{ kind: "winner", line: string, focus?: Focus, wrong: string }} WinnerEntry
+ * @typedef {{ kind: "winner", line: string, focus?: Focus, pot?: number, wrong: string }} WinnerEntry
  *   The learner taps the seat that wins the showdown just reached, or Split
- *   pot, as the cards turn over and before the pot is awarded. A wrong pick
- *   gets the `wrong` line.
+ *   pot, as the cards turn over and before the pot is awarded: the main pot,
+ *   or with `pot` a side pot, counted from 1. A wrong pick gets the `wrong`
+ *   line.
  * @typedef {{ kind: "nextToAct", line: string, focus?: Focus, wrong: string }} NextToActEntry
  *   The learner picks the player whose turn it is, among those still in,
  *   on a table that does not show whose turn it is. A wrong pick gets the
@@ -70,6 +71,9 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  *   itself, a winner step the showdown's result, and a best hand step the
  *   learner's seven cards
  * @typedef {{ slug: string, steps: ChapterStep[] }} Chapter
+ * @typedef {{ view: PlayerView, winners: (SeatIndex | "split")[] }} Revealed
+ *   The cards turning over at a showdown, and who wins each pot, the main
+ *   pot first
  */
 
 /** The seat the learner takes in every chapter's view. */
@@ -110,7 +114,7 @@ function pendingDeal(game) {
  * @param {Card[]} board
  */
 function settle(game, board) {
-  /** @type {PlayerView | undefined} */
+  /** @type {Revealed | undefined} */
   let revealed;
   for (;;) {
     const deal = pendingDeal(game);
@@ -125,27 +129,29 @@ function settle(game, board) {
 }
 
 /**
- * The table as the cards turn over at showdown, before the pot is awarded:
- * the moment a learner works out who wins.
+ * The table as the cards turn over at showdown, before the pots are awarded:
+ * the moment a learner works out who wins. The showdown then plays out on a
+ * copy, to learn each pot's winner.
  * @param {Game.Game} game - At the end of the river's betting
+ * @returns {Revealed}
  */
 function revealCards(game) {
   const table = structuredClone(game);
-  Showdown.showdown(table).next();
+  const showdown = Showdown.showdown(table);
+  showdown.next();
   // Each seat names its hand instead of its last action, as once it is over.
   for (const seat of table.seats) if (!seat.empty) delete seat.lastAction;
-  return snapshot(table);
-}
-
-/**
- * @param {Game.Game} game - After a showdown
- * @returns {SeatIndex | "split"}
- */
-function findWinner(game) {
-  const winners = game.seats.flatMap((seat, index) =>
-    !seat.empty && seat.winningCards ? [/** @type {SeatIndex} */ (index)] : [],
-  );
-  return winners.length === 1 ? /** @type {SeatIndex} */ (winners[0]) : "split";
+  const view = snapshot(table);
+  let result = showdown.next();
+  while (!result.done) result = showdown.next();
+  // Chips a bet returned for want of a caller make no pot anyone wins.
+  const pots = result.value.filter((pot) => pot.winningCards);
+  return {
+    view,
+    winners: pots.map(({ winners }) =>
+      winners.length === 1 ? /** @type {SeatIndex} */ (winners[0]) : "split",
+    ),
+  };
 }
 
 /**
@@ -176,10 +182,10 @@ function snapshot(game) {
  * @param {Game.Game} game
  * @param {SkipEntry["to"]} street
  * @param {Card[]} board
- * @returns {PlayerView | undefined} the cards turning over, at a showdown
+ * @returns {Revealed | undefined} the cards turning over, at a showdown
  */
 function skipTo(game, street, board) {
-  /** @type {PlayerView | undefined} */
+  /** @type {Revealed | undefined} */
   let revealed;
   for (;;) {
     const acting = Betting.actingSeatIndex(game);
@@ -206,7 +212,7 @@ function expectedAction(entry) {
  * @param {Game.Game} game
  * @param {ActEntry | BotEntry} entry
  * @param {Card[]} board
- * @returns {PlayerView | undefined} the cards turning over, at a showdown
+ * @returns {Revealed | undefined} the cards turning over, at a showdown
  */
 function play(game, entry, board) {
   const [player, action] =
@@ -298,7 +304,7 @@ function offeredMinimum(game, entry) {
  * @param {SayEntry | RankingsEntry | BestHandEntry | WinnerEntry | NextToActEntry | MinRaiseEntry} entry
  * @param {PlayerView[]} lead
  * @param {Game.Game} game
- * @param {PlayerView | undefined} revealed - The last showdown's cards turning over
+ * @param {Revealed | undefined} revealed - The last showdown's cards turning over
  * @returns {ChapterStep}
  */
 function pause(entry, lead, game, revealed) {
@@ -321,7 +327,9 @@ function pause(entry, lead, game, revealed) {
   }
   if (entry.kind === "winner") {
     if (!revealed) throw new Error("A winner step follows a showdown");
-    return { entry, lead, view: revealed, winner: findWinner(game) };
+    const winner = revealed.winners[entry.pot ?? 0];
+    if (winner === undefined) throw new Error("A winner step asks of a pot");
+    return { entry, lead, view: revealed.view, winner };
   }
   return { entry, lead, view: snapshot(game) };
 }
@@ -336,7 +344,7 @@ function playHand(script) {
   const steps = [];
   /** @type {PlayerView[]} */
   let lead = [];
-  /** @type {PlayerView | undefined} */
+  /** @type {Revealed | undefined} */
   let revealed;
   /** @param {ChapterStep} step */
   const stop = (step) => {

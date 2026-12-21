@@ -108,22 +108,25 @@ describe("learn chapters", () => {
     assert.deepEqual(river?.lead, [], "skips to the river unseen");
   });
 
-  it("plays No-limit betting from the smallest bet and raise to an all-in", () => {
+  it("plays No-limit betting from the smallest bet and raise to an all-in run out", () => {
     const views = playThrough(findChapter("no-limit-betting"));
-    const limits = views.flatMap(({ kind, view }) =>
-      (
-        (kind === "act" &&
-          view.button === 4 &&
-          view.seats.find((seat) => !seat.empty && seat.isCurrentPlayer)
-            ?.actions) ||
-        []
-      ).flatMap((action) =>
-        "min" in action ? [[action.action, action.min]] : [],
-      ),
-    );
+    const allInHand = views.findIndex(({ view }) => view.button === 0);
+    const limits = views
+      .slice(0, allInHand)
+      .flatMap(({ kind, view }) =>
+        (
+          (kind === "act" &&
+            view.seats.find((seat) => !seat.empty && seat.isCurrentPlayer)
+              ?.actions) ||
+          []
+        ).flatMap((action) =>
+          "min" in action ? [[action.action, action.min]] : [],
+        ),
+      );
     const allIn = views.find(
       ({ kind, view }) => kind === "act" && view.button === 0,
     );
+    const ranOut = views.findLast(({ view }) => view.button === 0);
 
     assert.deepEqual(limits, [
       ["raise", 200],
@@ -131,19 +134,31 @@ describe("learn chapters", () => {
       ["raise", 600],
     ]);
     assert.equal(allIn?.amount, 1500, "all 15 BB of a short stack");
-    assert.deepEqual(views.at(-1)?.view.board.cards, [
-      "Ad",
-      "7c",
-      "4s",
-      "Kh",
-      "2d",
-    ]);
-    assert.deepEqual(views.at(-1)?.view.winnerMessage, {
+    assert.deepEqual(ranOut?.view.board.cards, ["Ad", "7c", "4s", "Kh", "2d"]);
+    assert.deepEqual(ranOut?.view.winnerMessage, {
       isSplit: false,
       playerName: "You",
       handRank: "Pair of As",
       amount: 3150,
     });
+  });
+
+  it("asks who wins the main pot and the side pot an all-in player cannot win", () => {
+    const noLimit = findChapter("no-limit-betting");
+    const winners = noLimit.steps.flatMap((step) =>
+      "winner" in step ? [step.winner] : [],
+    );
+    const [mainPot, sidePot] = noLimit.steps.filter(
+      ({ entry }) => entry.kind === "winner",
+    );
+
+    assert.deepEqual(winners, [1, 0], "Ada, then the learner");
+    assert.deepEqual(mainPot?.view.hand.pots, [2450, 2000]);
+    assert.equal(
+      sidePot?.view,
+      mainPot?.view,
+      "both asked as the cards turn over",
+    );
   });
 
   it("plays Blinds and positions as the button goes round: first to act, the big blind, the button", () => {
@@ -283,6 +298,14 @@ describe("learn chapters", () => {
           { kind: "nextToAct", line: "Whose turn?", wrong: "No." },
         ]),
       /waits for a turn/,
+    );
+    assert.throws(
+      () =>
+        build([
+          { kind: "skip", to: "showdown" },
+          { kind: "winner", line: "Side pot?", pot: 1, wrong: "No." },
+        ]),
+      /asks of a pot/,
     );
     assert.throws(
       () =>

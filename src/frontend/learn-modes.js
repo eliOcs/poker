@@ -34,7 +34,7 @@ const MODES = [
     chapter: "no-limit-betting",
     icon: ICONS.chips,
     title: "No-limit betting",
-    text: "How small can a raise be, and when do you go all-in? Find out at the table with the coach.",
+    text: "How small can a raise be, and who wins what when someone is all-in? Play three hands with the coach.",
     action: "Place your bets",
   },
   {
