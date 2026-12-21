@@ -108,11 +108,12 @@ describe("learn chapters", () => {
     assert.deepEqual(river?.lead, [], "skips to the river unseen");
   });
 
-  it("plays No-limit betting from the smallest bet and raise", () => {
+  it("plays No-limit betting from the smallest bet and raise to an all-in", () => {
     const views = playThrough(findChapter("no-limit-betting"));
     const limits = views.flatMap(({ kind, view }) =>
       (
         (kind === "act" &&
+          view.button === 4 &&
           view.seats.find((seat) => !seat.empty && seat.isCurrentPlayer)
             ?.actions) ||
         []
@@ -120,16 +121,28 @@ describe("learn chapters", () => {
         "min" in action ? [[action.action, action.min]] : [],
       ),
     );
+    const allIn = views.find(
+      ({ kind, view }) => kind === "act" && view.button === 0,
+    );
 
     assert.deepEqual(limits, [
       ["raise", 200],
       ["bet", 100],
       ["raise", 600],
     ]);
+    assert.equal(allIn?.amount, 1500, "all 15 BB of a short stack");
+    assert.deepEqual(views.at(-1)?.view.board.cards, [
+      "Ad",
+      "7c",
+      "4s",
+      "Kh",
+      "2d",
+    ]);
     assert.deepEqual(views.at(-1)?.view.winnerMessage, {
       isSplit: false,
       playerName: "You",
-      amount: 1150,
+      handRank: "Pair of As",
+      amount: 3150,
     });
   });
 

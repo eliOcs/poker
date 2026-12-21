@@ -1,9 +1,15 @@
-import { CHARON_SEAT, dealAtBasicsTable, fold } from "./learn-chapter-table.js";
+import {
+  CHARON_SEAT,
+  LEARNER_SEAT,
+  dealAtBasicsTable,
+  fold,
+} from "./learn-chapter-table.js";
 import { bigBlinds } from "../shared/big-blinds.js";
 
 /**
  * Hands at the basics table on what no-limit allows: the smallest bet and
- * raise, which the learner makes against Charon's bet.
+ * raise, which the learner makes against Charon's bet, then every chip, as
+ * the learner goes all-in with a short stack.
  * @type {import('./learn-chapter.js').ChapterScript}
  */
 export const NO_LIMIT_BETTING = {
@@ -78,6 +84,60 @@ export const NO_LIMIT_BETTING = {
           kind: "say",
           line: "I fold, so the pot is yours. Had I raised you back, I'd have had to make it at least 9 BB: your raise added 3 BB, so mine must add 3 more.",
           focus: { target: "pot" },
+        },
+      ],
+    },
+    {
+      ...dealAtBasicsTable(
+        [
+          ["Ah", "Qc"],
+          ["Js", "6h"],
+          ["5c", "4h"],
+          ["9s", "9d"],
+          ["Kd", "3s"],
+          ["Tc", "8d"],
+        ],
+        LEARNER_SEAT,
+        { [LEARNER_SEAT]: bigBlinds(15) },
+      ),
+      board: ["Ad", "7c", "4s", "Kh", "2d"],
+      entries: [
+        {
+          kind: "say",
+          line: "A few hands later, you've lost some chips: 15 BB left. With a stack this short, the raise that works best is often all of it: **all-in**.",
+          focus: { target: "seat", seat: LEARNER_SEAT },
+        },
+        {
+          kind: "bot",
+          seat: CHARON_SEAT,
+          action: "raise",
+          amount: bigBlinds(2.5),
+        },
+        fold(4),
+        fold(5),
+        {
+          kind: "act",
+          line: "I raised to 2.5 BB. Ace-queen is strong, and any raise would commit most of your chips anyway, so put them all in: tap Max, then **All-In**.",
+          focus: { target: "action", action: "allIn" },
+          expect: "allIn",
+          wrong: {
+            fold: "Ace-queen is too strong to fold with 15 BB. Go all-in: tap Max, then All-In.",
+            call: "Calling leaves you too few chips to play after the flop. Go all-in: tap Max, then All-In.",
+            raise:
+              "A raise that leaves a few chips behind commits you anyway. Go all-in: tap Max, then All-In.",
+          },
+        },
+        fold(1),
+        fold(2),
+        { kind: "bot", seat: CHARON_SEAT, action: "call" },
+        {
+          kind: "say",
+          line: "I called, so the cards were dealt to the river: once you're all-in, there's nothing left to decide. Your pair of aces beats my 9s, and you double up.",
+          focus: { target: "pot" },
+        },
+        {
+          kind: "say",
+          line: "I had more chips than you, but all-in you can't be bet out of a hand, and each player can win from another only as much as they put in themselves.",
         },
       ],
     },

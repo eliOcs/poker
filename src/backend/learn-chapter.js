@@ -4,7 +4,11 @@ import * as Betting from "./poker/betting.js";
 import * as HandHistory from "./poker/hand-history/index.js";
 import * as Showdown from "./poker/showdown.js";
 import playerView from "./poker/player-view.js";
-import { finishCollectBets, openTurn } from "./poker/game-flow.js";
+import {
+  dealRunoutStreet,
+  finishCollectBets,
+  openTurn,
+} from "./poker/game-flow.js";
 import { processPokerAction } from "./websocket-handler.js";
 import { bigBlindsToCents } from "../shared/big-blinds.js";
 
@@ -72,22 +76,36 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
 export const LEARNER = /** @type {Player} */ ({ id: "learner", name: "You" });
 
 /**
- * Deals the next street from the script's board, in the script's order.
- * The engine draws from what is left of the deck, so the deck holds only
- * the street's cards when it deals.
+ * Deals the next street from the script's board, in the script's order:
+ * after a round of betting, or as the board runs out once everyone is
+ * all-in. The engine draws from what is left of the deck, so the deck holds
+ * only the street's cards when it deals.
  * @param {Game.Game} game
  * @param {Card[]} board
+ * @param {(game: Game.Game) => unknown} deal
  */
-function finishRoundFromScript(game, board) {
+function dealFromScript(game, board, deal) {
   const dealt = game.board.cards.length;
   game.deck = board.slice(dealt, dealt === 0 ? 3 : dealt + 1);
-  finishCollectBets(game);
+  deal(game);
   game.board.cards = board.slice(0, game.board.cards.length);
 }
 
 /**
+ * What the table deals next, if anything: the street after a round of
+ * betting, or the next card of a board running out.
+ * @param {Game.Game} game
+ * @returns {((game: Game.Game) => unknown) | undefined}
+ */
+function pendingDeal(game) {
+  if (game.collectingBets === "queued") return finishCollectBets;
+  return game.runout ? dealRunoutStreet : undefined;
+}
+
+/**
  * Plays out what the live table's tick would: bets are collected, streets
- * dealt and turns opened. A finished hand waits for no next one.
+ * dealt, the board run out and turns opened. A finished hand waits for no
+ * next one.
  * @param {Game.Game} game
  * @param {Card[]} board
  */
@@ -95,9 +113,10 @@ function settle(game, board) {
   /** @type {PlayerView | undefined} */
   let revealed;
   for (;;) {
-    if (game.collectingBets === "queued") {
+    const deal = pendingDeal(game);
+    if (deal) {
       if (game.hand.phase === "river") revealed = revealCards(game);
-      finishRoundFromScript(game, board);
+      dealFromScript(game, board, deal);
     } else if (Betting.isTurnPending(game)) openTurn(game);
     else break;
   }

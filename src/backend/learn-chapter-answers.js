@@ -1,5 +1,7 @@
 import * as z from "zod";
 import HandRankings from "./poker/hand-rankings.js";
+import { findPlayerSeatIndex } from "./poker/game.js";
+import * as Seat from "./poker/seat.js";
 import { Card as CardSchema } from "./poker/hand-history/ohh-values.js";
 import { processPokerAction } from "./websocket-handler.js";
 import { HttpError } from "./http-error.js";
@@ -83,8 +85,7 @@ function findStep(chapter, index) {
  */
 export function getStepView(chapter, index) {
   const step = findStep(chapter, index);
-  const { entry } = step;
-  const { kind, line, focus } = entry;
+  const { kind, line, focus } = step.entry;
   return {
     chapter: chapter.slug,
     index,
@@ -92,26 +93,42 @@ export function getStepView(chapter, index) {
     kind,
     line,
     ...(focus ? { focus } : {}),
-    ...amounts(entry, step.view.blinds.big),
+    ...amounts(step),
     lead: step.lead,
     view: step.view,
   };
 }
 
 /**
- * The amounts a step names: the bet or raise the coach asks for, or the
- * choices of a minimum raise.
- * @param {ChapterStep["entry"]} entry
- * @param {Cents} bigBlind
+ * The amounts a step names: the bet or raise the coach asks for, all the
+ * learner's chips for an all-in, or the choices of a minimum raise.
+ * @param {ChapterStep} step
  * @returns {Pick<StepView, "amount" | "choices">}
  */
-function amounts(entry, bigBlind) {
+function amounts(step) {
+  const { entry } = step;
+  const bigBlind = step.view.blinds.big;
   if ("amount" in entry)
     return { amount: bigBlindsToCents(entry.amount, bigBlind) };
+  if ("game" in step) {
+    return step.entry.expect === "allIn" ? { amount: allIn(step.game) } : {};
+  }
   if (entry.kind !== "minRaise") return {};
   return {
     choices: entry.choices.map((choice) => bigBlindsToCents(choice, bigBlind)),
   };
+}
+
+/**
+ * @param {Game} game
+ * @returns {Cents} the learner's bet once all their chips are in
+ */
+function allIn(game) {
+  const index = /** @type {import('./poker/seat-index.js').SeatIndex} */ (
+    findPlayerSeatIndex(game, LEARNER)
+  );
+  const seat = Seat.occupiedAt(game.seats, index);
+  return seat.bet + seat.stack;
 }
 
 /** @param {StepAnswerType} answer */
@@ -221,7 +238,7 @@ function checkNextToAct(step, answer) {
 function checkMinRaise(step, answer) {
   if (answer.action !== "pickAmount") throw wrongKindOfAnswer(answer);
   if (answer.amount === step.minimum) return;
-  const { choices } = amounts(step.entry, step.view.blinds.big);
+  const { choices } = amounts(step);
   if (!choices?.includes(answer.amount)) {
     throw new HttpError(400, "That amount is not offered");
   }

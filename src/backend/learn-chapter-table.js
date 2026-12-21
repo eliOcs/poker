@@ -1,6 +1,7 @@
 import { BOTS } from "./bot-roster.js";
 import { CHARON } from "./learn-coach.js";
 import { LEARNER } from "./learn-chapter.js";
+import { bigBlindsToCents } from "../shared/big-blinds.js";
 
 /**
  * The table the basics chapters play at: six seats, the learner at the
@@ -10,6 +11,7 @@ import { LEARNER } from "./learn-chapter.js";
  * @typedef {import('./poker/seat-index.js').SeatIndex} SeatIndex
  * @typedef {import('./poker/deck.js').Card} Card
  * @typedef {import('./learn-chapter.js').HandScript} HandScript
+ * @typedef {import('../shared/big-blinds.js').BigBlinds} BigBlinds
  */
 
 export const LEARNER_SEAT = /** @type {SeatIndex} */ (0);
@@ -25,23 +27,35 @@ const BLINDS = { ante: 0, small: 50, big: 100 };
 const STACK = 10000;
 
 /**
+ * @param {Partial<Record<SeatIndex, BigBlinds>>} stacks
+ * @param {SeatIndex} seat
+ */
+function stackAt(stacks, seat) {
+  const stack = stacks[seat];
+  return stack === undefined ? STACK : bigBlindsToCents(stack, BLINDS.big);
+}
+
+/**
  * A hand at the basics table, with the cards each seat is dealt, from the
  * learner's seat around.
  * @param {[Card, Card][]} cards
  * @param {SeatIndex} [button] - By default the seat that makes the learner
  *   the big blind
+ * @param {Partial<Record<SeatIndex, BigBlinds>>} [stacks] - The seats that
+ *   start with another stack than 100 BB
  * @returns {Pick<HandScript, "blinds" | "button" | "seats">}
  */
 export function dealAtBasicsTable(
   cards,
   button = /** @type {SeatIndex} */ (4),
+  stacks = {},
 ) {
   return {
     blinds: BLINDS,
     button,
     seats: PLAYERS.map((player, index) => ({
       player,
-      stack: STACK,
+      stack: stackAt(stacks, /** @type {SeatIndex} */ (index)),
       cards: /** @type {[Card, Card]} */ (cards[index]),
     })),
   };

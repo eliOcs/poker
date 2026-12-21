@@ -105,9 +105,10 @@ WebSocket is involved.
 
 **Snapshots come from the real engine.** The server builds each chapter by
 running the poker engine over a stacked deck and the script's actions, then
-turning each moment into a player view (`player-view.js`). Pots, side pots,
-minimum raises and legal bet ranges in a lesson are therefore the same as in
-a real game, and an engine change cannot make a lesson teach a wrong rule
+turning each moment into a player view (`player-view.js`). It plays what
+the live table's tick would, dealing each street and running out the board
+once everyone is all-in. Pots, side pots, minimum raises and legal bet ranges
+in a lesson are therefore the same as in a real game, and an engine change cannot make a lesson teach a wrong rule
 without its tests failing. Snapshots are built once at startup, as chapters
 never change while the server runs.
 

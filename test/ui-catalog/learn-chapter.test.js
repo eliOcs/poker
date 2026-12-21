@@ -119,6 +119,17 @@ const states = [
     },
   },
   {
+    name: "all-in",
+    state: {
+      step: catalogStep(
+        noLimitBetting.steps.findIndex(
+          ({ entry }) => entry.kind === "act" && entry.expect === "allIn",
+        ),
+        noLimitBetting,
+      ),
+    },
+  },
+  {
     name: "split-pot",
     state: {
       step: catalogStep(
