@@ -291,7 +291,7 @@ class Seat extends LitElement {
     if (s.disconnected) return { label: "DISCONNECTED", isStatus: true };
     if (s.sittingOut) return { label: "SITTING OUT", isStatus: true };
     if (s.folded) return { label: "FOLDED", isStatus: true };
-    if (s.allIn) return { label: "ALL-IN", isStatus: true };
+    if (s.allIn) return;
     if (s.lastAction) return { label: s.lastAction, isStatus: false };
     return;
   }
@@ -327,10 +327,14 @@ class Seat extends LitElement {
         </div>
       `;
     }
-    return seat.handResult !== undefined
-      ? html`<div class="hand-result ${getResultClass(seat.handResult)}">
-          ${formatHandResult(seat.handResult, this.displayBigBlind)}
-        </div>`
+    if (seat.handResult !== undefined) {
+      return html`<div class="hand-result ${getResultClass(seat.handResult)}">
+        ${formatHandResult(seat.handResult, this.displayBigBlind)}
+      </div>`;
+    }
+    // An all-in stack is always empty, so the label says more.
+    return seat.allIn
+      ? html`<div class="status-label">ALL-IN</div>`
       : html`<div class="stack">
           ${formatAmount(seat.stack, this.displayBigBlind)}
         </div>`;
