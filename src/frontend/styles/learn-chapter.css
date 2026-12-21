@@ -88,11 +88,7 @@
 
   :scope[data-focus="pot"] :is(.pots, .winner-message),
   :scope[data-focus="handRank"] .current-hand-rank,
-  phg-seat.learn-focus::after,
-  [data-focus="fold"] [data-intent="fold"],
-  [data-focus="check"] [data-intent="check"],
-  [data-focus="call"] [data-intent^="call:"],
-  [data-focus="allIn"] [data-intent^="allIn:"] {
+  phg-seat.learn-focus::after {
     position: relative;
     z-index: 1;
     outline: 3px solid var(--color-primary);
@@ -101,16 +97,16 @@
   }
 
   /*
-   * A bet, raise or all-in is sized first: the presets and slider stay lit
-   * with the button, and the outline marks the preset of Charon's size, then
-   * the button once the bet reaches it, while the whole panel casts the
-   * shadow.
+   * The learner decides from the cards: their seat, the board and the
+   * hand's name stay lit with the action panel, over a dimming layer they
+   * share. Charon's line names the action; a bet, raise or all-in is sized
+   * first, so the outline marks the preset of his size, then the button
+   * once the bet reaches it.
    */
-  :is([data-focus="bet"], [data-focus="raise"], [data-focus="allIn"])
-    .betting-panel {
+  :scope[data-focus="action"]
+    :is(phg-seat.current-player, .community-cards, .current-hand-rank) {
     position: relative;
-    z-index: 1;
-    box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+    z-index: 3;
   }
 
   :is([data-focus="bet"], [data-focus="raise"], [data-focus="allIn"])
@@ -137,11 +133,11 @@
   }
 
   /*
-   * Bets sit in different seats, and each one's shadow would cover the
-   * other: they share one dimming layer instead, under them and over the
-   * rest of the table.
+   * Lit parts sit in different places, and each one's shadow would cover
+   * the other: they share one dimming layer instead, under them and over
+   * the rest of the table.
    */
-  :scope[data-focus="bets"] .table-surface::after {
+  :scope:is([data-focus="bets"], [data-focus="action"]) .table-surface::after {
     content: "";
     position: absolute;
     inset: 50%;
