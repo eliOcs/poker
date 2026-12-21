@@ -168,8 +168,8 @@
     z-index: -1;
   }
 
-  /* One choice per player, and one for a tie, in the rows the picker sets. */
-  .pick-player {
+  /* One button per choice, in the rows the picker sets. */
+  .pick-one {
     display: grid;
     grid-template-columns: repeat(var(--columns), minmax(0, 200px));
     place-content: end center;

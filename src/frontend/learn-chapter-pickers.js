@@ -3,7 +3,8 @@ import "./card.js";
 
 /**
  * The controls a chapter shows when Charon asks the learner to pick: the
- * cards of their best hand, the winner of a showdown, or whose turn it is.
+ * cards of their best hand, the winner of a showdown, whose turn it is, or
+ * an amount.
  * @typedef {import('../backend/poker/player-view.js').PlayerView} PlayerView
  * @typedef {import('../backend/poker/deck.js').Card} Card
  */
@@ -59,6 +60,35 @@ function pickerColumns(count) {
 }
 
 /**
+ * One button per choice, any of which answers Charon's question.
+ * @template T
+ * @param {{
+ *   choices: { pick: T, label: string }[],
+ *   busy: boolean,
+ *   onPick: (pick: T) => void,
+ * }} picker
+ */
+export function renderChoices({ choices, busy, onPick }) {
+  return html`<section
+    class="table-action-panel pick-one"
+    style=${`--columns: ${pickerColumns(choices.length)}`}
+  >
+    ${choices.map(
+      ({ pick, label }) =>
+        html`<button
+          class="button"
+          ?disabled=${busy}
+          @click=${() => {
+            onPick(pick);
+          }}
+        >
+          ${label}
+        </button>`,
+    )}
+  </section>`;
+}
+
+/**
  * A button for each player still in the hand, and for a showdown's winner,
  * one for a tie.
  * @param {{
@@ -69,30 +99,12 @@ function pickerColumns(count) {
  * }} picker
  */
 export function renderPlayerPicker({ seats, busy, split, onPick }) {
-  const players = seats.flatMap((seat, index) =>
+  /** @type {{ pick: number | "split", label: string }[]} */
+  const choices = seats.flatMap((seat, index) =>
     seat.empty || seat.folded
       ? []
-      : [{ index, name: seat.player.name ?? `Seat ${index + 1}` }],
+      : [{ pick: index, label: seat.player.name ?? `Seat ${index + 1}` }],
   );
-  /** @param {number | "split"} pick @param {string} label */
-  const button = (pick, label) =>
-    html`<button
-      class="button"
-      ?disabled=${busy}
-      @click=${() => {
-        onPick(pick);
-      }}
-    >
-      ${label}
-    </button>`;
-  const buttons = [
-    ...players.map(({ index, name }) => button(index, name)),
-    ...(split ? [button("split", "Split pot")] : []),
-  ];
-  return html`<section
-    class="table-action-panel pick-player"
-    style=${`--columns: ${pickerColumns(buttons.length)}`}
-  >
-    ${buttons}
-  </section>`;
+  if (split) choices.push({ pick: "split", label: "Split pot" });
+  return renderChoices({ choices, busy, onPick });
 }

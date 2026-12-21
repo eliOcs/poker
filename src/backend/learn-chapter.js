@@ -41,6 +41,9 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  *   The learner picks the player whose turn it is, among those still in,
  *   on a table that does not show whose turn it is. A wrong pick gets the
  *   `wrong` line.
+ * @typedef {{ kind: "minRaise", line: string, focus?: Focus, choices: BigBlinds[], wrong: string }} MinRaiseEntry
+ *   The learner picks the smallest raise the table allows now, as a total,
+ *   among the choices. A wrong pick gets the `wrong` line.
  * @typedef {{ kind: "bestHand", line: string, focus?: Focus, wrong: string }} BestHandEntry
  *   The learner picks the five of their seven cards that make their best
  *   hand, or a hand as good. A worse five gets the `wrong` line.
@@ -53,12 +56,12 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  * @property {({ player: Player, stack: Cents, cards: [Card, Card] } | undefined)[]} seats
  *   From seat 0 around, undefined for an empty seat
  * @property {Card[]} board - The five community cards, in the order they are dealt
- * @property {(SayEntry | RankingsEntry | ActEntry | BotEntry | WinnerEntry | NextToActEntry | BestHandEntry | SkipEntry)[]} entries
+ * @property {(SayEntry | RankingsEntry | ActEntry | BotEntry | WinnerEntry | NextToActEntry | MinRaiseEntry | BestHandEntry | SkipEntry)[]} entries
  *
  * @typedef {{ slug: string, hands: HandScript[] }} ChapterScript
  *   A chapter plays one hand after another, each on a fresh table
  *
- * @typedef {{ entry: SayEntry | RankingsEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game } | { entry: WinnerEntry, lead: PlayerView[], view: PlayerView, winner: SeatIndex | "split" } | { entry: NextToActEntry, lead: PlayerView[], view: PlayerView, acting: SeatIndex } | { entry: BestHandEntry, lead: PlayerView[], view: PlayerView, cards: Card[] }} ChapterStep
+ * @typedef {{ entry: SayEntry | RankingsEntry, lead: PlayerView[], view: PlayerView } | { entry: ActEntry, lead: PlayerView[], view: PlayerView, game: Game.Game } | { entry: WinnerEntry, lead: PlayerView[], view: PlayerView, winner: SeatIndex | "split" } | { entry: NextToActEntry, lead: PlayerView[], view: PlayerView, acting: SeatIndex } | { entry: MinRaiseEntry, lead: PlayerView[], view: PlayerView, minimum: Cents } | { entry: BestHandEntry, lead: PlayerView[], view: PlayerView, cards: Card[] }} ChapterStep
  *   An act step keeps its table, so answers are checked by the engine
  *   itself, a winner step the showdown's result, and a best hand step the
  *   learner's seven cards
@@ -254,9 +257,26 @@ function hideTurn(view) {
 }
 
 /**
+ * The smallest raise the table allows, which a minimum raise step must offer.
+ * @param {Game.Game} game
+ * @param {MinRaiseEntry} entry
+ * @returns {Cents}
+ */
+function offeredMinimum(game, entry) {
+  const minimum = Betting.getMinRaise(game);
+  const offered = entry.choices.map((choice) =>
+    bigBlindsToCents(choice, game.blinds.big),
+  );
+  if (!offered.includes(minimum)) {
+    throw new Error("A minimum raise step offers the minimum raise");
+  }
+  return minimum;
+}
+
+/**
  * A step where the table waits for the learner: a line, the rankings, or a
  * pick.
- * @param {SayEntry | RankingsEntry | BestHandEntry | WinnerEntry | NextToActEntry} entry
+ * @param {SayEntry | RankingsEntry | BestHandEntry | WinnerEntry | NextToActEntry | MinRaiseEntry} entry
  * @param {PlayerView[]} lead
  * @param {Game.Game} game
  * @param {PlayerView | undefined} revealed - The last showdown's cards turning over
@@ -271,6 +291,14 @@ function pause(entry, lead, game, revealed) {
     if (acting === undefined)
       throw new Error("A next to act step waits for a turn");
     return { entry, lead, view: hideTurn(snapshot(game)), acting };
+  }
+  if (entry.kind === "minRaise") {
+    return {
+      entry,
+      lead,
+      view: snapshot(game),
+      minimum: offeredMinimum(game, entry),
+    };
   }
   if (entry.kind === "winner") {
     if (!revealed) throw new Error("A winner step follows a showdown");

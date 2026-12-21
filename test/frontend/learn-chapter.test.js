@@ -144,7 +144,7 @@ describe("Learn chapter", () => {
     const element = await open();
     const choices = () =>
       /** @type {HTMLButtonElement[]} */ ([
-        ...element.querySelectorAll(".pick-player button"),
+        ...element.querySelectorAll(".pick-one button"),
       ]);
     const labels = choices().map((choice) => choice.textContent.trim());
 
@@ -165,14 +165,14 @@ describe("Learn chapter", () => {
       { action: "pickWinner", winner: "split" },
       { action: "pickWinner", winner: 4 },
     ]);
-    expect(element.querySelector(".pick-player")).to.not.exist;
+    expect(element.querySelector(".pick-one")).to.not.exist;
   });
 
   it("asks whose turn it is with a button for each player still in, and no split pot", async () => {
     replies.push({ ...say, kind: "nextToAct", line: "Whose turn?" });
     const element = await open();
     const choices = /** @type {HTMLButtonElement[]} */ ([
-      ...element.querySelectorAll(".pick-player button"),
+      ...element.querySelectorAll(".pick-one button"),
     ]);
 
     replies.push({ correct: true, next: last });
@@ -181,6 +181,31 @@ describe("Learn chapter", () => {
 
     expect(choices).to.have.length(2);
     expect(answers).to.deep.equal([{ action: "pickPlayer", seat: 5 }]);
+  });
+
+  it("asks for the smallest raise with a button for each amount", async () => {
+    replies.push({
+      ...say,
+      kind: "minRaise",
+      line: "Smallest raise?",
+      choices: [1000, 1500, 2000],
+    });
+    const element = await open();
+    const choices = /** @type {HTMLButtonElement[]} */ ([
+      ...element.querySelectorAll(".pick-one button"),
+    ]);
+
+    replies.push({ correct: true, next: last });
+    choices[1]?.click();
+    choices[1]?.click();
+    await waitUntil(() => button(element, "Finish"), "moves on");
+
+    expect(choices.map((choice) => choice.textContent.trim())).to.deep.equal([
+      "2 BB",
+      "3 BB",
+      "4 BB",
+    ]);
+    expect(answers).to.deep.equal([{ action: "pickAmount", amount: 1500 }]);
   });
 
   it("marks the preset of the size the coach names, then the raise once it's sized", async () => {
@@ -216,7 +241,7 @@ describe("Learn chapter", () => {
     replies.push({ ...say, kind: "nextToAct", view: fullTable });
     const element = await open();
     const picker = /** @type {HTMLElement} */ (
-      element.querySelector(".pick-player")
+      element.querySelector(".pick-one")
     );
 
     expect(picker.querySelectorAll("button")).to.have.length(6);

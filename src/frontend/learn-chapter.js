@@ -1,10 +1,11 @@
 import { html, LitElement } from "lit";
-import { getDisplayBigBlind } from "./currency.js";
+import { formatAmount, getDisplayBigBlind } from "./currency.js";
 import { visualSeat } from "./table-layout.js";
 import { findOwnSeat, findWinningCards } from "./seat-utils.js";
 import { renderModal } from "./modal.js";
 import {
   renderCardPicker,
+  renderChoices,
   renderPlayerPicker,
 } from "./learn-chapter-pickers.js";
 import "./board.js";
@@ -19,6 +20,7 @@ import "./action-panel.js";
  * @typedef {import('../backend/learn-chapter-answers.js').StepAnswerType} StepAnswer
  * @typedef {import('../backend/poker/player-view.js').PlayerView} PlayerView
  * @typedef {import('../backend/poker/deck.js').Card} Card
+ * @typedef {import('../backend/poker/types.js').Cents} Cents
  * @typedef {import('../backend/game-routes.js').UserResponse} User
  */
 
@@ -180,6 +182,11 @@ export class LearnChapter extends LitElement {
     return asks && !this.playing && !this.finished;
   }
 
+  /** Whether Charon is waiting to hear the smallest raise allowed. */
+  get picksAmount() {
+    return this.step?.kind === "minRaise" && !this.playing && !this.finished;
+  }
+
   /** Whether Charon is waiting for the five cards of the learner's best hand. */
   get picksCards() {
     return this.step?.kind === "bestHand" && !this.playing && !this.finished;
@@ -222,14 +229,35 @@ export class LearnChapter extends LitElement {
     );
   }
 
+  /**
+   * Answers a pick once, however often its button is tapped.
+   * @param {StepAnswer} answer
+   */
+  pick(answer) {
+    if (!this.busy) void this.answer(answer);
+  }
+
   /** @param {number | "split"} pick - A seat, or a split pot at a showdown */
   pickPlayer(pick) {
-    if (this.busy) return;
-    void this.answer(
+    this.pick(
       /** @type {StepView} */ (this.step).kind === "winner"
         ? { action: "pickWinner", winner: pick }
         : { action: "pickPlayer", seat: /** @type {number} */ (pick) },
     );
+  }
+
+  /** @param {StepView} step */
+  renderAmountPicker(step) {
+    return renderChoices({
+      choices: /** @type {Cents[]} */ (step.choices).map((amount) => ({
+        pick: amount,
+        label: formatAmount(amount, this.displayBigBlind),
+      })),
+      busy: this.busy,
+      onPick: (amount) => {
+        this.pick({ action: "pickAmount", amount });
+      },
+    });
   }
 
   /** @param {number} index */
@@ -358,6 +386,7 @@ export class LearnChapter extends LitElement {
       </section>`;
     }
     if (this.picksCards) return this.renderCardPicker(step);
+    if (this.picksAmount) return this.renderAmountPicker(step);
     if (this.picksPlayer) {
       return renderPlayerPicker({
         seats: step.view.seats,

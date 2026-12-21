@@ -54,8 +54,15 @@ export const NO_LIMIT_BETTING = {
         },
         { kind: "bot", seat: CHARON_SEAT, action: "bet", amount: bigBlinds(3) },
         {
+          kind: "minRaise",
+          line: "I bet 3 BB. A **raise** must add at least as much as the bet it raises. What's the smallest raise you can make?",
+          choices: [bigBlinds(4), bigBlinds(6), bigBlinds(9)],
+          wrong:
+            "A raise adds at least my whole bet on top of it: 3 BB, and 3 more.",
+        },
+        {
           kind: "act",
-          line: "I bet 3 BB. A **raise** must add at least as much as the bet it raises: 3 BB on top of my 3 BB. Raise to 6 BB, the minimum: tap Min, then Raise.",
+          line: "Right, 6 BB: my 3 BB, and 3 more. Two pair is worth a raise, so make the smallest one: tap Min, then Raise.",
           focus: { target: "action", action: "raise" },
           expect: "raise",
           amount: bigBlinds(6),

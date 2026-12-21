@@ -54,12 +54,13 @@ line, and one of these kinds:
   only the expected one.
 - **pick**: the learner picks who wins a showdown, or _Split pot_, as the
   cards turn over and before the pot is awarded; whose turn it is, on a table
-  that hides its turn marker; or the five of their seven cards that make
-  their best hand. The engine decides what is right: the showdown's winner,
-  the player the table waits for, or any five as good as the best hand. All
-  are picked with buttons under the table, one per player still in or per
-  card, like the actions of a live hand; picked cards light up on the table
-  too.
+  that hides its turn marker; the smallest raise allowed, among a few
+  amounts; or the five of their seven cards that make their best hand. The
+  engine decides what is right: the showdown's winner, the player the table
+  waits for, its minimum raise, or any five as good as the best hand. All
+  are picked with buttons under the table, one per player still in, amount
+  or card, like the actions of a live hand; picked cards light up on the
+  table too.
 - **rankings**: the learner opens the hand rankings by tapping their hand's
   name under the board, where they can look them up at any table.
 

@@ -25,10 +25,11 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  * @property {string} chapter
  * @property {number} index
  * @property {number} count
- * @property {"say" | "rankings" | "act" | "winner" | "nextToAct" | "bestHand"} kind
+ * @property {"say" | "rankings" | "act" | "winner" | "nextToAct" | "minRaise" | "bestHand"} kind
  * @property {string} line
  * @property {Focus} [focus]
  * @property {Cents} [amount] - The bet or raise the coach names, to the chip
+ * @property {Cents[]} [choices] - The amounts to pick the smallest raise from
  * @property {PlayerView[]} lead - The table as each bot is about to act, since the step before
  * @property {PlayerView} view
  *
@@ -49,6 +50,7 @@ export const StepAnswer = z.discriminatedUnion("action", [
   }),
   z.object({ action: z.literal("pickCards"), cards: z.array(CardSchema) }),
   z.object({ action: z.literal("pickPlayer"), seat: z.int().min(0) }),
+  z.object({ action: z.literal("pickAmount"), amount: z.int().min(0) }),
 ]);
 
 /** @type {ReadonlySet<StepAnswerType["action"]>} */
@@ -90,11 +92,25 @@ export function getStepView(chapter, index) {
     kind,
     line,
     ...(focus ? { focus } : {}),
-    ...("amount" in entry
-      ? { amount: bigBlindsToCents(entry.amount, step.view.blinds.big) }
-      : {}),
+    ...amounts(entry, step.view.blinds.big),
     lead: step.lead,
     view: step.view,
+  };
+}
+
+/**
+ * The amounts a step names: the bet or raise the coach asks for, or the
+ * choices of a minimum raise.
+ * @param {ChapterStep["entry"]} entry
+ * @param {Cents} bigBlind
+ * @returns {Pick<StepView, "amount" | "choices">}
+ */
+function amounts(entry, bigBlind) {
+  if ("amount" in entry)
+    return { amount: bigBlindsToCents(entry.amount, bigBlind) };
+  if (entry.kind !== "minRaise") return {};
+  return {
+    choices: entry.choices.map((choice) => bigBlindsToCents(choice, bigBlind)),
   };
 }
 
@@ -198,6 +214,21 @@ function checkNextToAct(step, answer) {
 }
 
 /**
+ * @param {Extract<ChapterStep, { minimum: unknown }>} step
+ * @param {StepAnswerType} answer
+ * @returns {string | undefined} the coach's correction, for a wrong pick
+ */
+function checkMinRaise(step, answer) {
+  if (answer.action !== "pickAmount") throw wrongKindOfAnswer(answer);
+  if (answer.amount === step.minimum) return;
+  const { choices } = amounts(step.entry, step.view.blinds.big);
+  if (!choices?.includes(answer.amount)) {
+    throw new HttpError(400, "That amount is not offered");
+  }
+  return step.entry.wrong;
+}
+
+/**
  * Refuses a seat without a hand: empty, or folded.
  * @param {PlayerView} view
  * @param {number} index
@@ -220,8 +251,8 @@ function moveOn(entry) {
 /**
  * Moves past a step: a coach's line on _Next_, the hand rankings opened, an
  * action at the table, which must be the one the step teaches, the winner of
- * a showdown, the player whose turn it is, or the five cards of the learner's
- * best hand.
+ * a showdown, the player whose turn it is, the smallest raise allowed, or the
+ * five cards of the learner's best hand.
  * @param {Chapter} chapter
  * @param {number} index
  * @param {StepAnswerType} answer
@@ -235,6 +266,7 @@ export function answerStep(chapter, index, answer) {
   else if ("winner" in step) correction = checkWinner(step, answer);
   else if ("cards" in step) correction = checkBestHand(step, answer);
   else if ("acting" in step) correction = checkNextToAct(step, answer);
+  else if ("minimum" in step) correction = checkMinRaise(step, answer);
   else if (answer.action !== moveOn(step.entry))
     throw wrongKindOfAnswer(answer);
   if (correction) return { correct: false, line: correction };

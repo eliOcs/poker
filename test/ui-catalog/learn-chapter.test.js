@@ -10,6 +10,7 @@ test.describe.configure({ mode: "parallel" });
 const chapter = findChapter("how-a-hand-works");
 const handRankings = findChapter("hand-rankings");
 const bettingBasics = findChapter("betting-basics");
+const noLimitBetting = findChapter("no-limit-betting");
 /** The catalog serves its own avatars, under its own revision. */
 function catalogStep(index, from = chapter) {
   const step = structuredClone(getStepView(from, index));
@@ -103,6 +104,17 @@ const states = [
           ({ entry }) => entry.kind === "act" && entry.expect === "raise",
         ),
         bettingBasics,
+      ),
+    },
+  },
+  {
+    name: "min-raise",
+    state: {
+      step: catalogStep(
+        noLimitBetting.steps.findIndex(
+          ({ entry }) => entry.kind === "minRaise",
+        ),
+        noLimitBetting,
       ),
     },
   },

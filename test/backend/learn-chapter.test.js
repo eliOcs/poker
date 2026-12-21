@@ -1,7 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { buildChapter } from "../../src/backend/learn-chapter.js";
-import { bigBlindsToCents } from "../../src/shared/big-blinds.js";
+import { bigBlinds, bigBlindsToCents } from "../../src/shared/big-blinds.js";
 import {
   answerStep,
   getStepView,
@@ -33,6 +33,7 @@ function expectedAnswer(step) {
   }
   if ("winner" in step) return { action: "pickWinner", winner: step.winner };
   if ("acting" in step) return { action: "pickPlayer", seat: step.acting };
+  if ("minimum" in step) return { action: "pickAmount", amount: step.minimum };
   if ("cards" in step)
     return { action: "pickCards", cards: ["Ah", "4h", "Kh", "7h", "2h"] };
   return { action: step.entry.kind === "rankings" ? "openRankings" : "next" };
@@ -109,10 +110,12 @@ describe("learn chapters", () => {
 
   it("plays No-limit betting from the smallest bet and raise", () => {
     const views = playThrough(findChapter("no-limit-betting"));
-    const limits = views.flatMap(({ view }) =>
+    const limits = views.flatMap(({ kind, view }) =>
       (
-        view.seats.find((seat) => !seat.empty && seat.isCurrentPlayer)
-          ?.actions ?? []
+        (kind === "act" &&
+          view.seats.find((seat) => !seat.empty && seat.isCurrentPlayer)
+            ?.actions) ||
+        []
       ).flatMap((action) =>
         "min" in action ? [[action.action, action.min]] : [],
       ),
@@ -268,6 +271,18 @@ describe("learn chapters", () => {
         ]),
       /waits for a turn/,
     );
+    assert.throws(
+      () =>
+        build([
+          {
+            kind: "minRaise",
+            line: "Smallest raise?",
+            choices: [bigBlinds(3), bigBlinds(4)],
+            wrong: "No.",
+          },
+        ]),
+      /offers the minimum raise/,
+    );
   });
 
   it("keeps the opponent's cards and the expected answers from the learner until showdown", () => {
@@ -313,6 +328,27 @@ describe("learn chapters", () => {
     assert.throws(() => answerStep(chapter, index, { action: "call" }), {
       status: 400,
     });
+  });
+
+  it("asks for the smallest raise among the amounts offered, and explains a wrong pick", () => {
+    const noLimit = findChapter("no-limit-betting");
+    const index = noLimit.steps.findIndex(
+      ({ entry }) => entry.kind === "minRaise",
+    );
+    /** @param {number} amount */
+    const pick = (amount) =>
+      answerStep(noLimit, index, { action: "pickAmount", amount });
+
+    assert.deepEqual(getStepView(noLimit, index).choices, [400, 600, 900]);
+    assert.deepEqual(pick(400), {
+      correct: false,
+      line: "A raise adds at least my whole bet on top of it: 3 BB, and 3 more.",
+    });
+    assert.throws(() => pick(500), { status: 400 }, "not offered");
+    assert.throws(() => answerStep(noLimit, index, { action: "next" }), {
+      status: 400,
+    });
+    assert.equal(pick(600).correct, true);
   });
 
   it("asks whose turn it is on a table that does not show it, and explains a wrong pick", () => {
