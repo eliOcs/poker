@@ -134,7 +134,6 @@ export const NO_LIMIT_BETTING = {
         {
           kind: "say",
           line: "I called, so the cards were dealt to the river: once you're all-in, there's nothing left to decide. Your pair of aces beats my 9s, and you double up.",
-          focus: { target: "pot" },
         },
         {
           kind: "say",

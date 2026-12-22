@@ -140,7 +140,6 @@ export const BETTING_BASICS = {
         {
           kind: "say",
           line: "Your flush beats my pair of kings. A few hands from now, the button comes round to you.",
-          focus: { target: "pot" },
         },
       ],
     },

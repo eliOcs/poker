@@ -79,7 +79,9 @@ before the coach explains it.
 such as your hole cards, the board, the pot, a seat or an action button. The
 server names the focus by role, and the browser maps it to an element. That
 element takes the gold border winning cards get at showdown, and the rest of
-the table dims. When the learner must act, their cards, the board and the
+the table dims, except the learner's own cards when the focus is the board.
+A line about a winning hand names no focus: the winning cards already have
+the border. When the learner must act, their cards, the board and the
 action panel stay lit instead, because a decision is made from the cards,
 and the button the coach asks for takes the border: for a bet, first the
 preset of its size. A _pick_ marks no button, as that would give the answer

@@ -86,7 +86,6 @@ export const HAND_RANKINGS = {
         {
           kind: "say",
           line: "Only five cards count: your pair and your three highest other cards.",
-          focus: { target: "pot" },
         },
       ],
     },
