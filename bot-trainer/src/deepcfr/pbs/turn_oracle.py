@@ -36,9 +36,10 @@ class TurnEndSolution:
     v1: np.ndarray  # [64]
 
 
-def _aggregate_cluster_targets(
+def aggregate_cluster_targets(
     reach: torch.Tensor, cfv: torch.Tensor, valid_opp: torch.Tensor, clusters: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray]:
+    """Aggregate normalized cluster masses and blocker-weighted conditional EV targets."""
     r_np = reach.detach().cpu().numpy().astype(np.float64)
     r_n = r_np / max(float(r_np.sum()), 1e-30)
     c_np = cfv.detach().cpu().numpy().astype(np.float64)
@@ -96,33 +97,56 @@ def solve_turn_end_pbs(
     cfv1.scatter_add_(0, flat_idx, res.cfv_p1.reshape(-1))
     cfv0, cfv1 = cfv0 / RIVER_CHANCE_DENOM, cfv1 / RIVER_CHANCE_DENOM
 
-    m0, v0 = _aggregate_cluster_targets(r0, cfv0, turn_valid_opp_mass(r1), clusters)
-    m1, v1 = _aggregate_cluster_targets(r1, cfv1, turn_valid_opp_mass(r0), clusters)
+    m0, v0 = aggregate_cluster_targets(r0, cfv0, turn_valid_opp_mass(r1), clusters)
+    m1, v1 = aggregate_cluster_targets(r1, cfv1, turn_valid_opp_mass(r0), clusters)
     return TurnEndSolution(cfv0, cfv1, board_feats, clusters, m0, m1, v0, v1)
 
 
-def _sample_diverse_range(rng: np.random.Generator, clusters: np.ndarray) -> np.ndarray:
+def sample_diverse_range(rng: np.random.Generator, clusters: np.ndarray) -> np.ndarray:
     """Sample diverse realistic poker ranges (broad, polarized, linear, or capped)."""
+    n_combos = int(clusters.shape[0])
     mode = int(rng.integers(0, 4))
     hs = (clusters // 4) / 15.0
     if mode == 0:
         alpha = float(np.exp(rng.uniform(np.log(0.15), np.log(2.0))))
-        w = rng.dirichlet(np.full(TURN_COMBOS, alpha, dtype=np.float64))
+        w = rng.dirichlet(np.full(n_combos, alpha, dtype=np.float64))
     elif mode == 1:
-        logit = (
-            4.0 * np.abs(hs - 0.5) + 1.2 * ((clusters % 4) > 0) + rng.normal(0, 0.8, TURN_COMBOS)
-        )
+        logit = 4.0 * np.abs(hs - 0.5) + 1.2 * ((clusters % 4) > 0) + rng.normal(0, 0.8, n_combos)
         w = np.exp(logit - logit.max())
     elif mode == 2:
-        logit = float(rng.uniform(2.0, 6.0)) * hs + rng.normal(0, 0.7, TURN_COMBOS)
+        logit = float(rng.uniform(2.0, 6.0)) * hs + rng.normal(0, 0.7, n_combos)
         w = np.exp(logit - logit.max())
     else:
-        logit = -5.0 * (hs - 0.55) ** 2 + rng.normal(0, 0.7, TURN_COMBOS)
+        logit = -5.0 * (hs - 0.55) ** 2 + rng.normal(0, 0.7, n_combos)
         w = np.exp(logit - logit.max())
-    keep = rng.random(TURN_COMBOS) < float(rng.uniform(0.15, 1.0))
-    keep[int(rng.integers(0, TURN_COMBOS))] = True
+    keep = rng.random(n_combos) < float(rng.uniform(0.15, 1.0))
+    keep[int(rng.integers(0, n_combos))] = True
     w = w * keep
     return (w / w.sum()).astype(np.float32)
+
+
+def save_pbs_dataset_npz(
+    out_path: Path,
+    records: list[tuple[np.ndarray, float, np.ndarray, np.ndarray, TurnEndSolution]],
+) -> Path:
+    """Write a list of PBS records to compressed `.npz`."""
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(
+        out_path,
+        boards=np.stack([r[0] for r in records]),
+        spr=np.array([r[1] for r in records], dtype=np.float32),
+        board_feats=np.stack([r[4].board_feats for r in records]),
+        clusters=np.stack([r[4].clusters.astype(np.uint8) for r in records]),
+        r0=np.stack([r[2] for r in records]),
+        r1=np.stack([r[3] for r in records]),
+        cfv0=np.stack([r[4].cfv_p0.detach().cpu().numpy() for r in records]),
+        cfv1=np.stack([r[4].cfv_p1.detach().cpu().numpy() for r in records]),
+        m0=np.stack([r[4].m0 for r in records]),
+        m1=np.stack([r[4].m1 for r in records]),
+        v0=np.stack([r[4].v0 for r in records]),
+        v1=np.stack([r[4].v1 for r in records]),
+    )
+    return out_path
 
 
 def generate_turn_pbs_dataset(
@@ -145,26 +169,9 @@ def generate_turn_pbs_dataset(
         b4 = np.sort(rng.choice(NUM_CARDS, 4, replace=False)).astype(np.int32)
         spr = float(np.exp(rng.uniform(np.log(min_spr), np.log(max_spr))))
         _, cl = extract_turn_board_features(b4)
-        r0, r1 = _sample_diverse_range(rng, cl), _sample_diverse_range(rng, cl)
+        r0, r1 = sample_diverse_range(rng, cl), sample_diverse_range(rng, cl)
         sol = solve_turn_end_pbs(
             b4, spr, torch.from_numpy(r0), torch.from_numpy(r1), iters=iters, device=dev
         )
         records.append((b4, spr, r0, r1, sol))
-
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(
-        out_path,
-        boards=np.stack([r[0] for r in records]),
-        spr=np.array([r[1] for r in records], dtype=np.float32),
-        board_feats=np.stack([r[4].board_feats for r in records]),
-        clusters=np.stack([r[4].clusters.astype(np.uint8) for r in records]),
-        r0=np.stack([r[2] for r in records]),
-        r1=np.stack([r[3] for r in records]),
-        cfv0=np.stack([r[4].cfv_p0.detach().cpu().numpy() for r in records]),
-        cfv1=np.stack([r[4].cfv_p1.detach().cpu().numpy() for r in records]),
-        m0=np.stack([r[4].m0 for r in records]),
-        m1=np.stack([r[4].m1 for r in records]),
-        v0=np.stack([r[4].v0 for r in records]),
-        v1=np.stack([r[4].v1 for r in records]),
-    )
-    return out_path
+    return save_pbs_dataset_npz(out_path, records)

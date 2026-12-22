@@ -46,6 +46,67 @@ def encode_spr_features(spr: float | np.ndarray) -> np.ndarray:
     ).astype(np.float32)
 
 
+def bucket_street_combos(
+    board: np.ndarray,
+    live: np.ndarray,
+    pair_i: np.ndarray,
+    pair_j: np.ndarray,
+    suit_cnt: np.ndarray,
+    b_rmask: int,
+) -> np.ndarray:
+    """Compute 64-cluster IDs (16 exact HS percentile bins x 4 draw classes) for flop/turn."""
+    live_n = int(live.shape[0])
+    n_combos = int(pair_i.shape[0])
+    c0, c1 = live[pair_i], live[pair_j]
+    cards = np.empty((n_combos, 2 + int(board.shape[0])), dtype=np.int32)
+    cards[:, 0], cards[:, 1], cards[:, 2:] = c0, c1, board
+    scores = evaluate_5to7_batch(cards)
+
+    order = np.argsort(scores, kind="stable")
+    s_scores = scores[order]
+    s_i, s_j = pair_i[order], pair_j[order]
+    hs = np.empty(n_combos, dtype=np.float32)
+    card_pref = np.zeros(live_n, dtype=np.int32)
+    denom = float((live_n - 2) * (live_n - 3) // 2)
+    pos = 0
+    while pos < n_combos:
+        sc = int(s_scores[pos])
+        end = pos + 1
+        while end < n_combos and int(s_scores[end]) == sc:
+            end += 1
+        g_size = end - pos
+        gi, gj = s_i[pos:end], s_j[pos:end]
+        g_card = np.bincount(gi, minlength=live_n) + np.bincount(gj, minlength=live_n)
+        wins = pos - card_pref[gi] - card_pref[gj]
+        ties = g_size - 1 - (g_card[gi] - 1) - (g_card[gj] - 1)
+        hs[order[pos:end]] = (wins + 0.5 * ties) / denom
+        card_pref += g_card
+        pos = end
+
+    s0, s1 = c0 & 3, c1 & 3
+    r0, r1 = c0 >> 2, c1 >> 2
+    same_s = s0 == s1
+    fd0 = (suit_cnt[s0] + 1 + same_s.astype(np.int32)) == 4
+    fd1 = (~same_s) & ((suit_cnt[s1] + 1) == 4)
+    has_fd = fd0 | fd1
+    nut_fd = (fd0 & ((r0 >= 11) | (same_s & (r1 >= 11)))) | (fd1 & (r1 >= 11))
+    combo_rmask = b_rmask | (1 << r0) | (1 << r1)
+    sd_hits = np.sum(np.bitwise_count(combo_rmask[:, None] & _STRAIGHT_MASKS[None, :]) == 4, axis=1)
+    has_sd = (scores >> 20 < 4) & (sd_hits >= 1)
+
+    draw_cls = np.zeros(n_combos, dtype=np.int64)
+    draw_cls[has_sd & (~has_fd)] = 1
+    draw_cls[has_fd & (~has_sd) & (~nut_fd)] = 2
+    draw_cls[has_fd & (has_sd | nut_fd)] = 3
+    hs_bin = np.clip((hs * TURN_STRENGTH_BINS).astype(np.int64), 0, TURN_STRENGTH_BINS - 1)
+    return hs_bin * TURN_DRAW_CLASSES + draw_cls
+
+
+def count_board_straight_connect(b_rmask: int) -> int:
+    """Count 5-card straight windows with at least 3 ranks present on the board."""
+    return int(np.sum(np.bitwise_count(_STRAIGHT_MASKS & b_rmask) >= 3))
+
+
 def extract_turn_board_features(board4: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute 8 board texture features and 64-cluster IDs for all 1,128 turn combos."""
     b4 = np.asarray(board4, dtype=np.int32).reshape(-1)
@@ -61,7 +122,6 @@ def extract_turn_board_features(board4: np.ndarray) -> tuple[np.ndarray, np.ndar
     suit_cnt = np.bincount(b_suits, minlength=4)
     rank_cnt = np.bincount(b_ranks, minlength=13)
     b_rmask = int(np.bitwise_or.reduce(1 << b_ranks))
-    conn_hits = int(np.sum(np.bitwise_count(_STRAIGHT_MASKS & b_rmask) >= 3))
     board_feats = np.array(
         [
             suit_cnt.max() / 4.0,
@@ -70,60 +130,12 @@ def extract_turn_board_features(board4: np.ndarray) -> tuple[np.ndarray, np.ndar
             float(np.sum(rank_cnt >= 2) >= 2),
             b_ranks.max() / 12.0,
             b_ranks.min() / 12.0,
-            min(conn_hits, 5) / 5.0,
+            min(count_board_straight_connect(b_rmask), 5) / 5.0,
             float(rank_cnt[12] > 0),
         ],
         dtype=np.float32,
     )
-
-    c0, c1 = live[_TURN_I], live[_TURN_J]
-    cards6 = np.empty((TURN_COMBOS, 6), dtype=np.int32)
-    cards6[:, 0], cards6[:, 1], cards6[:, 2:] = c0, c1, b4
-    scores = evaluate_5to7_batch(cards6)
-
-    # Exact card-removal 6-card hand-strength percentile in [0, 1] (matches river-range-features.js).
-    order = np.argsort(scores, kind="stable")
-    s_scores = scores[order]
-    s_i, s_j = _TURN_I[order], _TURN_J[order]
-    hs = np.empty(TURN_COMBOS, dtype=np.float32)
-    card_pref = np.zeros(TURN_LIVE_CARDS, dtype=np.int32)
-    denom = float((TURN_LIVE_CARDS - 2) * (TURN_LIVE_CARDS - 3) // 2)
-    pos = 0
-    while pos < TURN_COMBOS:
-        sc = int(s_scores[pos])
-        end = pos + 1
-        while end < TURN_COMBOS and int(s_scores[end]) == sc:
-            end += 1
-        g_size = end - pos
-        gi, gj = s_i[pos:end], s_j[pos:end]
-        g_card = np.bincount(gi, minlength=TURN_LIVE_CARDS) + np.bincount(
-            gj, minlength=TURN_LIVE_CARDS
-        )
-        wins = pos - card_pref[gi] - card_pref[gj]
-        ties = g_size - 1 - (g_card[gi] - 1) - (g_card[gj] - 1)
-        hs[order[pos:end]] = (wins + 0.5 * ties) / denom
-        card_pref += g_card
-        pos = end
-
-    # Draw class in {0: none, 1: straight draw, 2: flush draw, 3: nut/K-high FD or combo draw}.
-    s0, s1 = c0 & 3, c1 & 3
-    r0, r1 = c0 >> 2, c1 >> 2
-    same_s = s0 == s1
-    fd0 = (suit_cnt[s0] + 1 + same_s.astype(np.int32)) == 4
-    fd1 = (~same_s) & ((suit_cnt[s1] + 1) == 4)
-    has_fd = fd0 | fd1
-    nut_fd = (fd0 & ((r0 >= 11) | (same_s & (r1 >= 11)))) | (fd1 & (r1 >= 11))
-    combo_rmask = b_rmask | (1 << r0) | (1 << r1)
-    sd_hits = np.sum(np.bitwise_count(combo_rmask[:, None] & _STRAIGHT_MASKS[None, :]) == 4, axis=1)
-    has_sd = (scores >> 20 < 4) & (sd_hits >= 1)
-
-    draw_cls = np.zeros(TURN_COMBOS, dtype=np.int64)
-    draw_cls[has_sd & (~has_fd)] = 1
-    draw_cls[has_fd & (~has_sd) & (~nut_fd)] = 2
-    draw_cls[has_fd & (has_sd | nut_fd)] = 3
-
-    hs_bin = np.clip((hs * TURN_STRENGTH_BINS).astype(np.int64), 0, TURN_STRENGTH_BINS - 1)
-    clusters = hs_bin * TURN_DRAW_CLASSES + draw_cls
+    clusters = bucket_street_combos(b4, live, _TURN_I, _TURN_J, suit_cnt, b_rmask)
     return board_feats, clusters
 
 
