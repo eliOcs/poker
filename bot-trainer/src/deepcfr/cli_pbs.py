@@ -14,6 +14,7 @@ from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_floa
 from deepcfr.pbs import (
     RIVER_COMBOS,
     TURN_COMBOS,
+    generate_flop_pbs_dataset,
     generate_turn_pbs_dataset,
     load_turn_cfv_bin,
     river_exploitability,
@@ -108,6 +109,26 @@ def _cmd_turn_verify(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_generate_flop_pbs(args: argparse.Namespace) -> None:
+    t0 = time.perf_counter()
+    path = generate_flop_pbs_dataset(
+        args.out,
+        args.turn_net,
+        num_samples=args.samples,
+        iters=args.iters,
+        min_spr=args.min_spr,
+        max_spr=args.max_spr,
+        all_in_frac=args.all_in_frac,
+        seed=args.seed,
+        device=args.device,
+    )
+    dt = max(time.perf_counter() - t0, 1e-9)
+    print(
+        f"Generated {args.samples} 49-turn Flop-End PBSs -> {path} "
+        f"in {dt:.1f}s ({args.samples / dt:.2f} pbs/s)"
+    )
+
+
 def register_pbs_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -151,3 +172,15 @@ def register_pbs_subcommands(
     p_tv.add_argument("--seed", type=non_negative_int, default=42)
     p_tv.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_tv.set_defaults(func=_cmd_turn_verify)
+
+    p_gf = add_parser("generate-flop-pbs", help="Generate 49-turn Flop-End PBS training dataset")
+    p_gf.add_argument("--out", type=Path, required=True)
+    p_gf.add_argument("--turn-net", type=Path, required=True)
+    p_gf.add_argument("--samples", type=positive_int, default=1000)
+    p_gf.add_argument("--iters", type=positive_int, default=64)
+    p_gf.add_argument("--min-spr", type=positive_float, default=0.15)
+    p_gf.add_argument("--max-spr", type=positive_float, default=25.0)
+    p_gf.add_argument("--all-in-frac", type=float, default=0.1)
+    p_gf.add_argument("--seed", type=non_negative_int, default=42)
+    p_gf.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_gf.set_defaults(func=_cmd_generate_flop_pbs)

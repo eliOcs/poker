@@ -1,5 +1,13 @@
 """Public Belief State (PBS) depth-limited solvers and counterfactual value networks."""
 
+from .flop_features import (
+    FLOP_CLUSTERS,
+    FLOP_COMBOS,
+    FLOP_CTX_DIM,
+    extract_flop_board_features,
+    flop_valid_opp_mass,
+)
+from .flop_oracle import FlopEndSolution, generate_flop_pbs_dataset, solve_flop_end_pbs
 from .river_solver import RiverSolveResult, river_exploitability, solve_river_pbs
 from .river_terminals import (
     RIVER_COMBOS,
@@ -29,11 +37,15 @@ from .turn_oracle import TurnEndSolution, generate_turn_pbs_dataset, solve_turn_
 from .turn_solver import TurnSolveResult, solve_turn_pbs, turn_exploitability
 
 __all__ = [
+    "FLOP_CLUSTERS",
+    "FLOP_COMBOS",
+    "FLOP_CTX_DIM",
     "RIVER_COMBOS",
     "TURN_CLUSTERS",
     "TURN_COMBOS",
     "TURN_CTX_DIM",
     "CompactTurnCFVNet",
+    "FlopEndSolution",
     "FullTurnCFVNet",
     "RiverBoardIndex",
     "RiverNode",
@@ -48,10 +60,14 @@ __all__ = [
     "eval_fold_cfv",
     "eval_showdown_cfv",
     "export_turn_cfv_bin",
+    "extract_flop_board_features",
     "extract_turn_board_features",
+    "flop_valid_opp_mass",
+    "generate_flop_pbs_dataset",
     "generate_turn_pbs_dataset",
     "load_turn_cfv_bin",
     "river_exploitability",
+    "solve_flop_end_pbs",
     "solve_river_pbs",
     "solve_turn_end_pbs",
     "solve_turn_pbs",
