@@ -15,6 +15,7 @@ from deepcfr.pbs import (
     FLOP_COMBOS,
     RIVER_COMBOS,
     TURN_COMBOS,
+    collect_on_policy_pbs,
     flop_exploitability,
     generate_flop_pbs_dataset,
     generate_preflop_pbs_dataset,
@@ -240,6 +241,24 @@ def _cmd_preflop_verify(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_rebel_collect(args: argparse.Namespace) -> None:
+    dev = args.device
+    batch = collect_on_policy_pbs(
+        load_turn_cfv_bin(args.turn_net).to(dev).eval(),
+        load_flop_cfv_bin(args.flop_net).to(dev).eval(),
+        load_preflop_cfv_bin(args.preflop_net).to(dev).eval(),
+        num_episodes=args.episodes,
+        explore_eps=args.explore_eps,
+        iters=args.iters,
+        seed=args.seed,
+        device=dev,
+    )
+    print(
+        f"[ReBeL rollout] episodes={args.episodes} | "
+        f"preflop={len(batch.preflop_pbs)} flop={len(batch.flop_pbs)} turn={len(batch.turn_pbs)}"
+    )
+
+
 def register_pbs_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -348,3 +367,14 @@ def register_pbs_subcommands(
     p_pv.add_argument("--iters", type=positive_int, default=256)
     p_pv.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_pv.set_defaults(func=_cmd_preflop_verify)
+
+    p_rc = add_parser("rebel-collect", help="Run on-policy GPU ReBeL PBS rollout diagnostics")
+    p_rc.add_argument("--turn-net", type=Path, required=True)
+    p_rc.add_argument("--flop-net", type=Path, required=True)
+    p_rc.add_argument("--preflop-net", type=Path, required=True)
+    p_rc.add_argument("--episodes", type=positive_int, default=64)
+    p_rc.add_argument("--explore-eps", type=float, default=0.25)
+    p_rc.add_argument("--iters", type=positive_int, default=48)
+    p_rc.add_argument("--seed", type=non_negative_int, default=42)
+    p_rc.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_rc.set_defaults(func=_cmd_rebel_collect)

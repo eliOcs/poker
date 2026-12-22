@@ -43,6 +43,7 @@ from .preflop_solver import (
     preflop_exploitability,
     solve_preflop_pbs,
 )
+from .rebel_rollout import OnPolicyBatch, collect_on_policy_pbs
 from .river_solver import RiverSolveResult, river_exploitability, solve_river_pbs
 from .river_terminals import (
     RIVER_COMBOS,
@@ -90,6 +91,7 @@ __all__ = [
     "FlopSolveResult",
     "FullFlopCFVNet",
     "FullTurnCFVNet",
+    "OnPolicyBatch",
     "PreflopCFVNet",
     "PreflopCFVTrainResult",
     "PreflopEndSolution",
@@ -104,6 +106,7 @@ __all__ = [
     "build_preflop_tree",
     "build_river_board_index",
     "build_river_tree",
+    "collect_on_policy_pbs",
     "encode_preflop_spr_features",
     "encode_spr_features",
     "eval_fold_cfv",
