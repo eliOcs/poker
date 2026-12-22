@@ -1,6 +1,5 @@
 @import url("./base.css");
 @import url("./styles/learn.css");
-@import url("./styles/learn-chapter.css");
 @import url("./styles/strategy-chart.css");
 @import url("./styles/controls.css");
 @import url("./styles/table-layout.css");
@@ -10,6 +9,7 @@
 @import url("./styles/mtt-lobby.css");
 @import url("./styles/player-profile.css");
 @import url("./styles/learn-modes.css");
+@import url("./styles/learn-chapter.css");
 @import url("./styles/history.css");
 @import url("./styles/game.css");
 @import url("./styles/game-info-bar.css");
