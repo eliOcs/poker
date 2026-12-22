@@ -165,6 +165,8 @@ phg-home .radio-group input[type="radio"]:checked {
    Space above a heading is larger than below it, so it sits with the section
    it opens. */
 .static-article {
+  /* Holds the cards' hidden suit names, which otherwise stretch the page. */
+  position: relative;
   max-width: 720px;
   padding-bottom: clamp(24px, 6vw, 64px);
   margin: 0 auto;
