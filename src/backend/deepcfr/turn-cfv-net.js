@@ -55,8 +55,13 @@ function readTensor(view, offset, count) {
   return arr;
 }
 
-/** @param {string} filePath @param {Buffer} [magic] @returns {TurnCfvNet} */
-export function loadTurnCfvNet(filePath, magic = MAGIC) {
+/** @param {string} filePath @param {Buffer} [magic] @param {number} [ctxDim] @param {number} [rangeDim] @returns {TurnCfvNet} */
+export function loadTurnCfvNet(
+  filePath,
+  magic = MAGIC,
+  ctxDim = TURN_CTX_DIM,
+  rangeDim = RANGE_IN_DIM,
+) {
   const raw = fs.readFileSync(filePath);
   if (
     raw.byteLength < HEADER_BYTES ||
@@ -67,8 +72,7 @@ export function loadTurnCfvNet(filePath, magic = MAGIC) {
   const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
   const h = view.getUint32(magic.byteLength, true);
   if (h < 8 || h > 1024) throw new Error(`Invalid turn CFV hidden_dim: ${h}`);
-  const floats =
-    h * (TURN_CTX_DIM + 1 + 2 * RANGE_IN_DIM + 2 * (h + 1)) + RANGE_IN_DIM;
+  const floats = h * (ctxDim + 1 + 2 * rangeDim + 2 * (h + 1)) + rangeDim;
   if (raw.byteLength !== HEADER_BYTES + floats * 4) {
     throw new Error(`Invalid turn CFV net size: ${raw.byteLength}`);
   }
@@ -81,22 +85,27 @@ export function loadTurnCfvNet(filePath, magic = MAGIC) {
   };
   return {
     hiddenDim: h,
-    ctxW: take(h * TURN_CTX_DIM),
+    ctxW: take(h * ctxDim),
     ctxB: take(h),
-    rangeW: take(h * RANGE_IN_DIM),
+    rangeW: take(h * rangeDim),
     fc2W: take(h * h),
     fc2B: take(h),
     fc3W: take(h * h),
     fc3B: take(h),
-    headW: take(RANGE_IN_DIM * h),
-    headB: take(RANGE_IN_DIM),
+    headW: take(rangeDim * h),
+    headB: take(rangeDim),
     h0: new Float32Array(h),
     hMid: new Float32Array(h),
     h1: new Float32Array(h),
   };
 }
 
-const DEFAULT_NET = loadTurnCfvNet(DEFAULT_PATH);
+const DEFAULT_NET = loadTurnCfvNet(
+  DEFAULT_PATH,
+  MAGIC,
+  TURN_CTX_DIM,
+  RANGE_IN_DIM,
+);
 
 /** @param {Float32Array} out @param {Float32Array} w @param {Float32Array} bias @param {Float32Array} inp @param {number} rows @param {number} cols @param {boolean} relu @param {Float32Array | undefined} [skip] */
 function linearLayer(out, w, bias, inp, rows, cols, relu, skip) {

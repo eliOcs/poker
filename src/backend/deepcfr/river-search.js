@@ -58,7 +58,7 @@ const CHILD_EV_BUFS = Array.from({ length: MAX_CFR_DEPTH }, () =>
 );
 const REGRET_SUM = new Float32Array(FLOP_COMBOS);
 const ROOT_EV = new Float32Array(FLOP_COMBOS);
-/** @type {ComboCount} */
+/** @type {number} */
 let activeCombos = RIVER_COMBOS;
 
 /**
@@ -438,9 +438,9 @@ export function refineRiverProbs(state, legal, blueprintProbs) {
   );
 }
 
-/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts */
-export function solveSubgameDcfr(root, target, reaches, combos, opts) {
-  activeCombos = combos.count;
+/** @param {DecisionNode} root @param {RiverReaches} reaches @param {number} comboCount @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts */
+function runSubgameDcfr(root, reaches, comboCount, opts) {
+  activeCombos = comboCount;
   for (let t = 1; t <= opts.iters; t += 1) {
     const t15 = Math.pow(t, 1.5);
     const posDisc = t15 / (t15 + 1);
@@ -456,6 +456,11 @@ export function solveSubgameDcfr(root, target, reaches, combos, opts) {
       dcfrTraverse(root, ctx, 0, ROOT_EV);
     }
   }
+}
+
+/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts */
+export function solveSubgameDcfr(root, target, reaches, combos, opts) {
+  runSubgameDcfr(root, reaches, combos.count, opts);
   const { heroActionEv, villainMass } = evaluateHeroActionValues(
     root,
     target,
