@@ -11,6 +11,7 @@ from .river_terminals import (
 from .river_tree import RiverNode, RiverTree, build_river_tree
 from .turn_cfv_net import (
     CompactTurnCFVNet,
+    FullTurnCFVNet,
     TurnCFVTrainResult,
     export_turn_cfv_bin,
     load_turn_cfv_bin,
@@ -32,6 +33,7 @@ __all__ = [
     "TURN_COMBOS",
     "TURN_CTX_DIM",
     "CompactTurnCFVNet",
+    "FullTurnCFVNet",
     "RiverBoardIndex",
     "RiverNode",
     "RiverSolveResult",

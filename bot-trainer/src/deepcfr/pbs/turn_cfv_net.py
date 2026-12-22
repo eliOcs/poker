@@ -66,6 +66,52 @@ class CompactTurnCFVNet(nn.Module):
         return _project_zero_sum(raw[:, :TURN_CLUSTERS], raw[:, TURN_CLUSTERS:], w0, w1)
 
 
+class FullTurnCFVNet(nn.Module):
+    """Combo-equivariant 1,128-combo GPU Turn-End CFV net for Flop solving and ReBeL."""
+
+    def __init__(self, hidden_dim: int = 256) -> None:
+        super().__init__()
+        if hidden_dim < 16:
+            raise ValueError(f"hidden_dim must be >= 16, got {hidden_dim}")
+        self.hidden_dim = hidden_dim
+        self.pbs_in = nn.Linear(TURN_CTX_DIM + 2 * TURN_CLUSTERS, hidden_dim)
+        self.pbs_b1 = nn.Linear(hidden_dim, hidden_dim)
+        self.pbs_b2 = nn.Linear(hidden_dim, hidden_dim)
+        self.cl_emb = nn.Embedding(TURN_CLUSTERS, 32)
+        self.combo_fc = nn.Linear(34, hidden_dim, bias=False)
+        self.combo_out = nn.Linear(hidden_dim, 2)
+
+    @override
+    def forward(
+        self,
+        ctx: torch.Tensor,
+        r0: torch.Tensor,
+        r1: torch.Tensor,
+        clusters: torch.Tensor,
+        v_opp1: torch.Tensor | None = None,
+        v_opp0: torch.Tensor | None = None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        bsz = ctx.shape[0]
+        m0 = torch.zeros((bsz, TURN_CLUSTERS), dtype=r0.dtype, device=r0.device)
+        m1 = torch.zeros_like(m0)
+        m0.scatter_add_(1, clusters, r0)
+        m1.scatter_add_(1, clusters, r1)
+        h_pbs = F.silu(self.pbs_in(torch.cat([ctx, m0, m1], dim=1)))
+        h_pbs = F.silu(self.pbs_b2(F.silu(self.pbs_b1(h_pbs))) + h_pbs)
+        c_feat = torch.cat(
+            [
+                self.cl_emb(clusters),
+                torch.log1p(r0 * TURN_COMBOS).unsqueeze(-1),
+                torch.log1p(r1 * TURN_COMBOS).unsqueeze(-1),
+            ],
+            dim=-1,
+        )
+        raw = self.combo_out(F.silu(h_pbs[:, None, :] + self.combo_fc(c_feat)))
+        vo1 = turn_valid_opp_mass(r1) if v_opp1 is None else v_opp1
+        vo0 = turn_valid_opp_mass(r0) if v_opp0 is None else v_opp0
+        return _project_zero_sum(raw[:, :, 0], raw[:, :, 1], r0 * vo1, r1 * vo0)
+
+
 def _compact_tensors(model: CompactTurnCFVNet) -> tuple[torch.Tensor, ...]:
     return (
         model.ctx_fc.weight,
@@ -118,7 +164,9 @@ class TurnCFVTrainResult:
     """Validation metrics and artifact paths for trained Turn-End CFV networks."""
 
     compact_val_mae_pot: float
+    full_val_mae_pot: float
     compact_bin_path: Path
+    full_ckpt_path: Path
 
 
 def _weighted_huber(
@@ -225,11 +273,12 @@ def train_turn_cfv_models(
     batch_size: int = 128,
     lr: float = 2e-3,
     compact_hidden: int = 96,
+    full_hidden: int = 256,
     val_frac: float = 0.1,
     seed: int = 42,
     device: torch.device | None = None,
 ) -> TurnCFVTrainResult:
-    """Train CompactTurnCFVNet with blocker-weighted zero-sum projection and export `.bin`."""
+    """Train both Compact (Node `.bin`) and Full (GPU `.pt`) Turn-End CFV networks."""
     if epochs < 1 or not (0.0 < val_frac < 0.5):
         raise ValueError(f"Invalid epochs={epochs} or val_frac={val_frac}")
     dev = device if device is not None else torch.device("cpu")
@@ -251,6 +300,8 @@ def train_turn_cfv_models(
 
     v_opp1, v_opp0 = turn_valid_opp_mass(r1), turn_valid_opp_mass(r0)
     cw0, cw1 = _cluster_blocker_weights(r0, r1, cl, v_opp1, v_opp0)
+    ev0 = torch.where(v_opp1 > 1e-12, cfv0 / v_opp1.clamp_min(1e-12), torch.zeros_like(cfv0))
+    ev1 = torch.where(v_opp0 > 1e-12, cfv1 / v_opp0.clamp_min(1e-12), torch.zeros_like(cfv1))
 
     n_val = max(1, round(n * val_frac))
     perm = np.random.default_rng(seed).permutation(n)
@@ -268,6 +319,17 @@ def train_turn_cfv_models(
         active_bonus=0.02,
         seed=seed,
     )
+    full = FullTurnCFVNet(hidden_dim=full_hidden).to(dev)
+    _train_model(
+        full,
+        (ctx[tr], r0[tr], r1[tr], cl[tr], v_opp1[tr], v_opp0[tr]),
+        (ev0[tr], ev1[tr]),
+        epochs=epochs,
+        batch_size=batch_size,
+        lr=lr,
+        active_bonus=0.05 / TURN_COMBOS,
+        seed=seed + 1,
+    )
 
     with torch.no_grad():
         cp0, cp1 = compact(ctx[va], m0[va], m1[va], cw0[va], cw1[va])
@@ -279,7 +341,18 @@ def train_turn_cfv_models(
                 + (r1[va] * (c_cfv1 - cfv1[va]).abs()).sum(dim=1)
             ).mean()
         )
+        fp0, fp1 = full(ctx[va], r0[va], r1[va], cl[va], v_opp1[va], v_opp0[va])
+        f_cfv0, f_cfv1 = fp0 * v_opp1[va], fp1 * v_opp0[va]
+        full_mae = float(
+            0.5
+            * (
+                (r0[va] * (f_cfv0 - cfv0[va]).abs()).sum(dim=1)
+                + (r1[va] * (f_cfv1 - cfv1[va]).abs()).sum(dim=1)
+            ).mean()
+        )
 
     out_dir.mkdir(parents=True, exist_ok=True)
     bin_path = export_turn_cfv_bin(compact, out_dir / "turn-cfv-net.bin")
-    return TurnCFVTrainResult(compact_mae, bin_path)
+    ckpt_path = out_dir / "full-turn-cfv.pt"
+    torch.save({"hidden_dim": full_hidden, "state_dict": full.cpu().state_dict()}, ckpt_path)
+    return TurnCFVTrainResult(compact_mae, full_mae, bin_path, ckpt_path)

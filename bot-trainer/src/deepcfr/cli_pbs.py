@@ -68,12 +68,14 @@ def _cmd_train_turn_cfv(args: argparse.Namespace) -> None:
         batch_size=args.batch_size,
         lr=args.lr,
         compact_hidden=args.compact_hidden,
+        full_hidden=args.full_hidden,
         seed=args.seed,
         device=args.device,
     )
     print(
-        f"Trained Turn CFV net | compact_val_mae={res.compact_val_mae_pot * 100:.2f}% pot "
-        f"({res.compact_bin_path})"
+        f"Trained Turn CFV nets | compact_val_mae={res.compact_val_mae_pot * 100:.2f}% pot "
+        f"({res.compact_bin_path}) | full_val_mae={res.full_val_mae_pot * 100:.2f}% pot "
+        f"({res.full_ckpt_path})"
     )
 
 
@@ -108,6 +110,7 @@ def register_pbs_subcommands(
     p_tc.add_argument("--batch-size", type=positive_int, default=128)
     p_tc.add_argument("--lr", type=positive_float, default=2e-3)
     p_tc.add_argument("--compact-hidden", type=positive_int, default=96)
+    p_tc.add_argument("--full-hidden", type=positive_int, default=256)
     p_tc.add_argument("--seed", type=non_negative_int, default=42)
     p_tc.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_tc.set_defaults(func=_cmd_train_turn_cfv)
