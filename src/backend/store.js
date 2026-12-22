@@ -348,8 +348,44 @@ export function listTournamentTables(tournamentId) {
   return z.array(TournamentTableRow).parse(stmt.all(tournamentId));
 }
 
+const KEEP_FIRST_COMPLETION = `
+      ON CONFLICT(player_id, chapter) DO UPDATE SET
+        completed_at = MIN(learn_progress.completed_at, excluded.completed_at)
+`;
+
 /**
- * Reassigns indexed game participation from one player id to another.
+ * Marks a chapter finished, keeping the first time it was.
+ * @param {Id} playerId
+ * @param {string} chapter
+ * @param {string} completedAt
+ */
+export function recordChapterFinished(playerId, chapter, completedAt) {
+  getDatabase()
+    .prepare(
+      `INSERT INTO learn_progress (player_id, chapter, completed_at)
+      VALUES (?, ?, ?)
+      ${KEEP_FIRST_COMPLETION}`,
+    )
+    .run(playerId, chapter, completedAt);
+}
+
+/**
+ * @param {Id} playerId
+ * @returns {string[]} The slugs of the chapters the player finished
+ */
+export function listFinishedChapters(playerId) {
+  const rows = getDatabase()
+    .prepare("SELECT chapter FROM learn_progress WHERE player_id = ?")
+    .all(playerId);
+  return z
+    .array(z.object({ chapter: z.string() }))
+    .parse(rows)
+    .map(({ chapter }) => chapter);
+}
+
+/**
+ * Reassigns indexed game participation and learn progress from one player
+ * id to another.
  * @param {Id} fromPlayerId
  * @param {Id} toPlayerId
  */
@@ -376,10 +412,18 @@ export function migratePlayerData(fromPlayerId, toPlayerId) {
       FROM player_tournaments WHERE player_id = ?
       ${KEEP_LATEST_TOURNAMENT_ACTIVITY}`,
     ).run(toPlayerId, fromPlayerId);
+    db.prepare(
+      `INSERT INTO learn_progress (player_id, chapter, completed_at)
+      SELECT ?, chapter, completed_at FROM learn_progress WHERE player_id = ?
+      ${KEEP_FIRST_COMPLETION}`,
+    ).run(toPlayerId, fromPlayerId);
     db.prepare("DELETE FROM player_tables WHERE player_id = ?").run(
       fromPlayerId,
     );
     db.prepare("DELETE FROM player_tournaments WHERE player_id = ?").run(
+      fromPlayerId,
+    );
+    db.prepare("DELETE FROM learn_progress WHERE player_id = ?").run(
       fromPlayerId,
     );
   });
@@ -396,7 +440,8 @@ export function deleteUser(id) {
 }
 
 /**
- * Deletes anonymous users created before a cutoff when they have no recorded play.
+ * Deletes anonymous users created before a cutoff when they have neither
+ * recorded play nor a finished chapter.
  * @param {string} cutoff
  * @returns {Id[]}
  */
@@ -416,6 +461,10 @@ export function deleteOrphanGuestUsersCreatedBefore(cutoff) {
         AND NOT EXISTS (
           SELECT 1 FROM player_tournaments
           WHERE player_tournaments.player_id = users.id
+        )
+        AND NOT EXISTS (
+          SELECT 1 FROM learn_progress
+          WHERE learn_progress.player_id = users.id
         )
       RETURNING id
     `,

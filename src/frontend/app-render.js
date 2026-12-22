@@ -7,6 +7,7 @@ import {
 } from "./app-sign-in-modal.js";
 import { DEFAULT_AVATAR } from "./avatar-maker-data.js";
 import { findHelpArticle } from "../shared/help-articles.js";
+import { findLearnChapter } from "../shared/learn-chapters.js";
 import {
   cancelHeldTraversal,
   closeAppModal,
@@ -231,6 +232,11 @@ export function renderShellPageView(app, page) {
     avatar: () => renderAvatarMakerView(app),
     home: () => renderHomeView(),
     learn: () => html`<phg-learn-modes></phg-learn-modes>`,
+    learn_chapter: () =>
+      html`<phg-learn-chapter
+        .chapter=${findLearnChapter(app.path)}
+        .user=${app.user}
+      ></phg-learn-chapter>`,
     learn_preflop: () =>
       html`<phg-learn
         .user=${app.user}

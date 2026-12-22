@@ -160,25 +160,35 @@ phg-home .radio-group input[type="radio"]:checked {
   background: var(--color-bg-medium);
 }
 
+/* Headings keep the display font; running text uses the reading font, large
+   enough to read at length, in lines of about 70 characters (40 on phones).
+   Space above a heading is larger than below it, so it sits with the section
+   it opens. */
 .static-article {
-  max-width: 700px;
+  /* Holds the cards' hidden suit names, which otherwise stretch the page. */
+  position: relative;
+  max-width: 720px;
   padding-bottom: clamp(24px, 6vw, 64px);
   margin: 0 auto;
-  font-size: var(--font-sm);
-  line-height: 2;
+}
+
+.static-article :is(p, li) {
+  font-family: "VT323", monospace;
+  font-size: 22px;
+  line-height: 1.3;
+  color: var(--color-fg-light);
 }
 
 .static-article h1 {
-  margin: 0 0 calc(var(--space-lg) * 3);
+  margin: 0 0 32px;
   color: var(--color-fg-strong);
-  font-size: calc(var(--font-lg) + 2px);
+  font-size: 18px;
   line-height: 1.5;
 }
 
 .static-article h2 {
   padding-bottom: var(--space-md);
-  margin-top: calc(var(--space-lg) * 4);
-  margin-bottom: calc(var(--space-lg) * 2);
+  margin: 48px 0 16px;
   color: var(--color-fg-strong);
   font-size: var(--font-lg);
   line-height: 1.5;
@@ -190,8 +200,7 @@ phg-home .radio-group input[type="radio"]:checked {
 }
 
 .static-article h3 {
-  margin-top: calc(var(--space-lg) * 2.5);
-  margin-bottom: calc(var(--space-lg) * 1.5);
+  margin: 32px 0 12px;
   color: var(--color-fg-strong);
   font-size: var(--font-md);
   line-height: 1.6;
@@ -202,34 +211,108 @@ phg-home .radio-group input[type="radio"]:checked {
 }
 
 .static-article h4 {
-  margin-top: calc(var(--space-lg) * 1.5);
-  margin-bottom: var(--space-md);
+  margin: 24px 0 8px;
   color: var(--color-fg-white);
   font-size: var(--font-sm);
   line-height: 1.8;
 }
 
 .static-article p {
-  margin: 0 0 calc(var(--space-lg) * 1.5);
-  color: var(--color-fg-light);
+  margin: 0 0 16px;
 }
 
-.static-article strong {
+/* VT323 has no bold, so emphasis switches to the display font. The display
+   font's letters are all as tall as capitals, so it is sized to the reading
+   font's lowercase, which keeps it from shouting. */
+.static-article :is(p, li) strong {
+  font-family: "Press Start 2P", monospace;
+  font-size: 10px;
+  font-weight: normal;
   color: var(--color-fg-white);
 }
 
-.static-article ul {
-  padding-left: 1.5rem;
-  margin: var(--space-md) 0 calc(var(--space-lg) * 1.5);
+.static-article :is(ul, ol) {
+  padding-left: 28px;
+  margin: 0 0 16px;
 }
 
 .static-article li {
-  margin: var(--space-sm) 0;
-  color: var(--color-fg-light);
+  margin: 0 0 6px;
 }
 
 .static-article li::marker {
   color: var(--color-fg-muted);
+}
+
+.static-article figure {
+  display: grid;
+  justify-items: center;
+  gap: var(--space-md);
+  margin: 32px 0;
+}
+
+.static-article figure figure {
+  margin: 0;
+}
+
+.static-article figcaption {
+  font-family: "VT323", monospace;
+  font-size: 20px;
+  line-height: 1.3;
+  color: var(--color-fg-muted);
+  text-align: center;
+}
+
+/* Cards as on the table, which draws them at one size and scales itself. */
+.static-article phg-card {
+  --card-width: 42px;
+  --card-height: 56px;
+  --card-rank-size: 14px;
+  --card-suit-size: 26px;
+  --card-border-width: 2px;
+}
+
+.static-article .cards {
+  display: flex;
+  gap: 5px;
+}
+
+/* As much as the table grows on desktop. The rankings list keeps the base
+   size, leaving room for its text. */
+@media (width >= 800px) {
+  .static-article figure .cards {
+    zoom: 1.5;
+  }
+}
+
+.static-article .streets {
+  display: grid;
+  gap: var(--space-lg);
+}
+
+.static-article .figure-row {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-lg) 32px;
+}
+
+/* Each hand's cards stand in for its number. */
+.static-article .hand-ranking-list {
+  padding-left: 0;
+  list-style: none;
+}
+
+.static-article .hand-ranking-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-md) var(--space-lg);
+  margin-bottom: 20px;
+}
+
+.static-article .hand-rule {
+  flex: 1 1 240px;
 }
 
 @media (width >= 600px) {
@@ -264,6 +347,106 @@ phg-home .radio-group input[type="radio"]:checked {
   list-style: none;
 }
 
+.static-article .help-articles li {
+  margin-bottom: 16px;
+}
+
+.static-article .help-articles a {
+  font-family: "Press Start 2P", monospace;
+  font-size: var(--font-md);
+  line-height: 1.6;
+}
+
 .static-article .help-articles p {
-  margin-top: var(--space-sm);
+  margin-top: var(--space-md);
+}
+
+/* Seats round an oval of felt, as the table draws them in portrait. */
+.static-article .positions {
+  position: relative;
+  display: grid;
+  grid-template:
+    ". top ." auto
+    "upper-left . upper-right" auto
+    "lower-left . lower-right" auto
+    ". bottom ." auto / 1fr 1fr 1fr;
+  gap: 28px var(--space-sm);
+  width: min(100%, 420px);
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.static-article .positions::before {
+  content: "";
+  position: absolute;
+  inset: 24px 24%;
+  border-radius: 999px;
+  background: var(--color-table);
+}
+
+.static-article .positions li {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  padding: var(--space-sm);
+  margin: 0;
+  background: var(--color-bg-light);
+  border: 3px solid var(--color-fg-muted);
+  box-shadow: 3px 3px 0 var(--color-bg-dark);
+  line-height: 1.1;
+  text-align: center;
+}
+
+.static-article .positions .dealer-button {
+  position: absolute;
+  top: -10px;
+  right: -10px;
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  padding-left: 0.1em;
+  border: 2px solid var(--color-bg-dark);
+  border-radius: 50%;
+  background: var(--color-fg-white);
+  color: var(--color-bg-dark);
+  font-family: "Press Start 2P", monospace;
+  font-size: 10px;
+}
+
+/* Each player's chips in each pot, on felt; a pot's row skips who is not in it. */
+.static-article .pot-table {
+  border-spacing: 3px;
+  font-family: "VT323", monospace;
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--color-fg-light);
+  text-align: center;
+}
+
+.static-article .pot-table th {
+  padding: 0 var(--space-sm);
+  font-weight: normal;
+  color: var(--color-fg-white);
+}
+
+.static-article .pot-table th[scope="row"] {
+  text-align: left;
+}
+
+.static-article .pot-table td {
+  min-width: 48px;
+  padding: var(--space-md) 0;
+}
+
+.static-article .pot-table .share {
+  background: var(--color-table);
+  color: var(--color-fg-white);
+}
+
+.static-article .pot-table phg-chips {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-sm);
 }

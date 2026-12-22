@@ -27,6 +27,14 @@ function isHandCleared(before, after) {
   return hadHand && !hasHand && animatesLeaving();
 }
 
+/**
+ * A player without a name of their own is "You", which takes "win".
+ * @param {string} playerName
+ */
+function announceWinner(playerName) {
+  return `${playerName} ${playerName === "You" ? "win" : "wins"}!`;
+}
+
 class Board extends LitElement {
   createRenderRoot() {
     return this;
@@ -139,7 +147,7 @@ class Board extends LitElement {
           ${
             winnerMessage.isSplit
               ? "Split pot!"
-              : `${winnerMessage.playerName} wins!`
+              : announceWinner(winnerMessage.playerName)
           }
         </div>
         ${handRank ? html`<div class="winner-hand">${handRank}</div>` : ""}
@@ -198,12 +206,16 @@ class Board extends LitElement {
     const pots = this.hand?.pots ?? [];
     if (pots.length === 0) return "";
     return html`<div class="pots">
-      ${pots.map(
-        (amount, index) =>
-          html`<div class="pot" title=${index === 0 ? "Main pot" : "Side pot"}>
-            <phg-chips .amount=${amount}></phg-chips>
-            ${formatAmount(amount, this.displayBigBlind)}
-          </div>`,
+      ${pots.map((amount, index) =>
+        amount > 0
+          ? html`<div
+              class="pot"
+              title=${index === 0 ? "Main pot" : "Side pot"}
+            >
+              <phg-chips .amount=${amount}></phg-chips>
+              ${formatAmount(amount, this.displayBigBlind)}
+            </div>`
+          : "",
       )}
     </div>`;
   }

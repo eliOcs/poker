@@ -2,6 +2,7 @@ import { describe, it, beforeEach, afterEach } from "node:test";
 import assert from "node:assert/strict";
 import { rm } from "node:fs/promises";
 import { createRoutes } from "../../src/backend/http-routes.js";
+import { findChapter } from "../../src/backend/learn-chapters.js";
 import * as HandHistory from "../../src/backend/poker/hand-history/index.js";
 import * as PokerGame from "../../src/backend/poker/game.js";
 import * as Seat from "../../src/backend/poker/seat.js";
@@ -107,6 +108,17 @@ describe("http routes", () => {
       assert.ok(sitemap.includes(`<loc>https://plutonpoker.com${path}</loc>`));
     }
     assert.ok(sitemap.includes("<loc>https://plutonpoker.com/help</loc>"));
+  });
+
+  it("titles a learn chapter for search engines to index, and lists it in the sitemap", async () => {
+    const page = await (await server.request("/learn/how-a-hand-works")).text();
+
+    assert.ok(page.includes(escapeHtml("How a hand of Texas Hold'em works")));
+    assert.doesNotMatch(page, /noindex/);
+    assert.match(
+      await (await server.request("/sitemap.xml")).text(),
+      /<loc>https:\/\/plutonpoker.com\/learn\/how-a-hand-works<\/loc>/,
+    );
   });
 
   it("titles a page by its path, whatever its query", async () => {
@@ -217,5 +229,35 @@ describe("http routes", () => {
 
     assert.equal(typeof scenario.id, "string");
     assert.equal((await graded.json()).grade, "optimal");
+  });
+
+  it("serves a chapter's steps and moves past one", async () => {
+    const path = "/api/learn/chapters/how-a-hand-works/steps/0";
+    const step = await (await server.request(path)).json();
+    const answered = await server.request(path, {
+      method: "POST",
+      body: { action: "next" },
+    });
+
+    assert.equal(step.kind, "say");
+    assert.equal((await answered.json()).next.index, 1);
+  });
+
+  it("counts a chapter finished once its last step is answered", async () => {
+    const { steps } = findChapter("how-a-hand-works");
+    const last = steps.length - 1;
+    const { entry } = /** @type {(typeof steps)[number]} */ (steps[last]);
+    const progress = async () =>
+      (await server.request("/api/learn/progress", { userId: user.id })).json();
+    const before = await progress();
+
+    await server.request(`/api/learn/chapters/how-a-hand-works/steps/${last}`, {
+      method: "POST",
+      userId: user.id,
+      body: { action: entry.kind === "act" ? entry.expect : "next" },
+    });
+
+    assert.deepEqual(before, { finished: [] });
+    assert.deepEqual(await progress(), { finished: ["how-a-hand-works"] });
   });
 });

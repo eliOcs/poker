@@ -8,6 +8,7 @@ import { html } from "lit";
 import "/src/frontend/index.js";
 import "/src/frontend/home.js";
 import "/src/frontend/learn.js";
+import "/src/frontend/learn-chapter.js";
 import "/src/frontend/tournaments.js";
 import "/src/frontend/history.js";
 import "/src/frontend/player-profile.js";
@@ -72,6 +73,18 @@ const GAME_TEST_CASES = {
           event.currentTarget.rangeOpen = false;
         }}
       ></phg-learn>`}
+    ></phg-app-shell>`,
+  "learn-chapter": () =>
+    html`<phg-app-shell
+      path="/learn/how-a-hand-works"
+      .content=${html`<phg-learn-chapter
+        .chapter=${{ slug: "how-a-hand-works" }}
+        .user=${{
+          id: "learn-player",
+          name: "Alex",
+          settings: { volume: 0.75, vibration: true, avatar: DEFAULT_AVATAR },
+        }}
+      ></phg-learn-chapter>`}
     ></phg-app-shell>`,
   // === AVATAR MAKER ===
   "avatar-maker": avatarMakerView,

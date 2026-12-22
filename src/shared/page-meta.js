@@ -7,6 +7,7 @@ import {
   HELP_PATH,
   getHelpArticlePath,
 } from "./help-articles.js";
+import { LEARN_CHAPTERS, getLearnChapterPath } from "./learn-chapters.js";
 
 /**
  * A page with `noindex` belongs to one game or player: search engines keep
@@ -70,6 +71,16 @@ const STATIC_PAGES = new Map([
         "Free preflop poker trainer: decide how to play six-handed 100 BB cash-game hands and get graded feedback with the reference ranges.",
     },
   ],
+  ...LEARN_CHAPTERS.map(
+    (chapter) =>
+      /** @type {[string, PageMeta]} */ ([
+        getLearnChapterPath(chapter),
+        {
+          title: `${chapter.title} | ${SITE_NAME}`,
+          description: chapter.description,
+        },
+      ]),
+  ),
   [
     "/learn/bots",
     {

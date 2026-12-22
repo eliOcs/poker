@@ -153,13 +153,14 @@ export function findStaticFile(pathname) {
 }
 
 /**
- * Points a page's references to modules and stylesheets at the current
- * version, so everything they load relative to themselves follows.
+ * Points a page's references to modules, stylesheets and fonts at the current
+ * version, so everything they load relative to themselves follows, and a
+ * preloaded font has the URL its stylesheet asks for.
  * @param {string} html
  */
 export function versionAssetUrls(html) {
   return html.replaceAll(
-    /"\/(?=src\/|node_modules\/|app\.css")/g,
+    /"\/(?=src\/|node_modules\/|fonts\/|app\.css")/g,
     `"/v/${ASSET_VERSION}/`,
   );
 }

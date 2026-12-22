@@ -113,19 +113,19 @@ between hands, on idle eviction, and at shutdown so deploys do not end them
 
 ### Where things live
 
-| Path                                                 | What                                                                                                                                                          |
-| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| [src/backend](src/backend/README.md)                 | Server, sessions, persistence, tournaments, lessons, bot tables, logging                                                                                      |
-| [src/backend/poker](src/backend/poker/README.md)     | Poker rules, game engine, hand history                                                                                                                        |
-| [src/backend/deepcfr](src/backend/deepcfr/README.md) | Node.js Deep CFR bot inference and real-time subgame search                                                                                                   |
-| [src/frontend](src/frontend/README.md)               | Lit UI: routing, table layout, styling                                                                                                                        |
-| `src/shared`                                         | Imported by both sides: routes, stakes, tournament structure, avatar schema                                                                                   |
-| [bot-trainer](bot-trainer/README.md)                 | Python/C++ trainer for the Deep CFR bot engine                                                                                                                |
-| [test](test/README.md)                               | Test strategy and suites                                                                                                                                      |
-| [test/ui-catalog](test/ui-catalog/README.md)         | Visual regression screenshots                                                                                                                                 |
-| [doc](doc/)                                          | Cross-cutting topics: [avatars](doc/avatar.md), [preflop lessons](doc/learn.md), [domain types](doc/domain-types.md), [infrastructure](doc/infrastructure.md) |
-| [scripts](scripts/)                                  | Dev and ops tools                                                                                                                                             |
-| `.kamal/`, `config/`, `terraform/`, `Dockerfile`     | Deployment; see [infrastructure](doc/infrastructure.md)                                                                                                       |
+| Path                                                 | What                                                                                                                                                                                               |
+| ---------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [src/backend](src/backend/README.md)                 | Server, sessions, persistence, tournaments, lessons, bot tables, logging                                                                                                                           |
+| [src/backend/poker](src/backend/poker/README.md)     | Poker rules, game engine, hand history                                                                                                                                                             |
+| [src/backend/deepcfr](src/backend/deepcfr/README.md) | Node.js Deep CFR bot inference and real-time subgame search                                                                                                                                        |
+| [src/frontend](src/frontend/README.md)               | Lit UI: routing, table layout, styling                                                                                                                                                             |
+| `src/shared`                                         | Imported by both sides: routes, stakes, tournament structure, avatar schema                                                                                                                        |
+| [bot-trainer](bot-trainer/README.md)                 | Python/C++ trainer for the Deep CFR bot engine                                                                                                                                                     |
+| [test](test/README.md)                               | Test strategy and suites                                                                                                                                                                           |
+| [test/ui-catalog](test/ui-catalog/README.md)         | Visual regression screenshots                                                                                                                                                                      |
+| [doc](doc/)                                          | Cross-cutting topics: [avatars](doc/avatar.md), [poker basics](doc/learn-basics.md), [preflop lessons](doc/learn.md), [domain types](doc/domain-types.md), [infrastructure](doc/infrastructure.md) |
+| [scripts](scripts/)                                  | Dev and ops tools                                                                                                                                                                                  |
+| `.kamal/`, `config/`, `terraform/`, `Dockerfile`     | Deployment; see [infrastructure](doc/infrastructure.md)                                                                                                                                            |
 
 ## Development
 

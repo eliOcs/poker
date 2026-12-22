@@ -12,8 +12,9 @@ import { snapToStep } from "../shared/snap-to-step.js";
  * @param {import("../backend/poker/types.js").Cents} panel.totalPot
  * @param {StepRange} range - The amounts the server accepts
  * @param {(value: import("../backend/poker/types.js").Cents) => void} onChange
+ * @param {import("../backend/poker/types.js").Cents} [suggested] - The amount to mark the preset of
  */
-export function renderBetPresets(panel, range, onChange) {
+export function renderBetPresets(panel, range, onChange, suggested) {
   // Raise amounts are street totals. Call first, then raise by a fraction
   // of all chips in play, including that call and folded players' bets.
   const { min, max } = range;
@@ -45,6 +46,7 @@ export function renderBetPresets(panel, range, onChange) {
             type="button"
             class="button button--muted button--full-width"
             ?disabled=${raw > max}
+            ?data-suggested=${snapToStep(raw, range) === suggested}
             @click=${() => {
               onChange(snapToStep(raw, range));
             }}

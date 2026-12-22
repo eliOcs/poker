@@ -1,6 +1,7 @@
 @scope (phg-card) {
   :where(:scope) {
     display: inline-block;
+    font-family: "Press Start 2P", monospace;
 
     --card-width: 42px;
     --card-height: 56px;
@@ -169,6 +170,11 @@
 
   .card.winning {
     border-color: var(--color-primary);
+  }
+
+  /* A card that is not part of the hand it shows. */
+  :scope.kicker {
+    opacity: 0.35;
   }
 
   /* Larger cards on desktop */

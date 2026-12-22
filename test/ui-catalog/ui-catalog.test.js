@@ -514,7 +514,7 @@ for (const testCase of TEST_CASES) {
   });
 }
 
-const SCREENSHOTTED_BY_LEARN_SPEC = ["learn-preflop"];
+const SCREENSHOTTED_BY_LEARN_SPEC = ["learn-preflop", "learn-chapter"];
 
 test("screenshots every case the index page lists, and no other", async ({
   page,
@@ -543,11 +543,16 @@ for (const [path, selector] of [
   ["release-notes", "phg-release-notes"],
   ["help", "phg-help h1"],
   ["help/host-a-home-game", "phg-help h1"],
+  ["help/how-to-play-texas-holdem", "phg-help h1"],
+  ["help/poker-hand-rankings", "phg-help h1"],
+  ["help/poker-betting-rules", "phg-help h1"],
+  ["help/no-limit-holdem-betting", "phg-help h1"],
 ]) {
   test(path, async ({ page }) => {
     await page.goto(`/${path}`);
 
     await page.locator(selector).waitFor();
+    await page.evaluate(() => document.fonts.ready);
 
     await expect(page).toHaveScreenshot(`${path.replace("/", "-")}.png`, {
       fullPage: true,

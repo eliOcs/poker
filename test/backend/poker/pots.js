@@ -176,7 +176,7 @@ describe("pots", () => {
       ];
       const pot = { amount: 300, eligibleSeats: [0, 2] };
 
-      const awards = Pots.awardPot(pot, [0], seats);
+      const awards = Pots.awardPot(pot, [0], seats, 0);
 
       assert.equal(awards.length, 1);
       assert.equal(awards[0].seat, 0);
@@ -192,25 +192,37 @@ describe("pots", () => {
       ];
       const pot = { amount: 300, eligibleSeats: [0, 2] };
 
-      const awards = Pots.awardPot(pot, [0, 2], seats);
+      const awards = Pots.awardPot(pot, [0, 2], seats, 0);
 
       assert.equal(awards.length, 2);
       assert.equal(awards[0].amount, 150);
       assert.equal(awards[1].amount, 150);
     });
 
-    it("should give odd chips to first winner", () => {
-      const seats = [
-        { ...Seat.occupied({ id: "p1" }, 100) },
-        Seat.empty(),
-        { ...Seat.occupied({ id: "p2" }, 100) },
-      ];
-      const pot = { amount: 301, eligibleSeats: [0, 2] };
+    it("deals the cents left over one at a time from the button's left", () => {
+      const pot = { amount: 302, eligibleSeats: [0, 1, 2] };
+      /** @param {number} button */
+      const split = (button) => {
+        const seats = ["p1", "p2", "p3"].map((id) => Seat.occupied({ id }, 0));
+        Pots.awardPot(pot, [0, 1, 2], seats, button);
+        return seats.map((seat) => seat.stack);
+      };
 
-      const awards = Pots.awardPot(pot, [0, 2], seats);
+      assert.deepEqual(split(0), [100, 101, 101]);
+      assert.deepEqual(split(1), [101, 100, 101]);
+      assert.deepEqual(split(2), [101, 101, 100]);
+    });
 
-      assert.equal(awards[0].amount, 151);
-      assert.equal(awards[1].amount, 150);
+    it("skips the players to the button's left who did not win", () => {
+      const seats = ["p1", "p2", "p3"].map((id) => Seat.occupied({ id }, 0));
+      const pot = { amount: 301, eligibleSeats: [0, 1, 2] };
+
+      Pots.awardPot(pot, [0, 2], seats, 0);
+
+      assert.deepEqual(
+        seats.map((seat) => seat.stack),
+        [150, 0, 151],
+      );
     });
 
     it("should only award to eligible winners", () => {
@@ -221,7 +233,7 @@ describe("pots", () => {
       ];
       const pot = { amount: 300, eligibleSeats: [2] }; // Only seat 2 eligible
 
-      const awards = Pots.awardPot(pot, [0, 2], seats); // Both "win" but only 2 eligible
+      const awards = Pots.awardPot(pot, [0, 2], seats, 0); // Both "win" but only 2 eligible
 
       assert.equal(awards.length, 1);
       assert.equal(awards[0].seat, 2);

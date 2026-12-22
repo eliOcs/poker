@@ -1,0 +1,212 @@
+@scope (phg-learn-chapter) {
+  :scope {
+    --action-panel-height: 172px;
+
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    height: 100%;
+    min-height: 0;
+    padding-top: var(--space-lg);
+    overflow: auto;
+  }
+
+  /* Clear the navigation drawer's toggle in the top left corner. */
+  @media (width < 800px) {
+    :scope {
+      padding-top: 48px;
+    }
+  }
+
+  /*
+   * Room for the longest line keeps the table still as lines change, while
+   * the bubble fits its words and sits just above Charon, at the table's top.
+   */
+  .learn-coach {
+    position: relative;
+    z-index: 2;
+    display: flex;
+    align-items: end;
+    justify-content: center;
+    width: min(480px, calc(100% - 2 * var(--space-md)));
+    min-height: calc(5lh + 18px);
+    margin-bottom: var(--space-md);
+    font-size: var(--font-sm);
+    line-height: 1.6;
+  }
+
+  .learn-coach .speech-bubble {
+    position: relative;
+    margin: 0;
+  }
+
+  .learn-coach strong {
+    color: var(--color-secondary);
+  }
+
+  [role="alert"] {
+    margin: 0;
+    color: var(--color-error);
+  }
+
+  phg-table-layout {
+    flex: 1 0 280px;
+    align-self: stretch;
+    min-height: 280px;
+  }
+
+  /* Charon's words and the way on stay lit while the rest is dimmed. */
+  :is(phg-action-panel, .table-action-panel) {
+    position: relative;
+    z-index: 1;
+  }
+
+  /*
+   * What Charon talks about stands out, in the border winning cards get,
+   * and a shadow as large as the page dims everything else. Its container
+   * rises above the other seats, which sit one layer up from the felt. The
+   * board makes a hand with the learner's own cards, so they stay lit too.
+   */
+  :scope:is([data-focus="board"], [data-focus="pot"], [data-focus="handRank"])
+    phg-board,
+  :scope:is([data-focus="ownCards"], [data-focus="board"])
+    phg-seat.current-player,
+  phg-seat.learn-focus {
+    z-index: 3;
+  }
+
+  :scope[data-focus="ownCards"] phg-seat.current-player .hole-cards,
+  :scope[data-focus="board"] .community-cards {
+    position: relative;
+    z-index: 1;
+    box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+  }
+
+  :scope[data-focus="ownCards"] phg-seat.current-player .card,
+  :scope[data-focus="board"] .community-cards .card {
+    border-color: var(--color-primary);
+  }
+
+  :scope[data-focus="pot"] :is(.pots, .winner-message),
+  :scope[data-focus="handRank"] .current-hand-rank,
+  phg-seat.learn-focus::after {
+    position: relative;
+    z-index: 1;
+    outline: 3px solid var(--color-primary);
+    outline-offset: 3px;
+    box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+  }
+
+  /*
+   * The learner decides from the cards: their seat and the board, with the
+   * hand's name and the pot, stay lit with the action panel, over a dimming
+   * layer they share. The outline marks the button Charon asks for; a bet,
+   * raise or all-in is sized first, so it marks the preset of his size,
+   * then the button once the bet reaches it.
+   */
+  :scope[data-focus="action"] :is(phg-seat.current-player, phg-board) {
+    z-index: 3;
+  }
+
+  [data-focus="fold"] [data-intent="fold"],
+  [data-focus="check"] [data-intent="check"],
+  [data-focus="call"] [data-intent^="call:"],
+  :is([data-focus="bet"], [data-focus="raise"], [data-focus="allIn"])
+    [data-suggested] {
+    outline: 3px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+
+  /* What Charon waits for the learner to tap pulses, unlike what he only shows. */
+  :scope[data-focus="handRank"] .current-hand-rank {
+    animation: learn-tap-pulse 1s step-end infinite;
+  }
+
+  @keyframes learn-tap-pulse {
+    50% {
+      outline-offset: 6px;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    :scope[data-focus="handRank"] .current-hand-rank {
+      animation: none;
+    }
+  }
+
+  /*
+   * Lit parts sit in different places, and each one's shadow would cover
+   * the other: they share one dimming layer instead, under them and over
+   * the rest of the table.
+   */
+  :scope:is([data-focus="bets"], [data-focus="action"]) .table-surface::after {
+    content: "";
+    position: absolute;
+    inset: 50%;
+    z-index: 2;
+    box-shadow: 0 0 0 4000px rgb(15 15 26 / 60%);
+  }
+
+  :scope[data-focus="bets"] .bet-indicator {
+    z-index: 3;
+    outline: 3px solid var(--color-primary);
+    outline-offset: 3px;
+  }
+
+  /* Just the two cards, which sit centered under the whole seat. */
+  :scope[data-focus="ownCards"] phg-seat.current-player .hole-cards {
+    align-self: center;
+    width: fit-content;
+    margin-left: 0;
+    translate: -22px;
+  }
+
+  /* The cards and the panel, under the seat's own content. */
+  phg-seat.learn-focus::after {
+    content: "";
+    position: absolute;
+    inset: 0 0 var(--seat-panel-bottom, 0);
+    z-index: -1;
+  }
+
+  /* One button per choice, in the rows the picker sets. */
+  .pick-one {
+    display: grid;
+    grid-template-columns: repeat(var(--columns), minmax(0, 200px));
+    place-content: end center;
+    gap: var(--space-sm);
+
+    /* Outranks the panel's centered, half-width lone button on wide screens. */
+    &.table-action-panel > .button {
+      place-self: stretch;
+      min-width: 0;
+    }
+  }
+
+  /* The learner's seven cards in a row; a picked one rises, bordered in gold. */
+  .pick-cards {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: var(--space-sm);
+    padding-top: 8px;
+  }
+
+  .pick-card {
+    padding: 0;
+    border: 0;
+    background: none;
+    cursor: pointer;
+    transition: translate 0.1s;
+  }
+
+  .pick-card[aria-pressed="true"] {
+    translate: 0 -8px;
+  }
+
+  .pick-card:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}

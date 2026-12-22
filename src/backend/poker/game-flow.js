@@ -26,25 +26,34 @@ import { emitLog } from "../logger.js";
 
 /**
  * @param {Game} game
- * @param {import('./showdown.js').PotResult[]} potResults
- * @returns {{ winnerSeat: import('./seat.js').OccupiedSeat, seatIndex: number, amount: number, handRank: string, isSplit: boolean }}
+ * @param {import('./showdown.js').PotResult} pot
+ * @returns {string} the pot's winner, or the first of those who split it
  */
-function getWinnerInfo(game, potResults) {
-  const mainPot = /** @type {import('./showdown.js').PotResult} */ (
-    potResults[0]
+function getWinnerName(game, pot) {
+  const index = /** @type {import('./seat-index.js').SeatIndex} */ (
+    pot.winners[0]
   );
-  const isSplit = mainPot.winners.length > 1;
-  const winnerIndex = /** @type {import('./seat-index.js').SeatIndex} */ (
-    mainPot.winners[0]
-  );
-  const winnerSeat = Seat.occupiedAt(game.seats, winnerIndex);
-  const amount = mainPot.awards.reduce((sum, award) => sum + award.amount, 0);
+  return Seat.occupiedAt(game.seats, index).player.name ?? `Seat ${index + 1}`;
+}
+
+/**
+ * What the table announces as a pot is won at showdown.
+ * @param {Game} game
+ * @param {import('./showdown.js').PotResult} pot
+ */
+export function announcePot(game, pot) {
+  const amount = pot.awards.reduce((sum, award) => sum + award.amount, 0);
   const handRank = HandRankings.formatHand(
-    /** @type {import('./hand-rankings.js').EvaluatedHand} */ (
-      mainPot.winningHand
-    ),
+    /** @type {import('./hand-rankings.js').EvaluatedHand} */ (pot.winningHand),
   );
-  return { winnerSeat, seatIndex: winnerIndex, amount, handRank, isSplit };
+  return pot.winners.length > 1
+    ? { isSplit: /** @type {const} */ (true), handRank, amount }
+    : {
+        isSplit: /** @type {const} */ (false),
+        playerName: getWinnerName(game, pot),
+        handRank,
+        amount,
+      };
 }
 
 /**
@@ -186,17 +195,17 @@ function handleShowdown(game) {
   HandHistory.recordStreet(game.id, "showdown");
   recordShowdownCards(game);
 
-  const winnerInfo = getWinnerInfo(game, potResults);
-  const winnerName =
-    winnerInfo.winnerSeat.player.name ?? `Seat ${winnerInfo.seatIndex + 1}`;
-  game.winnerMessage = {
-    ...(winnerInfo.isSplit
-      ? { isSplit: true }
-      : { isSplit: false, playerName: winnerName }),
-    handRank: winnerInfo.handRank,
-    amount: winnerInfo.amount,
-  };
-  logHandEnded(game, winnerName, winnerInfo.handRank, winnerInfo.amount);
+  const mainPot = /** @type {import('./showdown.js').PotResult} */ (
+    potResults[0]
+  );
+  const message = announcePot(game, mainPot);
+  game.winnerMessage = message;
+  logHandEnded(
+    game,
+    getWinnerName(game, mainPot),
+    message.handRank,
+    message.amount,
+  );
   logShowdownWins(game, potResults);
 
   game.pendingHandHistory = potResults;

@@ -62,6 +62,7 @@ const routes = {
   "/styles/opponent-range.css": "src/frontend/styles/opponent-range.css",
   "/styles/strategy-chart.css": "src/frontend/styles/strategy-chart.css",
   "/styles/learn-modes.css": "src/frontend/styles/learn-modes.css",
+  "/styles/learn-chapter.css": "src/frontend/styles/learn-chapter.css",
   "/styles/controls.css": "src/frontend/styles/controls.css",
   "/styles/table-layout.css": "src/frontend/styles/table-layout.css",
   "/styles/shell.css": "src/frontend/styles/shell.css",
@@ -89,11 +90,17 @@ const routes = {
   "/styles/avatar-maker.css": "src/frontend/styles/avatar-maker.css",
   "/styles/avatar.css": "src/frontend/styles/avatar.css",
   "/fonts/press-start-2p.woff2": "src/frontend/fonts/press-start-2p.woff2",
+  "/fonts/vt323.woff2": "src/frontend/fonts/vt323.woff2",
   "/about": "src/frontend/index.html",
   "/help": "src/frontend/index.html",
   "/help/host-a-home-game": "src/frontend/index.html",
+  "/help/how-to-play-texas-holdem": "src/frontend/index.html",
+  "/help/poker-hand-rankings": "src/frontend/index.html",
+  "/help/poker-betting-rules": "src/frontend/index.html",
+  "/help/no-limit-holdem-betting": "src/frontend/index.html",
   "/avatar": "src/frontend/index.html",
   "/learn": "src/frontend/index.html",
+  "/learn/how-a-hand-works": "src/frontend/index.html",
   "/release-notes": "src/frontend/index.html",
 };
 
@@ -149,8 +156,8 @@ function handleRequest(req, res) {
 }
 
 /**
- * Answers for a player's avatar or a page's preview picture, as the server
- * would, from catalog fixtures.
+ * Answers for a player's avatar or learn progress, or a page's preview
+ * picture, as the server would, from catalog fixtures.
  * @param {http.ServerResponse} res
  * @param {string} pathname
  * @returns {boolean} whether the path was one of those
@@ -168,6 +175,13 @@ function respondWithPlayerData(res, pathname) {
     const avatar = getCatalogAvatar(playerId);
     res.writeHead(200, { "content-type": "application/json" });
     res.end(JSON.stringify(avatar));
+    return true;
+  }
+
+  if (pathname === "/api/learn/progress") {
+    // The Learn page shows a finished chapter and, after it, the next stage.
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(JSON.stringify({ finished: ["how-a-hand-works"] }));
     return true;
   }
   return false;

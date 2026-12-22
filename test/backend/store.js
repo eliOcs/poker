@@ -50,7 +50,22 @@ describe("store", function () {
       db.close();
 
       assert.ok(existsSync(`${testDataDir}/poker.db`));
-      assert.strictEqual(row.user_version, 1);
+      assert.strictEqual(row.user_version, 2);
+    });
+
+    it("adds learn progress to a database from before it existed", function () {
+      Store.initialize();
+      Store.close();
+      const db = new DatabaseSync(`${testDataDir}/poker.db`);
+      db.exec("DROP TABLE learn_progress; PRAGMA user_version = 1");
+      db.close();
+
+      Store.initialize();
+      Store.recordChapterFinished("a", "how-a-hand-works", "2026-01-01");
+
+      assert.deepStrictEqual(Store.listFinishedChapters("a"), [
+        "how-a-hand-works",
+      ]);
     });
 
     it("rejects an incompatible legacy schema without marking it migrated", function () {
@@ -162,12 +177,12 @@ describe("store", function () {
       Store.close();
 
       const db = new DatabaseSync(`${testDataDir}/poker.db`);
-      db.exec("PRAGMA user_version = 2");
+      db.exec("PRAGMA user_version = 3");
       db.close();
 
       assert.throws(
         () => Store.initialize(),
-        /schema version 2 is newer than supported version 1/,
+        /schema version 3 is newer than supported version 2/,
       );
     });
 
@@ -369,13 +384,14 @@ describe("store", function () {
   });
 
   describe("deleteOrphanGuestUsersCreatedBefore", function () {
-    it("deletes only old anonymous users without recorded play", function () {
+    it("deletes only old anonymous users without recorded play or progress", function () {
       Store.initialize();
       const users = [
         { id: "old-orphan", name: "Named guest" },
         { id: "registered", email: "player@example.com" },
         { id: "table-player" },
         { id: "tournament-player" },
+        { id: "learner" },
         { id: "recent-orphan" },
       ];
       for (const user of users) {
@@ -401,6 +417,11 @@ describe("store", function () {
           lastPlayedAt: "2026-01-01T00:00:00.000Z",
         },
       ]);
+      Store.recordChapterFinished(
+        "learner",
+        "how-a-hand-works",
+        "2026-01-01T00:00:00.000Z",
+      );
       Store.close();
 
       const database = new DatabaseSync(`${testDataDir}/poker.db`);
@@ -422,6 +443,7 @@ describe("store", function () {
       assert.ok(Store.loadUser("registered"));
       assert.ok(Store.loadUser("table-player"));
       assert.ok(Store.loadUser("tournament-player"));
+      assert.ok(Store.loadUser("learner"));
       assert.ok(Store.loadUser("recent-orphan"));
     });
   });

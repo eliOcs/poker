@@ -15,6 +15,10 @@ import {
   HELP_PATH,
   getHelpArticlePath,
 } from "../shared/help-articles.js";
+import {
+  LEARN_CHAPTERS,
+  getLearnChapterPath,
+} from "../shared/learn-chapters.js";
 
 export { parseCookies, getOrCreateUser } from "./http-route-utils.js";
 
@@ -108,6 +112,9 @@ export function createRoutes(users, games, broadcast, services) {
     ),
     spaPageRoute("/learn"),
     spaPageRoute("/learn/preflop"),
+    ...LEARN_CHAPTERS.map((chapter) =>
+      spaPageRoute(getLearnChapterPath(chapter)),
+    ),
     ...createLearnRoutes(),
     spaPageRoute("/learn/bots"),
     spaPageRoute(LIVE_BOTS_ROUTE),
