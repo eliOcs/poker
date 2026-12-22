@@ -206,12 +206,16 @@ class Board extends LitElement {
     const pots = this.hand?.pots ?? [];
     if (pots.length === 0) return "";
     return html`<div class="pots">
-      ${pots.map(
-        (amount, index) =>
-          html`<div class="pot" title=${index === 0 ? "Main pot" : "Side pot"}>
-            <phg-chips .amount=${amount}></phg-chips>
-            ${formatAmount(amount, this.displayBigBlind)}
-          </div>`,
+      ${pots.map((amount, index) =>
+        amount > 0
+          ? html`<div
+              class="pot"
+              title=${index === 0 ? "Main pot" : "Side pot"}
+            >
+              <phg-chips .amount=${amount}></phg-chips>
+              ${formatAmount(amount, this.displayBigBlind)}
+            </div>`
+          : "",
       )}
     </div>`;
   }

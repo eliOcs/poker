@@ -5,6 +5,7 @@ import * as HandHistory from "./poker/hand-history/index.js";
 import * as Showdown from "./poker/showdown.js";
 import playerView from "./poker/player-view.js";
 import {
+  announcePot,
   dealRunoutStreet,
   finishCollectBets,
   openTurn,
@@ -29,7 +30,9 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  * @typedef {{ target: "ownCards" | "board" | "pot" | "bets" | "handRank" } | { target: "seat", seat: SeatIndex } | { target: "action", action: TableActionName }} Focus
  *   What the coach points at while saying its line
  *
- * @typedef {{ kind: "say", line: string, focus?: Focus }} SayEntry
+ * @typedef {{ kind: "say", line: string, focus?: Focus, pot?: number }} SayEntry
+ *   With `pot`, counted as in a winner step, the table shows that pot being
+ *   won at the showdown just reached, instead of the hand's end
  * @typedef {{ kind: "rankings", line: string, focus?: Focus }} RankingsEntry
  *   The learner opens the hand rankings, by tapping their hand's name under
  *   the board, instead of Next
@@ -71,9 +74,11 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  *   itself, a winner step the showdown's result, and a best hand step the
  *   learner's seven cards
  * @typedef {{ slug: string, steps: ChapterStep[] }} Chapter
- * @typedef {{ view: PlayerView, winners: (SeatIndex | "split")[] }} Revealed
- *   The cards turning over at a showdown, and who wins each pot, the main
- *   pot first
+ * @typedef {{ winner: SeatIndex | "split", asked: PlayerView, won: PlayerView }} RevealedPot
+ *   The table before a pot is awarded, with the pots before it paid out, and
+ *   as its winner is announced
+ * @typedef {RevealedPot[]} Revealed
+ *   The pots of a showdown, the main pot first
  */
 
 /** The seat the learner takes in every chapter's view. */
@@ -129,9 +134,51 @@ function settle(game, board) {
 }
 
 /**
+ * The table as a pot is won: its winners and their hands light up, and the
+ * board announces them.
+ * @param {PlayerView} asked
+ * @param {Game.Game} table - After the showdown
+ * @param {import('./poker/showdown.js').PotResult} pot
+ * @returns {PlayerView}
+ */
+function showWon(asked, table, pot) {
+  const view = structuredClone(asked);
+  for (const { seat, amount } of pot.awards) {
+    Object.assign(/** @type {object} */ (view.seats[seat]), {
+      handResult: amount,
+      winningCards: Seat.occupiedAt(table.seats, seat).winningCards,
+    });
+  }
+  view.winnerMessage = announcePot(table, pot);
+  return view;
+}
+
+/**
+ * The table once a pot is paid out, its chips in the winners' stacks. The
+ * pot stays as an empty one, so a side pot is still the second.
+ * @param {PlayerView} asked
+ * @param {import('./poker/showdown.js').PotResult} pot
+ * @param {number} index
+ * @returns {PlayerView}
+ */
+function payOut(asked, pot, index) {
+  const view = structuredClone(asked);
+  for (const { seat, amount } of pot.awards) {
+    const winner =
+      /** @type {Extract<PlayerView["seats"][number], { empty: false }>} */ (
+        view.seats[seat]
+      );
+    winner.stack += amount;
+    winner.allIn = false;
+  }
+  view.hand.pots[index] = 0;
+  return view;
+}
+
+/**
  * The table as the cards turn over at showdown, before the pots are awarded:
  * the moment a learner works out who wins. The showdown then plays out on a
- * copy, to learn each pot's winner.
+ * copy, and its pots are won one at a time.
  * @param {Game.Game} game - At the end of the river's betting
  * @returns {Revealed}
  */
@@ -141,17 +188,36 @@ function revealCards(game) {
   showdown.next();
   // Each seat names its hand instead of its last action, as once it is over.
   for (const seat of table.seats) if (!seat.empty) delete seat.lastAction;
-  const view = snapshot(table);
+  let asked = snapshot(table);
   let result = showdown.next();
   while (!result.done) result = showdown.next();
   // Chips a bet returned for want of a caller make no pot anyone wins.
   const pots = result.value.filter((pot) => pot.winningCards);
-  return {
-    view,
-    winners: pots.map(({ winners }) =>
-      winners.length === 1 ? /** @type {SeatIndex} */ (winners[0]) : "split",
-    ),
-  };
+  return pots.map((pot, index) => {
+    const [winner] = pot.winners;
+    const revealed = {
+      winner:
+        pot.winners.length === 1
+          ? /** @type {SeatIndex} */ (winner)
+          : /** @type {const} */ ("split"),
+      asked,
+      won: showWon(asked, table, pot),
+    };
+    asked = payOut(asked, pot, index);
+    return revealed;
+  });
+}
+
+/**
+ * @param {Revealed | undefined} revealed
+ * @param {number} pot
+ * @returns {RevealedPot}
+ */
+function findPot(revealed, pot) {
+  if (!revealed) throw new Error("A step about a pot follows a showdown");
+  const found = revealed[pot];
+  if (!found) throw new Error("A step about a pot names one of the showdown's");
+  return found;
 }
 
 /**
@@ -326,10 +392,11 @@ function pause(entry, lead, game, revealed) {
     };
   }
   if (entry.kind === "winner") {
-    if (!revealed) throw new Error("A winner step follows a showdown");
-    const winner = revealed.winners[entry.pot ?? 0];
-    if (winner === undefined) throw new Error("A winner step asks of a pot");
-    return { entry, lead, view: revealed.view, winner };
+    const { asked, winner } = findPot(revealed, entry.pot ?? 0);
+    return { entry, lead, view: asked, winner };
+  }
+  if (entry.kind === "say" && entry.pot !== undefined) {
+    return { entry, lead, view: findPot(revealed, entry.pot).won };
   }
   return { entry, lead, view: snapshot(game) };
 }

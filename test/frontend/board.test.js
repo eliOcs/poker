@@ -88,6 +88,18 @@ describe("phg-board", () => {
     ]);
   });
 
+  it("shows only the side pot once a lesson has paid out the main pot", async () => {
+    const game = createMockGameAtFlop();
+    game.hand.pots = [0, 12550];
+    element.game = game;
+    await element.updateComplete;
+
+    const board = element.querySelector("phg-board");
+    await board.updateComplete;
+    const pots = [...board.querySelectorAll(".pot")].map((pot) => pot.title);
+    expect(pots).to.deep.equal(["Side pot"]);
+  });
+
   it("opens the hand rankings when the current hand rank is clicked", async () => {
     const game = createMockGameAtFlop();
     game.seats[0].handRank = "Pair of Aces";

@@ -142,6 +142,28 @@ const states = [
     },
   },
   {
+    name: "main-pot-won",
+    state: {
+      step: catalogStep(
+        noLimitBetting.steps.findIndex(
+          ({ entry }) => entry.kind === "say" && entry.pot === 0,
+        ),
+        noLimitBetting,
+      ),
+    },
+  },
+  {
+    name: "side-pot-winner",
+    state: {
+      step: catalogStep(
+        noLimitBetting.steps.findIndex(
+          ({ entry }) => entry.kind === "winner" && entry.pot === 1,
+        ),
+        noLimitBetting,
+      ),
+    },
+  },
+  {
     name: "split-pot",
     state: {
       step: catalogStep(

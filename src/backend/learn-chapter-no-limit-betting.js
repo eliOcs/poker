@@ -224,16 +224,21 @@ export const NO_LIMIT_BETTING = {
             "All three of us play for the main pot, so the best of the three hands wins it.",
         },
         {
+          kind: "say",
+          line: "Right! Ada's aces are the best of the three hands, so Ada wins the main pot.",
+          pot: 0,
+        },
+        {
           kind: "winner",
-          line: "Right. And who wins the side pot, 20 BB?",
+          line: "That leaves the side pot, 20 BB. Who wins it?",
           pot: 1,
           wrong:
             "Ada put in only 8 BB, so Ada can't win the side pot. Compare only your hand and mine.",
         },
         {
           kind: "say",
-          line: "Ada's aces win the main pot, and your kings beat my queens for the side pot. An all-in player wins at most what they matched from each other player.",
-          focus: { target: "pot" },
+          line: "Right! Your kings beat my queens, so the side pot is yours, even though Ada had the best hand. An all-in player wins at most what they matched from each other player.",
+          pot: 1,
         },
       ],
     },

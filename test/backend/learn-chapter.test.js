@@ -148,16 +148,57 @@ describe("learn chapters", () => {
     const winners = noLimit.steps.flatMap((step) =>
       "winner" in step ? [step.winner] : [],
     );
-    const [mainPot, sidePot] = noLimit.steps.filter(
-      ({ entry }) => entry.kind === "winner",
-    );
 
     assert.deepEqual(winners, [1, 0], "Ada, then the learner");
-    assert.deepEqual(mainPot?.view.hand.pots, [2450, 2000]);
-    assert.equal(
-      sidePot?.view,
-      mainPot?.view,
-      "both asked as the cards turn over",
+  });
+
+  it("shows each pot being won before asking about the next one", () => {
+    const { steps } = findChapter("no-limit-betting");
+    const views = steps
+      .slice(steps.findIndex(({ entry }) => entry.kind === "winner"))
+      .map(({ view }) => view);
+
+    assert.deepEqual(
+      views.map(({ hand, winnerMessage }) => winnerMessage ?? hand.pots),
+      [
+        [2450, 2000],
+        {
+          isSplit: false,
+          playerName: "Ada",
+          handRank: "Pair of As",
+          amount: 2450,
+        },
+        [0, 2000],
+        {
+          isSplit: false,
+          playerName: "You",
+          handRank: "Pair of Ks",
+          amount: 2000,
+        },
+      ],
+    );
+    assert.deepEqual(
+      views.map(({ seats }) =>
+        seats.flatMap((seat) =>
+          !seat.empty && seat.winningCards
+            ? [[seat.player.name, seat.handResult, seat.winningCards.length]]
+            : [],
+        ),
+      ),
+      [[], [["Ada", 2450, 5]], [], [["You", 2000, 5]]],
+      "lights up only the pot's winner",
+    );
+    assert.deepEqual(
+      views.map(({ seats: [, ada] }) =>
+        ada && !ada.empty ? [ada.stack, ada.allIn] : undefined,
+      ),
+      [
+        [0, true],
+        [0, true],
+        [2450, false],
+        [2450, false],
+      ],
+      "Ada's stack holds the main pot while the side pot is played for",
     );
   });
 
@@ -305,7 +346,7 @@ describe("learn chapters", () => {
           { kind: "skip", to: "showdown" },
           { kind: "winner", line: "Side pot?", pot: 1, wrong: "No." },
         ]),
-      /asks of a pot/,
+      /names one of the showdown's/,
     );
     assert.throws(
       () =>

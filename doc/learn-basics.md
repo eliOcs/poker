@@ -48,7 +48,10 @@ in a real game.
 A chapter is a list of **steps**. Each step has a table snapshot, one coach
 line, and one of these kinds:
 
-- **say**: the coach explains something; the learner taps _Next_.
+- **say**: the coach explains something; the learner taps _Next_. After a
+  _pick_ of a pot's winner, it can show that pot being won, like the end of a
+  hand, so the table answers the learner and not only the coach's line. The
+  pot is paid out before the next one is asked about.
 - **act**: the learner must take a table action (for example "call", or
   "raise to at least 4 BB"). The action panel offers every legal action, not
   only the expected one.

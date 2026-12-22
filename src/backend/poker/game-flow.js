@@ -41,7 +41,7 @@ function getWinnerName(game, pot) {
  * @param {Game} game
  * @param {import('./showdown.js').PotResult} pot
  */
-function announcePot(game, pot) {
+export function announcePot(game, pot) {
   const amount = pot.awards.reduce((sum, award) => sum + award.amount, 0);
   const handRank = HandRankings.formatHand(
     /** @type {import('./hand-rankings.js').EvaluatedHand} */ (pot.winningHand),
