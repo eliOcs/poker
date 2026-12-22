@@ -272,7 +272,8 @@ describe("showdown", () => {
       assert.equal(seatView(game, 2).stack, 100);
     });
 
-    it("should give odd chip to first winner when pot cannot split evenly", () => {
+    it("gives the odd cent of a split pot to the first winner left of the button", () => {
+      game.button = 0;
       // Both players invest 50, creating a pot of 100 that splits to 50 each
       // But we create a scenario with 3 players where one folds, leaving odd pot
       game.seats[0] = {
@@ -296,12 +297,10 @@ describe("showdown", () => {
 
       const results = Showdown.runShowdown(game);
 
-      // Pot is 153 (51 * 3), splits to 76 and 77 (first winner gets odd chip)
       assert.equal(results[0].potAmount, 153);
       assert.equal(results[0].winners.length, 2);
-      // First winner (seat 0) gets 77, second (seat 2) gets 76
-      assert.equal(seatView(game, 0).stack, 77);
-      assert.equal(seatView(game, 2).stack, 76);
+      assert.equal(seatView(game, 0).stack, 76);
+      assert.equal(seatView(game, 2).stack, 77);
     });
   });
 

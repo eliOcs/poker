@@ -147,7 +147,7 @@ export function runShowdown(game) {
     );
 
     // Award the pot
-    const awards = Pots.awardPot(pot, winners, game.seats);
+    const awards = Pots.awardPot(pot, winners, game.seats, game.button);
 
     results.push({
       potAmount: pot.amount,

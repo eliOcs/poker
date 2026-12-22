@@ -1,5 +1,5 @@
 import * as Seat from "./seat.js";
-import { seatEntries } from "./seat-index.js";
+import { nextSeatIndex, seatEntries } from "./seat-index.js";
 
 /**
  * @typedef {import('./types.js').Cents} Cents
@@ -155,23 +155,28 @@ function isSameContest(a, b) {
 }
 
 /**
- * Awards a pot to winner(s), handling splits for ties
+ * Awards a pot to its winners. What does not divide evenly goes out a cent at
+ * a time, from the first winner to the button's left.
  * @param {Pot} pot - The pot to award
  * @param {import('./seat-index.js').SeatIndex[]} winnerSeats - Winners' seats (several for a split)
  * @param {SeatType[]} seats - Array of seat objects
- * @returns {Award[]} - Array of { seat, amount } awards
+ * @param {import('./seat-index.js').SeatIndex} button
+ * @returns {Award[]} - From the first winner to the button's left
  */
-export function awardPot(pot, winnerSeats, seats) {
-  const winners = winnerSeats.filter((seat) =>
-    pot.eligibleSeats.includes(seat),
-  );
+export function awardPot(pot, winnerSeats, seats, button) {
+  const firstSeat = nextSeatIndex(seats, button);
+  /** @param {number} seat */
+  const seatsFromFirst = (seat) =>
+    (seat - firstSeat + seats.length) % seats.length;
+  const winners = winnerSeats
+    .filter((seat) => pot.eligibleSeats.includes(seat))
+    .sort((a, b) => seatsFromFirst(a) - seatsFromFirst(b));
 
   const share = Math.floor(pot.amount / winners.length);
   const remainder = pot.amount % winners.length;
 
   return winners.map((seatIndex, i) => {
-    // First winner gets the odd chips
-    const award = share + (i === 0 ? remainder : 0);
+    const award = share + (i < remainder ? 1 : 0);
     const seat = Seat.occupiedAt(seats, seatIndex);
     seat.stack += award;
     return { seat: seatIndex, amount: award };
