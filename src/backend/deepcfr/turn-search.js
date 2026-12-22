@@ -17,9 +17,10 @@ import {
   identifyTurnSubgame,
 } from "./river-tree.js";
 import {
-  createMiniRiverState,
-  evalMiniRiverAcrossRunouts,
-} from "./turn-mini-river.js";
+  buildTurnBoardClusters,
+  evalTurnCfvLeaf,
+  precomputeLeafCtx,
+} from "./turn-cfv-net.js";
 import { at } from "./at.js";
 
 /**
@@ -28,7 +29,6 @@ import { at } from "./at.js";
  * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
- * @typedef {import("./turn-mini-river.js").MiniRiverState} MiniRiverState
  * @typedef {readonly [CardId, CardId, CardId, CardId]} FourCardBoard
  * @typedef {{ count: 1128, c0: CardId[], c1: CardId[], heroIdx: number, pairIdx: Int32Array }} TurnCombos
  * @typedef {{ card: CardId, weight: number, combos: BoardCombos, turnIdx: Int32Array }} RiverRunout
@@ -37,11 +37,13 @@ import { at } from "./at.js";
 
 const REMAINING_RIVERS = 48;
 const TURN_NUM_RIVERS = 6;
+const TURN_DCFR_ITERS = 32;
+const TURN_DCFR_WARMUP = 8;
 const R_REACH = new Float32Array(RIVER_COMBOS);
 const TMP_R_EV = new Float32Array(RIVER_COMBOS);
 
 /** @param {FourCardBoard} board4 @param {readonly [CardId, CardId]} hole @returns {TurnCombos} */
-function buildTurnCombos(board4, hole) {
+export function buildTurnCombos(board4, hole) {
   const dead = new Set(board4);
   /** @type {CardId[]} */
   const c0 = [];
@@ -198,14 +200,15 @@ export function refineTurnProbs(state, legal, blueprintProbs) {
   const combos = buildTurnCombos(board4, state.hole[info.actingSeat]);
   const reaches = estimateTurnEntryRanges(state, combos, info.seats);
   const runouts = buildRiverRunouts(board4, combos);
+  const { boardFeats, clusters } = buildTurnBoardClusters(board4, combos);
   const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
-  /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, MiniRiverState>} */
-  const miniByNode = new Map();
+  /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
+  const ctxProjByNode = new Map();
   const heroEv = solveSubgameDcfr(root, targetNode, reaches, combos, {
-    iters: 10,
-    warmup: 3,
+    iters: TURN_DCFR_ITERS,
+    warmup: TURN_DCFR_WARMUP,
     players: RIVER_PLAYERS_HU,
-    evalLeaf: (node, r, p, out, leafCtx) => {
+    evalLeaf: (node, r, p, out) => {
       dispatchTwoWayTerminal(
         out,
         node,
@@ -222,22 +225,22 @@ export function refineTurnProbs(state, legal, blueprintProbs) {
             );
             return;
           }
-          let mini = miniByNode.get(sdNode);
-          if (!mini) {
-            mini = createMiniRiverState(
-              runouts.runouts.length,
-              cMin,
-              sdNode.effRemRatio,
+          let ctxProj = ctxProjByNode.get(sdNode);
+          if (!ctxProj) {
+            ctxProj = precomputeLeafCtx(
+              boardFeats,
+              sdNode.effRemRatio / (1 + 2 * cMin),
             );
-            miniByNode.set(sdNode, mini);
+            ctxProjByNode.set(sdNode, ctxProj);
           }
-          evalMiniRiverAcrossRunouts(
+          evalTurnCfvLeaf(
             o,
             huReaches,
-            mini,
-            runouts,
             player,
-            leafCtx,
+            cMin,
+            ctxProj,
+            clusters,
+            combos,
           );
         },
       );

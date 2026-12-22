@@ -266,7 +266,7 @@ export function evalRiverTerminal(outEv, node, reaches, traverser, combos) {
 }
 
 /** @param {Float32Array} out @param {Float32Array} rOpp @param {number} val @param {ComboPairs} combos */
-export function evalTwoWayFold(out, rOpp, val, combos) {
+function evalTwoWayFold(out, rOpp, val, combos) {
   if (computeValidOnly(rOpp, combos, OPP_U) === 0) {
     out.fill(0, 0, combos.count);
     return;
@@ -276,18 +276,16 @@ export function evalTwoWayFold(out, rOpp, val, combos) {
   }
 }
 
-/** @param {Float32Array} outEv @param {Float32Array} rOpp @param {number} halfTotal @param {GroupedCombos} combos @param {{ val: number, out: Float32Array }} [fold] */
-export function evalTwoWayShowdown(outEv, rOpp, halfTotal, combos, fold) {
+/** @param {Float32Array} outEv @param {Float32Array} rOpp @param {number} halfTotal @param {GroupedCombos} combos */
+export function evalTwoWayShowdown(outEv, rOpp, halfTotal, combos) {
   if (computeShowdownStats(rOpp, combos, OPP_U) === 0) {
     outEv.fill(0, 0, combos.count);
-    fold?.out.fill(0, 0, combos.count);
     return false;
   }
   for (let i = 0; i < combos.count; i += 1) {
     const valid = atF32(OPP_U.valid, i);
     outEv[i] =
       0.5 * valid + halfTotal * (atF32(OPP_U.win, i) - atF32(OPP_U.lose, i));
-    if (fold) fold.out[i] = fold.val * valid;
   }
   return true;
 }

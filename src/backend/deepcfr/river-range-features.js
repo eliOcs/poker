@@ -38,7 +38,7 @@ const HS_CARD_PREF = new Int32Array(RANGE_NUM_CARDS);
 const HS_GROUP_CARD = new Int32Array(RANGE_NUM_CARDS);
 
 /** @param {number} bits */
-function popcount5(bits) {
+export function popcount5(bits) {
   return (
     (bits & 1) +
     ((bits >> 1) & 1) +

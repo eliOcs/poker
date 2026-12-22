@@ -33,9 +33,10 @@ production model storage and deployment live in
     to the blueprint via piKL regularization (exact heads-up; first-order
     opponent card removal three-way) and injects any observed off-tree river
     bet sizes into the tree.
-  - **Turn search** runs on heads-up turn decisions across texture-stratified
-    river runouts, using compact one-bet river continuation leaves whenever
-    stacks remain behind.
+  - **Turn search** runs on heads-up turn decisions, evaluating non-all-in
+    river continuation leaves with a zero-sum-exact counterfactual value
+    network (`turn-cfv-net.bin`, trained on exact 48-river PBS equilibria) and
+    all-in leaves via texture-stratified river runouts.
   - Preflop, flop, multiway turns, and four-or-more-way rivers answer directly
     from the blueprint.
 

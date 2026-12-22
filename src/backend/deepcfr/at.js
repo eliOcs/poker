@@ -31,6 +31,15 @@ export function atI32(array, index) {
 }
 
 /**
+ * @param {Uint8Array} array
+ * @param {number} index
+ * @returns {number}
+ */
+export function atU8(array, index) {
+  return /** @type {number} */ (array[index]);
+}
+
+/**
  * @param {readonly import("./cards.js").CardId[]} array
  * @param {number} index
  * @returns {import("./cards.js").CardId}

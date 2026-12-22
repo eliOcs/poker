@@ -3,10 +3,7 @@ import assert from "node:assert";
 import { ALL_CARD_IDS, parseCard } from "../../../src/backend/deepcfr/cards.js";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import {
-  NUM_CARDS,
-  RIVER_COMBOS,
   TURN_COMBOS,
-  buildBoardCombos,
   estimateTurnEntryRanges,
 } from "../../../src/backend/deepcfr/river-ranges.js";
 import {
@@ -14,34 +11,10 @@ import {
   computeLegalActions,
 } from "../../../src/backend/deepcfr/state.js";
 import {
-  createMiniRiverState,
-  evalMiniRiverAcrossRunouts,
-} from "../../../src/backend/deepcfr/turn-mini-river.js";
-import {
+  buildTurnCombos,
   refineTurnProbs,
   selectStratifiedRivers,
 } from "../../../src/backend/deepcfr/turn-search.js";
-
-/** @param {readonly [import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId]} board4 */
-function buildTurnComboPairs(board4) {
-  const dead = new Set(board4);
-  /** @type {import("../../../src/backend/deepcfr/cards.js").CardId[]} */
-  const c0 = [];
-  /** @type {import("../../../src/backend/deepcfr/cards.js").CardId[]} */
-  const c1 = [];
-  for (let i = 0; i < ALL_CARD_IDS.length; i += 1) {
-    const a = ALL_CARD_IDS[i];
-    if (a === undefined || dead.has(a)) continue;
-    for (let j = i + 1; j < ALL_CARD_IDS.length; j += 1) {
-      const b = ALL_CARD_IDS[j];
-      if (b === undefined || dead.has(b)) continue;
-      c0.push(a);
-      c1.push(b);
-    }
-  }
-  assert.strictEqual(c0.length, TURN_COMBOS);
-  return { count: /** @type {1128} */ (TURN_COMBOS), c0, c1 };
-}
 
 describe("Node Deep CFR heads-up turn subgame search", () => {
   it("handles multi-raise off-tree flop histories without leaking hidden river cards on wet boards", () => {
@@ -191,7 +164,7 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
       actions,
     }).state;
     const [b0, b1, b2, b3] = shallow.board;
-    const combos = buildTurnComboPairs([b0, b1, b2, b3]);
+    const combos = buildTurnCombos([b0, b1, b2, b3], shallow.hole[2]);
     const [shallowOop, shallowIp] = estimateTurnEntryRanges(
       shallow,
       combos,
@@ -215,85 +188,6 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     assert.ok(
       maxDiff > 1e-4,
       `distilled range net should make turn entry ranges sensitive to stack depth (maxDiff=${maxDiff})`,
-    );
-  });
-
-  it("extracts continuation value above static showdown for a polarized range on non-all-in river leaves", () => {
-    assert.throws(() => createMiniRiverState(1, 0, 0), /remaining stack/);
-    /** @type {readonly [import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId]} */
-    const board4 = [
-      parseCard("As"),
-      parseCard("Kh"),
-      parseCard("9d"),
-      parseCard("4c"),
-    ];
-    const riverCard = parseCard("2s");
-    const tc = buildTurnComboPairs(board4);
-    const pairIdx = new Int32Array(NUM_CARDS * NUM_CARDS).fill(-1);
-    for (let i = 0; i < TURN_COMBOS; i += 1) {
-      const a = tc.c0[i];
-      const b = tc.c1[i];
-      assert.ok(a !== undefined && b !== undefined);
-      pairIdx[a * NUM_CARDS + b] = i;
-    }
-    const combos = buildBoardCombos([...board4, riverCard]);
-    const turnIdx = new Int32Array(RIVER_COMBOS);
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
-      const a = combos.c0[i];
-      const b = combos.c1[i];
-      assert.ok(a !== undefined && b !== undefined);
-      const ti = pairIdx[a * NUM_CARDS + b];
-      assert.ok(ti !== undefined && ti >= 0);
-      turnIdx[i] = ti;
-    }
-    /** @param {string} x @param {string} y */
-    const idxOf = (x, y) => {
-      const [lo, hi] = [parseCard(x), parseCard(y)].sort((u, v) => u - v);
-      assert.ok(lo !== undefined && hi !== undefined);
-      const ti = pairIdx[lo * NUM_CARDS + hi];
-      assert.ok(ti !== undefined && ti >= 0);
-      return ti;
-    };
-
-    const nutsIdx = idxOf("Ad", "Ac");
-    const airIdx = idxOf("7d", "6c");
-    const catcherIdx = idxOf("Ks", "Qd");
-    const rOop = new Float32Array(TURN_COMBOS);
-    const rIp = new Float32Array(TURN_COMBOS);
-    rOop[nutsIdx] = 0.5;
-    rOop[airIdx] = 0.5;
-    rIp[catcherIdx] = 1;
-    /** @type {readonly [Float32Array, Float32Array]} */
-    const reaches = [rOop, rIp];
-    const bundle = {
-      runouts: [{ weight: 1, combos, turnIdx }],
-      comboWeightDenom: new Float32Array(TURN_COMBOS).fill(1),
-    };
-    const mini = createMiniRiverState(1, 0, 2);
-    const outEv = new Float32Array(TURN_COMBOS);
-    for (let t = 1; t <= 30; t += 1) {
-      const a = Math.pow(t, 1.5);
-      const ctx = {
-        mode: /** @type {"dcfr"} */ ("dcfr"),
-        posDisc: a / (a + 1),
-        stratW: t > 5 ? t - 5 : 0,
-      };
-      evalMiniRiverAcrossRunouts(outEv, reaches, mini, bundle, 0, ctx);
-      evalMiniRiverAcrossRunouts(outEv, reaches, mini, bundle, 1, ctx);
-    }
-    evalMiniRiverAcrossRunouts(outEv, reaches, mini, bundle, 0, {
-      mode: "avg",
-    });
-    const nutsEv = outEv[nutsIdx];
-    const airEv = outEv[airIdx];
-    assert.ok(nutsEv !== undefined && airEv !== undefined);
-    assert.ok(
-      nutsEv > 1.25,
-      `polarized nuts should extract river value above static showdown 1.0 (got ${nutsEv})`,
-    );
-    assert.ok(
-      airEv > -0.1,
-      `polarized air should not bleed EV under equilibrium bluffing (got ${airEv})`,
     );
   });
 
