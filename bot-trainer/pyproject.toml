@@ -163,6 +163,7 @@ type = "layers"
 containers = ["deepcfr.pbs"]
 exhaustive = true
 layers = [
+    "preflop_solver",
     "preflop_cfv_net",
     "preflop_oracle",
     "flop_cfv_net | flop_oracle | flop_solver",

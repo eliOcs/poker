@@ -20,9 +20,12 @@ from deepcfr.pbs import (
     generate_preflop_pbs_dataset,
     generate_turn_pbs_dataset,
     load_flop_cfv_bin,
+    load_preflop_cfv_bin,
     load_turn_cfv_bin,
+    preflop_exploitability,
     river_exploitability,
     solve_flop_pbs,
+    solve_preflop_pbs,
     solve_river_pbs,
     solve_turn_pbs,
     train_flop_cfv_models,
@@ -218,6 +221,25 @@ def _cmd_train_preflop_cfv(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_preflop_verify(args: argparse.Namespace) -> None:
+    dev = args.device
+    leaf_net = load_preflop_cfv_bin(args.preflop_net)
+    st = torch.tensor([args.stack_bb], dtype=torch.float32, device=dev)
+    t0 = time.perf_counter()
+    res = solve_preflop_pbs(st, leaf_net, iters=args.iters, device=dev)
+    dt = max(time.perf_counter() - t0, 1e-9)
+    expl = float(preflop_exploitability(res, st, leaf_net)[0]) * 100.0
+    freq = (res.root_strategy[0] * res.m1_root[0][None, :]).sum(dim=1)
+    summary = " ".join(
+        f"{lbl}={float(p) * 100:.1f}%" for lbl, p in zip(res.action_labels[0], freq, strict=True)
+    )
+    print(
+        f"[Preflop PBS] stack={args.stack_bb:g}BB iters={args.iters} device={dev} "
+        f"time={dt * 1000:.1f}ms | expl={expl:.3f} BB/100 | "
+        f"SB_EV={float(res.ev_p1_bb[0]) * 100:+.2f} BB/100 | SB root: {summary}"
+    )
+
+
 def register_pbs_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -319,3 +341,10 @@ def register_pbs_subcommands(
     p_pc.add_argument("--seed", type=non_negative_int, default=42)
     p_pc.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_pc.set_defaults(func=_cmd_train_preflop_cfv)
+
+    p_pv = add_parser("preflop-verify", help="Verify HU Preflop PBS solver and exploitability")
+    p_pv.add_argument("--preflop-net", type=Path, required=True)
+    p_pv.add_argument("--stack-bb", type=positive_float, default=200.0)
+    p_pv.add_argument("--iters", type=positive_int, default=256)
+    p_pv.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_pv.set_defaults(func=_cmd_preflop_verify)

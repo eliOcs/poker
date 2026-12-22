@@ -36,6 +36,13 @@ from .preflop_oracle import (
     sample_preflop_range,
     solve_preflop_end_pbs,
 )
+from .preflop_solver import (
+    PREFLOP_DISJOINT_MATRIX,
+    PreflopSolveResult,
+    build_preflop_tree,
+    preflop_exploitability,
+    solve_preflop_pbs,
+)
 from .river_solver import RiverSolveResult, river_exploitability, solve_river_pbs
 from .river_terminals import (
     RIVER_COMBOS,
@@ -72,6 +79,7 @@ __all__ = [
     "PREFLOP_COMBOS",
     "PREFLOP_COMBO_CLASS",
     "PREFLOP_CTX_DIM",
+    "PREFLOP_DISJOINT_MATRIX",
     "RIVER_COMBOS",
     "TURN_CLUSTERS",
     "TURN_COMBOS",
@@ -85,6 +93,7 @@ __all__ = [
     "PreflopCFVNet",
     "PreflopCFVTrainResult",
     "PreflopEndSolution",
+    "PreflopSolveResult",
     "RiverBoardIndex",
     "RiverNode",
     "RiverSolveResult",
@@ -92,6 +101,7 @@ __all__ = [
     "TurnCFVTrainResult",
     "TurnEndSolution",
     "TurnSolveResult",
+    "build_preflop_tree",
     "build_river_board_index",
     "build_river_tree",
     "encode_preflop_spr_features",
@@ -112,12 +122,14 @@ __all__ = [
     "load_flop_cfv_bin",
     "load_preflop_cfv_bin",
     "load_turn_cfv_bin",
+    "preflop_exploitability",
     "preflop_valid_opp_mass",
     "river_exploitability",
     "sample_preflop_range",
     "solve_flop_end_pbs",
     "solve_flop_pbs",
     "solve_preflop_end_pbs",
+    "solve_preflop_pbs",
     "solve_river_pbs",
     "solve_turn_end_pbs",
     "solve_turn_pbs",
