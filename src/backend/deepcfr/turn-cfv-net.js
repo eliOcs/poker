@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { evaluateHand5to7 } from "./cards.js";
-import { NUM_CARDS, TURN_COMBOS } from "./river-ranges.js";
+import { FLOP_COMBOS, NUM_CARDS, TURN_COMBOS } from "./river-ranges.js";
 import {
   buildStreetHandStrengthMap,
   flushDrawSuit,
@@ -16,7 +16,7 @@ import { atCard, atF32, atI32, atU8 } from "./at.js";
  * @typedef {import("./river-range-features.js").BoardSummary} BoardSummary
  * @typedef {import("./river-terminals.js").TwoReaches} TwoReaches
  * @typedef {readonly [CardId, CardId, CardId, CardId]} FourCardBoard
- * @typedef {{ count: 1128, c0: readonly CardId[], c1: readonly CardId[] }} TurnComboPairs
+ * @typedef {{ count: 1128 | 1176, c0: readonly CardId[], c1: readonly CardId[] }} StreetComboPairs
  * @typedef {{ hiddenDim: number, ctxW: Float32Array, ctxB: Float32Array, rangeW: Float32Array, fc2W: Float32Array, fc2B: Float32Array, fc3W: Float32Array, fc3B: Float32Array, headW: Float32Array, headB: Float32Array, h0: Float32Array, hMid: Float32Array, h1: Float32Array }} TurnCfvNet
  */
 
@@ -32,8 +32,8 @@ const DEFAULT_PATH = fileURLToPath(
 
 const CARD_SUM0 = new Float32Array(NUM_CARDS);
 const CARD_SUM1 = new Float32Array(NUM_CARDS);
-const V_OPP0 = new Float32Array(TURN_COMBOS);
-const V_OPP1 = new Float32Array(TURN_COMBOS);
+const V_OPP0 = new Float32Array(FLOP_COMBOS);
+const V_OPP1 = new Float32Array(FLOP_COMBOS);
 const M_BOTH = new Float32Array(RANGE_IN_DIM);
 const M0 = M_BOTH.subarray(0, TURN_CLUSTERS);
 const M1 = M_BOTH.subarray(TURN_CLUSTERS, RANGE_IN_DIM);
@@ -55,17 +55,17 @@ function readTensor(view, offset, count) {
   return arr;
 }
 
-/** @param {string} filePath @returns {TurnCfvNet} */
-export function loadTurnCfvNet(filePath) {
+/** @param {string} filePath @param {Buffer} [magic] @returns {TurnCfvNet} */
+export function loadTurnCfvNet(filePath, magic = MAGIC) {
   const raw = fs.readFileSync(filePath);
   if (
     raw.byteLength < HEADER_BYTES ||
-    !raw.subarray(0, MAGIC.byteLength).equals(MAGIC)
+    !raw.subarray(0, magic.byteLength).equals(magic)
   ) {
     throw new Error("Invalid turn CFV net header");
   }
   const view = new DataView(raw.buffer, raw.byteOffset, raw.byteLength);
-  const h = view.getUint32(MAGIC.byteLength, true);
+  const h = view.getUint32(magic.byteLength, true);
   if (h < 8 || h > 1024) throw new Error(`Invalid turn CFV hidden_dim: ${h}`);
   const floats =
     h * (TURN_CTX_DIM + 1 + 2 * RANGE_IN_DIM + 2 * (h + 1)) + RANGE_IN_DIM;
@@ -135,7 +135,7 @@ function extractTurnBoardFeatures(board4, bs) {
 }
 
 /** @param {BoardSummary} bs @param {CardId} a @param {CardId} b @param {number} score */
-function comboDrawClass(bs, a, b, score) {
+export function comboDrawClass(bs, a, b, score) {
   const fdSuit = flushDrawSuit(bs.bSuits, a, b);
   const hasSd =
     straightDrawHits(bs.bRmask | (1 << (a >> 2)) | (1 << (b >> 2)), score) >= 1;
@@ -146,7 +146,7 @@ function comboDrawClass(bs, a, b, score) {
   return hasSd || nutFd ? 3 : 2;
 }
 
-/** @param {FourCardBoard} board4 @param {TurnComboPairs} combos */
+/** @param {FourCardBoard} board4 @param {StreetComboPairs} combos */
 export function buildTurnBoardClusters(board4, combos) {
   const vis = /** @type {[CardId, CardId, CardId, CardId]} */ ([...board4]);
   const bs = summarizeBoard(vis);
@@ -171,8 +171,8 @@ export function buildTurnBoardClusters(board4, combos) {
 
 /** @param {Float32Array} boardFeats @param {number} leafSpr @param {TurnCfvNet} [net] */
 export function precomputeLeafCtx(boardFeats, leafSpr, net = DEFAULT_NET) {
-  if (!(leafSpr > 0)) {
-    throw new Error(`Turn CFV leaf requires positive SPR, got ${leafSpr}`);
+  if (!(leafSpr >= 0)) {
+    throw new Error(`Turn CFV leaf requires non-negative SPR, got ${leafSpr}`);
   }
   CTX_VEC.set(boardFeats, 0);
   CTX_VEC[8] = Math.log1p(leafSpr) / 3.5;
@@ -192,12 +192,12 @@ export function precomputeLeafCtx(boardFeats, leafSpr, net = DEFAULT_NET) {
   return out;
 }
 
-/** @param {Float32Array} reach @param {Float32Array} cardSum @param {Float32Array} mass @param {Uint8Array} clusters @param {TurnComboPairs} combos */
+/** @param {Float32Array} reach @param {Float32Array} cardSum @param {Float32Array} mass @param {Uint8Array} clusters @param {StreetComboPairs} combos */
 function accumulateSide(reach, cardSum, mass, clusters, combos) {
   cardSum.fill(0);
   mass.fill(0);
   let tot = 0;
-  for (let i = 0; i < TURN_COMBOS; i += 1) {
+  for (let i = 0; i < combos.count; i += 1) {
     const x = atF32(reach, i);
     if (x === 0) continue;
     tot += x;
@@ -217,12 +217,12 @@ function accumulateSide(reach, cardSum, mass, clusters, combos) {
   return tot;
 }
 
-/** @param {Float32Array} r0 @param {Float32Array} r1 @param {number} tot0 @param {number} tot1 @param {Uint8Array} clusters @param {TurnComboPairs} combos */
+/** @param {Float32Array} r0 @param {Float32Array} r1 @param {number} tot0 @param {number} tot1 @param {Uint8Array} clusters @param {StreetComboPairs} combos */
 function computeBlockerWeights(r0, r1, tot0, tot1, clusters, combos) {
   CW0.fill(0);
   CW1.fill(0);
   let joint = 0;
-  for (let i = 0; i < TURN_COMBOS; i += 1) {
+  for (let i = 0; i < combos.count; i += 1) {
     const a = atCard(combos.c0, i);
     const b = atCard(combos.c1, i);
     const x0 = atF32(r0, i);
@@ -242,7 +242,7 @@ function computeBlockerWeights(r0, r1, tot0, tot1, clusters, combos) {
   return joint;
 }
 
-/** @param {Float32Array} outEv @param {TwoReaches} huReaches @param {0 | 1} player @param {number} cMin @param {Float32Array} ctxProj @param {Uint8Array} clusters @param {TurnComboPairs} combos @param {TurnCfvNet} [net] */
+/** @param {Float32Array} outEv @param {TwoReaches} huReaches @param {0 | 1} player @param {number} cMin @param {Float32Array} ctxProj @param {Uint8Array} clusters @param {StreetComboPairs} combos @param {TurnCfvNet} [net] */
 export function evalTurnCfvLeaf(
   outEv,
   huReaches,
@@ -257,7 +257,7 @@ export function evalTurnCfvLeaf(
   const tot0 = accumulateSide(r0, CARD_SUM0, M0, clusters, combos);
   const tot1 = accumulateSide(r1, CARD_SUM1, M1, clusters, combos);
   if ((player === 0 ? tot1 : tot0) === 0) {
-    outEv.fill(0, 0, TURN_COMBOS);
+    outEv.fill(0, 0, combos.count);
     return;
   }
   const joint = computeBlockerWeights(r0, r1, tot0, tot1, clusters, combos);
@@ -278,7 +278,7 @@ export function evalTurnCfvLeaf(
   const riverPot = 1 + 2 * cMin;
   const vOff = player === 0 ? 0 : TURN_CLUSTERS;
   const vOpp = player === 0 ? V_OPP1 : V_OPP0;
-  for (let i = 0; i < TURN_COMBOS; i += 1) {
+  for (let i = 0; i < combos.count; i += 1) {
     outEv[i] =
       (0.5 + riverPot * (atF32(RAW_OUT, vOff + atU8(clusters, i)) - delta)) *
       atF32(vOpp, i);

@@ -1,6 +1,6 @@
 import {
+  FLOP_COMBOS,
   RIVER_COMBOS,
-  TURN_COMBOS,
   buildRiverCombos,
   estimateRiverEntryRanges,
 } from "./river-ranges.js";
@@ -43,21 +43,21 @@ const MIN_VILLAIN_MASS = 1e-12;
 
 const REACH_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
-  () => new Float32Array(TURN_COMBOS),
+  () => new Float32Array(FLOP_COMBOS),
 );
 const EV_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
-  () => new Float32Array(TURN_COMBOS),
+  () => new Float32Array(FLOP_COMBOS),
 );
 const STRAT_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
-  () => new Float32Array(MAX_NODE_ACTIONS * TURN_COMBOS),
+  () => new Float32Array(MAX_NODE_ACTIONS * FLOP_COMBOS),
 );
 const CHILD_EV_BUFS = Array.from({ length: MAX_CFR_DEPTH }, () =>
-  Array.from({ length: MAX_NODE_ACTIONS }, () => new Float32Array(TURN_COMBOS)),
+  Array.from({ length: MAX_NODE_ACTIONS }, () => new Float32Array(FLOP_COMBOS)),
 );
-const REGRET_SUM = new Float32Array(TURN_COMBOS);
-const ROOT_EV = new Float32Array(TURN_COMBOS);
+const REGRET_SUM = new Float32Array(FLOP_COMBOS);
+const ROOT_EV = new Float32Array(FLOP_COMBOS);
 /** @type {ComboCount} */
 let activeCombos = RIVER_COMBOS;
 

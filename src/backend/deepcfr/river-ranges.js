@@ -33,6 +33,7 @@ import { at } from "./at.js";
 export const NUM_CARDS = 52;
 export const RIVER_COMBOS = 1081;
 export const TURN_COMBOS = 1128;
+export const FLOP_COMBOS = 1176;
 
 /** @type {Record<SeatIndex, number>} */
 const OPEN_RAISE_THRESHOLDS = {
@@ -522,7 +523,9 @@ function estimateEntryRanges(state, entry, seats) {
   const { ranges, rangeBySeat } = createSeatRanges(seats, combos.count);
 
   replayPreflopRanges(state, combos, rangeBySeat);
-  replayPostflopStreet(state, combos, rangeBySeat, 1);
+  if (entry.street >= 2) {
+    replayPostflopStreet(state, combos, rangeBySeat, 1);
+  }
   if (entry.street === 3) {
     replayPostflopStreet(state, combos, rangeBySeat, 2);
   }
@@ -547,6 +550,13 @@ export function estimateRiverEntryRanges(state, combos, seats) {
 export function estimateTurnEntryRanges(state, combos, seats) {
   return /** @type {[Float32Array, Float32Array]} */ (
     estimateEntryRanges(state, { street: 2, combos }, seats)
+  );
+}
+
+/** @param {NLHEState} state @param {{ count: 1176, c0: readonly CardId[], c1: readonly CardId[] }} combos @param {readonly [SeatIndex, SeatIndex]} seats @returns {[Float32Array, Float32Array]} */
+export function estimateFlopEntryRanges(state, combos, seats) {
+  return /** @type {[Float32Array, Float32Array]} */ (
+    estimateEntryRanges(state, { street: 1, combos }, seats)
   );
 }
 

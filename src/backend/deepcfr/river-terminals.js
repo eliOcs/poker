@@ -1,4 +1,4 @@
-import { NUM_CARDS, RIVER_COMBOS, TURN_COMBOS } from "./river-ranges.js";
+import { FLOP_COMBOS, NUM_CARDS, RIVER_COMBOS } from "./river-ranges.js";
 import { atCard, atF32, atI32 } from "./at.js";
 
 /**
@@ -23,10 +23,10 @@ function createOppBuffers() {
     cardAll: new Float32Array(NUM_CARDS),
     cardPref: new Float32Array(NUM_CARDS),
     cardGrp: new Float32Array(NUM_CARDS),
-    valid: new Float32Array(TURN_COMBOS),
-    win: new Float32Array(TURN_COMBOS),
-    tie: new Float32Array(TURN_COMBOS),
-    lose: new Float32Array(TURN_COMBOS),
+    valid: new Float32Array(FLOP_COMBOS),
+    win: new Float32Array(FLOP_COMBOS),
+    tie: new Float32Array(FLOP_COMBOS),
+    lose: new Float32Array(FLOP_COMBOS),
   };
 }
 

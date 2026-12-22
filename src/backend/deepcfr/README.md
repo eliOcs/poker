@@ -37,7 +37,10 @@ production model storage and deployment live in
     river continuation leaves with a zero-sum-exact counterfactual value
     network (`turn-cfv-net.bin`, trained on exact 48-river PBS equilibria) and
     all-in leaves via texture-stratified river runouts.
-  - Preflop, flop, multiway turns, and four-or-more-way rivers answer directly
+  - **Flop search** runs on heads-up flop decisions, evaluating turn+river
+    continuation and all-in leaves with a zero-sum-exact counterfactual value
+    network (`flop-cfv-net.bin`, trained on 49-turn PBS equilibria).
+  - Preflop, multiway flops/turns, and four-or-more-way rivers answer directly
     from the blueprint.
 
 ## Running locally

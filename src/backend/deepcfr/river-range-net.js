@@ -32,9 +32,9 @@ import { at } from "./at.js";
  * @typedef {LegalAction["actionId"]} ActionId
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
- * @typedef {1081 | 1128} ComboCount
+ * @typedef {1081 | 1128 | 1176} ComboCount
  * @typedef {{ count: number, c0: readonly CardId[], c1: readonly CardId[] }} ComboPairs
- * @typedef {{ street: 2, combos: { count: 1128, c0: readonly CardId[], c1: readonly CardId[] } } | { street: 3, combos: { count: 1081, c0: readonly CardId[], c1: readonly CardId[] } }} StreetEntryCombos
+ * @typedef {{ street: 1, combos: { count: 1176, c0: readonly CardId[], c1: readonly CardId[] } } | { street: 2, combos: { count: 1128, c0: readonly CardId[], c1: readonly CardId[] } } | { street: 3, combos: { count: 1081, c0: readonly CardId[], c1: readonly CardId[] } }} StreetEntryCombos
  * @typedef {object} RiverRangeNet
  * @property {Float32Array} ctxW1
  * @property {Float32Array} ctxB1
@@ -465,7 +465,7 @@ export function createSeatRanges(seats, n) {
  * @param {NLHEState} state
  * @param {ComboPairs} combos
  * @param {Map<SeatIndex, Float32Array>} rangeBySeat
- * @param {2 | 3} stopAtStreet
+ * @param {1 | 2 | 3} stopAtStreet
  * @param {RiverRangeNet} rnet
  */
 function replayDistilledRanges(state, combos, rangeBySeat, stopAtStreet, rnet) {

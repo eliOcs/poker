@@ -76,7 +76,7 @@ describe("Node Turn-End CFV neural leaf evaluator", () => {
     badLoad(makeBin("t.bin", 8, 20), /size/);
     const nFloats = 8 * (12 + 1 + 256 + 18) + 128;
     badLoad(makeBin("w.bin", 8, 12 + nFloats * 4, 2000), /out of range/);
-    assert.throws(() => precomputeLeafCtx(new Float32Array(8), 0), /SPR/);
+    assert.throws(() => precomputeLeafCtx(new Float32Array(8), -1), /SPR/);
   });
 
   it("maps concrete turn hands and board textures to exact 64-cluster IDs", () => {
