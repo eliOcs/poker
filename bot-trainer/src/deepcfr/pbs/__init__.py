@@ -9,6 +9,13 @@ from .river_terminals import (
     eval_showdown_cfv,
 )
 from .river_tree import RiverNode, RiverTree, build_river_tree
+from .turn_cfv_net import (
+    CompactTurnCFVNet,
+    TurnCFVTrainResult,
+    export_turn_cfv_bin,
+    load_turn_cfv_bin,
+    train_turn_cfv_models,
+)
 from .turn_features import (
     TURN_CLUSTERS,
     TURN_COMBOS,
@@ -24,20 +31,25 @@ __all__ = [
     "TURN_CLUSTERS",
     "TURN_COMBOS",
     "TURN_CTX_DIM",
+    "CompactTurnCFVNet",
     "RiverBoardIndex",
     "RiverNode",
     "RiverSolveResult",
     "RiverTree",
+    "TurnCFVTrainResult",
     "TurnEndSolution",
     "build_river_board_index",
     "build_river_tree",
     "encode_spr_features",
     "eval_fold_cfv",
     "eval_showdown_cfv",
+    "export_turn_cfv_bin",
     "extract_turn_board_features",
     "generate_turn_pbs_dataset",
+    "load_turn_cfv_bin",
     "river_exploitability",
     "solve_river_pbs",
     "solve_turn_end_pbs",
+    "train_turn_cfv_models",
     "turn_valid_opp_mass",
 ]
