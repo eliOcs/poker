@@ -1,5 +1,12 @@
 """Public Belief State (PBS) depth-limited solvers and counterfactual value networks."""
 
+from .continuous_sizing import (
+    ContinuousBetResult,
+    ContinuousSizingSolveResult,
+    eval_continuous_bet_objective,
+    optimize_continuous_bet_size,
+    solve_with_continuous_sizing,
+)
 from .flop_cfv_net import (
     FlopCFVTrainResult,
     FullFlopCFVNet,
@@ -87,6 +94,8 @@ __all__ = [
     "TURN_COMBOS",
     "TURN_CTX_DIM",
     "CompactTurnCFVNet",
+    "ContinuousBetResult",
+    "ContinuousSizingSolveResult",
     "FlopCFVTrainResult",
     "FlopEndSolution",
     "FlopSolveResult",
@@ -112,6 +121,7 @@ __all__ = [
     "collect_on_policy_pbs",
     "encode_preflop_spr_features",
     "encode_spr_features",
+    "eval_continuous_bet_objective",
     "eval_fold_cfv",
     "eval_showdown_cfv",
     "expand_class_range",
@@ -129,6 +139,7 @@ __all__ = [
     "load_preflop_cfv_bin",
     "load_turn_cfv_bin",
     "merge_npz_datasets",
+    "optimize_continuous_bet_size",
     "preflop_exploitability",
     "preflop_valid_opp_mass",
     "river_exploitability",
@@ -141,6 +152,7 @@ __all__ = [
     "solve_river_pbs",
     "solve_turn_end_pbs",
     "solve_turn_pbs",
+    "solve_with_continuous_sizing",
     "train_flop_cfv_models",
     "train_preflop_cfv_model",
     "train_turn_cfv_models",

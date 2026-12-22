@@ -31,6 +31,7 @@ from deepcfr.pbs import (
     solve_preflop_pbs,
     solve_river_pbs,
     solve_turn_pbs,
+    solve_with_continuous_sizing,
     train_flop_cfv_models,
     train_preflop_cfv_model,
     train_turn_cfv_models,
@@ -284,6 +285,30 @@ def _cmd_rebel_train(args: argparse.Namespace) -> None:
         )
 
 
+def _cmd_continuous_sizing_verify(args: argparse.Namespace) -> None:
+    dev = args.device
+    is_flop = args.street == "flop"
+    net = (load_flop_cfv_bin if is_flop else load_turn_cfv_bin)(args.net).to(dev).eval()
+    rng = np.random.default_rng(args.seed)
+    n_cards, n_combos = (3, FLOP_COMBOS) if is_flop else (4, TURN_COMBOS)
+    sizes, gains = [], []
+    for _ in range(args.samples):
+        brd = np.sort(rng.choice(52, n_cards, replace=False)).astype(np.int32)
+        spr = float(np.exp(rng.uniform(np.log(1.0), np.log(12.0))))
+        r0 = torch.from_numpy(rng.dirichlet(np.ones(n_combos)).astype(np.float32))
+        r1 = torch.from_numpy(rng.dirichlet(np.ones(n_combos)).astype(np.float32))
+        sol = solve_with_continuous_sizing(
+            brd, spr, r0, r1, net, iters=args.iters, opt_steps=args.opt_steps, device=dev
+        )
+        sizes.append(sol.optimal_bet_frac)
+        gains.append(sol.ev_gain_pot)
+    print(
+        f"[Continuous Sizing {args.street}] samples={args.samples} device={dev} | "
+        f"b* range=[{min(sizes):.2f}x, {max(sizes):.2f}x] mean={float(np.mean(sizes)):.2f}x | "
+        f"p0 EV gain mean={float(np.mean(gains)) * 100:+.3f}% max={max(gains) * 100:+.3f}% pot"
+    )
+
+
 def register_pbs_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -423,3 +448,15 @@ def register_pbs_subcommands(
     p_rb.add_argument("--seed", type=non_negative_int, default=42)
     p_rb.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_rb.set_defaults(func=_cmd_rebel_train)
+
+    p_cs = add_parser(
+        "continuous-sizing-verify", help="Verify autograd continuous bet-size optimization"
+    )
+    p_cs.add_argument("--net", type=Path, required=True)
+    p_cs.add_argument("--street", choices=("flop", "turn"), default="turn")
+    p_cs.add_argument("--samples", type=positive_int, default=8)
+    p_cs.add_argument("--iters", type=positive_int, default=64)
+    p_cs.add_argument("--opt-steps", type=positive_int, default=20)
+    p_cs.add_argument("--seed", type=non_negative_int, default=42)
+    p_cs.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_cs.set_defaults(func=_cmd_continuous_sizing_verify)

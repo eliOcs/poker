@@ -168,7 +168,7 @@ layers = [
     "preflop_solver",
     "preflop_cfv_net",
     "preflop_oracle",
-    "flop_cfv_net | flop_oracle | flop_solver",
+    "continuous_sizing | flop_cfv_net | flop_oracle | flop_solver",
     "turn_solver | flop_features",
     "turn_cfv_net | turn_oracle",
     "river_solver | turn_features",
