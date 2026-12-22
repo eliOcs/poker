@@ -302,6 +302,16 @@ export function call(game, { seat }) {
 }
 
 /**
+ * @param {Game} game
+ * @param {import('./seat.js').OccupiedSeat} seat
+ */
+function assertMayRaise(game, seat) {
+  if (!Betting.mayRaise(game, seat)) {
+    throw new Error("cannot raise again before a full raise");
+  }
+}
+
+/**
  * Player raises the bet
  * @param {Game} game
  * @param {{ seat: SeatIndex, amount: Cents }} options
@@ -309,6 +319,7 @@ export function call(game, { seat }) {
 export function raise(game, { seat, amount }) {
   const seatObj = getActingSeat(game, seat);
 
+  assertMayRaise(game, seatObj);
   const minRaise = Betting.getMinRaise(game);
   if (amount < minRaise) {
     throw new Error(`raise must be at least ${minRaise}`);
@@ -511,6 +522,7 @@ export function allIn(game, { seat }) {
 
   const allInAmount = seatObj.stack;
   const newBet = seatObj.bet + allInAmount;
+  if (newBet > game.hand.currentBet) assertMayRaise(game, seatObj);
 
   seatObj.stack = 0;
   seatObj.bet = newBet;

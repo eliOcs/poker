@@ -141,6 +141,20 @@ export function getMinRaise(game) {
 }
 
 /**
+ * Whether a seat facing a bet may raise it. Once a player has acted, only a
+ * full raise since then lets them raise again: one bet, or several short
+ * all-ins that add up to it.
+ * @param {Game} game
+ * @param {import('./seat.js').OccupiedSeat} seat
+ * @returns {boolean}
+ */
+export function mayRaise(game, seat) {
+  const { currentBet } = game.hand;
+  const fullRaise = getMinRaise(game) - currentBet;
+  return seat.lastAction === undefined || currentBet - seat.bet >= fullRaise;
+}
+
+/**
  * @param {Game} game
  * @param {SeatIndex | undefined} seatIndex - undefined when nobody is to act
  */

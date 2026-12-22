@@ -563,25 +563,18 @@ function addBasicActions(actions, toCall, playerStack) {
 }
 
 /**
- * Adds bet/raise/all-in actions if opponents can respond
+ * Adds bet/raise/all-in actions if the player may put in more than a call
  * @param {PlayerAction[]} actions
  * @param {import('./seat.js').OccupiedSeat} seat
  * @param {Game} game
  * @param {Cents} toCall
- * @param {boolean} opponentsCanRespond
+ * @param {boolean} mayWager
  */
-function addAggressiveActions(
-  actions,
-  seat,
-  game,
-  toCall,
-  opponentsCanRespond,
-) {
+function addAggressiveActions(actions, seat, game, toCall, mayWager) {
   const { currentBet } = game.hand;
   const { bet: playerBet, stack: playerStack } = seat;
 
-  // Only allow bet if opponents can respond
-  if (currentBet === 0 && playerStack > 0 && opponentsCanRespond) {
+  if (currentBet === 0 && playerStack > 0 && mayWager) {
     const minBet = Betting.getMinBet(game);
     actions.push({
       action: "bet",
@@ -591,15 +584,14 @@ function addAggressiveActions(
     });
   }
 
-  // Only allow raise if opponents can respond
-  if (currentBet > 0 && playerStack > toCall && opponentsCanRespond) {
+  if (currentBet > 0 && playerStack > toCall && mayWager) {
     addRaiseAction(actions, seat, game);
   }
 
-  // Only allow all-in if it would be meaningful (opponents can respond OR it's a call)
+  // Only allow all-in if it would be meaningful (a wager OR a call)
   if (playerStack > 0) {
     const wouldBeRaise = playerBet + playerStack > currentBet;
-    if (!wouldBeRaise || opponentsCanRespond) {
+    if (!wouldBeRaise || mayWager) {
       actions.push({ action: "allIn", amount: playerStack });
     }
   }
@@ -616,10 +608,11 @@ function getBettingActions(seat, game, seatIndex) {
   /** @type {PlayerAction[]} */
   const actions = [];
   const toCall = game.hand.currentBet - seat.bet;
-  const opponentsCanRespond = canAnyOpponentRespond(game, seatIndex);
+  const mayWager =
+    canAnyOpponentRespond(game, seatIndex) && Betting.mayRaise(game, seat);
 
   addBasicActions(actions, toCall, seat.stack);
-  addAggressiveActions(actions, seat, game, toCall, opponentsCanRespond);
+  addAggressiveActions(actions, seat, game, toCall, mayWager);
 
   return actions;
 }

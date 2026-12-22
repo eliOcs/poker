@@ -64,6 +64,11 @@ defines the rule: the server rejects any amount it would change, and the
 client and the bots snap to it, so no side can produce an amount the other
 refuses.
 
+An all-in for less than a full raise raises the bet to call, but does not
+reopen the betting: players who have already acted may only call it or fold,
+until the bet has grown by a full raise since they acted. This is the usual
+card room rule.
+
 A tournament player who sits out still posts blinds, as on online sites, and
 is dealt into the hands they post in. They stay in such a hand until they
 fold: the server checks for them when that is free and folds otherwise. So an

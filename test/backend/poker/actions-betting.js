@@ -437,6 +437,64 @@ describe("betting actions", () => {
       );
     });
 
+    it("lets a player who has acted only call or fold after a short all-in", () => {
+      for (const seat of [0, 2]) game.seats[seat].stack = 5000;
+      game.seats[4].stack = 600;
+      Actions.bet(game, { seat: 2, amount: 400 });
+      Actions.allIn(game, { seat: 4 });
+      openTurn(game);
+      assert.equal(raiseOffered(game, 0)?.min, 1000, "has not acted yet");
+      Actions.call(game, { seat: 0 });
+      openTurn(game);
+
+      assert.deepEqual(
+        seatView(game, 2)
+          .actions.map(({ action }) => action)
+          .filter((action) => !["chat", "emote"].includes(action)),
+        ["call", "fold"],
+      );
+      assert.throws(
+        () => Actions.raise(game, { seat: 2, amount: 1000 }),
+        /cannot raise again/,
+      );
+      assert.throws(
+        () => Actions.allIn(game, { seat: 2 }),
+        /cannot raise again/,
+      );
+      assert.equal(seatView(game, 2).stack, 4600);
+    });
+
+    it("lets a player who has acted go all-in to call a short all-in", () => {
+      game.seats[0].stack = 5000;
+      game.seats[2].stack = 500;
+      game.seats[4].stack = 600;
+      Actions.bet(game, { seat: 2, amount: 400 });
+      Actions.allIn(game, { seat: 4 });
+      Actions.call(game, { seat: 0 });
+      openTurn(game);
+
+      Actions.allIn(game, { seat: 2 });
+
+      assert.equal(seatView(game, 2).bet, 500);
+    });
+
+    it("reopens the betting once short all-ins add up to a full raise", () => {
+      game.seats[3] = {
+        ...game.seats[4],
+        player: { id: "fourth", name: "Fourth" },
+        stack: 600,
+      };
+      game.seats[4].stack = 800;
+      for (const seat of [0, 2]) game.seats[seat].stack = 5000;
+      Actions.bet(game, { seat: 2, amount: 400 });
+      Actions.allIn(game, { seat: 3 });
+      Actions.allIn(game, { seat: 4 });
+      Actions.call(game, { seat: 0 });
+      openTurn(game);
+
+      assert.equal(raiseOffered(game, 2)?.min, 1200);
+    });
+
     it("should end the round once everyone has acted and matched the bet", () => {
       Actions.check(game, { seat: 2 });
       Actions.bet(game, { seat: 4, amount: 100 });

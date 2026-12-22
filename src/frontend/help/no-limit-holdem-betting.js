@@ -229,9 +229,11 @@ export function renderNoLimitHoldemBetting() {
       full raise: $4 more, to $12.
     </p>
     <p>
-      In most card rooms, players who had already acted may then only call or
-      fold, because a short all-in doesn't give them another chance to raise.
-      Pluton Poker's tables do let them raise.
+      A short all-in doesn't give anyone a second chance to raise. The player
+      who raised to $6, and anyone who called, may only call the extra $2 or
+      fold. Players who have not acted yet can still raise. If more short
+      all-ins follow, a player may raise again once the bet has grown by a full
+      raise since they acted.
     </p>
 
     <h2>No limit, pot limit and fixed limit</h2>

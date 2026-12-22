@@ -188,6 +188,8 @@ export function toBotAction(game, seatIndex, choice) {
     if (!owes) return { action: "check" };
     return { action: choice.type };
   }
+  // The engine counts one big blind more as a raise that lets it raise again.
+  if (owes && !Betting.mayRaise(game, seat)) return { action: "call" };
   const allInTo = seat.bet + seat.stack;
   const minimum =
     game.hand.currentBet === 0
