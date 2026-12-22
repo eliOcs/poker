@@ -163,6 +163,7 @@ type = "layers"
 containers = ["deepcfr.pbs"]
 exhaustive = true
 layers = [
+    "river_solver",
     "river_terminals | river_tree",
 ]
 

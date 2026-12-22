@@ -15,7 +15,19 @@ from deepcfr.pbs import (
     build_river_tree,
     eval_fold_cfv,
     eval_showdown_cfv,
+    river_exploitability,
+    solve_river_pbs,
 )
+
+
+def _combo_index_for(board5: np.ndarray, c_a: int, c_b: int) -> int:
+    live = np.flatnonzero(~np.isin(np.arange(52), board5))
+    lo, hi = (c_a, c_b) if c_a < c_b else (c_b, c_a)
+    i, j = int(np.searchsorted(live, lo)), int(np.searchsorted(live, hi))
+    pi, pj = np.triu_indices(47, k=1)
+    hits = np.flatnonzero((pi == i) & (pj == j))
+    assert len(hits) == 1
+    return int(hits[0])
 
 
 def test_exact_card_removal_fold_and_showdown_parity() -> None:
@@ -98,7 +110,68 @@ def test_river_tree_spr_masking_and_validation() -> None:
             fn()
 
 
+def test_river_pbs_convergence_homogeneity_and_clairvoyance() -> None:
+    rng = np.random.default_rng(99)
+    boards = np.stack([rng.choice(52, 5, replace=False) for _ in range(3)], axis=0).astype(np.int32)
+    spr = torch.tensor([0.2, 1.2, 6.0], dtype=torch.float32)
+    r0 = torch.from_numpy(rng.dirichlet(np.ones(RIVER_COMBOS), size=3).astype(np.float32))
+    r1 = torch.from_numpy(rng.dirichlet(np.ones(RIVER_COMBOS), size=3).astype(np.float32))
+
+    idx = build_river_board_index(boards)
+    res16 = solve_river_pbs(boards, spr, r0, r1, iters=16, board_index=idx)
+    res128 = solve_river_pbs(boards, spr, r0, r1, iters=128, board_index=idx)
+    zs = (r0 * res128.cfv_p0).sum(dim=1) + (r1 * res128.cfv_p1).sum(dim=1)
+    assert torch.allclose(zs, torch.zeros(3), atol=1e-5)
+
+    expl16 = river_exploitability(res16, r0, r1)
+    expl128 = river_exploitability(res128, r0, r1)
+    assert bool((expl128 < 0.005).all().item()) and float(expl128.mean()) < float(expl16.mean())
+
+    scaled = solve_river_pbs(boards, spr, r0, 4.0 * r1, iters=128, board_index=idx)
+    assert torch.allclose(scaled.cfv_p0, 4.0 * res128.cfv_p0, atol=1e-6)
+    assert torch.allclose(scaled.cfv_p1, res128.cfv_p1, atol=1e-6)
+    assert torch.allclose(scaled.root_strategy, res128.root_strategy, atol=1e-6)
+    tiny_scale = 2.0**-24  # ~6e-8 -> joint valid_mass ~3.5e-15 (well below 1e-12)
+    tiny = solve_river_pbs(
+        boards, spr, tiny_scale * r0, tiny_scale * r1, iters=128, board_index=idx
+    )
+    tiny_expl = river_exploitability(tiny, tiny_scale * r0, tiny_scale * r1)
+    assert torch.allclose(tiny_expl, expl128, atol=1e-6)
+
+    # Clairvoyance game at SPR=1.0 (pot jam): nuts jams 100%, air bluffs 50%, catcher calls 50%.
+    board = np.array([parse_card(c) for c in ("2c", "7d", "Jc", "4s", "8h")], dtype=np.int32)
+    nuts = _combo_index_for(board, parse_card("Th"), parse_card("9h"))
+    air = _combo_index_for(board, parse_card("3d"), parse_card("5s"))
+    catcher = _combo_index_for(board, parse_card("Ac"), parse_card("Js"))
+    p0 = torch.zeros((1, RIVER_COMBOS), dtype=torch.float32)
+    p0[0, nuts] = 0.5
+    p0[0, air] = 0.5
+    p1 = torch.zeros((1, RIVER_COMBOS), dtype=torch.float32)
+    p1[0, catcher] = 1.0
+    cv = solve_river_pbs(
+        board[None], torch.tensor([1.0]), p0, p1, iters=200, bet_fractions=(), raise_fractions=()
+    )
+    assert float(river_exploitability(cv, p0, p1)[0]) < 0.002
+    assert float(cv.root_strategy[0, 1, nuts]) > 0.98
+    assert 0.45 < float(cv.root_strategy[0, 1, air]) < 0.55
+    assert abs(float(cv.cfv_p0[0, nuts]) - 1.0) < 0.02
+    assert abs(float(cv.cfv_p0[0, air]) - (-0.5)) < 0.02
+    ip_vs_jam = cv.tree.nodes[0].children[1]
+    catcher_sorted = int(cv.index.orig_to_sorted[0, catcher])
+    assert 0.45 < float(cv.avg_strategies[ip_vs_jam][0, 1, catcher_sorted]) < 0.55
+
+    for msg, fn in (
+        ("iters", lambda: solve_river_pbs(board[None], torch.tensor([1.0]), p0, p1, iters=0)),
+        (
+            "reach",
+            lambda: solve_river_pbs(board[None], torch.tensor([1.0]), torch.ones((1, 10)), p1),
+        ),
+    ):
+        with pytest.raises(ValueError, match=msg):
+            fn()
+
+
 def test_river_verify_cli(capsys: pytest.CaptureFixture[str]) -> None:
-    cli_main(["river-verify", "--batch", "2", "--seed", "7", "--device", "cpu"])
+    cli_main(["river-verify", "--batch", "2", "--iters", "32", "--seed", "7", "--device", "cpu"])
     out = capsys.readouterr().out
-    assert "[River PBS] batch=2" in out and "decisions=24" in out
+    assert "[River PBS] batch=2 iters=32" in out and "expl mean=" in out
