@@ -23,13 +23,16 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  * @typedef {import('./learn-chapter.js').RankingsEntry} RankingsEntry
  * @typedef {import('./learn-chapter.js').TableActionName} TableActionName
  *
+ * @typedef {Focus | { target: "action", action: TableActionName }} StepFocus
+ *   What the coach points at: in an act step, the action it asks for
+ *
  * @typedef {object} StepView
  * @property {string} chapter
  * @property {number} index
  * @property {number} count
  * @property {"say" | "rankings" | "act" | "winner" | "nextToAct" | "minRaise" | "bestHand"} kind
  * @property {string} line
- * @property {Focus} [focus]
+ * @property {StepFocus} [focus]
  * @property {Cents} [amount] - The bet or raise the coach names, to the chip
  * @property {Cents[]} [choices] - The amounts to pick the smallest raise from
  * @property {PlayerView[]} lead - The table as each bot is about to act, since the step before
@@ -85,7 +88,8 @@ function findStep(chapter, index) {
  */
 export function getStepView(chapter, index) {
   const step = findStep(chapter, index);
-  const { kind, line, focus } = step.entry;
+  const { kind, line } = step.entry;
+  const focus = findFocus(step.entry);
   return {
     chapter: chapter.slug,
     index,
@@ -97,6 +101,16 @@ export function getStepView(chapter, index) {
     lead: step.lead,
     view: step.view,
   };
+}
+
+/**
+ * @param {ChapterStep["entry"]} entry
+ * @returns {StepFocus | undefined}
+ */
+function findFocus(entry) {
+  return entry.kind === "act"
+    ? { target: "action", action: entry.expect }
+    : entry.focus;
 }
 
 /**

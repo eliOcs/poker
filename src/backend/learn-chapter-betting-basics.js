@@ -46,7 +46,6 @@ export const BETTING_BASICS = {
         {
           kind: "act",
           line: "Before the flop, the player to the big blind's left acts first: you. A 7 and a 2 of different suits is the weakest start in poker, so **fold**. It costs nothing, as you have no chips in yet.",
-          focus: { target: "action", action: "fold" },
           expect: "fold",
           wrong: {
             call: "Calling costs 1 BB with the weakest hand there is. Fold it.",
@@ -102,7 +101,6 @@ export const BETTING_BASICS = {
         {
           kind: "act",
           line: "Right, Ada. Then I raised to 3 BB, and everyone else folded. To stay in, you must put in 2 BB more. Your 10 and 9 of hearts are worth it: **call**.",
-          focus: { target: "action", action: "call" },
           expect: "call",
           wrong: {
             fold: "Your 10 and 9 of hearts are worth 2 BB more. Tap Call.",
@@ -114,7 +112,6 @@ export const BETTING_BASICS = {
         {
           kind: "act",
           line: "After the flop, the first player still in to the button's left acts first. Chip has the button and Dot folded, so that's you. **Check**.",
-          focus: { target: "action", action: "check" },
           expect: "check",
           wrong: {
             fold: "Folding throws your cards away when staying in costs nothing. Tap Check.",
@@ -126,7 +123,6 @@ export const BETTING_BASICS = {
         {
           kind: "act",
           line: "I bet 3 BB. I act after you every round now, so I see what you do before I decide: that's **position**. You have a pair of 9s and four hearts: call.",
-          focus: { target: "action", action: "call" },
           expect: "call",
           wrong: {
             fold: "A pair and four hearts are worth 3 BB. Tap Call.",
@@ -173,7 +169,6 @@ export const BETTING_BASICS = {
         {
           kind: "act",
           line: "I called 1 BB, and Chip and Dot folded. An ace and a king make a strong start, so **raise**: tap 2.5 BB, then Raise.",
-          focus: { target: "action", action: "raise" },
           expect: "raise",
           amount: bigBlinds(2.5),
           wrong: {
@@ -197,7 +192,6 @@ export const BETTING_BASICS = {
         {
           kind: "act",
           line: "Right, Bit. We both checked, and you saw that before deciding: that's position. Your king makes a pair with the best kicker, so **bet** half the pot: tap 1/2, then Bet.",
-          focus: { target: "action", action: "bet" },
           expect: "bet",
           amount: bigBlinds(4),
           wrong: {

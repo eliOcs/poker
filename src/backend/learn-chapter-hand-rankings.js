@@ -28,7 +28,6 @@ export const HAND_RANKINGS = {
         {
           kind: "act",
           line: "Just the two of us this time. I called your big blind: check to see the flop.",
-          focus: { target: "action", action: "check" },
           expect: "check",
           wrong: {
             fold: "Folding throws your cards away when staying in costs nothing. Tap Check.",

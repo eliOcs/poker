@@ -43,7 +43,6 @@ export const NO_LIMIT_BETTING = {
         {
           kind: "act",
           line: "I called 1 BB, and Dot folded the small blind. Nobody raised your big blind, so **check** to see the flop for free.",
-          focus: { target: "action", action: "check" },
           expect: "check",
           wrong: {
             raise:
@@ -55,7 +54,6 @@ export const NO_LIMIT_BETTING = {
         {
           kind: "act",
           line: "The 8 and the 7 give you **two pair**. The smallest bet you could make is 1 BB, the big blind, but **check**: I'm likely to bet, and then you can raise me.",
-          focus: { target: "action", action: "check" },
           expect: "check",
           wrong: {
             bet: "Betting works too, but this time check and let me bet first.",
@@ -74,7 +72,6 @@ export const NO_LIMIT_BETTING = {
         {
           kind: "act",
           line: "Right, 6 BB: my 3 BB, and 3 more. Two pair is worth a raise, so make the smallest one: tap Min, then Raise.",
-          focus: { target: "action", action: "raise" },
           expect: "raise",
           amount: bigBlinds(6),
           wrong: {
@@ -123,7 +120,6 @@ export const NO_LIMIT_BETTING = {
         {
           kind: "act",
           line: "I raised to 2.5 BB. Ace-queen is strong, and any raise would commit most of your chips anyway, so put them all in: tap Max, then **All-In**.",
-          focus: { target: "action", action: "allIn" },
           expect: "allIn",
           wrong: {
             fold: "Ace-queen is too strong to fold with 15 BB. Go all-in: tap Max, then All-In.",
@@ -174,7 +170,6 @@ export const NO_LIMIT_BETTING = {
         {
           kind: "act",
           line: "Ada went all-in for 8 BB, and I called. With 1 BB in already, king-jack suited is worth the 7 BB more: **call**.",
-          focus: { target: "action", action: "call" },
           expect: "call",
           wrong: {
             fold: "With 1 BB in already and a big pot, king-jack suited is worth a call. Call.",
@@ -186,7 +181,6 @@ export const NO_LIMIT_BETTING = {
         {
           kind: "act",
           line: "A king on the flop gives you a pair. Ada has no chips left to bet, so only you and I can still act. **Check** to me.",
-          focus: { target: "action", action: "check" },
           expect: "check",
           wrong: {
             bet: "Betting works too, but check this time and see what I do.",
@@ -203,7 +197,6 @@ export const NO_LIMIT_BETTING = {
         {
           kind: "act",
           line: "I bet 10 BB, which Ada has no chips left to match. Your kings are worth a **call**.",
-          focus: { target: "action", action: "call" },
           expect: "call",
           wrong: {
             fold: "Your pair of kings is worth a call. Call the 10 BB.",

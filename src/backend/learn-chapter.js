@@ -27,7 +27,7 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  * @typedef {"check" | "call" | "fold" | "bet" | "raise" | "allIn"} TableActionName
  * @typedef {{ action: "check" | "call" | "fold" | "allIn" } | { action: "bet" | "raise", amount: BigBlinds }} ScriptAction
  *
- * @typedef {{ target: "ownCards" | "board" | "pot" | "bets" | "handRank" } | { target: "seat", seat: SeatIndex } | { target: "action", action: TableActionName }} Focus
+ * @typedef {{ target: "ownCards" | "board" | "pot" | "bets" | "handRank" } | { target: "seat", seat: SeatIndex }} Focus
  *   What the coach points at while saying its line
  *
  * @typedef {{ kind: "say", line: string, focus?: Focus, pot?: number }} SayEntry
@@ -36,7 +36,7 @@ import { bigBlindsToCents } from "../shared/big-blinds.js";
  * @typedef {{ kind: "rankings", line: string, focus?: Focus }} RankingsEntry
  *   The learner opens the hand rankings, by tapping their hand's name under
  *   the board, instead of Next
- * @typedef {{ kind: "act", line: string, focus?: Focus, wrong?: Partial<Record<TableActionName, string>> } & ({ expect: "check" | "call" | "fold" | "allIn" } | { expect: "bet" | "raise", amount: BigBlinds })} ActEntry
+ * @typedef {{ kind: "act", line: string, wrong?: Partial<Record<TableActionName, string>> } & ({ expect: "check" | "call" | "fold" | "allIn" } | { expect: "bet" | "raise", amount: BigBlinds })} ActEntry
  *   A line in a coach's `line` marks a term with **double asterisks**. A bet
  *   or raise names its amount, which the learner must match.
  * @typedef {{ kind: "bot", seat: SeatIndex } & ScriptAction} BotEntry

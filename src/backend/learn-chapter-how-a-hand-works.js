@@ -48,7 +48,6 @@ export const HOW_A_HAND_WORKS = {
         {
           kind: "act",
           line: "Everyone folded except me: I **called**, putting in as much as your blind to stay in. You owe nothing more, so you can **check**: stay in without adding chips. Tap Check.",
-          focus: { target: "action", action: "check" },
           expect: "check",
           wrong: {
             fold: "Folding throws your cards away when staying in costs nothing. Tap Check.",
@@ -66,7 +65,6 @@ export const HOW_A_HAND_WORKS = {
         {
           kind: "act",
           line: "Each new card starts a new round of betting, and this time you act first. Check again.",
-          focus: { target: "action", action: "check" },
           expect: "check",
           wrong: {
             fold: "Folding throws your cards away when staying in costs nothing. Tap Check.",
@@ -83,7 +81,6 @@ export const HOW_A_HAND_WORKS = {
         {
           kind: "act",
           line: "Check once more.",
-          focus: { target: "action", action: "check" },
           expect: "check",
         },
         { kind: "bot", seat: CHARON_SEAT, action: "check" },
@@ -95,14 +92,12 @@ export const HOW_A_HAND_WORKS = {
         {
           kind: "act",
           line: "This is the last round of betting. Check, and see what I do.",
-          focus: { target: "action", action: "check" },
           expect: "check",
         },
         { kind: "bot", seat: CHARON_SEAT, action: "bet", amount: bigBlinds(3) },
         {
           kind: "act",
           line: "I **bet** 3 BB. To stay in the hand you have to call it, putting in as much as I did. Your straight is strong, so call.",
-          focus: { target: "action", action: "call" },
           expect: "call",
           wrong: {
             fold: "Folding hands me the pot without a fight, and your straight is strong. Tap Call.",
