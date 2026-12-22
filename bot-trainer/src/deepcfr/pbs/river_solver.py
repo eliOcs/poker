@@ -64,7 +64,8 @@ def _eval_all_terminals(
     return vals
 
 
-def _regret_match(regrets: torch.Tensor, legal: torch.Tensor) -> torch.Tensor:
+def regret_match(regrets: torch.Tensor, legal: torch.Tensor) -> torch.Tensor:
+    """Convert batched regrets [B, A, C] and legal mask [B, A] into a valid strategy."""
     pos = regrets.clamp_min(0.0) * legal[:, :, None]
     denom = pos.sum(dim=1, keepdim=True)
     legal_f = legal[:, :, None].to(dtype=regrets.dtype)
@@ -72,9 +73,10 @@ def _regret_match(regrets: torch.Tensor, legal: torch.Tensor) -> torch.Tensor:
     return torch.where(denom > 1e-12, pos / denom.clamp_min(1e-12), uniform)
 
 
-def _propagate_reaches(
+def propagate_reaches(
     tree: RiverTree, strategies: dict[int, torch.Tensor], root_reach: torch.Tensor, player: int
 ) -> list[torch.Tensor]:
+    """Propagate one player's reach tensor [B, C] down all nodes of a single-street tree."""
     reaches: list[torch.Tensor] = [root_reach] * len(tree.nodes)
     for nid in tree.decision_ids:
         node = tree.nodes[nid]
@@ -98,7 +100,7 @@ def _eval_strategy_cfv(
     *,
     best_response: bool = False,
 ) -> torch.Tensor:
-    opp_reaches = _propagate_reaches(tree, strategies, opp_root_reach, 1 - player)
+    opp_reaches = propagate_reaches(tree, strategies, opp_root_reach, 1 - player)
     vals = _eval_all_terminals(tree, index, opp_reaches, player)
     for nid in reversed(tree.decision_ids):
         node = tree.nodes[nid]
@@ -126,8 +128,8 @@ def _dcfr_player_update(
     player: int,
     iter_idx: int,
 ) -> None:
-    my_reaches = _propagate_reaches(tree, cur_strats, roots[player], player)
-    opp_reaches = _propagate_reaches(tree, cur_strats, roots[1 - player], 1 - player)
+    my_reaches = propagate_reaches(tree, cur_strats, roots[player], player)
+    opp_reaches = propagate_reaches(tree, cur_strats, roots[1 - player], 1 - player)
     vals = _eval_all_terminals(tree, index, opp_reaches, player)
     pos_disc = (iter_idx**1.5) / (iter_idx**1.5 + 1.0)
     strat_w = float(iter_idx * iter_idx)
@@ -144,7 +146,7 @@ def _dcfr_player_update(
         inst_regret = (child_stack - node_val[:, None, :]) * legal[:, :, None]
         regrets[nid] = (regrets[nid] * pos_disc + inst_regret).clamp_min(0.0)
         strat_sums[nid] = strat_sums[nid] + (strat_w * my_reaches[nid][:, None, :] * strat)
-        cur_strats[nid] = _regret_match(regrets[nid], legal)
+        cur_strats[nid] = regret_match(regrets[nid], legal)
 
 
 def solve_river_pbs(
@@ -188,14 +190,14 @@ def solve_river_pbs(
     }
     strat_sums = {nid: torch.zeros_like(t) for nid, t in regrets.items()}
     cur_strats = {
-        nid: _regret_match(regrets[nid], _node_legal(tree.nodes[nid])) for nid in tree.decision_ids
+        nid: regret_match(regrets[nid], _node_legal(tree.nodes[nid])) for nid in tree.decision_ids
     }
     for t in range(1, iters + 1):
         _dcfr_player_update(tree, index, regrets, strat_sums, cur_strats, roots, 0, t)
         _dcfr_player_update(tree, index, regrets, strat_sums, cur_strats, roots, 1, t)
 
     avg_strats = {
-        nid: _regret_match(strat_sums[nid], _node_legal(tree.nodes[nid]))
+        nid: regret_match(strat_sums[nid], _node_legal(tree.nodes[nid]))
         for nid in tree.decision_ids
     }
     cfv0_s = _eval_strategy_cfv(tree, index, avg_strats, r1_s, 0) * s1

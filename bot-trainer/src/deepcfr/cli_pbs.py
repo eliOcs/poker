@@ -13,10 +13,14 @@ import torch
 from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_float, positive_int
 from deepcfr.pbs import (
     RIVER_COMBOS,
+    TURN_COMBOS,
     generate_turn_pbs_dataset,
+    load_turn_cfv_bin,
     river_exploitability,
     solve_river_pbs,
+    solve_turn_pbs,
     train_turn_cfv_models,
+    turn_exploitability,
 )
 
 
@@ -79,6 +83,31 @@ def _cmd_train_turn_cfv(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_turn_verify(args: argparse.Namespace) -> None:
+    rng = np.random.default_rng(args.seed)
+    boards = np.stack(
+        [np.sort(rng.choice(52, 4, replace=False)) for _ in range(args.batch)], axis=0
+    )
+    dev = args.device
+    spr = torch.from_numpy(
+        np.exp(rng.uniform(np.log(0.25), np.log(15.0), size=args.batch)).astype(np.float32)
+    ).to(dev)
+    r0 = torch.from_numpy(rng.dirichlet(np.ones(TURN_COMBOS), size=args.batch).astype(np.float32))
+    r1 = torch.from_numpy(rng.dirichlet(np.ones(TURN_COMBOS), size=args.batch).astype(np.float32))
+    leaf_net = load_turn_cfv_bin(args.turn_net)
+    t0 = time.perf_counter()
+    res = solve_turn_pbs(boards, spr, r0, r1, leaf_net, iters=args.iters, device=dev)
+    dt = max(time.perf_counter() - t0, 1e-9)
+    expl = turn_exploitability(res, spr, r0, r1, leaf_net)
+    zs = ((r0.to(dev) * res.cfv_p0).sum(dim=1) + (r1.to(dev) * res.cfv_p1).sum(dim=1)).abs().max()
+    print(
+        f"[Turn PBS] batch={args.batch} iters={args.iters} device={dev} "
+        f"time={dt:.2f}s ({args.batch / dt:.1f} solves/s) | "
+        f"expl mean={float(expl.mean()) * 100:.4f}% max={float(expl.max()) * 100:.4f}% pot | "
+        f"zs_err={float(zs):.2e}"
+    )
+
+
 def register_pbs_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -114,3 +143,11 @@ def register_pbs_subcommands(
     p_tc.add_argument("--seed", type=non_negative_int, default=42)
     p_tc.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_tc.set_defaults(func=_cmd_train_turn_cfv)
+
+    p_tv = add_parser("turn-verify", help="Verify batched HU turn PBS solver and exploitability")
+    p_tv.add_argument("--turn-net", type=Path, required=True)
+    p_tv.add_argument("--batch", type=positive_int, default=49)
+    p_tv.add_argument("--iters", type=positive_int, default=64)
+    p_tv.add_argument("--seed", type=non_negative_int, default=42)
+    p_tv.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_tv.set_defaults(func=_cmd_turn_verify)
