@@ -414,3 +414,39 @@ phg-home .radio-group input[type="radio"]:checked {
   font-family: "Press Start 2P", monospace;
   font-size: 10px;
 }
+
+/* Each player's chips in each pot, on felt; a pot's row skips who is not in it. */
+.static-article .pot-table {
+  border-spacing: 3px;
+  font-family: "VT323", monospace;
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--color-fg-light);
+  text-align: center;
+}
+
+.static-article .pot-table th {
+  padding: 0 var(--space-sm);
+  font-weight: normal;
+  color: var(--color-fg-white);
+}
+
+.static-article .pot-table th[scope="row"] {
+  text-align: left;
+}
+
+.static-article .pot-table td {
+  min-width: 48px;
+  padding: var(--space-md) 0;
+}
+
+.static-article .pot-table .share {
+  background: var(--color-table);
+  color: var(--color-fg-white);
+}
+
+.static-article .pot-table phg-chips {
+  display: flex;
+  justify-content: center;
+  margin-bottom: var(--space-sm);
+}

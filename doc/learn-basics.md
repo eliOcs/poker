@@ -184,8 +184,8 @@ the server and survives signing up.
   example "Poker hand rankings: learn them interactively".
 - Each chapter has a companion help article written for people who prefer to
   read, which links into the chapter: "How to play Texas Hold'em", "Poker
-  hand rankings", "Poker betting rules" and "No-limit Hold'em betting and side
-  pots". Crawlers can only see titles and descriptions of app pages (there is
+  hand rankings", "Poker betting rules" and "No-limit Hold'em betting
+  rules". Crawlers can only see titles and descriptions of app pages (there is
   no server rendering), so the articles carry the full text. Article and
   chapter titles differ, so they do not compete for the same search.
 - An article ships in the commit after its chapter, so its link always leads
@@ -204,7 +204,7 @@ master when the path is worth showing:
    rankings".
 4. **Blinds, positions and actions**, then its article, "Poker betting
    rules".
-5. **No-limit betting**, then its article.
+5. **No-limit betting**, then its article, "No-limit Hold'em betting rules".
 6. **Decision history** for the advanced stages: correct, close and wrong
    counts per mode (per situation for preflop) and a list of recent decisions
    that reopens each one's feedback. Both modes already grade decisions

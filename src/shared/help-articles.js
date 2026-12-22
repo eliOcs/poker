@@ -27,6 +27,12 @@ export const HELP_ARTICLES = [
       "How betting works in Texas Hold'em: the small and big blinds, the dealer button and the positions at the table, who acts first before and after the flop, and when you can fold, check, call, bet or raise.",
   },
   {
+    slug: "no-limit-holdem-betting",
+    title: "No-limit Hold'em betting rules: min raise, all-in and side pots",
+    description:
+      "How much you can bet in no-limit Texas Hold'em: the smallest bet and raise, what happens when a player goes all-in, and how the main pot and side pots work, with an example of who wins each one.",
+  },
+  {
     slug: "host-a-home-game",
     title: "Host a home poker game online with friends",
     description:

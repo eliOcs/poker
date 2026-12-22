@@ -246,6 +246,12 @@ export function renderPokerBettingRules() {
       At Pluton Poker's tables, buttons above the slider pick these sizes for
       you: 2.5 BB and 3 BB before the flop, and 1/3, 1/2 and the pot after it.
     </p>
+    <p>
+      The minimum raise, going all-in and side pots are explained in
+      <a class="text-link" href="/help/no-limit-holdem-betting"
+        >no-limit Hold'em betting rules</a
+      >.
+    </p>
 
     <h2>Practice</h2>
     <p>

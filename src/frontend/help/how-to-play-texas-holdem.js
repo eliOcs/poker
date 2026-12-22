@@ -173,7 +173,11 @@ export function renderHowToPlayTexasHoldem() {
       In No-Limit Hold'em, the game Pluton Poker deals, you may bet any amount
       up to all the chips in front of you. Putting them all in is going
       <strong>all-in</strong>. A bet must be at least one big blind, and a raise
-      must add at least as much as the bet or raise before it.
+      must add at least as much as the bet or raise before it. When someone is
+      all-in and the others keep betting, there are side pots: see the
+      <a class="text-link" href="/help/no-limit-holdem-betting"
+        >no-limit betting rules</a
+      >.
     </p>
 
     <h2>Start playing</h2>
