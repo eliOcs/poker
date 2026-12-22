@@ -71,7 +71,7 @@ export const NO_LIMIT_BETTING = {
         },
         {
           kind: "act",
-          line: "Right, 6 BB: my 3 BB, and 3 more. Two pair is worth a raise, so make the smallest one: tap Min, then Raise.",
+          line: "Right, 6 BB: my 3 BB, and 3 more. Two pair is worth a raise, so make the smallest one. The slider already starts there: tap Raise.",
           expect: "raise",
           amount: bigBlinds(6),
           wrong: {

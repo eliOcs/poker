@@ -80,9 +80,11 @@ such as your hole cards, the board, the pot, a seat or an action button. The
 server names the focus by role, and the browser maps it to an element. That
 element takes the gold border winning cards get at showdown, and the rest of
 the table dims. When the learner must act, their cards, the board and the
-action panel stay lit instead, because a decision is made from the cards;
-the coach's line names the action, and only a bet's size is outlined. The
-exact look gets refined in the UI catalog until it fits the current theme.
+action panel stay lit instead, because a decision is made from the cards,
+and the button the coach asks for takes the border: for a bet, first the
+preset of its size. A _pick_ marks no button, as that would give the answer
+away. The exact look gets refined in the UI catalog until it fits the
+current theme.
 
 **Wrong moves are explained, then retried.** In an _act_ or _pick_ step, any
 legal answer is accepted as input. If it is not the expected one, the coach
