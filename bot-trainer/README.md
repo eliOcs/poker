@@ -228,6 +228,28 @@ separate opponent pools and warmed-up KL anchors (`--hu-kl-warmup`,
   0.36% to **2.44%**, and passes live Node turn+river search verification
   (67,562 requests, 0 errors, Python ↔ Node parity `max_diff = 2.95e-6`).
 
+- **10-round 3-pool full-NeuRD + sizing-jitter 2–6 player, 5–200 BB** (export
+  SHA-256 prefix `a4e88a42`, adding 25% continuous bet-size jitter, per-deal
+  randomized empty seat offsets, post-warmup HU NeuRD with unpruned student
+  rollouts, and the 30 BB unopened preflop all-in cap): beats `1fda7e71` in
+  direct symmetric H2H across every 100 BB and 20–200 BB format without search
+  (120,000 paired deals/side: **+2.98 ± 2.35** / **+2.49 ± 1.81** 6-max,
+  **+3.26 ± 2.70** / **+3.34 ± 1.95** 3–5-max, **+1.75 ± 1.58** /
+  **+2.30 ± 1.44** HU; 5–20 BB −0.21 / +0.28 / −1.39), lowers fresh 3M unpruned
+  HU attacker `777001` winnings across every stack depth (**66.57 / 57.01 /
+  11.82** vs `1fda7e71`'s 69.20 / 62.61 / 18.23 BB/100; 3–5-max `555001`
+  **21.35 / 15.24 / 1.36** vs 20.01 / 14.98 / 2.00; 6-max 3-seed mean
+  **11.09 / 9.16 / 0.45** vs 10.17 / 6.74 / −0.25), improves Acevedo 6-max
+  100 BB `mean_L1` from 0.417 to **0.329** (`top1` 79.5% → **83.9%**), lifts
+  pruned 100 BB flop facing-bet raises from 1.80% to **8.81%**, fixes HU
+  200 BB BB defense vs 2 BB opens (0.2% → **12.0%** fold; 100 BB 3.3% →
+  **22.0%**) and BB iso-raises vs limps (0.1% → **11.6%** at 200 BB; 0.7% →
+  **14.3%** at 100 BB), and passes live Node turn+river search verification
+  (17,872 H2H requests across 800 HU and 1,200 6-max hands plus 1,000 Slumbot
+  200 BB HUNL hands at **+27.67 ± 87.80** raw / **+27.20 ± 119.90**
+  baseline-adjusted bb/100 vs `1fda7e71`'s −60.01 / −61.65, 0 errors, Python ↔
+  Node parity `max_diff = 5.25e-6` across 2–6 seats and 5–200 BB).
+
 Test fresh attackers against the search-enabled strategy and reserve unseen
 deals before any production rollout.
 
