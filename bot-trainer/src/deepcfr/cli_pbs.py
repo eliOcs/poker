@@ -15,6 +15,7 @@ from deepcfr.pbs import (
     FLOP_COMBOS,
     RIVER_COMBOS,
     TURN_COMBOS,
+    ReBeLConfig,
     collect_on_policy_pbs,
     flop_exploitability,
     generate_flop_pbs_dataset,
@@ -25,6 +26,7 @@ from deepcfr.pbs import (
     load_turn_cfv_bin,
     preflop_exploitability,
     river_exploitability,
+    run_rebel_self_play,
     solve_flop_pbs,
     solve_preflop_pbs,
     solve_river_pbs,
@@ -259,6 +261,29 @@ def _cmd_rebel_collect(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_rebel_train(args: argparse.Namespace) -> None:
+    cfg = ReBeLConfig(
+        args.rounds,
+        args.episodes,
+        args.explore_eps,
+        args.pf_flops,
+        args.iters,
+        args.epochs,
+        args.compact_hidden,
+        args.preflop_hidden,
+        args.seed,
+    )
+    nets = (args.turn_net, args.flop_net, args.preflop_net)
+    base = (args.base_turn_ds, args.base_flop_ds, args.base_preflop_ds)
+    for m in run_rebel_self_play(args.out_dir, nets, cfg, base_ds=base, device=args.device):
+        print(
+            f"[ReBeL round {m.round_idx}] turn_mae={m.turn_val_mae_pot * 100:.2f}% "
+            f"flop_mae={m.flop_val_mae_pot * 100:.2f}% pf_mae={m.preflop_val_mae_pot * 100:.2f}% "
+            f"(root={m.preflop_root_mae_pot * 100:.2f}%) | "
+            f"200BB SB_EV={m.sb_200bb_ev_bb100:+.2f} expl={m.sb_200bb_expl_bb100:.2f} BB/100"
+        )
+
+
 def register_pbs_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -378,3 +403,23 @@ def register_pbs_subcommands(
     p_rc.add_argument("--seed", type=non_negative_int, default=42)
     p_rc.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_rc.set_defaults(func=_cmd_rebel_collect)
+
+    p_rb = add_parser("rebel-train", help="Run on-policy GPU ReBeL self-play training rounds")
+    p_rb.add_argument("--out-dir", type=Path, required=True)
+    p_rb.add_argument("--turn-net", type=Path, required=True)
+    p_rb.add_argument("--flop-net", type=Path, required=True)
+    p_rb.add_argument("--preflop-net", type=Path, required=True)
+    p_rb.add_argument("--base-turn-ds", type=Path, default=None)
+    p_rb.add_argument("--base-flop-ds", type=Path, default=None)
+    p_rb.add_argument("--base-preflop-ds", type=Path, default=None)
+    p_rb.add_argument("--rounds", type=positive_int, default=2)
+    p_rb.add_argument("--episodes", type=positive_int, default=256)
+    p_rb.add_argument("--explore-eps", type=float, default=0.25)
+    p_rb.add_argument("--pf-flops", type=positive_int, default=64)
+    p_rb.add_argument("--iters", type=positive_int, default=64)
+    p_rb.add_argument("--epochs", type=positive_int, default=60)
+    p_rb.add_argument("--compact-hidden", type=positive_int, default=96)
+    p_rb.add_argument("--preflop-hidden", type=positive_int, default=128)
+    p_rb.add_argument("--seed", type=non_negative_int, default=42)
+    p_rb.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_rb.set_defaults(func=_cmd_rebel_train)

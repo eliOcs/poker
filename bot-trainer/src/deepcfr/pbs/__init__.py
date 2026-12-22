@@ -43,6 +43,7 @@ from .preflop_solver import (
     preflop_exploitability,
     solve_preflop_pbs,
 )
+from .rebel import ReBeLConfig, ReBeLRoundMetrics, merge_npz_datasets, run_rebel_self_play
 from .rebel_rollout import OnPolicyBatch, collect_on_policy_pbs
 from .river_solver import RiverSolveResult, river_exploitability, solve_river_pbs
 from .river_terminals import (
@@ -96,6 +97,8 @@ __all__ = [
     "PreflopCFVTrainResult",
     "PreflopEndSolution",
     "PreflopSolveResult",
+    "ReBeLConfig",
+    "ReBeLRoundMetrics",
     "RiverBoardIndex",
     "RiverNode",
     "RiverSolveResult",
@@ -125,9 +128,11 @@ __all__ = [
     "load_flop_cfv_bin",
     "load_preflop_cfv_bin",
     "load_turn_cfv_bin",
+    "merge_npz_datasets",
     "preflop_exploitability",
     "preflop_valid_opp_mass",
     "river_exploitability",
+    "run_rebel_self_play",
     "sample_preflop_range",
     "solve_flop_end_pbs",
     "solve_flop_pbs",
