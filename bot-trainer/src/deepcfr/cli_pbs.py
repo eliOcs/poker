@@ -4,12 +4,19 @@ from __future__ import annotations
 
 import argparse
 import time
+from collections.abc import Callable
+from pathlib import Path
 
 import numpy as np
 import torch
 
-from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_int
-from deepcfr.pbs import RIVER_COMBOS, river_exploitability, solve_river_pbs
+from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_float, positive_int
+from deepcfr.pbs import (
+    RIVER_COMBOS,
+    generate_turn_pbs_dataset,
+    river_exploitability,
+    solve_river_pbs,
+)
 
 
 def _cmd_river_verify(args: argparse.Namespace) -> None:
@@ -34,9 +41,42 @@ def _cmd_river_verify(args: argparse.Namespace) -> None:
     )
 
 
-def configure_river_verify_parser(parser: argparse.ArgumentParser, default_dev: str) -> None:
-    parser.add_argument("--batch", type=positive_int, default=32)
-    parser.add_argument("--iters", type=positive_int, default=128)
-    parser.add_argument("--seed", type=non_negative_int, default=42)
-    parser.add_argument("--device", type=parse_torch_device, default=default_dev)
-    parser.set_defaults(func=_cmd_river_verify)
+def _cmd_generate_turn_pbs(args: argparse.Namespace) -> None:
+    t0 = time.perf_counter()
+    path = generate_turn_pbs_dataset(
+        args.out,
+        num_samples=args.samples,
+        iters=args.iters,
+        min_spr=args.min_spr,
+        max_spr=args.max_spr,
+        seed=args.seed,
+        device=args.device,
+    )
+    dt = max(time.perf_counter() - t0, 1e-9)
+    print(
+        f"Generated {args.samples} exact 48-river Turn-End PBSs -> {path} "
+        f"in {dt:.1f}s ({args.samples / dt:.2f} pbs/s)"
+    )
+
+
+def register_pbs_subcommands(
+    add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
+) -> None:
+    p_rv = add_parser("river-verify", help="Verify batched HU river PBS tree and solver")
+    p_rv.add_argument("--batch", type=positive_int, default=32)
+    p_rv.add_argument("--iters", type=positive_int, default=128)
+    p_rv.add_argument("--seed", type=non_negative_int, default=42)
+    p_rv.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_rv.set_defaults(func=_cmd_river_verify)
+
+    p_gt = add_parser(
+        "generate-turn-pbs", help="Generate exact 48-river Turn-End PBS training dataset"
+    )
+    p_gt.add_argument("--out", type=Path, required=True)
+    p_gt.add_argument("--samples", type=positive_int, default=1000)
+    p_gt.add_argument("--iters", type=positive_int, default=96)
+    p_gt.add_argument("--min-spr", type=positive_float, default=0.15)
+    p_gt.add_argument("--max-spr", type=positive_float, default=25.0)
+    p_gt.add_argument("--seed", type=non_negative_int, default=42)
+    p_gt.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_gt.set_defaults(func=_cmd_generate_turn_pbs)

@@ -23,7 +23,7 @@ from deepcfr.cli_args import (
     prob_cutoff_float,
     stack_bb_float,
 )
-from deepcfr.cli_pbs import configure_river_verify_parser
+from deepcfr.cli_pbs import register_pbs_subcommands
 from deepcfr.cli_train import (
     configure_equilibrium_parser,
     configure_expand_parser,
@@ -543,8 +543,7 @@ def main(argv: list[str] | None = None) -> None:
     p_vs.add_argument("--device", default=default_dev)
     p_vs.set_defaults(func=_cmd_vs_engine)
 
-    p_rv = sub.add_parser("river-verify", help="Verify batched HU river PBS tree and solver")
-    configure_river_verify_parser(p_rv, default_dev)
+    register_pbs_subcommands(sub.add_parser, default_dev)
 
     args = parser.parse_args(argv)
     args.func(args)
