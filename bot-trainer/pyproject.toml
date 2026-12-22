@@ -142,7 +142,7 @@ containers = ["deepcfr"]
 exhaustive = true
 layers = [
     "cli",
-    "cli_train",
+    "cli_train | cli_pbs",
     "cli_args | equilibrium",
     "refine",
     "arena | offtree_eval",
@@ -153,8 +153,17 @@ layers = [
     "train_state | native",
     "networks | evaluator | preflop_bench",
     "scripted_opponents",
-    "features | gpu_cfr | reservoir",
+    "features | gpu_cfr | pbs | reservoir",
     "games",
+]
+
+[[tool.importlinter.contracts]]
+name = "PBS package layered architecture"
+type = "layers"
+containers = ["deepcfr.pbs"]
+exhaustive = true
+layers = [
+    "river_terminals | river_tree",
 ]
 
 [[tool.importlinter.contracts]]
