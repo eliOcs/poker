@@ -17,6 +17,7 @@ from deepcfr.pbs import (
     TURN_COMBOS,
     flop_exploitability,
     generate_flop_pbs_dataset,
+    generate_preflop_pbs_dataset,
     generate_turn_pbs_dataset,
     load_flop_cfv_bin,
     load_turn_cfv_bin,
@@ -178,6 +179,27 @@ def _cmd_flop_verify(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_generate_preflop_pbs(args: argparse.Namespace) -> None:
+    t0 = time.perf_counter()
+    path = generate_preflop_pbs_dataset(
+        args.out,
+        args.flop_net,
+        num_samples=args.samples,
+        num_flops=args.num_flops,
+        iters=args.iters,
+        min_spr=args.min_spr,
+        max_spr=args.max_spr,
+        all_in_frac=args.all_in_frac,
+        seed=args.seed,
+        device=args.device,
+    )
+    dt = max(time.perf_counter() - t0, 1e-9)
+    print(
+        f"Generated {args.samples} Preflop-End PBSs ({args.num_flops} flops each) -> {path} "
+        f"in {dt:.1f}s ({args.samples / dt:.2f} pbs/s)"
+    )
+
+
 def register_pbs_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -255,3 +277,16 @@ def register_pbs_subcommands(
     p_fv.add_argument("--seed", type=non_negative_int, default=42)
     p_fv.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_fv.set_defaults(func=_cmd_flop_verify)
+
+    p_gp = add_parser("generate-preflop-pbs", help="Generate 169-class Preflop-End PBS dataset")
+    p_gp.add_argument("--out", type=Path, required=True)
+    p_gp.add_argument("--flop-net", type=Path, required=True)
+    p_gp.add_argument("--samples", type=positive_int, default=1500)
+    p_gp.add_argument("--num-flops", type=positive_int, default=64)
+    p_gp.add_argument("--iters", type=positive_int, default=64)
+    p_gp.add_argument("--min-spr", type=positive_float, default=0.15)
+    p_gp.add_argument("--max-spr", type=positive_float, default=100.0)
+    p_gp.add_argument("--all-in-frac", type=float, default=0.1)
+    p_gp.add_argument("--seed", type=non_negative_int, default=42)
+    p_gp.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_gp.set_defaults(func=_cmd_generate_preflop_pbs)
