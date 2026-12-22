@@ -16,6 +16,13 @@ from .flop_features import (
 )
 from .flop_oracle import FlopEndSolution, generate_flop_pbs_dataset, solve_flop_end_pbs
 from .flop_solver import FlopSolveResult, flop_exploitability, solve_flop_pbs
+from .preflop_cfv_net import (
+    PreflopCFVNet,
+    PreflopCFVTrainResult,
+    export_preflop_cfv_bin,
+    load_preflop_cfv_bin,
+    train_preflop_cfv_model,
+)
 from .preflop_oracle import (
     PREFLOP_CLASSES,
     PREFLOP_COMBO_CLASS,
@@ -75,6 +82,8 @@ __all__ = [
     "FlopSolveResult",
     "FullFlopCFVNet",
     "FullTurnCFVNet",
+    "PreflopCFVNet",
+    "PreflopCFVTrainResult",
     "PreflopEndSolution",
     "RiverBoardIndex",
     "RiverNode",
@@ -91,6 +100,7 @@ __all__ = [
     "eval_showdown_cfv",
     "expand_class_range",
     "export_flop_cfv_bin",
+    "export_preflop_cfv_bin",
     "export_turn_cfv_bin",
     "extract_flop_board_features",
     "extract_turn_board_features",
@@ -100,6 +110,7 @@ __all__ = [
     "generate_preflop_pbs_dataset",
     "generate_turn_pbs_dataset",
     "load_flop_cfv_bin",
+    "load_preflop_cfv_bin",
     "load_turn_cfv_bin",
     "preflop_valid_opp_mass",
     "river_exploitability",
@@ -111,6 +122,7 @@ __all__ = [
     "solve_turn_end_pbs",
     "solve_turn_pbs",
     "train_flop_cfv_models",
+    "train_preflop_cfv_model",
     "train_turn_cfv_models",
     "turn_exploitability",
     "turn_valid_opp_mass",

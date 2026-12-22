@@ -26,6 +26,7 @@ from deepcfr.pbs import (
     solve_river_pbs,
     solve_turn_pbs,
     train_flop_cfv_models,
+    train_preflop_cfv_model,
     train_turn_cfv_models,
     turn_exploitability,
 )
@@ -200,6 +201,23 @@ def _cmd_generate_preflop_pbs(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_train_preflop_cfv(args: argparse.Namespace) -> None:
+    res = train_preflop_cfv_model(
+        args.dataset,
+        args.out_dir,
+        epochs=args.epochs,
+        batch_size=args.batch_size,
+        lr=args.lr,
+        hidden_dim=args.hidden,
+        seed=args.seed,
+        device=args.device,
+    )
+    print(
+        f"Trained Preflop CFV net | val_mae={res.val_mae_pot * 100:.2f}% pot | "
+        f"val_root_mae={res.val_root_mae_pot * 100:.2f}% pot ({res.bin_path})"
+    )
+
+
 def register_pbs_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -290,3 +308,14 @@ def register_pbs_subcommands(
     p_gp.add_argument("--seed", type=non_negative_int, default=42)
     p_gp.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_gp.set_defaults(func=_cmd_generate_preflop_pbs)
+
+    p_pc = add_parser("train-preflop-cfv", help="Train 169-class Preflop-End CFV net (.bin)")
+    p_pc.add_argument("--dataset", type=Path, required=True)
+    p_pc.add_argument("--out-dir", type=Path, required=True)
+    p_pc.add_argument("--epochs", type=positive_int, default=80)
+    p_pc.add_argument("--batch-size", type=positive_int, default=128)
+    p_pc.add_argument("--lr", type=positive_float, default=2e-3)
+    p_pc.add_argument("--hidden", type=positive_int, default=128)
+    p_pc.add_argument("--seed", type=non_negative_int, default=42)
+    p_pc.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_pc.set_defaults(func=_cmd_train_preflop_cfv)
