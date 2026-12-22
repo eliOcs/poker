@@ -97,15 +97,13 @@
   }
 
   /*
-   * The learner decides from the cards: their seat, the board and the
-   * hand's name stay lit with the action panel, over a dimming layer they
-   * share. Charon's line names the action; a bet, raise or all-in is sized
-   * first, so the outline marks the preset of his size, then the button
-   * once the bet reaches it.
+   * The learner decides from the cards: their seat and the board, with the
+   * hand's name and the pot, stay lit with the action panel, over a dimming
+   * layer they share. Charon's line names the action; a bet, raise or
+   * all-in is sized first, so the outline marks the preset of his size,
+   * then the button once the bet reaches it.
    */
-  :scope[data-focus="action"]
-    :is(phg-seat.current-player, .community-cards, .current-hand-rank) {
-    position: relative;
+  :scope[data-focus="action"] :is(phg-seat.current-player, phg-board) {
     z-index: 3;
   }
 
