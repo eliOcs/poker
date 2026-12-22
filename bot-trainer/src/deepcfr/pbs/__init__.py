@@ -15,6 +15,7 @@ from .flop_features import (
     flop_valid_opp_mass,
 )
 from .flop_oracle import FlopEndSolution, generate_flop_pbs_dataset, solve_flop_end_pbs
+from .flop_solver import FlopSolveResult, flop_exploitability, solve_flop_pbs
 from .river_solver import RiverSolveResult, river_exploitability, solve_river_pbs
 from .river_terminals import (
     RIVER_COMBOS,
@@ -54,6 +55,7 @@ __all__ = [
     "CompactTurnCFVNet",
     "FlopCFVTrainResult",
     "FlopEndSolution",
+    "FlopSolveResult",
     "FullFlopCFVNet",
     "FullTurnCFVNet",
     "RiverBoardIndex",
@@ -72,6 +74,7 @@ __all__ = [
     "export_turn_cfv_bin",
     "extract_flop_board_features",
     "extract_turn_board_features",
+    "flop_exploitability",
     "flop_valid_opp_mass",
     "generate_flop_pbs_dataset",
     "generate_turn_pbs_dataset",
@@ -79,6 +82,7 @@ __all__ = [
     "load_turn_cfv_bin",
     "river_exploitability",
     "solve_flop_end_pbs",
+    "solve_flop_pbs",
     "solve_river_pbs",
     "solve_turn_end_pbs",
     "solve_turn_pbs",
