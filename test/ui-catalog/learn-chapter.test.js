@@ -174,11 +174,17 @@ const states = [
   },
 ];
 
+// Chromium keeps drawing cards a fraction of a pixel off if the table changes
+// size while they are dealt. So the chapter opens on the step shown, instead
+// of swapping steps, and only once the fonts are in.
 for (const { name, state } of states) {
   test(`learn chapter ${name}`, async ({ page }) => {
-    await page.route("**/api/learn/chapters/**", (route) =>
-      route.fulfill({ json: catalogStep(0) }),
-    );
+    await page.route("**/api/learn/chapters/**", async (route) => {
+      await page.evaluate(() =>
+        Promise.all([...document.fonts].map((font) => font.load())),
+      );
+      await route.fulfill({ json: state.step });
+    });
     await page.goto("/test.html?test=learn-chapter");
     const component = page.locator("phg-learn-chapter");
     await expect(component.locator(".learn-coach")).toBeVisible();
