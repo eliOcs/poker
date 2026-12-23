@@ -18,9 +18,18 @@ import {
   precomputePreflopCtx,
 } from "../../../src/backend/deepcfr/preflop-cfv-net.js";
 import {
+  estimateHuPreflopLeafRanges,
   identifyPreflopSubgame,
   refinePreflopProbs,
 } from "../../../src/backend/deepcfr/preflop-search.js";
+import { buildFlopCombos } from "../../../src/backend/deepcfr/flop-search.js";
+import {
+  buildRiverCombos,
+  estimateFlopEntryRanges,
+  estimateRiverEntryRanges,
+  estimateTurnEntryRanges,
+} from "../../../src/backend/deepcfr/river-ranges.js";
+import { buildTurnCombos } from "../../../src/backend/deepcfr/turn-search.js";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import {
   PF_CLASS,
@@ -255,5 +264,221 @@ describe("Node Deep CFR heads-up preflop search", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("propagates cached HU preflop equilibrium ranges into flop, turn, and river entry ranges", () => {
+    const flopState = reconstructStateFromRequest({
+      id: 410,
+      button: 0,
+      stacks: HU,
+      seat: 1,
+      hole: ["As", "Ad"],
+      board: ["Kh", "9s", "4d"],
+      actions: [{ type: "raise", to: 250 }, { type: "call" }],
+    }).state;
+    const leafRanges = estimateHuPreflopLeafRanges(flopState);
+    assert.ok(leafRanges !== undefined);
+    // Second call hits the leaf-range ring-buffer cache identically.
+    assert.strictEqual(estimateHuPreflopLeafRanges(flopState), leafRanges);
+    const [rBb, rSb] = leafRanges;
+    const [aa, sevenTwo] = [pfCls("As", "Ad"), pfCls("7c", "2d")];
+    assert.ok(
+      atF32(rSb, aa) > atF32(rSb, sevenTwo) * 3,
+      `SB open range should weight AA far above 72o (${atF32(rSb, aa)} vs ${atF32(rSb, sevenTwo)})`,
+    );
+    assert.ok(atF32(rBb, aa) > 0 && atF32(rBb, sevenTwo) >= 0.019);
+
+    /** @param {{ c0: readonly number[], c1: readonly number[] }} combos @param {string} x @param {string} y */
+    const idxOf = (combos, x, y) => {
+      const [lo, hi] = [parseCard(x), parseCard(y)].sort((a, b) => a - b);
+      return combos.c0.findIndex((c, i) => c === lo && combos.c1[i] === hi);
+    };
+
+    // Flop entry ranges map rBb -> BB (OOP) and rSb -> SB (IP) in exact class-weight ratios.
+    const fCombos = buildFlopCombos(
+      [flopState.board[0], flopState.board[1], flopState.board[2]],
+      flopState.hole[1],
+    );
+    const [fOop, fIp] = estimateFlopEntryRanges(
+      flopState,
+      fCombos,
+      [1, 0],
+      leafRanges,
+    );
+    const [fAA, f72] = [idxOf(fCombos, "As", "Ad"), idxOf(fCombos, "7c", "2d")];
+    assert.ok(
+      Math.abs(
+        atF32(fIp, fAA) / atF32(fIp, f72) -
+          atF32(rSb, aa) / atF32(rSb, sevenTwo),
+      ) < 1e-4,
+    );
+    assert.ok(
+      Math.abs(
+        atF32(fOop, fAA) / atF32(fOop, f72) -
+          atF32(rBb, aa) / atF32(rBb, sevenTwo),
+      ) < 1e-4,
+    );
+
+    // Turn entry ranges start from HU preflop equilibrium ranges and apply flop betting updates.
+    const turnState = reconstructStateFromRequest({
+      id: 411,
+      button: 0,
+      stacks: HU,
+      seat: 1,
+      hole: ["As", "Ad"],
+      board: ["Kh", "9s", "4d", "2c"],
+      actions: [
+        { type: "raise", to: 250 },
+        { type: "call" },
+        { type: "call" },
+        { type: "raise", to: 250 },
+        { type: "call" },
+      ],
+    }).state;
+    const tCombos = buildTurnCombos(
+      [
+        turnState.board[0],
+        turnState.board[1],
+        turnState.board[2],
+        turnState.board[3],
+      ],
+      turnState.hole[1],
+    );
+    const [tOop, tIp] = estimateTurnEntryRanges(
+      turnState,
+      tCombos,
+      [1, 0],
+      leafRanges,
+    );
+    const [tAA, t72] = [idxOf(tCombos, "As", "Ad"), idxOf(tCombos, "7c", "3d")];
+    const pfRatioSb = atF32(rSb, aa) / atF32(rSb, pfCls("7c", "3d"));
+    const pfRatioBb = atF32(rBb, aa) / atF32(rBb, pfCls("7c", "3d"));
+    assert.ok(atF32(tIp, tAA) / atF32(tIp, t72) > pfRatioSb);
+    assert.ok(atF32(tOop, tAA) / atF32(tOop, t72) > pfRatioBb);
+
+    // River entry ranges further incorporate turn betting actions on top of preflop equilibrium ranges.
+    const riverState = reconstructStateFromRequest({
+      id: 412,
+      button: 0,
+      stacks: HU,
+      seat: 1,
+      hole: ["As", "Ad"],
+      board: ["Kh", "9s", "4d", "2c", "7h"],
+      actions: [
+        { type: "raise", to: 250 },
+        { type: "call" },
+        { type: "call" },
+        { type: "raise", to: 250 },
+        { type: "call" },
+        { type: "call" },
+        { type: "raise", to: 500 },
+        { type: "call" },
+      ],
+    }).state;
+    const rCombos = buildRiverCombos(riverState.board, riverState.hole[1]);
+    const [rOop, rIp] = estimateRiverEntryRanges(
+      riverState,
+      rCombos,
+      [1, 0],
+      leafRanges,
+    );
+    const [rAA, r72] = [idxOf(rCombos, "As", "Ad"), idxOf(rCombos, "7c", "3d")];
+    assert.ok(
+      atF32(rIp, rAA) / atF32(rIp, r72) > atF32(tIp, tAA) / atF32(tIp, t72),
+    );
+    assert.ok(
+      atF32(rOop, rAA) / atF32(rOop, r72) > atF32(tOop, tAA) / atF32(tOop, t72),
+    );
+
+    // Zero-reach and zero-regret fallback paths on synthetic sbLosesNet still produce valid floored ranges.
+    const headB = new Float32Array(DEFAULT_PF_NET.headB.length);
+    headB.fill(100, 0, 169);
+    headB.fill(-100, 169, 338);
+    const sbLosesNet = {
+      ...DEFAULT_PF_NET,
+      ctxW: new Float32Array(DEFAULT_PF_NET.ctxW.length),
+      ctxB: new Float32Array(DEFAULT_PF_NET.ctxB.length),
+      rangeW: new Float32Array(DEFAULT_PF_NET.rangeW.length),
+      fc2W: new Float32Array(DEFAULT_PF_NET.fc2W.length),
+      fc2B: new Float32Array(DEFAULT_PF_NET.fc2B.length),
+      fc3W: new Float32Array(DEFAULT_PF_NET.fc3W.length),
+      fc3B: new Float32Array(DEFAULT_PF_NET.fc3B.length),
+      headW: new Float32Array(DEFAULT_PF_NET.headW.length),
+      headB,
+      h0: new Float32Array(DEFAULT_PF_NET.hiddenDim),
+      hMid: new Float32Array(DEFAULT_PF_NET.hiddenDim),
+      h1: new Float32Array(DEFAULT_PF_NET.hiddenDim),
+    };
+    const threeBetFlop = reconstructStateFromRequest({
+      id: 413,
+      button: 0,
+      stacks: HU,
+      seat: 1,
+      hole: ["As", "Ad"],
+      board: ["Kh", "9s", "4d"],
+      actions: [
+        { type: "raise", to: 250 },
+        { type: "raise", to: 1000 },
+        { type: "call" },
+      ],
+    }).state;
+    const synthRanges = estimateHuPreflopLeafRanges(threeBetFlop, sbLosesNet);
+    assert.ok(
+      synthRanges !== undefined &&
+        atF32(synthRanges[0], aa) > 0 &&
+        atF32(synthRanges[1], aa) > 0,
+    );
+    // Near-all-in 9.96 BB 3-bet (deduplicated with 10 BB shove) keeps BB reach > 0 while SB reach = 0 -> exercises regrets fallback.
+    const nearJamFlop = reconstructStateFromRequest({
+      id: 415,
+      button: 0,
+      stacks: [1000, 1000, 0, 0, 0, 0],
+      seat: 1,
+      hole: ["As", "Ad"],
+      board: ["Kh", "9s", "4d"],
+      actions: [
+        { type: "raise", to: 250 },
+        { type: "raise", to: 996 },
+        { type: "call" },
+      ],
+    }).state;
+    const regRanges = estimateHuPreflopLeafRanges(nearJamFlop, sbLosesNet);
+    assert.ok(regRanges !== undefined && atF32(regRanges[1], aa) > 0);
+    // Postflop actions after street 0 stop preflop history extraction cleanly (hits same cache key).
+    assert.strictEqual(estimateHuPreflopLeafRanges(turnState), leafRanges);
+
+    // Returns undefined on preflop, terminal, or non-HU states.
+    assert.strictEqual(
+      estimateHuPreflopLeafRanges(mk(0, 0, ["As", "Ad"], []).state),
+      undefined,
+    );
+    assert.strictEqual(
+      estimateHuPreflopLeafRanges({
+        ...flopState,
+        phase: /** @type {const} */ ({ kind: "terminal" }),
+      }),
+      undefined,
+    );
+    assert.strictEqual(
+      estimateHuPreflopLeafRanges(
+        reconstructStateFromRequest({
+          id: 414,
+          button: 0,
+          stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+          seat: 2,
+          hole: ["As", "Ad"],
+          board: ["Kh", "9s", "4d"],
+          actions: [
+            { type: "fold" },
+            { type: "fold" },
+            { type: "fold" },
+            { type: "raise", to: 250 },
+            { type: "fold" },
+            { type: "call" },
+          ],
+        }).state,
+      ),
+      undefined,
+    );
   });
 });

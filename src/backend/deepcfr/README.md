@@ -25,10 +25,11 @@ production model storage and deployment live in
   and extracts the equilibrium strategy (falling back to regrets or the
   blueprint only on zero reach) instead of answering from the blueprint
   (`source: "blueprint"`):
-  - **Entry range estimation** geometrically blends a compact distilled
-    blueprint likelihood network (`river-range-net.bin`) with
-    hand-strength/draw heuristics so ranges remain calibrated after off-tree
-    human play.
+  - **Entry range estimation** propagates the cached heads-up preflop DCFR+
+    equilibrium ranges into heads-up flop, turn, and river subgames (updating
+    postflop streets with action likelihoods), while multiway hands blend the
+    distilled blueprint likelihood network (`river-range-net.bin`) with
+    hand-strength/draw heuristics.
   - **Preflop search** runs on heads-up preflop decisions across the 169
     canonical hand classes, evaluating postflop continuation leaves with a
     zero-sum-exact counterfactual value network (`preflop-cfv-net.bin`),

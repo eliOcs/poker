@@ -24,6 +24,8 @@ import { at, atF32, atU8 } from "./at.js";
  * @typedef {{ effStackBb: number, bigBlind: number, heroClass: number, history: PfObsAction[] }} PfInfo
  * @typedef {{ actor: 0 | 1, c0: number, c1: number, raises: number, bbOpt: boolean, histIdx: number }} PfCursor
  * @typedef {{ key: string, stratSum: Float32Array, regrets: Float32Array }} PfCacheEntry
+ * @typedef {{ key: string, ranges: readonly [Float32Array, Float32Array] }} PfLeafCacheEntry
+ * @typedef {{ node: DecisionNode, matchIdx: number }} PfPathStep
  */
 
 const NEAR_ALL_IN = 0.85;
@@ -31,9 +33,12 @@ const PF_MAX_RAISES = 3;
 const PF_DCFR_ITERS = 48;
 const PF_DCFR_WARMUP = 8;
 const PF_CACHE_SIZE = 32;
+const PF_RANGE_FLOOR = 0.02;
 
 /** @type {WeakMap<PreflopCfvNet, { ring: Array<PfCacheEntry | undefined>, cursor: number }>} */
 const PF_CACHE = new WeakMap();
+/** @type {WeakMap<PreflopCfvNet, { ring: Array<PfLeafCacheEntry | undefined>, cursor: number }>} */
+const PF_LEAF_CACHE = new WeakMap();
 
 /** @param {NLHEState} state */
 function extractHuEffStackBb(state) {
@@ -51,25 +56,35 @@ function extractHuEffStackBb(state) {
   return effStackBb > 1 ? effStackBb : undefined;
 }
 
+/** @param {NLHEState} state @param {number} effStackBb @returns {PfObsAction[]} */
+function extractPreflopHistory(state, effStackBb) {
+  /** @type {PfObsAction[]} */
+  const history = [];
+  for (const rec of state.history) {
+    if (rec.street !== 0) break;
+    history.push(
+      rec.action.kind === "raise"
+        ? {
+            kind: "raise",
+            toBb: Math.min(rec.action.to / state.bigBlind, effStackBb),
+          }
+        : { kind: "call" },
+    );
+  }
+  return history;
+}
+
 /** @param {NLHEState} state @returns {PfInfo | undefined} */
 export function identifyPreflopSubgame(state) {
   if (state.street !== 0 || state.phase.kind !== "active") return undefined;
   const effStackBb = extractHuEffStackBb(state);
   if (effStackBb === undefined) return undefined;
-  const history = state.history.map((rec) =>
-    rec.action.kind === "raise"
-      ? /** @type {PfObsAction} */ ({
-          kind: "raise",
-          toBb: Math.min(rec.action.to / state.bigBlind, effStackBb),
-        })
-      : /** @type {PfObsAction} */ ({ kind: "call" }),
-  );
   const [h0, h1] = state.hole[state.phase.actingSeat];
   return {
     effStackBb,
     bigBlind: state.bigBlind,
     heroClass: atU8(PF_CLASS, h0 * RANGE_NUM_CARDS + h1),
-    history,
+    history: extractPreflopHistory(state, effStackBb),
   };
 }
 
@@ -141,10 +156,12 @@ function legalToPfActions(legal, info) {
   );
 }
 
-/** @param {number} effStackBb @param {PfObsAction[]} history @param {PfAction[]} targetActs */
+/** @param {number} effStackBb @param {PfObsAction[]} history @param {PfAction[] | undefined} targetActs */
 function buildPreflopTree(effStackBb, history, targetActs) {
   /** @type {DecisionNode | undefined} */
   let targetNode;
+  /** @type {PfPathStep[]} */
+  const pathSteps = [];
 
   /** @param {PfCursor} cur @param {PfAction} act @param {number} nextHistIdx @returns {RiverNode} */
   const step = (cur, act, nextHistIdx) => {
@@ -188,9 +205,11 @@ function buildPreflopTree(effStackBb, history, targetActs) {
 
   /** @param {PfCursor} cur @returns {DecisionNode} */
   function build(cur) {
-    const isTarget = cur.histIdx === history.length;
+    const isTarget = targetActs !== undefined && cur.histIdx === history.length;
     const obs =
-      cur.histIdx >= 0 && !isTarget ? at(history, cur.histIdx) : undefined;
+      cur.histIdx >= 0 && cur.histIdx < history.length
+        ? at(history, cur.histIdx)
+        : undefined;
     const acts = isTarget
       ? targetActs
       : obs
@@ -212,6 +231,7 @@ function buildPreflopTree(effStackBb, history, targetActs) {
       isTarget,
     };
     if (isTarget) targetNode = node;
+    if (obs) pathSteps[cur.histIdx] = { node, matchIdx };
     return node;
   }
 
@@ -223,7 +243,11 @@ function buildPreflopTree(effStackBb, history, targetActs) {
     bbOpt: false,
     histIdx: 0,
   });
-  return { root, targetNode: /** @type {DecisionNode} */ (targetNode) };
+  return {
+    root,
+    targetNode: /** @type {DecisionNode} */ (targetNode),
+    pathSteps,
+  };
 }
 
 /** @param {DecisionNode} root @param {PreflopCfvNet} net */
@@ -313,6 +337,31 @@ function normalizeHeroWeights(weights, heroClass, legal) {
   return out;
 }
 
+/** @param {Float32Array} weights @param {number} numActions @param {number} actionIdx @param {number} cls */
+function classActionProb(weights, numActions, actionIdx, cls) {
+  let sum = 0;
+  for (let a = 0; a < numActions; a += 1) {
+    sum += atF32(weights, a * PF_CLASSES + cls);
+  }
+  return sum > 0 ? atF32(weights, actionIdx * PF_CLASSES + cls) / sum : -1;
+}
+
+/** @param {PfPathStep[]} pathSteps @returns {readonly [Float32Array, Float32Array]} */
+function extractLeafRanges(pathSteps) {
+  const rBb = new Float32Array(PF_CLASSES).fill(1);
+  const rSb = new Float32Array(PF_CLASSES).fill(1);
+  for (const { node, matchIdx } of pathSteps) {
+    const dst = node.player === 0 ? rBb : rSb;
+    const k = node.children.length;
+    for (let c = 0; c < PF_CLASSES; c += 1) {
+      let p = classActionProb(node.stratSum, k, matchIdx, c);
+      if (p < 0) p = classActionProb(node.regrets, k, matchIdx, c);
+      dst[c] = atF32(dst, c) * Math.max(PF_RANGE_FLOOR, p < 0 ? 1 / k : p);
+    }
+  }
+  return [rBb, rSb];
+}
+
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopCfvNet} [net] @returns {Float32Array | undefined} */
 export function refinePreflopProbs(state, legal, net = DEFAULT_PF_NET) {
   const info = identifyPreflopSubgame(state);
@@ -338,4 +387,25 @@ export function refinePreflopProbs(state, legal, net = DEFAULT_PF_NET) {
     normalizeHeroWeights(solved.stratSum, info.heroClass, legal) ??
     normalizeHeroWeights(solved.regrets, info.heroClass, legal)
   );
+}
+
+/** @param {NLHEState} state @param {PreflopCfvNet} [net] @returns {readonly [Float32Array, Float32Array] | undefined} */
+export function estimateHuPreflopLeafRanges(state, net = DEFAULT_PF_NET) {
+  if (state.street === 0 || state.phase.kind !== "active") return undefined;
+  const effStackBb = extractHuEffStackBb(state);
+  if (effStackBb === undefined) return undefined;
+  const history = extractPreflopHistory(state, effStackBb);
+  const key = `${Math.round(effStackBb * 100)}|${history.map(encodePfAction).join(",")}`;
+  let cached = lookupRingCache(PF_LEAF_CACHE, net, key);
+  if (!cached) {
+    const { root, pathSteps } = buildPreflopTree(
+      effStackBb,
+      history,
+      undefined,
+    );
+    solvePreflopTree(root, net);
+    cached = { key, ranges: extractLeafRanges(pathSteps) };
+    storeRingCache(PF_LEAF_CACHE, net, cached);
+  }
+  return cached.ranges;
 }

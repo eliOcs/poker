@@ -107,14 +107,19 @@ export function buildFlopBoardClusters(board3, combos) {
   return { boardFeats, clusters };
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
-export function refineFlopProbs(state, legal) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+export function refineFlopProbs(state, legal, huPreflopRanges) {
   const info = identifyFlopSubgame(state);
   if (!info) return undefined;
   /** @type {ThreeCardBoard} */
   const board3 = [state.board[0], state.board[1], state.board[2]];
   const combos = buildFlopCombos(board3, state.hole[info.actingSeat]);
-  const reaches = estimateFlopEntryRanges(state, combos, info.seats);
+  const reaches = estimateFlopEntryRanges(
+    state,
+    combos,
+    info.seats,
+    huPreflopRanges,
+  );
   const { boardFeats, clusters } = buildFlopBoardClusters(board3, combos);
   const sl = injectContinuousBet(
     state,

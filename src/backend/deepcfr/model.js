@@ -2,7 +2,10 @@ import fs from "node:fs";
 import { ABSENT_CARD } from "./cards.js";
 import { NLHE_FEATURE_DIM, encodeState } from "./features.js";
 import { refineFlopProbs } from "./flop-search.js";
-import { refinePreflopProbs } from "./preflop-search.js";
+import {
+  estimateHuPreflopLeafRanges,
+  refinePreflopProbs,
+} from "./preflop-search.js";
 import { reconstructStateFromRequest } from "./request.js";
 import { refineRiverProbs } from "./river-search.js";
 import { NUM_ACTIONS, computeLegalActions } from "./state.js";
@@ -605,10 +608,11 @@ export function decideRequest(model, rawReq) {
       source: "search",
     };
   }
+  const huPfRanges = estimateHuPreflopLeafRanges(state);
   const postflop =
-    refineRiverProbs(state, legal) ??
-    refineTurnProbs(state, legal) ??
-    refineFlopProbs(state, legal);
+    refineRiverProbs(state, legal, huPfRanges) ??
+    refineTurnProbs(state, legal, huPfRanges) ??
+    refineFlopProbs(state, legal, huPfRanges);
   return {
     id,
     strategy: buildStrategyChoices(

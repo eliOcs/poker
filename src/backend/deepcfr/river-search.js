@@ -322,14 +322,19 @@ function findTargetVillainMass(node, target, combos, reaches, depth) {
   return -1;
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
-export function refineRiverProbs(state, legal) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+export function refineRiverProbs(state, legal, huPreflopRanges) {
   const info = identifyRiverSubgame(state);
   if (!info) return undefined;
 
   const actingSeat = info.actingSeat;
   const combos = buildRiverCombos(state.board, state.hole[actingSeat]);
-  const reaches = estimateRiverEntryRanges(state, combos, info.seats);
+  const reaches = estimateRiverEntryRanges(
+    state,
+    combos,
+    info.seats,
+    huPreflopRanges,
+  );
   const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
   const mw = info.seats.length === 3;
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, legal, {

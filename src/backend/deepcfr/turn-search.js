@@ -192,15 +192,20 @@ function evalShowdownRunouts(outEv, rOpp, halfTotal, bundle) {
     outEv[i] = at(outEv, i) * at(bundle.comboWeightDenom, i);
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
-export function refineTurnProbs(state, legal) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+export function refineTurnProbs(state, legal, huPreflopRanges) {
   const info = identifyTurnSubgame(state);
   if (!info) return undefined;
   const [b0, b1, b2, b3] = state.board;
   /** @type {FourCardBoard} */
   const board4 = [b0, b1, b2, b3];
   const combos = buildTurnCombos(board4, state.hole[info.actingSeat]);
-  const reaches = estimateTurnEntryRanges(state, combos, info.seats);
+  const reaches = estimateTurnEntryRanges(
+    state,
+    combos,
+    info.seats,
+    huPreflopRanges,
+  );
   const runouts = buildRiverRunouts(board4, combos);
   const { boardFeats, clusters } = buildTurnBoardClusters(board4, combos);
   const sl = injectContinuousBet(
