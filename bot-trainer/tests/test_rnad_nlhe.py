@@ -242,7 +242,7 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
 
 
 def test_native_training_rejects_table_sizes_it_cannot_deal() -> None:
-    with pytest.raises(ValueError, match="cannot deal 3-4 player tables; use --no-native"):
+    with pytest.raises(ValueError, match="3-4 player rollouts; use rnad-train --no-native"):
         train_rnad_nlhe(NLHERNaDConfig(min_players=3, max_players=4, d_model=32))
 
 

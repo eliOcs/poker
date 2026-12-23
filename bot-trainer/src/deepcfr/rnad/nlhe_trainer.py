@@ -120,7 +120,7 @@ def _sample_hands(rng: np.random.Generator, count: int, cfg: NLHERNaDConfig) -> 
     ]
 
 
-def _forward_float32(
+def forward_float32(
     net: ActionSequenceTransformer, inputs: Iterable[torch.Tensor], dev: torch.device
 ) -> tuple[torch.Tensor, torch.Tensor]:
     with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=dev.type == "cuda"):
@@ -137,8 +137,8 @@ def _sample_policy(
 ) -> tuple[list[AbstractActionId], np.ndarray, np.ndarray]:
     *batch, mask_t = (torch.as_tensor(col, device=dev) for col in infosets_and_legal_mask)
     with torch.no_grad():
-        log_p = masked_log_softmax(_forward_float32(net, batch, dev)[0], mask_t)
-        reg_lp = masked_log_softmax(_forward_float32(reg_net, batch, dev)[0], mask_t)
+        log_p = masked_log_softmax(forward_float32(net, batch, dev)[0], mask_t)
+        reg_lp = masked_log_softmax(forward_float32(reg_net, batch, dev)[0], mask_t)
         probs = torch.where(mask_t, torch.exp(log_p), torch.zeros_like(log_p))
         prob_np, lp_np, reg_np = probs.cpu().numpy(), log_p.cpu().numpy(), reg_lp.cpu().numpy()
     actions = sample_abstract_actions(prob_np, rng)
@@ -195,13 +195,13 @@ def _pack_trajectories(trajs: list[list[_StepRecord]]) -> NativeRNaDBatch:
     )
 
 
-def _native_table_mix(cfg: NLHERNaDConfig) -> tuple[int, int]:
+def native_table_mix(cfg: NLHERNaDConfig) -> tuple[int, int]:
     """Heads-up and 3-5 player percentages that make every configured table size equally likely."""
     lo, hi = cfg.min_players, cfg.max_players
     sizes = range(lo, hi + 1)
     shorthanded = sum(n in sizes for n in (3, 4, 5))
     if not 2 <= lo <= hi <= NUM_SEATS or shorthanded not in (0, 3):
-        raise ValueError(f"Native rollouts cannot deal {lo}-{hi} player tables; use --no-native")
+        raise ValueError(f"No native {lo}-{hi} player rollouts; use rnad-train --no-native")
     return 100 * (2 in sizes) // len(sizes), 100 * shorthanded // len(sizes)
 
 
@@ -213,7 +213,7 @@ def _collect_batch(
     infer = partial(_sample_policy, run.net, run.reg_net, rng, dev)
     seed = int(rng.integers(1 << 63))
     return run_native_rnad_rollout(
-        infer, cfg.hands_per_round, *_native_table_mix(cfg), eta=cfg.eta, seed=seed
+        infer, cfg.hands_per_round, *native_table_mix(cfg), eta=cfg.eta, seed=seed
     )
 
 
@@ -229,7 +229,7 @@ def _regularized_targets(
     """Compute value targets, `[N, A]` advantages, and mean entropy under the current policy."""
     to_t = partial(torch.as_tensor, device=dev)
     chunks = zip(*(col.split(cfg.micro_batch_size) for col in inputs), strict=True)
-    outputs = [_forward_float32(net, chunk, dev) for chunk in chunks]
+    outputs = [forward_float32(net, chunk, dev) for chunk in chunks]
     logits, values = (torch.cat(column) for column in zip(*outputs, strict=True))
     log_p = masked_log_softmax(logits, mask_t)
     act_t = to_t(batch.actions).long().unsqueeze(1)
@@ -268,7 +268,7 @@ def _rnad_update(
     for *chunk, mask, v_target, adv in zip(
         *(col.split(cfg.micro_batch_size) for col in per_step), strict=True
     ):
-        logits, values = _forward_float32(net, chunk, dev)
+        logits, values = forward_float32(net, chunk, dev)
         p_loss = neurd_policy_loss(logits, mask, adv, step_size=0.15)
         v_loss = 0.5 * F.smooth_l1_loss(values, v_target)
         weighted = torch.stack((p_loss, v_loss)) * (len(mask) / len(mask_t))
@@ -287,7 +287,7 @@ def _update_ema(
         ema_param.lerp_(param, rate)
 
 
-def _cosine_lr(cfg: NLHERNaDConfig, finished_rounds: int) -> float:
+def cosine_lr(cfg: NLHERNaDConfig, finished_rounds: int) -> float:
     """Decay from `lr` in this run's first round to `min_lr` in its last, if `min_lr` is set."""
     if cfg.min_lr is None:
         return cfg.lr
@@ -301,7 +301,7 @@ def _build_net(cfg: NLHERNaDConfig) -> ActionSequenceTransformer:
     )
 
 
-def _validate_config(cfg: NLHERNaDConfig) -> None:
+def validate_config(cfg: NLHERNaDConfig) -> None:
     for name in (*_ARCHITECTURE_FIELDS, "micro_batch_size"):
         value = getattr(cfg, name)
         if type(value) is not int or value <= 0:
@@ -335,7 +335,7 @@ def read_rnad_checkpoint(path: str | Path) -> tuple[dict[object, object], NLHERN
     if not isinstance(config, NLHERNaDConfig):
         raise ValueError("RNaD checkpoint is missing its NLHERNaDConfig")
     config = _with_defaults_for_unsaved_fields(config)
-    _validate_config(config)
+    validate_config(config)
     return payload, config
 
 
@@ -429,7 +429,7 @@ def _save_checkpoint(path: Path, cfg: NLHERNaDConfig, run: _TrainingRun, round_i
 
 def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
     """Train a 2-6 player variable-stack NLHE ActionSequenceTransformer with RNaD."""
-    _validate_config(cfg)
+    validate_config(cfg)
     dev = torch.device(cfg.device)
     run = _start_run(cfg, dev)
     policy_net = run.net if run.ema_net is None else run.ema_net
@@ -439,7 +439,7 @@ def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
     last_round = run.completed_rounds + cfg.rounds
     for rnd in range(run.completed_rounds + 1, last_round + 1):
         batch = _collect_batch(run, rng, cfg, dev)
-        run.opt.param_groups[0]["lr"] = _cosine_lr(cfg, rnd - run.completed_rounds - 1)
+        run.opt.param_groups[0]["lr"] = cosine_lr(cfg, rnd - run.completed_rounds - 1)
         p_loss, v_loss, entropy = _rnad_update(run.net, run.opt, batch, cfg, dev)
         if run.ema_net is not None:
             _update_ema(run.ema_net, run.net, cfg.anchor_ema)

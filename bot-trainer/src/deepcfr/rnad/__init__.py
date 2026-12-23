@@ -1,5 +1,12 @@
 """Regularized Nash Dynamics (RNaD) package."""
 
+from .distill import (
+    RNaDDistillConfig,
+    RNaDDistillResult,
+    RNaDDistillRoundStats,
+    distill_blueprint_to_rnad,
+    reconstruct_nlhe_features,
+)
 from .engine import (
     RNaDConfig,
     RNaDLeducPoint,
@@ -31,10 +38,14 @@ __all__ = [
     "NLHERNaDResult",
     "NLHERNaDRoundStats",
     "RNaDConfig",
+    "RNaDDistillConfig",
+    "RNaDDistillResult",
+    "RNaDDistillRoundStats",
     "RNaDEvalResult",
     "RNaDLeducPoint",
     "RNaDLeducResult",
     "collate_sequences",
+    "distill_blueprint_to_rnad",
     "encode_action_sequence",
     "encode_action_sequences_batch",
     "eval_rnad_vs_blueprint",
@@ -43,6 +54,7 @@ __all__ = [
     "masked_log_softmax",
     "neurd_policy_loss",
     "neurd_target_logits",
+    "reconstruct_nlhe_features",
     "train_rnad_leduc",
     "train_rnad_nlhe",
     "vtrace_regularized_returns",

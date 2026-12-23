@@ -11,7 +11,9 @@ from deepcfr.policy import load_policy
 from deepcfr.rnad import (
     NLHERNaDConfig,
     RNaDConfig,
+    RNaDDistillConfig,
     RNaDEvalResult,
+    distill_blueprint_to_rnad,
     eval_rnad_vs_blueprint,
     eval_rnad_vs_pool,
     load_rnad_checkpoint,
@@ -64,6 +66,17 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         print(
             f"[RNaD NLHE] round={st.round_idx:3d} | p_loss={st.policy_loss:.4f} | "
             f"v_loss={st.value_loss:.4f} | H={st.entropy:.3f}"
+        )
+
+
+def _cmd_rnad_distill(args: argparse.Namespace) -> None:
+    names = RNaDDistillConfig.__dataclass_fields__.keys() & vars(args).keys()
+    cfg = RNaDDistillConfig(**{name: getattr(args, name) for name in names})
+    blueprint, _ = load_policy(args.blueprint, device=args.device)
+    for st in distill_blueprint_to_rnad(blueprint, cfg).history:
+        print(
+            f"[RNaD Distill] round={st.round_idx:3d} | kl={st.kl_loss:.4f} | "
+            f"v_loss={st.value_loss:.4f}"
         )
 
 
@@ -165,6 +178,19 @@ def register_rnad_subcommands(
     )
     t.add_argument("--no-native", action="store_true", help="Collect rollouts in Python")
     t.set_defaults(func=_cmd_rnad_train)
+
+    d = add_parser("rnad-distill", help="Distill a Deep CFR blueprint for rnad-train --resume")
+    d.add_argument("--blueprint", required=True)
+    sizes = {"rounds": 100, "hands-per-round": 1024, "min-players": 2, "max-players": 6}
+    sizes |= {"d-model": 256, "nhead": 8, "num-layers": 4, "micro-batch-size": 2048}
+    for name, default in sizes.items():
+        d.add_argument(f"--{name}", type=positive_int, default=default)
+    d.add_argument("--lr", type=positive_float, default=1e-3)
+    d.add_argument("--min-lr", type=positive_float, default=1e-4, help="cosine-decay --lr to this")
+    d.add_argument("--seed", type=non_negative_int, default=42)
+    d.add_argument("--device", type=parse_torch_device, default=default_dev)
+    d.add_argument("--out-dir")
+    d.set_defaults(func=_cmd_rnad_distill)
 
     e = add_parser("rnad-eval", help="Evaluate an RNaD checkpoint on 2-6 player duplicate deals")
     _add_duplicate_deal_args(e, default_dev)

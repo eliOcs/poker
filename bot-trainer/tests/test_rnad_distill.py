@@ -1,0 +1,167 @@
+"""Tests for distilling a Deep CFR blueprint into an RNaD ActionSequenceTransformer."""
+
+from dataclasses import astuple, replace
+from pathlib import Path
+from typing import override
+
+import numpy as np
+import pytest
+import torch
+
+from deepcfr.cli import main as cli_main
+from deepcfr.features import NLHE_FEATURE_DIM, SCALAR_OFFSET, encode_states_batch
+from deepcfr.games.abstraction import ACT_CHECK_CALL, ACT_FOLD, ACT_RAISE_POT, NUM_ACTIONS
+from deepcfr.games.nlhe6max import apply_abstract_action
+from deepcfr.games.nlhe6max_state import CallRecord, FoldRecord, NLHEState, RaiseRecord
+from deepcfr.networks import NLHEDeepCFRNet
+from deepcfr.nlhe_train_config import NLHETrainConfig
+from deepcfr.policy import DeepCFRPolicy, save_checkpoint
+from deepcfr.rnad import (
+    NLHERNaDConfig,
+    RNaDDistillConfig,
+    collate_sequences,
+    distill_blueprint_to_rnad,
+    encode_action_sequences_batch,
+    eval_rnad_vs_blueprint,
+    load_rnad_checkpoint,
+    reconstruct_nlhe_features,
+    train_rnad_nlhe,
+)
+from deepcfr.rnad.nlhe_trainer import sample_six_seat_hands
+
+CPU = torch.device("cpu")
+TINY = RNaDDistillConfig(rounds=2, hands_per_round=32, d_model=32, nhead=4, num_layers=1)
+
+
+def _blueprint_net(preferred: int) -> NLHEDeepCFRNet:
+    net = NLHEDeepCFRNet(NLHE_FEATURE_DIM, NUM_ACTIONS, 16, card_embed_dim=4, num_blocks=1)
+    with torch.no_grad():
+        net.head.bias[preferred] = 60.0
+    return net
+
+
+CALLER = DeepCFRPolicy(_blueprint_net(ACT_CHECK_CALL))
+
+
+class _PotUnlessFacingABet(NLHEDeepCFRNet):
+    @override
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        logits = torch.zeros(len(x), NUM_ACTIONS)
+        logits[:, ACT_CHECK_CALL] = 5.0
+        facing_bet = x[:, SCALAR_OFFSET + 10]
+        logits[:, ACT_RAISE_POT] = 10.0 * (1.0 - facing_bet)
+        return logits
+
+
+def _random_playouts(num_players: int, hands: int, action_weights: list[float]) -> list[NLHEState]:
+    rng = np.random.default_rng(num_players)
+    live = sample_six_seat_hands(rng, hands, num_players)
+    seen: list[NLHEState] = []
+    while live := [st for st in live if not st.is_terminal]:
+        seen += [st.clone() for st in live]
+        for st in live:
+            legal = st.legal_actions()
+            action = (np.array(legal.mask()) * rng.random(NUM_ACTIONS) * action_weights).argmax()
+            apply_abstract_action(st, action, legal, in_place=True)
+    return seen
+
+
+def test_reconstructed_features_match_the_deep_cfr_encoder() -> None:
+    weights = [0.4, 1.0, 0.7, 0.3, 0.3, 0.3, 0.3, 0.3]
+    states = [st for n in range(2, 7) for st in _random_playouts(n, 60, weights)]
+    recent = [rec.action for st in states for rec in st.history[-16:]]
+    raises = [(act.is_all_in, act.pot_ratio > 4) for act in recent if isinstance(act, RaiseRecord)]
+    assert {st.street for st in states} == {0, 1, 2, 3}
+    assert max(len(st.history) for st in states) > 16
+    assert {type(act) for act in recent} == {FoldRecord, CallRecord, RaiseRecord}
+    assert set(raises) >= {(False, False), (True, False), (True, True)}
+    legals = [st.legal_actions() for st in states]
+    sequences = collate_sequences(encode_action_sequences_batch(states, legals), CPU)
+    actual = reconstruct_nlhe_features(*sequences).numpy()
+    np.testing.assert_allclose(actual, encode_states_batch(states, legals), rtol=0.0, atol=1e-6)
+
+
+def test_distillation_learns_the_teachers_state_dependent_policy() -> None:
+    teacher = DeepCFRPolicy(_PotUnlessFacingABet(NLHE_FEATURE_DIM, NUM_ACTIONS, 16))
+    result = distill_blueprint_to_rnad(teacher, replace(TINY, rounds=40, lr=1e-2))
+    assert result.history[-1].kl_loss < 0.5 * result.history[0].kl_loss
+    states = _random_playouts(6, 40, [0.0, 1.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0])
+    legals = [st.legal_actions() for st in states]
+    wanted = teacher.predict_batch(states).argmax(axis=1)
+    batch = collate_sequences(encode_action_sequences_batch(states, legals), CPU)
+    logits = result.net(*batch)[0].masked_fill(~torch.tensor([lg.mask() for lg in legals]), -1e9)
+    agrees = logits.argmax(dim=1).numpy() == wanted
+    for action in (ACT_CHECK_CALL, ACT_RAISE_POT):
+        assert agrees[wanted == action].mean() > 0.9
+
+
+# Heads-up, the folding SB loses 0.5 BB in its only decision: 0.5 * (0.5 * 0.5**2).
+# A checked-down limped pot wins or loses 1 BB at every decision: 0.5 * (1 - 0.5).
+@pytest.mark.parametrize(("action", "value_loss"), [(ACT_FOLD, 0.0625), (ACT_CHECK_CALL, 0.25)])
+def test_every_decision_learns_its_hands_final_result(action: int, value_loss: float) -> None:
+    heads_up = replace(TINY, rounds=1, hands_per_round=400, max_players=2)
+    result = distill_blueprint_to_rnad(DeepCFRPolicy(_blueprint_net(action)), heads_up)
+    assert result.history[0].value_loss == pytest.approx(value_loss, rel=0.08)  # Some pots split.
+
+
+def test_micro_batches_take_the_same_steps_as_the_full_batch() -> None:
+    micro, full = (
+        distill_blueprint_to_rnad(CALLER, replace(TINY, micro_batch_size=size)).history[-1]
+        for size in (7, 100_000)
+    )
+    assert astuple(micro) == pytest.approx(astuple(full), abs=1e-5)
+
+
+def test_learning_rate_decays_to_min_lr_in_the_last_round() -> None:
+    one, two = (
+        distill_blueprint_to_rnad(CALLER, replace(TINY, rounds=n, min_lr=1e-12)).net.policy_head
+        for n in (1, 2)
+    )
+    torch.testing.assert_close(one.weight, two.weight, rtol=0.0, atol=1e-9)
+
+
+def test_cli_checkpoint_plays_like_the_student_and_starts_an_rnad_run(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    net, config, saved_to = CALLER.model, NLHETrainConfig(iterations=1), tmp_path / "blueprint.pt"
+    save_checkpoint(saved_to, strategy_net=net, advantage_net=net, config=config, iteration=1)
+    raw = "--rounds 2 --hands-per-round 32 --d-model 32 --nhead 4 --num-layers 1 --device cpu"
+    raw += f" --blueprint {saved_to} --out-dir {tmp_path}"
+    cli_main(["rnad-distill", *raw.split()])
+    distilled = distill_blueprint_to_rnad(CALLER, TINY)
+    assert capsys.readouterr().out == "".join(
+        f"[RNaD Distill] round={st.round_idx:3d} | kl={st.kl_loss:.4f} | v_loss={st.value_loss:.4f}\n"
+        for st in distilled.history
+    )
+    path = str(tmp_path / "rnad_nlhe.pt")
+    loaded = load_rnad_checkpoint(path, CPU)
+    scores = [eval_rnad_vs_blueprint(net, CALLER, deals=5) for net in (loaded, distilled.net)]
+    assert scores[0] == scores[1]
+    resume = NLHERNaDConfig(rounds=2, hands_per_round=8, d_model=32, nhead=4, num_layers=1)
+    resume = replace(resume, resume_from=path, anchor_ema=0.1, out_dir=str(tmp_path / "rnad"))
+    assert [st.round_idx for st in train_rnad_nlhe(resume).history] == [1, 2]
+    saved = torch.load(tmp_path / "rnad" / "rnad_nlhe.pt", weights_only=False)
+    assert saved["opt_state_dict"]["state"][0]["step"].item() == 2
+    for key, weight in loaded.state_dict().items():
+        assert torch.equal(saved["reg_state_dict"][key], weight), key
+
+
+@pytest.mark.parametrize(
+    ("overrides", "message"),
+    [
+        ({"rounds": 0}, "rounds must be a positive integer, got 0"),
+        ({"hands_per_round": -1}, "hands_per_round must be a positive integer, got -1"),
+        ({"num_layers": 0}, "num_layers must be a positive integer, got 0"),
+        ({"nhead": 5}, "d_model 32 must be divisible by nhead 5"),
+        ({"lr": -1.0}, "min_lr must be a number in .0, lr=-1.0., got 0.0001"),
+        ({"min_players": 3, "max_players": 4}, "No native 3-4 player rollouts"),
+    ],
+)
+def test_distillation_rejects_invalid_config(overrides: dict[str, int], message: str) -> None:
+    with pytest.raises(ValueError, match=message):
+        distill_blueprint_to_rnad(CALLER, replace(TINY, **overrides))
+
+
+def test_distillation_rejects_an_advantage_blueprint() -> None:
+    with pytest.raises(ValueError, match="needs a strategy blueprint, got 'advantage'"):
+        distill_blueprint_to_rnad(DeepCFRPolicy(CALLER.model, mode="advantage"), TINY)

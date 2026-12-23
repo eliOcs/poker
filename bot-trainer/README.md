@@ -316,7 +316,8 @@ production.
   feature encoding left the GPU idle; compiling the identical state machine and
   encoder into a C++17/OpenMP shared library saturates GPU inference batches
   while keeping Python as the reference for evaluator and feature parity tests.
-  `rnad-train` collects its 2-6 player rollouts on the same engine.
+  `rnad-train` and `rnad-distill` collect their 2-6 player rollouts on the same
+  engine; `rnad-distill` lets RNaD start from a blueprint, not uniform play.
   The Python, C++, and production Node.js encoders share one feature-layout
   contract verified by cross-runtime serving parity tests. Production Node.js
   `.dcp` inference and real-time river/turn subgame refinement live in
