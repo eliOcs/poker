@@ -2,6 +2,7 @@ import { html, LitElement } from "lit";
 import { Task, TaskStatus } from "@lit/task";
 import "./home.js";
 import "./learn.js";
+import "./learn-chapter.js";
 import "./play-bots.js";
 import "./learn-modes.js";
 import "./about.js";

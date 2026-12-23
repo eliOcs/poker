@@ -14,10 +14,11 @@ export async function waitForAvatars(page) {
  * running animations to their end before a screenshot, yet under load a
  * capture has still shown dealt cards partway turned, unchanged across its
  * stability check. Infinite animations never finish; Playwright resets them.
+ * A cancelled animation rejects its promise and has nothing left to show.
  */
 export async function waitForAnimations(page) {
   await page.locator(":root").evaluate((root) =>
-    Promise.all(
+    Promise.allSettled(
       root
         .getAnimations({ subtree: true })
         .filter(

@@ -75,6 +75,19 @@ function cardChoiceOf(seat) {
   return seat?.empty === false ? seat.cardChoice : undefined;
 }
 
+/**
+ * The hand rank takes the status line: the seat panel fits three lines.
+ * @param {OccupiedSeatData} seat
+ */
+function showsHandRank(seat) {
+  return Boolean(
+    seat.handRank &&
+    !seat.isCurrentPlayer &&
+    !seat.lastAction &&
+    seat.netResult === undefined,
+  );
+}
+
 /** @param {number|undefined} frame */
 function cancelFrame(frame) {
   if (frame !== undefined) cancelAnimationFrame(frame);
@@ -279,7 +292,7 @@ class Seat extends LitElement {
     if (s.disconnected) return { label: "DISCONNECTED", isStatus: true };
     if (s.sittingOut) return { label: "SITTING OUT", isStatus: true };
     if (s.folded) return { label: "FOLDED", isStatus: true };
-    if (s.allIn) return { label: "ALL-IN", isStatus: true };
+    if (s.allIn) return;
     if (s.lastAction) return { label: s.lastAction, isStatus: false };
     return;
   }
@@ -292,6 +305,7 @@ class Seat extends LitElement {
       </div>`;
     }
     if ((seat.handResult ?? seat.netResult) !== undefined) return "";
+    if (showsHandRank(seat)) return "";
     const status = this._getStatusLabel(seat);
     if (!status) return "";
     return status.isStatus
@@ -314,10 +328,14 @@ class Seat extends LitElement {
         </div>
       `;
     }
-    return seat.handResult !== undefined
-      ? html`<div class="hand-result ${getResultClass(seat.handResult)}">
-          ${formatHandResult(seat.handResult, this.displayBigBlind)}
-        </div>`
+    if (seat.handResult !== undefined) {
+      return html`<div class="hand-result ${getResultClass(seat.handResult)}">
+        ${formatHandResult(seat.handResult, this.displayBigBlind)}
+      </div>`;
+    }
+    // An all-in stack is always empty, so the label says more.
+    return seat.allIn
+      ? html`<div class="status-label">ALL-IN</div>`
       : html`<div class="stack">
           ${formatAmount(seat.stack, this.displayBigBlind)}
         </div>`;
@@ -345,10 +363,7 @@ class Seat extends LitElement {
   }
   /** @param {OccupiedSeatData} seat */
   _renderHandRank(seat) {
-    return seat.handRank &&
-      !seat.isCurrentPlayer &&
-      !seat.lastAction &&
-      seat.netResult === undefined
+    return showsHandRank(seat)
       ? html`<div class="hand-rank">${seat.handRank}</div>`
       : "";
   }
@@ -518,7 +533,7 @@ class Seat extends LitElement {
   _renderTalkBubble() {
     if (this._talking) {
       return html`<div
-        class="chat-bubble talking-bubble"
+        class="chat-bubble speech-bubble talking-bubble"
         role="img"
         aria-label="Talking"
       >
@@ -526,7 +541,8 @@ class Seat extends LitElement {
       </div>`;
     }
     if (this._activeChat) {
-      return html`<div class="chat-bubble">${this._activeChat}</div>`;
+      const message = this._activeChat;
+      return html`<div class="chat-bubble speech-bubble">${message}</div>`;
     }
     return "";
   }

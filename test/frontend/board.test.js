@@ -88,6 +88,18 @@ describe("phg-board", () => {
     ]);
   });
 
+  it("shows only the side pot once a lesson has paid out the main pot", async () => {
+    const game = createMockGameAtFlop();
+    game.hand.pots = [0, 12550];
+    element.game = game;
+    await element.updateComplete;
+
+    const board = element.querySelector("phg-board");
+    await board.updateComplete;
+    const pots = [...board.querySelectorAll(".pot")].map((pot) => pot.title);
+    expect(pots).to.deep.equal(["Side pot"]);
+  });
+
   it("opens the hand rankings when the current hand rank is clicked", async () => {
     const game = createMockGameAtFlop();
     game.seats[0].handRank = "Pair of Aces";
@@ -177,21 +189,23 @@ describe("phg-board", () => {
   }
 
   describe("winner message", () => {
-    it("displays winner name when winnerMessage is set", async () => {
-      element.game = createMockGameWithWinner({
-        playerName: "player1",
-        handRank: "Full House, Kings over 5s",
-        amount: 20000, // $200 in cents
-      });
-      await element.updateComplete;
+    for (const [playerName, line] of [
+      ["player1", "player1 wins!"],
+      ["You", "You win!"],
+    ]) {
+      it(`announces "${line}"`, async () => {
+        element.game = createMockGameWithWinner({
+          playerName,
+          handRank: "Full House, Kings over 5s",
+          amount: 20000, // $200 in cents
+        });
+        await element.updateComplete;
 
-      const board = element.querySelector("phg-board");
-      await board.updateComplete;
-      const winnerName = board.querySelector(".winner-name");
-      expect(winnerName).to.exist;
-      expect(winnerName.textContent).to.include("player1");
-      expect(winnerName.textContent).to.include("wins");
-    });
+        const board = element.querySelector("phg-board");
+        await board.updateComplete;
+        expect(board.querySelector(".winner-name")).to.have.trimmed.text(line);
+      });
+    }
 
     it("displays hand rank when winner has one", async () => {
       element.game = createMockGameWithWinner({

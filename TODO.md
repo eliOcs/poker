@@ -2,7 +2,6 @@
 
 - Finished tournament show winners more clearly
 - show rebuys in tournament lobby
-- chat history
 - be more obvious of the tournament breaks
 - while all in allow to show hands
 - tourney stats

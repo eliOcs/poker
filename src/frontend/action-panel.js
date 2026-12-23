@@ -20,6 +20,7 @@ export class ActionPanel extends LitElement {
       actions: { type: Array },
       seatIndex: { type: Number },
       betAmount: { type: Number },
+      suggestedAmount: { type: Number },
       smallBlind: { type: Number },
       bigBlind: { type: Number },
       displayBigBlind: { type: Number },
@@ -51,6 +52,8 @@ export class ActionPanel extends LitElement {
     this.seatIndex = undefined;
     /** @type {Cents} */
     this.betAmount = 0;
+    /** @type {Cents | undefined} A bet or raise someone suggests, marked until the learner sizes it */
+    this.suggestedAmount = undefined;
     /** @type {Cents} */
     this.smallBlind = 1;
     /** @type {Cents} */

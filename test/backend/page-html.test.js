@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import http from "node:http";
 import { once } from "node:events";
 import { gunzipSync } from "node:zlib";
@@ -124,6 +125,19 @@ test("loads scripts and styles from the current version's URLs", async (t) => {
       url,
     );
   }
+});
+
+test("preloads each font at the URL its stylesheet asks for", async (t) => {
+  const page = (await fetchPage(t, "/")).body.toString();
+  const preloads = [...page.matchAll(/href="([^"]+\.woff2)"/g)].map(
+    ([, url]) => url,
+  );
+  const stylesheet = fs.readFileSync("src/frontend/base.css", "utf8");
+  const fonts = [...stylesheet.matchAll(/url\("\.\/(fonts\/[^"]+)"\)/g)].map(
+    ([, path]) => `/v/${ASSET_VERSION}/${path}`,
+  );
+
+  assert.deepEqual(preloads, fonts);
 });
 
 test("asks for every module the app imports at once, after the import map", async (t) => {

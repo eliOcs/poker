@@ -7,7 +7,7 @@ import { runInTransaction } from "./sqlite-transaction.js";
 
 // Append only: each array position is persisted in PRAGMA user_version.
 /** @type {Array<(database: DatabaseSync) => void>} */
-const migrations = [createInitialSchema];
+const migrations = [createInitialSchema, createLearnProgress];
 
 /** @param {DatabaseSync} database */
 export function migrateStore(database) {
@@ -189,6 +189,18 @@ function createInitialSchema(database) {
   `);
 }
 
+/** @param {DatabaseSync} database */
+function createLearnProgress(database) {
+  database.exec(`
+    CREATE TABLE IF NOT EXISTS learn_progress (
+      player_id TEXT NOT NULL,
+      chapter TEXT NOT NULL,
+      completed_at TEXT NOT NULL,
+      PRIMARY KEY (player_id, chapter)
+    )
+  `);
+}
+
 /** @type {Record<string, ExpectedTable>} */
 const expectedSchema = {
   users: {
@@ -236,5 +248,11 @@ const expectedSchema = {
       "last_played_at",
     ],
     defaults: { last_hand_number: "0" },
+  },
+  learn_progress: {
+    columns: { player_id: "TEXT", chapter: "TEXT", completed_at: "TEXT" },
+    primaryKey: ["player_id", "chapter"],
+    notNull: ["player_id", "chapter", "completed_at"],
+    defaults: {},
   },
 };

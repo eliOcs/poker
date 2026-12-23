@@ -1,4 +1,5 @@
 import { html, LitElement } from "lit";
+import { december2026ReleaseNotes } from "./release-notes-december-2026.js";
 import { november2026ReleaseNotes } from "./release-notes-november-2026.js";
 import { september2026ReleaseNotes } from "./release-notes-september-2026.js";
 
@@ -13,7 +14,8 @@ class ReleaseNotes extends LitElement {
         <article class="static-article">
           <h1>Release Notes</h1>
 
-          ${november2026ReleaseNotes} ${september2026ReleaseNotes}
+          ${december2026ReleaseNotes} ${november2026ReleaseNotes}
+          ${september2026ReleaseNotes}
 
           <h2>July 17, 2026</h2>
           <h3>New Features</h3>

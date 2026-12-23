@@ -1,6 +1,10 @@
 import { html, LitElement } from "lit";
 import { HELP_ARTICLES, getHelpArticlePath } from "../shared/help-articles.js";
 import { renderHostAHomeGame } from "./help/host-a-home-game.js";
+import { renderHowToPlayTexasHoldem } from "./help/how-to-play-texas-holdem.js";
+import { renderPokerHandRankings } from "./help/poker-hand-rankings.js";
+import { renderPokerBettingRules } from "./help/poker-betting-rules.js";
+import { renderNoLimitHoldemBetting } from "./help/no-limit-holdem-betting.js";
 
 /**
  * @typedef {import("../shared/help-articles.js").HelpArticle} HelpArticle
@@ -8,6 +12,10 @@ import { renderHostAHomeGame } from "./help/host-a-home-game.js";
 
 /** @type {Record<string, () => import("lit").TemplateResult>} */
 const ARTICLE_CONTENT = {
+  "how-to-play-texas-holdem": renderHowToPlayTexasHoldem,
+  "poker-hand-rankings": renderPokerHandRankings,
+  "poker-betting-rules": renderPokerBettingRules,
+  "no-limit-holdem-betting": renderNoLimitHoldemBetting,
   "host-a-home-game": renderHostAHomeGame,
 };
 

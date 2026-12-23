@@ -8,7 +8,7 @@ import "./card.js";
 import "./board.js";
 import "./seat.js";
 import { visualSeat } from "./table-layout.js";
-import { findOwnSeat, getDealTurns } from "./seat-utils.js";
+import { findOwnSeat, findWinningCards, getDealTurns } from "./seat-utils.js";
 import "./action-panel.js";
 import "./modal.js";
 import "./ranking-panel.js";
@@ -44,14 +44,6 @@ import { VoiceTalk } from "./voice-talk.js";
 /** @typedef {import("../backend/poker/player-view.js").PlayerView} PlayerView */
 /** @typedef {import("../backend/poker/player-view.js").ViewHand} ViewHand */
 /** @typedef {import("lit").PropertyValues<Game>} PropertyValues */
-
-/** @param {PlayerView["seats"]} seats */
-function findWinningCards(seats) {
-  for (const seat of seats) {
-    if (!seat.empty && seat.winningCards) return seat.winningCards;
-  }
-  return undefined;
-}
 
 /**
  * @param {PlayerView | undefined} previous

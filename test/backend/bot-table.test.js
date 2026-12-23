@@ -184,6 +184,19 @@ describe("bot table", () => {
     });
   });
 
+  it("calls when the engine would raise again after a short all-in", () => {
+    game = dealtTable();
+    /** @type {any} */ (game.seats[4]).stack = 550;
+    act(game, "raise", { amount: 400 });
+    act(game, "allIn");
+    for (let folds = 0; folds < 4; folds++) act(game, "fold");
+
+    assert.strictEqual(spectatorView(game).hand.actingSeat, 3);
+    assert.deepStrictEqual(toBotAction(game, 3, { type: "raise", to: 1000 }), {
+      action: "call",
+    });
+  });
+
   it("bets rather than raises when nobody has bet", () => {
     game = dealtTable();
     game.hand.currentBet = 0;

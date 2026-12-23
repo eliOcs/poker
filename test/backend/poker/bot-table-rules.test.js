@@ -18,6 +18,18 @@ describe("bot table rules", () => {
     assert.strictEqual(Actions.canDealHand(game), false);
   });
 
+  it("deals with empty seats, as long as every player in a seat plays", () => {
+    const game = createBotTable(LEARNER);
+    game.seats = game.seats.map((seat, index) =>
+      index === 0 || index === 3 ? seat : Seat.empty(),
+    );
+    assert.strictEqual(Actions.canDealHand(game), true);
+
+    Seat.sitOut(game.seats[0]);
+
+    assert.strictEqual(Actions.canDealHand(game), false);
+  });
+
   it("preserves variable stacks between hands and tops up stacks below 20 BB to 100 BB", () => {
     const game = createBotTable(LEARNER);
     const stacks = [0, 2000, 10000, 17500, 1999, 100];

@@ -110,3 +110,13 @@ export function getDealTurns(seats, button) {
   }
   return turns.map((turn) => ({ turn, players }));
 }
+
+/**
+ * @param {import("../backend/poker/player-view.js").PlayerView["seats"]} seats
+ */
+export function findWinningCards(seats) {
+  for (const seat of seats) {
+    if (!seat.empty && seat.winningCards) return seat.winningCards;
+  }
+  return undefined;
+}

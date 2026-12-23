@@ -31,7 +31,7 @@
     gap: var(--space-md);
   }
 
-  .mode h2 svg {
+  .mode h2 :is(svg, .finished) {
     flex: none;
     width: 1.5em;
     height: 1.5em;
@@ -39,6 +39,15 @@
 
   .mode p {
     color: var(--color-fg-muted);
+  }
+
+  .mode.next {
+    border-color: var(--color-primary);
+  }
+
+  .finished {
+    display: flex;
+    color: var(--color-success);
   }
 
   .mode .button {
