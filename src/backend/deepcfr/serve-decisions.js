@@ -16,7 +16,7 @@ function parseBlueprintArg(argv) {
   }
   const flag = argv.indexOf("--blueprint");
   if (flag < 0) {
-    throw new Error("Missing required --blueprint <path.dcp> argument");
+    throw new Error("Missing required --blueprint <path> argument");
   }
   const blueprintPath = argv[flag + 1];
   if (!blueprintPath) throw new Error("Missing path after --blueprint");
@@ -36,7 +36,7 @@ function extractRequestId(raw) {
 }
 
 /**
- * @param {import("./model.js").DeepCfrModel} model
+ * @param {import("./model.js").BlueprintModel} model
  * @param {string} line
  * @returns {DecisionResponse | ErrorResponse}
  */

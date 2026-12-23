@@ -22,7 +22,7 @@ from deepcfr.games.nlhe6max_state import (
     RaiseRecord,
 )
 from deepcfr.networks import NLHEDeepCFRNet
-from deepcfr.policy import load_policy
+from deepcfr.policy import DeepCFRPolicy, load_policy
 from deepcfr.serve import EngineRequestDict, ProtocolActionDict, SeatIndex, decide_request
 
 NODE_SERVE_SCRIPT = Path(__file__).resolve().parents[2] / "src" / "backend" / "deepcfr" / "serve.js"
@@ -35,7 +35,7 @@ def _as_seat_index(idx: int) -> SeatIndex:
     return _SEAT_INDICES[idx]
 
 
-def _state_to_protocol_request(state: NLHEState, req_id: int) -> EngineRequestDict:
+def state_to_protocol_request(state: NLHEState, req_id: int) -> EngineRequestDict:
     actions: list[ProtocolActionDict] = []
     for rec in state.history:
         if isinstance(rec.action, FoldRecord):
@@ -100,16 +100,22 @@ def test_dcp_export_and_nodejs_parity_against_pytorch(tmp_path: Path) -> None:
         steps = 0
         while not st.is_terminal and steps < 12:
             if len(requests) < 60:
-                requests.append(_state_to_protocol_request(st, req_id))
+                requests.append(state_to_protocol_request(st, req_id))
                 req_id += 1
             legal = st.legal_actions()
             choice = legal.actions[int(rng.integers(0, len(legal.actions)))]
             apply_abstract_action(st, choice.action_id, legal, in_place=True)
             steps += 1
 
+    assert_node_serves_policy(dcp_path, policy, requests, infosets=12)
+
+
+def assert_node_serves_policy(
+    model_path: Path, policy: DeepCFRPolicy, requests: list[EngineRequestDict], *, infosets: int
+) -> None:
     stdin_lines = "\n".join(json.dumps(r) for r in requests) + "\n"
     proc = subprocess.run(
-        ["node", str(NODE_SERVE_SCRIPT), "serve", "--blueprint", str(dcp_path)],
+        ["node", str(NODE_SERVE_SCRIPT), "serve", "--blueprint", str(model_path)],
         input=stdin_lines,
         text=True,
         capture_output=True,
@@ -118,7 +124,7 @@ def test_dcp_export_and_nodejs_parity_against_pytorch(tmp_path: Path) -> None:
     )
     out_lines = [line for line in proc.stdout.splitlines() if line.strip()]
     ready = json.loads(out_lines[0])
-    assert ready == {"ready": True, "infosets": 12}
+    assert ready == {"ready": True, "infosets": infosets}
     assert len(out_lines) == 1 + len(requests)
 
     max_prob_diff = 0.0

@@ -6,30 +6,37 @@ import re
 import struct
 from pathlib import Path
 
+import numpy as np
 import pytest
 import torch
+from test_export import assert_node_serves_policy, state_to_protocol_request
 
 from deepcfr.cli import main as cli_main
 from deepcfr.features import NLHE_FEATURE_DIM
-from deepcfr.games.abstraction import NUM_ACTIONS
+from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet
+from deepcfr.games.nlhe6max import apply_abstract_action
+from deepcfr.games.nlhe6max_state import FoldedSeat, NLHEState
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.rnad import (
     ActionSequenceTransformer,
     NLHERNaDConfig,
     RNaDDistillConfig,
+    collate_sequences,
     distill_blueprint_to_rnad,
+    encode_action_sequence,
     expected_rnad_tensor_specs,
     export_rnad_binary,
     train_rnad_nlhe,
 )
+from deepcfr.rnad.nlhe_trainer import sample_six_seat_hands
 
 
 def _save_random_checkpoint(path: Path, **saved: object) -> ActionSequenceTransformer:
     net = ActionSequenceTransformer(d_model=64, nhead=4, num_layers=2)
     with torch.no_grad():
         for param in net.parameters():
-            param.normal_()
+            param.normal_(std=0.3)
     cfg = NLHERNaDConfig(d_model=64, nhead=4, num_layers=2)
     torch.save({"config": cfg, "state_dict": net.state_dict(), **saved}, path)
     return net
@@ -112,3 +119,31 @@ def test_export_rejects_a_corrupt_round(tmp_path: Path, round_idx: object) -> No
     _save_random_checkpoint(tmp_path / "rnad.pt", round_idx=round_idx)
     with pytest.raises(ValueError, match="round_idx must be non-negative, got"):
         export_rnad_binary(tmp_path / "rnad.pt", tmp_path / "net.rnad")
+
+
+class _TransformerPolicy(DeepCFRPolicy):
+    @torch.no_grad()
+    def predict_one(self, state: NLHEState) -> tuple[np.ndarray, LegalActionSet]:
+        legal = state.legal_actions()
+        batch = collate_sequences([encode_action_sequence(state, legal)], torch.device("cpu"))
+        logits = self.model(*batch)[0][0].masked_fill(~torch.tensor(legal.mask()), -math.inf)
+        return torch.softmax(logits, dim=0).numpy(), legal
+
+
+def test_node_serves_the_same_multiway_strategies_as_pytorch(tmp_path: Path) -> None:
+    torch.manual_seed(7)
+    policy = _TransformerPolicy(_save_random_checkpoint(tmp_path / "rnad.pt", round_idx=5))
+    out = export_rnad_binary(tmp_path / "rnad.pt", tmp_path / "net.rnad")
+    rng, requests = np.random.default_rng(7), []
+    for state in (st for n in range(3, 7) for st in sample_six_seat_hands(rng, 12, n)):
+        while not state.is_terminal:
+            live = sum(not isinstance(seat, FoldedSeat) for seat in state.seats)
+            if live > (3 if state.street == 3 else 2):  # Node solves smaller subgames by search.
+                requests.append(state_to_protocol_request(state, len(requests)))
+            legal = state.legal_actions()
+            weights = np.array([{0: 0.02, 1: 1.0}.get(a.action_id, 0.05) for a in legal.actions])
+            choice = legal.actions[int(rng.choice(len(weights), p=weights / weights.sum()))]
+            apply_abstract_action(state, choice.action_id, legal, in_place=True)
+    assert {len(r["board"]) for r in requests} == {0, 3, 4, 5}
+    assert max(len(r["actions"]) for r in requests) > 16
+    assert_node_serves_policy(out, policy, requests, infosets=5)

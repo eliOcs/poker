@@ -265,6 +265,8 @@ format served by Pluton Poker's zero-dependency Node.js engine:
   --out runs/exp1/model.dcp
 ```
 
+`deepcfr rnad-export` takes the same options and writes an RNaD checkpoint as
+`.rnad`, which that engine also serves.
 Checkpoints and `.dcp` blueprints must match the current encoder feature layout;
 earlier checkpoints trained against an older layout are rejected at load time.
 See [`src/backend/deepcfr/README.md`](../src/backend/deepcfr/README.md) for

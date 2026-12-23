@@ -4,7 +4,9 @@ Pure Node.js inference server (`serve.js`) for exported Deep CFR strategy
 networks (`.dcp`). It runs as a child process managed by the backend over JSON
 lines (`BOT_ENGINE_PATH serve --blueprint BOT_BLUEPRINT_PATH`), using
 `Float32Array` weights with no Python, PyTorch, or native build dependencies.
-Training and `.dcp` export live in [`bot-trainer`](../../../bot-trainer/README.md);
+RNaD transformer policies (`.rnad`) load the same way, told apart by their file
+header, and get the same subgame search and tail pruning.
+Training and model export live in [`bot-trainer`](../../../bot-trainer/README.md);
 production model storage and deployment live in
 [infrastructure](../../../doc/infrastructure.md).
 
@@ -55,7 +57,7 @@ production model storage and deployment live in
 
 ## Running locally
 
-From the repository root, with an exported `.dcp` blueprint:
+From the repository root, with an exported `.dcp` or `.rnad` blueprint:
 
 ```bash
 BOT_ENGINE_PATH=./src/backend/deepcfr/serve.js \

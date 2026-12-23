@@ -8,6 +8,11 @@ import {
 } from "./preflop-search.js";
 import { reconstructStateFromRequest } from "./request.js";
 import { refineRiverProbs } from "./river-search.js";
+import {
+  forwardRnadPolicyLogits,
+  isRnadBuffer,
+  loadRnadModelFromBuffer,
+} from "./rnad-model.js";
 import { NUM_ACTIONS, computeLegalActions } from "./state.js";
 import { refineTurnProbs } from "./turn-search.js";
 import { at } from "./at.js";
@@ -22,6 +27,7 @@ import { at } from "./at.js";
  * @typedef {{ weight: Float32Array, bias: Float32Array, dim: number }} LayerNormLayer
  * @typedef {{ norm: LayerNormLayer, fc1: LinearLayer, fc2: LinearLayer }} ResBlockWeights
  * @typedef {object} DeepCfrModel
+ * @property {"dcp"} kind
  * @property {number} iteration
  * @property {number} featureDim
  * @property {number} numActions
@@ -41,6 +47,7 @@ import { at } from "./at.js";
  * @property {ResBlockWeights[]} blocks
  * @property {LayerNormLayer} outNorm
  * @property {LinearLayer} head
+ * @typedef {DeepCfrModel | import("./rnad-model.js").RnadModel} BlueprintModel
  * @typedef {{ type: "fold", p: number } | { type: "call", p: number } | { type: "raise", to: Cents, p: number }} StrategyChoice
  * @typedef {{ id: number, strategy: StrategyChoice[], source: "blueprint" | "search" }} DecisionResponse
  */
@@ -309,10 +316,11 @@ function normLayer(map, prefix, dim) {
 
 /**
  * @param {string} filePath
- * @returns {DeepCfrModel}
+ * @returns {BlueprintModel}
  */
 export function loadPolicyModel(filePath) {
   const raw = fs.readFileSync(filePath);
+  if (isRnadBuffer(raw)) return loadRnadModelFromBuffer(raw);
   const header = parseHeader(raw);
   const specs = expectedTensorSpecs(
     header.featureDim,
@@ -344,6 +352,7 @@ export function loadPolicyModel(filePath) {
   }
 
   return {
+    kind: "dcp",
     iteration: header.iteration,
     featureDim: header.featureDim,
     numActions: header.numActions,
@@ -590,18 +599,21 @@ function buildStrategyChoices(legal, probs, cutoff) {
 }
 
 /**
- * @param {DeepCfrModel} model
+ * @param {BlueprintModel} model
  * @param {unknown} rawReq
  * @returns {DecisionResponse}
  */
 export function decideRequest(model, rawReq) {
   const { id, state } = reconstructStateFromRequest(rawReq);
   const legal = computeLegalActions(state);
-  const features = encodeState(state, legal);
   const mask = new Array(NUM_ACTIONS).fill(false);
   for (const act of legal) mask[act.actionId] = true;
 
-  const blueprintProbs = maskedSoftmax(forwardLogits(model, features), mask);
+  const logits =
+    model.kind === "rnad"
+      ? forwardRnadPolicyLogits(model, state, legal)
+      : forwardLogits(model, encodeState(state, legal));
+  const blueprintProbs = maskedSoftmax(logits, mask);
   const preflopProbs = refinePreflopProbs(state, legal);
   if (preflopProbs) {
     return {
