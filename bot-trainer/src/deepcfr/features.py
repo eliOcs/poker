@@ -46,6 +46,9 @@ V6_EXTRA_OFFSET = POSTFLOP_EXTRA_OFFSET + POSTFLOP_EXTRA_DIM
 V6_EXTRA_DIM = 6
 NLHE_FEATURE_DIM = V6_EXTRA_OFFSET + V6_EXTRA_DIM
 
+HandBoardFeatures = tuple[list[float], list[float]]
+HandBoardCache = dict[tuple[tuple[CardId, CardId], tuple[CardId, ...]], HandBoardFeatures]
+
 _LOG_SCALE = 5.0
 
 
@@ -153,7 +156,7 @@ def _postflop_extra_features(
 
 def _hand_board_features(
     hole: tuple[CardId, CardId], board: tuple[CardId, ...], street: Street
-) -> tuple[list[float], list[float]]:
+) -> HandBoardFeatures:
     feats = [0.0] * 25
     c0, c1 = hole
     r0, s0 = c0 // 4, c0 % 4
@@ -258,12 +261,35 @@ def _history_features(state: NLHEState, hero: int) -> np.ndarray:
     return feats.ravel()
 
 
+def _cached_hand_board_features(state: NLHEState, cache: HandBoardCache) -> HandBoardFeatures:
+    hole = state.hole[state.acting_seat]
+    key = (hole, state.board[: VISIBLE_BOARD_CARDS[state.street]])
+    if key not in cache:
+        cache[key] = _hand_board_features(hole, state.board, state.street)
+    return cache[key]
+
+
+def _canonical_cards(states: list[NLHEState]) -> np.ndarray:
+    return canonicalize_cards_batch(
+        np.array([st.hole[st.acting_seat] for st in states], dtype=np.int32).reshape(-1, 2),
+        np.array([st.board for st in states], dtype=np.int32).reshape(-1, 5),
+        np.array([st.street for st in states], dtype=np.int32),
+    )
+
+
 def encode_state(
     state: NLHEState,
     legal: LegalActionSet | None = None,
 ) -> np.ndarray:
-    legal_set = state.legal_actions() if legal is None else legal
+    return encode_states_batch([state], [state.legal_actions() if legal is None else legal])[0]
 
+
+def _encode_state_with_cards(
+    state: NLHEState,
+    legal_set: LegalActionSet,
+    canonical_cards: np.ndarray,
+    hand_board: HandBoardFeatures,
+) -> np.ndarray:
     hero = state.acting_seat
     n = state.num_seats
     if n > NUM_SEATS:
@@ -271,13 +297,9 @@ def encode_state(
     bb = float(state.big_blind)
     out = np.zeros(NLHE_FEATURE_DIM, dtype=np.float32)
 
-    hole_arr = np.array([[state.hole[hero][0], state.hole[hero][1]]], dtype=np.int32)
-    board_arr = np.array([state.board], dtype=np.int32)
-    st_arr = np.array([state.street], dtype=np.int32)
-    canon = canonicalize_cards_batch(hole_arr, board_arr, st_arr)[0]
-    out[CARD_OFFSET:HAND_BOARD_OFFSET] = canon.astype(np.float32)
+    out[CARD_OFFSET:HAND_BOARD_OFFSET] = canonical_cards
 
-    hb_feats, extra_feats = _hand_board_features(state.hole[hero], state.board, state.street)
+    hb_feats, extra_feats = hand_board
     out[HAND_BOARD_OFFSET:STREET_OFFSET] = hb_feats
     out[POSTFLOP_EXTRA_OFFSET:V6_EXTRA_OFFSET] = extra_feats
 
@@ -351,6 +373,8 @@ def encode_state(
 def encode_states_batch(
     states: list[NLHEState],
     legals: list[LegalActionSet],
+    *,
+    hb_cache: HandBoardCache | None = None,
 ) -> np.ndarray:
     if len(states) != len(legals):
         raise ValueError(
@@ -358,6 +382,9 @@ def encode_states_batch(
         )
     n = len(states)
     out = np.empty((n, NLHE_FEATURE_DIM), dtype=np.float32)
-    for i in range(n):
-        out[i] = encode_state(states[i], legals[i])
+    cache: HandBoardCache = {} if hb_cache is None else hb_cache
+    cards = _canonical_cards(states)
+    for i, (state, legal) in enumerate(zip(states, legals, strict=True)):
+        hand_board = _cached_hand_board_features(state, cache)
+        out[i] = _encode_state_with_cards(state, legal, cards[i], hand_board)
     return out

@@ -99,20 +99,51 @@ def vtrace_regularized_returns(
     c_bar: float = 1.0,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Compute exact per-player KL-regularized V-trace targets and advantages."""
+    v_targets, advantages = vtrace_regularized_returns_batch(
+        rewards.unsqueeze(0),
+        values.unsqueeze(0),
+        target_log_probs.unsqueeze(0),
+        behavior_log_probs.unsqueeze(0),
+        reg_log_probs.unsqueeze(0),
+        torch.ones_like(values, dtype=torch.bool).unsqueeze(0),
+        eta=eta,
+        rho_bar=rho_bar,
+        c_bar=c_bar,
+    )
+    return v_targets.squeeze(0), advantages.squeeze(0)
+
+
+def _next_step(per_step: torch.Tensor) -> torch.Tensor:
+    return torch.cat([per_step[:, 1:], torch.zeros_like(per_step[:, :1])], dim=1)
+
+
+def vtrace_regularized_returns_batch(
+    rewards: torch.Tensor,
+    values: torch.Tensor,
+    target_log_probs: torch.Tensor,
+    behavior_log_probs: torch.Tensor,
+    reg_log_probs: torch.Tensor,
+    valid_mask: torch.Tensor,
+    *,
+    eta: float = 0.20,
+    rho_bar: float = 1.0,
+    c_bar: float = 1.0,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Compute V-trace targets and advantages of padded `[B, T]` trajectories; padding gets 0."""
     with torch.no_grad():
         reg_r = rewards - eta * (target_log_probs - reg_log_probs)
         ratio = torch.exp(torch.clamp(target_log_probs - behavior_log_probs, -20.0, 20.0))
         rho, c = torch.clamp(ratio, max=rho_bar), torch.clamp(ratio, max=c_bar)
         inv_behav = torch.clamp(torch.exp(-behavior_log_probs), max=10.0)
-        v_targets, advantages = torch.empty_like(values), torch.empty_like(values)
-        v_next = torch.zeros((), dtype=values.dtype, device=values.device)
-        val_next = v_next
-        for t in range(int(rewards.shape[0]) - 1, -1, -1):
-            r_t, v_t = reg_r[t], values[t]
-            v_s = v_t + rho[t] * (r_t + val_next - v_t) + c[t] * (v_next - val_next)
-            v_targets[t], advantages[t] = v_s, (r_t + v_next - v_t) * inv_behav[t]
-            v_next, val_next = v_s, v_t
-        return v_targets, advantages
+        val_next = _next_step(torch.where(valid_mask, values, 0.0))
+        one_step = values + rho * (reg_r + val_next - values)
+        v_targets, v_next = torch.zeros_like(values), values.new_zeros(values.shape[0])
+        for t in range(int(values.shape[1]) - 1, -1, -1):
+            v_s = one_step[:, t] + c[:, t] * (v_next - val_next[:, t])
+            v_next = torch.where(valid_mask[:, t], v_s, 0.0)
+            v_targets[:, t] = v_next
+        advantages = (reg_r + _next_step(v_targets) - values) * inv_behav
+        return v_targets, torch.where(valid_mask, advantages, 0.0)
 
 
 def _strategy_from_logits(

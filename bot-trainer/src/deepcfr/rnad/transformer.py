@@ -11,7 +11,13 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from deepcfr.features import HISTORY_OFFSET, NLHE_FEATURE_DIM, POSTFLOP_EXTRA_OFFSET, encode_state
+from deepcfr.features import (
+    HISTORY_OFFSET,
+    NLHE_FEATURE_DIM,
+    POSTFLOP_EXTRA_OFFSET,
+    HandBoardCache,
+    encode_states_batch,
+)
 from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet
 from deepcfr.games.nlhe6max_state import NUM_SEATS, CallRecord, NLHEState, RaiseRecord
 from deepcfr.networks import CardEmbeddingBranch
@@ -33,7 +39,22 @@ def encode_action_sequence(
     state: NLHEState, legal: LegalActionSet | None = None
 ) -> EncodedSequence:
     """Encode an NLHE infoset into canonical card IDs, table state, and exact action tokens."""
-    raw = encode_state(state, legal)
+    legal_set = state.legal_actions() if legal is None else legal
+    return encode_action_sequences_batch([state], [legal_set])[0]
+
+
+def encode_action_sequences_batch(
+    states: list[NLHEState],
+    legals: list[LegalActionSet],
+    *,
+    hb_cache: HandBoardCache | None = None,
+) -> list[EncodedSequence]:
+    """Encode infosets together; a shared `hb_cache` reuses hand-board features across calls."""
+    features = encode_states_batch(states, legals, hb_cache=hb_cache)
+    return [_sequence_from_features(st, raw) for st, raw in zip(states, features, strict=True)]
+
+
+def _sequence_from_features(state: NLHEState, raw: np.ndarray) -> EncodedSequence:
     state_feats = np.concatenate([raw[7:HISTORY_OFFSET], raw[POSTFLOP_EXTRA_OFFSET:]]).astype(
         np.float32
     )

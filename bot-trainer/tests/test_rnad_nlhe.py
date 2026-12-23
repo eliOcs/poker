@@ -14,18 +14,34 @@ import pytest
 import torch
 
 from deepcfr.cli import main as cli_main
+from deepcfr.features import HandBoardCache
+from deepcfr.games.abstraction import ACT_CHECK_CALL
 from deepcfr.games.cards import parse_card
-from deepcfr.games.nlhe6max import apply_concrete_action, deal_hand
-from deepcfr.games.nlhe6max_state import CallAction, ConcreteAction, FoldAction, RaiseAction
+from deepcfr.games.nlhe6max import (
+    apply_abstract_action,
+    apply_concrete_action,
+    deal_hand,
+    sample_random_hands,
+)
+from deepcfr.games.nlhe6max_state import (
+    VISIBLE_BOARD_CARDS,
+    CallAction,
+    ConcreteAction,
+    FoldAction,
+    NLHEState,
+    RaiseAction,
+)
 from deepcfr.rnad import (
     ActionSequenceTransformer,
     NLHERNaDConfig,
     NLHERNaDResult,
     collate_sequences,
     encode_action_sequence,
+    encode_action_sequences_batch,
     neurd_policy_loss,
     train_rnad_nlhe,
     vtrace_regularized_returns,
+    vtrace_regularized_returns_batch,
 )
 from deepcfr.rnad.nlhe_trainer import collect_trajectories
 from deepcfr.rnad.transformer import (
@@ -78,6 +94,67 @@ def test_action_sequence_transformer_encodes_all_records_and_attends_to_sizing()
     logits, values = net(*collate_sequences([root_seq, seq_small, seq_big], torch.device("cpu")))
     assert torch.isfinite(logits).all() and torch.isfinite(values).all()
     assert not torch.allclose(logits[1], logits[2], atol=1e-5)
+
+
+def _playout_plies(num_seats: int) -> list[list[NLHEState]]:
+    rng = np.random.default_rng(num_seats)
+    hands = sample_random_hands(rng, 24, num_seats=num_seats, stack_mode="variable")
+    plies: list[list[NLHEState]] = []
+    while live := [st for st in hands if not st.is_terminal]:
+        plies.append([st.clone() for st in live])
+        for st in live:
+            legal = st.legal_actions()
+            raises = legal.raises()
+            wants_raise = bool(raises) and rng.random() < 0.15
+            action = raises[rng.integers(len(raises))].action_id if wants_raise else ACT_CHECK_CALL
+            apply_abstract_action(st, action, legal, in_place=True)
+    return plies
+
+
+def _assert_encodes_like_single_states(
+    states: list[NLHEState], hb_cache: HandBoardCache | None
+) -> None:
+    legals = [st.legal_actions() for st in states]
+    batch = encode_action_sequences_batch(states, legals, hb_cache=hb_cache)
+    for state, legal, actual in zip(states, legals, batch, strict=True):
+        expected = encode_action_sequence(state, legal)
+        for field in EncodedSequence.__dataclass_fields__:
+            got, want = getattr(actual, field), getattr(expected, field)
+            assert got.dtype == want.dtype and np.array_equal(got, want), field
+
+
+@pytest.mark.parametrize("num_seats", [2, 6])
+def test_batch_encoding_matches_single_states_with_cold_and_warm_cache(num_seats: int) -> None:
+    plies = _playout_plies(num_seats)
+    mixed_streets = [st for ply in plies for st in ply]
+    assert {st.street for st in mixed_streets} == {0, 1, 2, 3}
+    _assert_encodes_like_single_states(mixed_streets, None)
+
+    hb_cache: HandBoardCache = {}
+    for ply in plies:
+        _assert_encodes_like_single_states(ply, hb_cache)
+    hand_boards = {
+        (st.hole[st.acting_seat], st.board[: VISIBLE_BOARD_CARDS[st.street]])
+        for st in mixed_streets
+    }
+    assert hb_cache.keys() == hand_boards and len(hand_boards) < len(mixed_streets)
+    _assert_encodes_like_single_states(mixed_streets, hb_cache)
+
+
+def test_batched_vtrace_matches_each_trajectory_and_ignores_padding() -> None:
+    lengths = [1, 5, 3, 1, 4]
+    gen = torch.Generator().manual_seed(11)
+    valid = torch.arange(6) < torch.tensor(lengths).unsqueeze(1)
+    rewards, values = (torch.randn((5, 6), generator=gen) * 4.0 for _ in range(2))
+    log_probs = [torch.log(torch.rand((5, 6), generator=gen)) for _ in range(3)]
+    columns = [torch.where(valid, x, torch.nan) for x in (rewards, values, *log_probs)]
+    options = {"eta": 0.3, "rho_bar": 0.9, "c_bar": 0.8}
+    targets, advantages = vtrace_regularized_returns_batch(*columns, valid, **options)
+    for row, n in enumerate(lengths):
+        expected = vtrace_regularized_returns(*(x[row, :n] for x in columns), **options)
+        for actual, want in zip((targets[row], advantages[row]), expected, strict=True):
+            torch.testing.assert_close(actual[:n], want, rtol=0.0, atol=1e-6)
+            assert not actual[n:].any()
 
 
 def test_vtrace_regularized_returns_and_neurd_policy_loss_exact_values() -> None:

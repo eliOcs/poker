@@ -11,6 +11,7 @@ import numpy as np
 import torch
 
 from deepcfr.evaluator import sample_abstract_actions
+from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId, LegalActionSet
 from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
 from deepcfr.games.nlhe6max_state import NUM_SEATS, NLHEState, StackMode
@@ -24,7 +25,7 @@ from deepcfr.scripted_opponents import (
 
 from .engine import masked_log_softmax
 from .nlhe_trainer import net_from_checkpoint, read_rnad_checkpoint
-from .transformer import ActionSequenceTransformer, collate_sequences, encode_action_sequence
+from .transformer import ActionSequenceTransformer, collate_sequences, encode_action_sequences_batch
 
 _CPU = torch.device("cpu")
 
@@ -60,8 +61,9 @@ def _sample_hero_actions(
     legals: list[LegalActionSet],
     rng: np.random.Generator,
     device: torch.device,
+    hb_cache: HandBoardCache,
 ) -> list[AbstractActionId]:
-    seqs = [encode_action_sequence(st, lg) for st, lg in zip(states, legals, strict=True)]
+    seqs = encode_action_sequences_batch(states, legals, hb_cache=hb_cache)
     mask = torch.as_tensor([lg.mask() for lg in legals], dtype=torch.bool, device=device)
     logits, _ = net(*collate_sequences(seqs, device))
     return sample_abstract_actions(torch.exp(masked_log_softmax(logits, mask)).cpu().numpy(), rng)
@@ -105,11 +107,12 @@ def _score_duplicate_deals(
         for base in sample_random_hands(rng, deals, num_seats=num_seats, stack_mode=stack_mode)
         for hero_seat in range(num_seats)
     ]
+    hb_cache: HandBoardCache = {}
 
     def choose_hero_actions(
         turns: list[_SeatedGame], legals: list[LegalActionSet]
     ) -> list[AbstractActionId]:
-        return _sample_hero_actions(net, [g.state for g in turns], legals, rng, device)
+        return _sample_hero_actions(net, [g.state for g in turns], legals, rng, device, hb_cache)
 
     _play_to_showdown(games, choose_hero_actions, choose_opponent_actions)
     hero_bb = np.array([g.state.payoffs[g.hero_seat] / g.state.big_blind for g in games])

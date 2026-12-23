@@ -11,17 +11,19 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from deepcfr.games.abstraction import ABSTRACT_ACTION_IDS, NUM_ACTIONS
+from deepcfr.evaluator import sample_abstract_actions
+from deepcfr.features import HandBoardCache
+from deepcfr.games.abstraction import AbstractActionId
 from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
 from deepcfr.games.nlhe6max_state import NLHEState
 from deepcfr.train_state import atomic_torch_save
 
-from .engine import masked_log_softmax, neurd_policy_loss, vtrace_regularized_returns
+from .engine import masked_log_softmax, neurd_policy_loss, vtrace_regularized_returns_batch
 from .transformer import (
     ActionSequenceTransformer,
     EncodedSequence,
     collate_sequences,
-    encode_action_sequence,
+    encode_action_sequences_batch,
 )
 
 
@@ -69,7 +71,7 @@ class _TrainingRun:
 class _StepRecord:
     seq: EncodedSequence
     legal_mask: list[bool]
-    action_idx: int
+    action_idx: AbstractActionId
     behav_log_p: float
     reg_log_p: float
     reward: float = 0.0
@@ -95,10 +97,11 @@ def collect_trajectories(
 ) -> list[list[_StepRecord]]:
     states = _sample_hands(rng, cfg.hands_per_round, cfg)
     trajs: dict[tuple[int, int], list[_StepRecord]] = {}
+    hb_cache: HandBoardCache = {}
     while live := [i for i, st in enumerate(states) if not st.is_terminal]:
         legals = [states[i].legal_actions() for i in live]
         masks = [lg.mask() for lg in legals]
-        seqs = [encode_action_sequence(states[i], lg) for i, lg in zip(live, legals, strict=True)]
+        seqs = encode_action_sequences_batch([states[i] for i in live], legals, hb_cache=hb_cache)
         batch = collate_sequences(seqs, dev)
         mask_t = torch.as_tensor(masks, dtype=torch.bool, device=dev)
         with torch.no_grad():
@@ -106,9 +109,10 @@ def collect_trajectories(
             reg_lp = masked_log_softmax(reg_net(*batch)[0], mask_t)
             probs = torch.where(mask_t, torch.exp(log_p), torch.zeros_like(log_p))
             prob_np, lp_np, reg_np = probs.cpu().numpy(), log_p.cpu().numpy(), reg_lp.cpu().numpy()
-        for row, hand_i in enumerate(live):
-            st, p_row = states[hand_i], prob_np[row] / prob_np[row].sum()
-            actor, act_idx = st.acting_seat, int(rng.choice(NUM_ACTIONS, p=p_row))
+        actions = sample_abstract_actions(prob_np, rng)
+        for row, (hand_i, act_idx) in enumerate(zip(live, actions, strict=True)):
+            st = states[hand_i]
+            actor = st.acting_seat
             lp, r_lp = float(lp_np[row, act_idx]), float(reg_np[row, act_idx])
             kl_s = cfg.eta * (lp - r_lp) / (st.num_seats - 1)
             for s in range(st.num_seats):
@@ -117,7 +121,7 @@ def collect_trajectories(
             trajs.setdefault((hand_i, actor), []).append(
                 _StepRecord(seqs[row], masks[row], act_idx, lp, r_lp)
             )
-            apply_abstract_action(st, ABSTRACT_ACTION_IDS[act_idx], legals[row], in_place=True)
+            apply_abstract_action(st, act_idx, legals[row], in_place=True)
     for (hand_i, seat), steps in trajs.items():
         steps[-1].reward += states[hand_i].payoffs[seat] / float(states[hand_i].big_blind)
     return list(trajs.values())
@@ -142,15 +146,18 @@ def _rnad_update(
     log_p = masked_log_softmax(logits, mask_t)
     probs = torch.where(mask_t, torch.exp(log_p), torch.zeros_like(log_p))
     v_det, lp_det = values.detach(), log_p.gather(1, act_t.unsqueeze(1)).squeeze(1).detach()
-    v_targets, adv_matrix, cursor = torch.empty_like(values), torch.zeros_like(logits), 0
-    for traj in trajs:
-        sl = slice(cursor, cursor + len(traj))
-        vt, adv = vtrace_regularized_returns(
-            rew_t[sl], v_det[sl], lp_det[sl], behav_lp[sl], reg_lp[sl], eta=cfg.eta
-        )
-        v_targets[sl] = vt
-        adv_matrix[torch.arange(sl.start, sl.stop, device=dev), act_t[sl]] = adv
-        cursor = sl.stop
+    lengths = np.array([len(traj) for traj in trajs])
+    valid = torch.as_tensor(np.arange(lengths.max()) < lengths[:, None], device=dev)
+    steps = valid.nonzero(as_tuple=True)
+
+    def pad(per_step: torch.Tensor) -> torch.Tensor:
+        return per_step.new_zeros(valid.shape).index_put_(steps, per_step)
+
+    vt, adv = vtrace_regularized_returns_batch(
+        pad(rew_t), pad(v_det), pad(lp_det), pad(behav_lp), pad(reg_lp), valid, eta=cfg.eta
+    )
+    v_targets = vt[steps]
+    adv_matrix = torch.zeros_like(logits).scatter_(1, act_t.unsqueeze(1), adv[steps].unsqueeze(1))
     p_loss = neurd_policy_loss(logits, mask_t, adv_matrix, step_size=0.15)
     v_loss = 0.5 * F.smooth_l1_loss(values, v_targets)
     opt.zero_grad(set_to_none=True)

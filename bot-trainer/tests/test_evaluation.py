@@ -94,7 +94,7 @@ def _make_hand(hero_seat: int, hero_cards: tuple[str, str], board_names: list[st
         button=0,
         stacks=[10000] * 6,
         hole=hole,
-        board=_cards(*board_names),
+        board=tuple(_cards(*board_names)),
     )
 
 
