@@ -16,6 +16,7 @@ from deepcfr.rnad import (
     distill_blueprint_to_rnad,
     eval_rnad_vs_blueprint,
     eval_rnad_vs_pool,
+    export_rnad_binary,
     load_rnad_checkpoint,
     train_rnad_leduc,
     train_rnad_nlhe,
@@ -119,6 +120,12 @@ def _cmd_rnad_vs_blueprint(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_rnad_export(args: argparse.Namespace) -> None:
+    out = export_rnad_binary(args.checkpoint, args.out)
+    size_mb = out.stat().st_size / (1024 * 1024)
+    print(f"[RNaD Export] {args.checkpoint} -> {out} ({size_mb:.2f} MB)")
+
+
 def _add_duplicate_deal_args(p: argparse.ArgumentParser, default_dev: str) -> None:
     p.add_argument("--checkpoint", required=True)
     p.add_argument("--seats", type=int, choices=range(2, NUM_SEATS + 1), default=NUM_SEATS)
@@ -212,3 +219,8 @@ def register_rnad_subcommands(
     _add_duplicate_deal_args(b, default_dev)
     b.add_argument("--blueprint", required=True)
     b.set_defaults(func=_cmd_rnad_vs_blueprint)
+
+    x = add_parser("rnad-export", help="Export an RNaD checkpoint to compact .rnad binary format")
+    x.add_argument("--checkpoint", required=True)
+    x.add_argument("--out", required=True)
+    x.set_defaults(func=_cmd_rnad_export)

@@ -24,6 +24,12 @@ from .evaluator import (
     eval_rnad_vs_pool,
     load_rnad_checkpoint,
 )
+from .export import (
+    RNAD_FORMAT_VERSION,
+    RNAD_MAGIC,
+    expected_rnad_tensor_specs,
+    export_rnad_binary,
+)
 from .nlhe_trainer import NLHERNaDConfig, NLHERNaDResult, NLHERNaDRoundStats, train_rnad_nlhe
 from .transformer import (
     ActionSequenceTransformer,
@@ -33,6 +39,8 @@ from .transformer import (
 )
 
 __all__ = [
+    "RNAD_FORMAT_VERSION",
+    "RNAD_MAGIC",
     "ActionSequenceTransformer",
     "NLHERNaDConfig",
     "NLHERNaDResult",
@@ -50,6 +58,8 @@ __all__ = [
     "encode_action_sequences_batch",
     "eval_rnad_vs_blueprint",
     "eval_rnad_vs_pool",
+    "expected_rnad_tensor_specs",
+    "export_rnad_binary",
     "load_rnad_checkpoint",
     "masked_log_softmax",
     "neurd_policy_loss",
