@@ -1,4 +1,4 @@
-"""CLI subcommands for Regularized Nash Dynamics (RNaD) verification and training."""
+"""CLI subcommands for Regularized Nash Dynamics (RNaD) verification, training, and evaluation."""
 
 from __future__ import annotations
 
@@ -6,7 +6,16 @@ import argparse
 from collections.abc import Callable
 
 from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_float, positive_int
-from deepcfr.rnad import NLHERNaDConfig, RNaDConfig, train_rnad_leduc, train_rnad_nlhe
+from deepcfr.games.nlhe6max_state import NUM_SEATS
+from deepcfr.rnad import (
+    NLHERNaDConfig,
+    RNaDConfig,
+    eval_rnad_vs_pool,
+    load_rnad_checkpoint,
+    train_rnad_leduc,
+    train_rnad_nlhe,
+)
+from deepcfr.scripted_opponents import parse_opponent_pool_name
 
 
 def _cmd_rnad_verify(args: argparse.Namespace) -> None:
@@ -47,6 +56,23 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         )
 
 
+def _cmd_rnad_eval(args: argparse.Namespace) -> None:
+    res = eval_rnad_vs_pool(
+        load_rnad_checkpoint(args.checkpoint, args.device),
+        num_seats=args.seats,
+        opponent_pool=args.opponents,
+        deals=args.deals,
+        stack_mode=args.stack_mode,
+        seed=args.seed,
+        device=args.device,
+    )
+    print(
+        f"[RNaD Eval] seats={res.num_seats} | opponents={res.opponent_pool} | "
+        f"deals={res.deals} | hands={res.hands} | "
+        f"{res.bb_per_100:+.2f} ± {res.ci95_bb_per_100:.2f} BB/100"
+    )
+
+
 def register_rnad_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -77,3 +103,13 @@ def register_rnad_subcommands(
     t.add_argument("--device", type=parse_torch_device, default=default_dev)
     t.add_argument("--out-dir", type=str, default=None)
     t.set_defaults(func=_cmd_rnad_train)
+
+    e = add_parser("rnad-eval", help="Evaluate an RNaD checkpoint on 2-6 player duplicate deals")
+    e.add_argument("--checkpoint", required=True)
+    e.add_argument("--seats", type=int, choices=range(2, NUM_SEATS + 1), default=NUM_SEATS)
+    e.add_argument("--opponents", type=parse_opponent_pool_name, default="mixed")
+    e.add_argument("--deals", type=positive_int, default=100)
+    e.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
+    e.add_argument("--seed", type=non_negative_int, default=42)
+    e.add_argument("--device", type=parse_torch_device, default=default_dev)
+    e.set_defaults(func=_cmd_rnad_eval)

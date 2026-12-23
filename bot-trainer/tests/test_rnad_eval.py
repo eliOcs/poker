@@ -1,0 +1,184 @@
+"""Tests for RNaD checkpoint loading and 2-6 player duplicate-deal evaluation."""
+
+from __future__ import annotations
+
+from collections.abc import Callable
+from dataclasses import replace
+from pathlib import Path
+from typing import override
+
+import numpy as np
+import pytest
+import torch
+
+from deepcfr.cli import main as cli_main
+from deepcfr.games.nlhe6max import sample_random_hands
+from deepcfr.rnad import (
+    ActionSequenceTransformer,
+    NLHERNaDConfig,
+    RNaDEvalResult,
+    collate_sequences,
+    encode_action_sequence,
+    eval_rnad_vs_pool,
+    load_rnad_checkpoint,
+    train_rnad_nlhe,
+)
+from deepcfr.scripted_opponents import OpponentPoolName
+
+CPU = torch.device("cpu")
+CONFIG = NLHERNaDConfig(rounds=1, hands_per_round=8, d_model=32)
+FOLD_ELSE_CHECK = torch.tensor([60.0, 30.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0])
+RAISE_ELSE_CALL = torch.tensor([0.0, 30.0, 60.0, 60.0, 60.0, 90.0, 60.0, 75.0])
+
+
+class _AlwaysFold(ActionSequenceTransformer):
+    def _raises(self, card_ids: torch.Tensor) -> torch.Tensor:
+        return torch.zeros(card_ids.shape[0], dtype=torch.bool)
+
+    @override
+    def forward(
+        self,
+        card_ids: torch.Tensor,
+        state_feats: torch.Tensor,
+        action_tokens: torch.Tensor,
+        action_pad_mask: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        raises = self._raises(card_ids).unsqueeze(1)
+        logits = torch.where(raises, RAISE_ELSE_CALL, FOLD_ELSE_CHECK)
+        return logits, torch.zeros(card_ids.shape[0])
+
+
+class _RaiseStrongFoldTrash(_AlwaysFold):
+    @override
+    def _raises(self, card_ids: torch.Tensor) -> torch.Tensor:
+        first, second = card_ids[:, 0] // 4, card_ids[:, 1] // 4
+        nines_or_better = (first == second) & (first >= 7)
+        both_queens_or_better = (first >= 10) & (second >= 10)
+        return nines_or_better | both_queens_or_better
+
+
+def test_loaded_checkpoint_reproduces_trained_logits(tmp_path: Path) -> None:
+    trained = train_rnad_nlhe(replace(CONFIG, out_dir=str(tmp_path)))
+    assert trained.checkpoint_path is not None
+    loaded = load_rnad_checkpoint(trained.checkpoint_path, CPU)
+    assert not loaded.training
+    hands = sample_random_hands(np.random.default_rng(3), 4)
+    batch = collate_sequences([encode_action_sequence(st) for st in hands], CPU)
+    with torch.no_grad():
+        expected, actual = trained.net.eval()(*batch), loaded(*batch)
+    assert float(expected[0].abs().max()) > 0.0
+    assert torch.equal(actual[0], expected[0]) and torch.equal(actual[1], expected[1])
+
+
+def _weights() -> dict[str, torch.Tensor]:
+    return ActionSequenceTransformer(d_model=32).state_dict()
+
+
+@pytest.mark.parametrize(
+    ("make_payload", "message"),
+    [
+        (lambda: [1, 2], "must be a mapping"),
+        (lambda: {"config": Path("x")}, "not a readable"),
+        (lambda: {"state_dict": _weights()}, "NLHERNaDConfig"),
+        (lambda: {"config": {"d_model": 32}, "state_dict": _weights()}, "NLHERNaDConfig"),
+        (lambda: {"config": replace(CONFIG, d_model=0), "state_dict": _weights()}, "d_model"),
+        (lambda: {"config": replace(CONFIG, d_model=True), "state_dict": _weights()}, "d_model"),
+        (lambda: {"config": CONFIG}, "missing its state_dict"),
+        (lambda: {"config": CONFIG, "state_dict": {1: torch.zeros(1)}}, "missing its state_dict"),
+        (lambda: {"config": CONFIG, "state_dict": {}}, "do not match"),
+        (lambda: {"config": replace(CONFIG, d_model=64), "state_dict": _weights()}, "do not match"),
+        (lambda: {"config": replace(CONFIG, d_model=30), "state_dict": _weights()}, "do not match"),
+        (
+            lambda: {
+                "config": CONFIG,
+                "state_dict": _weights() | {"value_head.bias": torch.tensor([torch.nan])},
+            },
+            "non-finite",
+        ),
+    ],
+)
+def test_load_rejects_invalid_payload(
+    tmp_path: Path, make_payload: Callable[[], object], message: str
+) -> None:
+    path = tmp_path / "bad.pt"
+    torch.save(make_payload(), path)
+    with pytest.raises(ValueError, match=message):
+        load_rnad_checkpoint(path, CPU)
+
+
+@pytest.mark.parametrize("content", [b"", b"not a checkpoint", b"PK\x03\x04truncated"])
+def test_load_rejects_unreadable_file(tmp_path: Path, content: bytes) -> None:
+    path = tmp_path / "corrupt.pt"
+    path.write_bytes(content)
+    with pytest.raises(ValueError, match="not a readable"):
+        load_rnad_checkpoint(path, CPU)
+
+
+@pytest.mark.parametrize(
+    ("num_seats", "deals", "message"),
+    [(1, 10, "num_seats"), (7, 10, "num_seats"), (2, 0, "deals")],
+)
+def test_eval_rejects_invalid_table(num_seats: int, deals: int, message: str) -> None:
+    net = ActionSequenceTransformer(d_model=32)
+    with pytest.raises(ValueError, match=message):
+        eval_rnad_vs_pool(net, num_seats=num_seats, deals=deals)
+
+
+@pytest.mark.parametrize(
+    ("num_seats", "pool", "deals", "bb_per_100", "ci95"),
+    [
+        # One orbit costs the folder both blinds: 1.5 BB over 6 hands.
+        (6, "mixed", 1, -25.0, 0.0),
+        # Folding the SB loses 0.5 BB; the BB then folds to a raise (-1) or gets a walk (+0.5),
+        # so the two deals average -0.75 and 0 BB.
+        (2, "maniac", 2, -37.5, 73.5),
+    ],
+)
+def test_always_fold_pays_each_blind_once_per_deal(
+    num_seats: int, pool: OpponentPoolName, deals: int, bb_per_100: float, ci95: float
+) -> None:
+    result = eval_rnad_vs_pool(
+        _AlwaysFold(d_model=32), num_seats=num_seats, opponent_pool=pool, deals=deals, seed=1
+    )
+    assert result == RNaDEvalResult(
+        num_seats=num_seats,
+        opponent_pool=pool,
+        deals=deals,
+        hands=deals * num_seats,
+        bb_per_100=pytest.approx(bb_per_100),
+        ci95_bb_per_100=pytest.approx(ci95),
+    )
+
+
+@pytest.mark.parametrize(("num_seats", "deals"), [(2, 600), (6, 200)])
+def test_raising_strong_hands_beats_always_folding_on_identical_deals(
+    num_seats: int, deals: int
+) -> None:
+    selective, folder = (
+        eval_rnad_vs_pool(policy(d_model=32), num_seats=num_seats, deals=deals, seed=2)
+        for policy in (_RaiseStrongFoldTrash, _AlwaysFold)
+    )
+    worst_selective = selective.bb_per_100 - selective.ci95_bb_per_100
+    best_folder = folder.bb_per_100 + folder.ci95_bb_per_100
+    assert worst_selective > best_folder
+
+
+def test_rnad_eval_cli_reports_checkpoint_score(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    checkpoint = train_rnad_nlhe(replace(CONFIG, out_dir=str(tmp_path))).checkpoint_path
+    assert checkpoint is not None
+    raw = "--seats 3 --opponents station --deals 4 --stack-mode fixed --seed 5 --device cpu"
+    cli_main(["rnad-eval", "--checkpoint", checkpoint, *raw.split()])
+    expected = eval_rnad_vs_pool(
+        load_rnad_checkpoint(checkpoint, CPU),
+        num_seats=3,
+        opponent_pool="station",
+        deals=4,
+        stack_mode="fixed",
+        seed=5,
+    )
+    assert capsys.readouterr().out == (
+        "[RNaD Eval] seats=3 | opponents=station | deals=4 | hands=12 | "
+        f"{expected.bb_per_100:+.2f} ± {expected.ci95_bb_per_100:.2f} BB/100\n"
+    )
