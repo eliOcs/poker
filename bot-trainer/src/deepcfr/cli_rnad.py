@@ -53,6 +53,7 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         out_dir=args.out_dir,
         resume_from=args.resume,
         save_every=args.save_every,
+        use_native=not args.no_native,
     )
     for st in train_rnad_nlhe(cfg).history:
         print(
@@ -140,6 +141,7 @@ def register_rnad_subcommands(
     t.add_argument(
         "--save-every", type=non_negative_int, default=0, help="rounds between saves to --out-dir"
     )
+    t.add_argument("--no-native", action="store_true", help="Collect rollouts in Python")
     t.set_defaults(func=_cmd_rnad_train)
 
     e = add_parser("rnad-eval", help="Evaluate an RNaD checkpoint on 2-6 player duplicate deals")

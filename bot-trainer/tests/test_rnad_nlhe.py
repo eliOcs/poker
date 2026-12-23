@@ -198,10 +198,12 @@ def test_vtrace_regularized_returns_and_neurd_policy_loss_exact_values() -> None
     assert logits.grad[0, 2].item() == 0.0
 
 
+@pytest.mark.parametrize("cli_flags", [[], ["--no-native"]])
 def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], cli_flags: list[str]
 ) -> None:
     base = NLHERNaDConfig(rounds=3, hands_per_round=10, d_model=32, anchor_every=1, eta=0.5)
+    base = replace(base, use_native=not cli_flags)
     res, frozen = train_rnad_nlhe(base), train_rnad_nlhe(replace(base, anchor_every=10))
     assert res.checkpoint_path is None and len(res.history) == 3
     assert float(res.net.policy_head.weight.abs().max().item()) > 0.0
@@ -225,13 +227,19 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     assert sum(r.reward for r in steps) + unacted == pytest.approx(opp_kl, abs=1e-5)
 
     raw = "rnad-train --rounds 2 --hands-per-round 10 --d-model 32 --anchor-every 2 --device cpu"
-    cli_main([str(x) for x in raw.split()] + ["--out-dir", str(tmp_path)])
+    cli_main([str(x) for x in raw.split()] + ["--out-dir", str(tmp_path), *cli_flags])
     assert "[RNaD NLHE] round=  2" in capsys.readouterr().out
     ckpt = torch.load(tmp_path / "rnad_nlhe.pt", map_location="cpu", weights_only=False)
+    assert ckpt["config"].use_native == (not cli_flags)
     loaded = ActionSequenceTransformer(d_model=32)
     loaded.load_state_dict(ckpt["state_dict"])
     logits, _ = loaded(*collate_sequences(list(_replay(250)), dev))
     assert float((logits.max(-1).values - logits.min(-1).values).max().item()) > 1e-6
+
+
+def test_native_training_rejects_table_sizes_it_cannot_deal() -> None:
+    with pytest.raises(ValueError, match="cannot deal 3-4 player tables; use --no-native"):
+        train_rnad_nlhe(NLHERNaDConfig(min_players=3, max_players=4, d_model=32))
 
 
 TINY = NLHERNaDConfig(rounds=2, hands_per_round=8, d_model=32, anchor_every=10)

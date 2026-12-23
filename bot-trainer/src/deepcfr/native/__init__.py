@@ -77,6 +77,7 @@ _NATIVE_SOURCE_NAMES = [
     "features.cpp",
     "hand_eval.cpp",
     "hand_rules.cpp",
+    "rnad_rollout.cpp",
     "deal.hpp",
     "features.hpp",
     "hand_eval.hpp",
@@ -144,8 +145,7 @@ def get_native_lib() -> ctypes.CDLL:
     global _lib
     if _lib is not None:
         return _lib
-    so_path = _resolve_library_path()
-    lib = ctypes.CDLL(str(so_path))
+    lib = ctypes.CDLL(str(_resolve_library_path()))
 
     lib.eval_7cards_c.argtypes = [_I32_PTR, ctypes.c_int32, _I32_PTR]
     lib.eval_7cards_c.restype = None

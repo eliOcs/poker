@@ -57,9 +57,9 @@ struct DealSizing {
   float pf_3bet_small_mult = 3.0f;
   float pf_3bet_large_mult = 4.2f;
   float pf_4bet_small_mult = 2.4f;
-  float flop_frac[3] = {0.33f, 0.75f, 1.50f};
-  float turn_frac[3] = {0.40f, 0.85f, 1.50f};
-  float river_frac[3] = {0.40f, 0.85f, 1.50f};
+  double flop_frac[3] = {0.33, 0.75, 1.50};
+  double turn_frac[3] = {0.40, 0.85, 1.50};
+  double river_frac[3] = {0.40, 0.85, 1.50};
 };
 
 struct RiverRunout {

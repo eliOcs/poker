@@ -238,7 +238,7 @@ void add_candidate(RaiseCandidates& c, RaiseSize size, int amount) {
   c.present[a] = true;
 }
 
-int pot_fraction_raise(const HandState& st, float frac, int pot_after_call) {
+int pot_fraction_raise(const HandState& st, double frac, int pot_after_call) {
   return st.current_bet + static_cast<int>(std::llrint(frac * pot_after_call));
 }
 
@@ -264,7 +264,7 @@ RaiseCandidates raise_candidates(const HandState& st, const DealSizing& sz, int 
     add_candidate(c, RaiseSize::Large, pot_fraction_raise(st, sz.flop_frac[1], pot_after_call));
     add_candidate(c, RaiseSize::Overbet, pot_fraction_raise(st, sz.flop_frac[2], pot_after_call));
   } else {
-    const float* fr = (st.street == Street::Turn) ? sz.turn_frac : sz.river_frac;
+    const double* fr = (st.street == Street::Turn) ? sz.turn_frac : sz.river_frac;
     add_candidate(c, RaiseSize::Med, pot_fraction_raise(st, fr[0], pot_after_call));
     add_candidate(c, RaiseSize::Pot, pot_fraction_raise(st, fr[1], pot_after_call));
     add_candidate(c, RaiseSize::Overbet, pot_fraction_raise(st, fr[2], pot_after_call));

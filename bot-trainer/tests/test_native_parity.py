@@ -2,6 +2,7 @@
 
 import numpy as np
 import pytest
+from rnad_rollout_mirror import RolloutMirror
 
 from deepcfr.features import (
     NLHE_FEATURE_DIM,
@@ -20,6 +21,7 @@ from deepcfr.native import (
     stream_native_traversals,
     stream_policy_rollouts,
 )
+from deepcfr.native.rnad_rollout import run_native_rnad_rollout
 
 
 def test_native_7card_evaluator_matches_python_hand_ordering_and_ties() -> None:
@@ -46,8 +48,9 @@ def test_native_hand_strength_pct_matches_python() -> None:
             assert abs(py_hs - c_hs) < 1e-6, f"HS mismatch on vis={vis}: py={py_hs} vs c={c_hs}"
 
 
-@pytest.mark.parametrize("chance_branches", [1, 2])
-def test_native_traversal_batch_satisfies_cfr_invariants(chance_branches: int) -> None:
+@pytest.mark.parametrize("off_tree", [0, 30])
+@pytest.mark.parametrize("branches", [1, 2])
+def test_native_traversal_batch_satisfies_cfr_invariants(branches: int, off_tree: int) -> None:
     def uniform_infer(_feats: np.ndarray, masks: np.ndarray) -> np.ndarray:
         mf = masks.astype(np.float32)
         return mf / np.maximum(mf.sum(axis=1, keepdims=True), 1.0)
@@ -57,7 +60,10 @@ def test_native_traversal_batch_satisfies_cfr_invariants(chance_branches: int) -
         num_traversals=256,
         batch_size=128,
         stack_mode="variable",
-        chance_branches=chance_branches,
+        chance_branches=branches,
+        turn_chance_branches=branches,
+        open_limp_pct=off_tree,
+        sizing_jitter_pct=off_tree,
         seed=42,
     )
     assert af.shape[1] == NLHE_FEATURE_DIM and sf.shape[1] == NLHE_FEATURE_DIM
@@ -238,40 +244,6 @@ def test_native_streamed_training_handles_overflowing_weighted_reservoirs() -> N
     probs_flat = p_flat.predict_batch(probe_states)
     assert np.allclose(probs_quad.sum(axis=1), 1.0, atol=1e-5)
     assert not np.allclose(probs_quad, probs_flat, atol=1e-5)
-
-
-@pytest.mark.parametrize(
-    "kwargs",
-    [
-        {"open_limp_pct": 20, "sizing_jitter_pct": 30},
-        {"open_limp_pct": 20, "sizing_jitter_pct": 30, "turn_chance_branches": 2},
-    ],
-)
-def test_native_traversal_v7_modes_preserve_cfr_invariants(kwargs: dict) -> None:
-    def uniform_infer(_feats: np.ndarray, masks: np.ndarray) -> np.ndarray:
-        mf = masks.astype(np.float32)
-        return mf / np.maximum(mf.sum(axis=1, keepdims=True), 1.0)
-
-    (af, am, ar), (sf, sm, sp), counts = run_native_traversals(
-        uniform_infer,
-        num_traversals=192,
-        batch_size=96,
-        stack_mode="variable",
-        min_stack_bb=15.0,
-        max_stack_bb=200.0,
-        chance_branches=2,
-        seed=99,
-        **kwargs,
-    )
-    assert af.shape[0] == counts["adv_samples"] > 0
-    assert sf.shape[0] == counts["strat_samples"] > 0
-    assert np.isfinite(af).all() and np.isfinite(ar).all()
-    assert np.isfinite(sf).all() and np.isfinite(sp).all()
-    uniform_p = am.astype(np.float32) / am.sum(axis=1, keepdims=True)
-    expected_regret = np.where(am, uniform_p * ar, 0.0).sum(axis=1)
-    assert np.allclose(expected_regret, 0.0, atol=1e-4)
-    assert float(np.abs(sp[~sm]).max()) == 0.0
-    assert np.allclose(sp.sum(axis=1), 1.0, atol=1e-5)
 
 
 def test_concrete_offtree_pools_produce_valid_duplicate_evals() -> None:
@@ -576,4 +548,46 @@ def test_heads_up_rollouts_deal_btn_sb_vs_bb_and_match_analytical_payoffs() -> N
             seed=1,
             hu_pct=60,
             shorthanded_pct=60,
+        )
+
+
+def test_rnad_rollout_matches_python_infosets_in_packed_trajectories() -> None:
+    mirror = RolloutMirror()
+    batch = run_native_rnad_rollout(mirror.infer, 300, 20, 60, max_stack_bb=2e3, eta=0.0, seed=5)
+    assert max(len(st.history) for st in mirror.hands) > 32
+    for name, column in zip(batch.__slots__, zip(*mirror.plies, strict=True), strict=False):
+        expected = np.concatenate(column)[batch.behav_log_p.astype(int)]
+        np.testing.assert_array_equal(getattr(batch, name), expected)
+    ends = batch.traj_lengths.cumsum() - 1
+    owners = batch.reg_log_p[ends].astype(int)
+    np.testing.assert_array_equal(batch.reg_log_p, np.repeat(owners, batch.traj_lengths))
+    assert len(np.unique(owners)) == len(owners)
+    mirror.check_payoffs(batch.rewards, ends, owners)
+
+
+@pytest.mark.parametrize(
+    ("hu_pct", "preflop", "river"),
+    [(100, [0.0, 1.0], 0.5), (0, [0.1, 0.1, 0.7, 0.7, 0.7, 0.7], 1.5)],
+)
+def test_rnad_rollout_credits_opponents_kl(hu_pct: int, preflop: list[float], river: float) -> None:
+    batch = run_native_rnad_rollout(
+        lambda *views: (_call_or_open(views[1], views[4]).argmax(axis=1), [1], [0]),
+        num_hands=20,
+        hu_pct=hu_pct,
+        stack_mode="fixed",
+        eta=0.5,
+        seed=3,
+    )
+    rewards = batch.rewards.reshape(20, len(preflop), 4)
+    np.testing.assert_allclose(np.sort(rewards[:, :, 0]), [preflop] * 20, atol=1e-6)
+    np.testing.assert_allclose(rewards[:, :, 1:3], 0.5, atol=1e-6)
+    np.testing.assert_allclose(rewards[:, :, 3].sum(axis=1), river, atol=1e-5)
+    assert float(rewards[:, :, 3].max()) >= 1.0 and float(rewards[:, :, 3].min()) <= -0.5
+
+
+@pytest.mark.parametrize(("hands", "error"), [(0, "rollout failed"), (4, "illegal action")])
+def test_rnad_rollout_rejects_invalid_params_and_open_limps(hands: int, error: str) -> None:
+    with pytest.raises((RuntimeError, ValueError), match=error):
+        run_native_rnad_rollout(
+            lambda *views: ([1] * len(views[0]), [1], [0]), hands, eta=0.5, seed=1
         )

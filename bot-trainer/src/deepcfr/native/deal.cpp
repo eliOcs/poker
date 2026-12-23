@@ -101,7 +101,7 @@ DealSizing jittered_sizing(Xoshiro256PlusPlus& rng) {
   sz.pf_3bet_small_mult = log_uniform(rng, 2.0, 3.2);
   sz.pf_3bet_large_mult = log_uniform(rng, 3.6, 5.5);
   sz.pf_4bet_small_mult = log_uniform(rng, 2.0, 2.8);
-  for (float* fr : {sz.flop_frac, sz.turn_frac, sz.river_frac}) {
+  for (double* fr : {sz.flop_frac, sz.turn_frac, sz.river_frac}) {
     fr[0] = log_uniform(rng, 0.08, 0.42);
     fr[1] = log_uniform(rng, 0.50, 1.10);
     fr[2] = log_uniform(rng, 1.25, 2.50);

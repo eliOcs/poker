@@ -1,0 +1,72 @@
+"""Python replica of natively dealt hands, advanced in lockstep with a native RNaD rollout."""
+
+from dataclasses import replace
+from itertools import permutations
+
+import numpy as np
+
+from deepcfr.features import LEGAL_ACTION_OFFSET, POSITION_OFFSET, SCALAR_OFFSET, SEAT_OFFSET
+from deepcfr.games.cards import canonicalize_cards_batch
+from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand
+from deepcfr.games.nlhe6max_state import FoldedSeat, NLHEState
+from deepcfr.rnad.transformer import EncodedSequence, encode_action_sequences_batch
+
+_SUIT_MAPS = np.array(list(permutations(range(4))))
+_ACTION_WEIGHTS = np.array([0.1, 1.0, 0.5, 0.5, 0.3, 0.3, 0.3, 0.1])
+
+
+def _deal_with_first_actor_in_seat_0(state_feats: np.ndarray) -> NLHEState:
+    raw = np.concatenate([np.zeros(7), state_feats])
+    seats = raw[SEAT_OFFSET:LEGAL_ACTION_OFFSET].reshape(6, 4)
+    stacks = np.rint(np.expm1(5 * seats[:, :2]).sum(axis=1) * 100).astype(int).tolist()
+    button = -int(raw[POSITION_OFFSET:SCALAR_OFFSET].argmax()) % 6
+    return deal_hand(button=button, stacks=stacks, hole=[(0, 1)] * 6, board=(2, 3, 4, 5, 6))
+
+
+def _with_actor_cards(state: NLHEState, card_ids: np.ndarray) -> NLHEState:
+    raw = card_ids // 4 * 4 + _SUIT_MAPS[:, card_ids % 4]
+    canonical = canonicalize_cards_batch(raw[:, :2], raw[:, 2:], np.full(24, state.street))
+    cards = raw[(canonical == card_ids).all(axis=1).argmax()].tolist()
+    return replace(state, hole=[(cards[0], cards[1])] * 6, board=tuple(cards[2:]))
+
+
+class RolloutMirror:
+    def __init__(self) -> None:
+        self.rng = np.random.default_rng(5)
+        self.hands: list[NLHEState] = []
+        self.plies: list[list[np.ndarray]] = []
+
+    def infer(self, *views: np.ndarray) -> list[np.ndarray]:
+        """Check infosets against Python, then act; log-probs identify the step and trajectory."""
+        self.hands = self.hands or [_deal_with_first_actor_in_seat_0(row) for row in views[1]]
+        live = [(i, st) for i, st in enumerate(self.hands) if not st.is_terminal]
+        legals = [st.legal_actions() for _, st in live]
+        seen = [_with_actor_cards(st, ids) for (_, st), ids in zip(live, views[0], strict=True)]
+        seqs = encode_action_sequences_batch(seen, legals)
+        for view, name in zip(views, EncodedSequence.__slots__, strict=False):
+            expected = np.stack([getattr(seq, name) for seq in seqs])
+            np.testing.assert_allclose(view * 1.0, expected * 1.0, rtol=0, atol=1e-6)
+        np.testing.assert_array_equal(views[4], [legal.mask() for legal in legals])
+        actions = (views[4] * self.rng.random(views[4].shape) * _ACTION_WEIGHTS).argmax(axis=1)
+        steps = np.arange(len(live)) + sum(len(ply[0]) for ply in self.plies)
+        decisions = [actions, steps, np.array([i * 6 + st.acting_seat for i, st in live])]
+        self.plies.append([*(view.copy() for view in views), *decisions])
+        for (_, st), legal, action in zip(live, legals, actions, strict=True):
+            apply_abstract_action(st, action, legal, in_place=True)
+        return decisions
+
+    def check_payoffs(self, rewards: np.ndarray, ends: np.ndarray, owners: np.ndarray) -> None:
+        assert float(np.abs(np.delete(rewards, ends)).max()) == 0.0
+        hs, ss = owners // 6, owners % 6
+        chk = [
+            (i, h, s)
+            for i, h, s in zip(ends.tolist(), hs.tolist(), ss.tolist(), strict=True)
+            if isinstance(self.hands[h].seats[s], FoldedSeat)
+            or sum(not isinstance(st, FoldedSeat) for st in self.hands[h].seats) == 1
+        ]
+        assert len(chk) >= 20 and any(rewards[i] > 0.0 for i, _, _ in chk)
+        exp = [self.hands[h].payoffs[s] / 100.0 for _, h, s in chk]
+        np.testing.assert_allclose([rewards[i] for i, _, _ in chk], exp, atol=1e-5)
+        n, dealt = len(self.hands), [sum(s > 0 for s in st.initial_stacks) for st in self.hands]
+        full = np.bincount(hs, rewards[ends], n)[np.bincount(hs, minlength=n) == dealt]
+        assert len(full) > 200 and np.allclose(full, 0.0, atol=1e-3)
