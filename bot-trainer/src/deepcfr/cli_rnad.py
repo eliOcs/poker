@@ -45,6 +45,9 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         min_players=args.min_players,
         max_players=args.max_players,
         d_model=args.d_model,
+        nhead=args.nhead,
+        num_layers=args.num_layers,
+        micro_batch_size=args.micro_batch_size,
         eta=args.eta,
         lr=args.lr,
         anchor_every=args.anchor_every,
@@ -131,6 +134,14 @@ def register_rnad_subcommands(
     t.add_argument("--min-players", type=positive_int, default=2)
     t.add_argument("--max-players", type=positive_int, default=6)
     t.add_argument("--d-model", type=positive_int, default=128)
+    t.add_argument("--nhead", type=positive_int, default=4, help="heads; must divide --d-model")
+    t.add_argument("--num-layers", type=positive_int, default=2)
+    t.add_argument(
+        "--micro-batch-size",
+        type=positive_int,
+        default=2048,
+        help="decisions per forward/backward pass; lower it to save VRAM",
+    )
     t.add_argument("--eta", type=positive_float, default=0.20)
     t.add_argument("--lr", type=positive_float, default=3e-4)
     t.add_argument("--anchor-every", type=positive_int, default=5)

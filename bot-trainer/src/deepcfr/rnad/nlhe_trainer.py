@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import copy
 import pickle
-from dataclasses import dataclass
+from collections.abc import Iterable
+from dataclasses import dataclass, fields, replace
 from functools import partial
 from pathlib import Path
 
@@ -28,6 +29,8 @@ from .transformer import (
     encode_action_sequences_batch,
 )
 
+_ARCHITECTURE_FIELDS = ("d_model", "nhead", "num_layers")
+
 
 @dataclass(frozen=True, slots=True)
 class NLHERNaDConfig:
@@ -45,6 +48,9 @@ class NLHERNaDConfig:
     resume_from: str | None = None
     save_every: int = 0
     use_native: bool = True
+    nhead: int = 4
+    num_layers: int = 2
+    micro_batch_size: int = 2048
 
 
 @dataclass(frozen=True, slots=True)
@@ -110,6 +116,14 @@ def _sample_hands(rng: np.random.Generator, count: int, cfg: NLHERNaDConfig) -> 
     ]
 
 
+def _forward_float32(
+    net: ActionSequenceTransformer, inputs: Iterable[torch.Tensor], dev: torch.device
+) -> tuple[torch.Tensor, torch.Tensor]:
+    with torch.amp.autocast("cuda", dtype=torch.bfloat16, enabled=dev.type == "cuda"):
+        logits, values = net(*inputs)
+    return logits.float(), values.float()
+
+
 def _sample_policy(
     net: ActionSequenceTransformer,
     reg_net: ActionSequenceTransformer,
@@ -119,8 +133,8 @@ def _sample_policy(
 ) -> tuple[list[AbstractActionId], np.ndarray, np.ndarray]:
     *batch, mask_t = (torch.as_tensor(col, device=dev) for col in infosets_and_legal_mask)
     with torch.no_grad():
-        log_p = masked_log_softmax(net(*batch)[0], mask_t)
-        reg_lp = masked_log_softmax(reg_net(*batch)[0], mask_t)
+        log_p = masked_log_softmax(_forward_float32(net, batch, dev)[0], mask_t)
+        reg_lp = masked_log_softmax(_forward_float32(reg_net, batch, dev)[0], mask_t)
         probs = torch.where(mask_t, torch.exp(log_p), torch.zeros_like(log_p))
         prob_np, lp_np, reg_np = probs.cpu().numpy(), log_p.cpu().numpy(), reg_lp.cpu().numpy()
     actions = sample_abstract_actions(prob_np, rng)
@@ -199,6 +213,39 @@ def _collect_batch(
     )
 
 
+@torch.no_grad()
+def _regularized_targets(
+    net: ActionSequenceTransformer,
+    inputs: list[torch.Tensor],
+    mask_t: torch.Tensor,
+    batch: NativeRNaDBatch,
+    cfg: NLHERNaDConfig,
+    dev: torch.device,
+) -> tuple[torch.Tensor, torch.Tensor, float]:
+    """Compute value targets, `[N, A]` advantages, and mean entropy under the current policy."""
+    to_t = partial(torch.as_tensor, device=dev)
+    chunks = zip(*(col.split(cfg.micro_batch_size) for col in inputs), strict=True)
+    outputs = [_forward_float32(net, chunk, dev) for chunk in chunks]
+    logits, values = (torch.cat(column) for column in zip(*outputs, strict=True))
+    log_p = masked_log_softmax(logits, mask_t)
+    act_t = to_t(batch.actions).long().unsqueeze(1)
+    lengths = batch.traj_lengths
+    valid = to_t(np.arange(lengths.max()) < lengths[:, None])
+    steps = valid.nonzero(as_tuple=True)
+
+    def pad(per_step: torch.Tensor) -> torch.Tensor:
+        return per_step.new_zeros(valid.shape).index_put_(steps, per_step)
+
+    taken_lp = log_p.gather(1, act_t).squeeze(1)
+    rew_t, behav_lp, reg_lp = map(to_t, (batch.rewards, batch.behav_log_p, batch.reg_log_p))
+    vt, adv = vtrace_regularized_returns_batch(
+        pad(rew_t), pad(values), pad(taken_lp), pad(behav_lp), pad(reg_lp), valid, eta=cfg.eta
+    )
+    adv_matrix = torch.zeros_like(logits).scatter_(1, act_t, adv[steps].unsqueeze(1))
+    entropy = -torch.where(mask_t, torch.exp(log_p) * log_p, 0.0).sum(-1).mean()
+    return vt[steps], adv_matrix, float(entropy.item())
+
+
 def _rnad_update(
     net: ActionSequenceTransformer,
     opt: torch.optim.Optimizer,
@@ -206,34 +253,47 @@ def _rnad_update(
     cfg: NLHERNaDConfig,
     dev: torch.device,
 ) -> tuple[float, float, float]:
-    to_t = partial(torch.as_tensor, device=dev)
-    mask_t, act_t, rew_t = to_t(batch.legal_mask), to_t(batch.actions).long(), to_t(batch.rewards)
-    behav_lp, reg_lp = to_t(batch.behav_log_p), to_t(batch.reg_log_p)
-    inputs = (batch.card_ids, batch.state_feats, batch.action_tokens, batch.action_pad_mask)
-    logits, values = net(*map(to_t, inputs))
-    log_p = masked_log_softmax(logits, mask_t)
-    probs = torch.where(mask_t, torch.exp(log_p), torch.zeros_like(log_p))
-    v_det, lp_det = values.detach(), log_p.gather(1, act_t.unsqueeze(1)).squeeze(1).detach()
-    lengths = batch.traj_lengths
-    valid = torch.as_tensor(np.arange(lengths.max()) < lengths[:, None], device=dev)
-    steps = valid.nonzero(as_tuple=True)
-
-    def pad(per_step: torch.Tensor) -> torch.Tensor:
-        return per_step.new_zeros(valid.shape).index_put_(steps, per_step)
-
-    vt, adv = vtrace_regularized_returns_batch(
-        pad(rew_t), pad(v_det), pad(lp_det), pad(behav_lp), pad(reg_lp), valid, eta=cfg.eta
-    )
-    v_targets = vt[steps]
-    adv_matrix = torch.zeros_like(logits).scatter_(1, act_t.unsqueeze(1), adv[steps].unsqueeze(1))
-    p_loss = neurd_policy_loss(logits, mask_t, adv_matrix, step_size=0.15)
-    v_loss = 0.5 * F.smooth_l1_loss(values, v_targets)
+    """Take one full-batch optimizer step, accumulating gradients over micro-batches."""
+    columns = (batch.card_ids, batch.state_feats, batch.action_tokens, batch.action_pad_mask)
+    inputs = [torch.as_tensor(col, device=dev) for col in columns]
+    mask_t = torch.as_tensor(batch.legal_mask, device=dev)
+    v_targets, adv_matrix, entropy = _regularized_targets(net, inputs, mask_t, batch, cfg, dev)
+    per_step = (*inputs, mask_t, v_targets, adv_matrix)
+    losses = torch.zeros(2, device=dev)
     opt.zero_grad(set_to_none=True)
-    (p_loss + v_loss).backward()
+    for *chunk, mask, v_target, adv in zip(
+        *(col.split(cfg.micro_batch_size) for col in per_step), strict=True
+    ):
+        logits, values = _forward_float32(net, chunk, dev)
+        p_loss = neurd_policy_loss(logits, mask, adv, step_size=0.15)
+        v_loss = 0.5 * F.smooth_l1_loss(values, v_target)
+        weighted = torch.stack((p_loss, v_loss)) * (len(mask) / len(mask_t))
+        weighted.sum().backward()
+        losses += weighted.detach()
     torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
     opt.step()
-    ent = -(probs * torch.where(mask_t, log_p, torch.zeros_like(log_p))).sum(-1).mean()
-    return float(p_loss.item()), float(v_loss.item()), float(ent.detach().item())
+    return float(losses[0].item()), float(losses[1].item()), entropy
+
+
+def _build_net(cfg: NLHERNaDConfig) -> ActionSequenceTransformer:
+    return ActionSequenceTransformer(
+        d_model=cfg.d_model, nhead=cfg.nhead, num_layers=cfg.num_layers
+    )
+
+
+def _validate_config(cfg: NLHERNaDConfig) -> None:
+    for name in (*_ARCHITECTURE_FIELDS, "micro_batch_size"):
+        value = getattr(cfg, name)
+        if type(value) is not int or value <= 0:
+            raise ValueError(f"RNaD {name} must be a positive integer, got {value!r}")
+    if cfg.d_model % cfg.nhead != 0:
+        raise ValueError(f"RNaD d_model {cfg.d_model} must be divisible by nhead {cfg.nhead}")
+
+
+def _with_defaults_for_unsaved_fields(saved: NLHERNaDConfig) -> NLHERNaDConfig:
+    """Slotted dataclasses unpickle with fields added since the save left unset."""
+    present = {f.name: getattr(saved, f.name) for f in fields(saved) if hasattr(saved, f.name)}
+    return replace(NLHERNaDConfig(), **present)
 
 
 def read_rnad_checkpoint(path: str | Path) -> tuple[dict[object, object], NLHERNaDConfig]:
@@ -248,22 +308,22 @@ def read_rnad_checkpoint(path: str | Path) -> tuple[dict[object, object], NLHERN
     config = payload.get("config")
     if not isinstance(config, NLHERNaDConfig):
         raise ValueError("RNaD checkpoint is missing its NLHERNaDConfig")
-    if type(config.d_model) is not int or config.d_model <= 0:
-        raise ValueError(f"RNaD checkpoint d_model must be positive, got {config.d_model!r}")
+    config = _with_defaults_for_unsaved_fields(config)
+    _validate_config(config)
     return payload, config
 
 
 def net_from_checkpoint(
-    payload: dict[object, object], d_model: int, key: str = "state_dict"
+    payload: dict[object, object], cfg: NLHERNaDConfig, key: str = "state_dict"
 ) -> ActionSequenceTransformer:
     """Build the network stored under `key`; raises ValueError if its weights are invalid."""
     state_dict = payload.get(key)
     if not isinstance(state_dict, dict) or not all(isinstance(k, str) for k in state_dict):
         raise ValueError(f"RNaD checkpoint is missing its {key}")
+    net = _build_net(cfg)
     try:
-        net = ActionSequenceTransformer(d_model=d_model)
         net.load_state_dict(state_dict)
-    except (AssertionError, RuntimeError) as exc:
+    except RuntimeError as exc:
         raise ValueError(f"RNaD checkpoint {key} weights do not match its architecture") from exc
     if not all(torch.isfinite(weight).all() for weight in net.state_dict().values()):
         raise ValueError(f"RNaD checkpoint {key} contains non-finite weights")
@@ -289,14 +349,16 @@ def _restore_optimizer(opt: torch.optim.Optimizer, saved: object, lr: float) -> 
 
 def _resume_run(path: str, cfg: NLHERNaDConfig, dev: torch.device) -> _TrainingRun:
     payload, saved = read_rnad_checkpoint(path)
-    if saved.d_model != cfg.d_model:
-        raise ValueError(f"RNaD checkpoint d_model {saved.d_model} != configured {cfg.d_model}")
+    for name in _ARCHITECTURE_FIELDS:
+        found, wanted = getattr(saved, name), getattr(cfg, name)
+        if found != wanted:
+            raise ValueError(f"RNaD checkpoint {name} {found} != configured {wanted}")
     completed = payload.get("round_idx", saved.rounds)
     if type(completed) is not int or completed < 0:
         raise ValueError(f"RNaD checkpoint round_idx must be non-negative, got {completed!r}")
-    net = net_from_checkpoint(payload, cfg.d_model).to(dev)
+    net = net_from_checkpoint(payload, cfg).to(dev)
     reg_key = "reg_state_dict" if "reg_state_dict" in payload else "state_dict"
-    reg_net = net_from_checkpoint(payload, cfg.d_model, reg_key).to(dev).eval()
+    reg_net = net_from_checkpoint(payload, cfg, reg_key).to(dev).eval()
     opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr)
     if "opt_state_dict" in payload:
         _restore_optimizer(opt, payload["opt_state_dict"], cfg.lr)
@@ -307,7 +369,7 @@ def _start_run(cfg: NLHERNaDConfig, dev: torch.device) -> _TrainingRun:
     if cfg.resume_from is not None:
         return _resume_run(cfg.resume_from, cfg, dev)
     torch.manual_seed(cfg.seed)
-    net = ActionSequenceTransformer(d_model=cfg.d_model).to(dev)
+    net = _build_net(cfg).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr)
     return _TrainingRun(net, copy.deepcopy(net).eval(), opt, 0)
 
@@ -327,6 +389,7 @@ def _save_checkpoint(path: Path, cfg: NLHERNaDConfig, run: _TrainingRun, round_i
 
 def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
     """Train a 2-6 player variable-stack NLHE ActionSequenceTransformer with RNaD."""
+    _validate_config(cfg)
     dev = torch.device(cfg.device)
     run = _start_run(cfg, dev)
     rng = np.random.default_rng([cfg.seed, run.completed_rounds])

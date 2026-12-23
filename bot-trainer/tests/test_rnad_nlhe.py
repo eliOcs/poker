@@ -227,11 +227,14 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     assert sum(r.reward for r in steps) + unacted == pytest.approx(opp_kl, abs=1e-5)
 
     raw = "rnad-train --rounds 2 --hands-per-round 10 --d-model 32 --anchor-every 2 --device cpu"
+    raw += " --nhead 8 --num-layers 3 --micro-batch-size 5"
     cli_main([str(x) for x in raw.split()] + ["--out-dir", str(tmp_path), *cli_flags])
     assert "[RNaD NLHE] round=  2" in capsys.readouterr().out
     ckpt = torch.load(tmp_path / "rnad_nlhe.pt", map_location="cpu", weights_only=False)
-    assert ckpt["config"].use_native == (not cli_flags)
-    loaded = ActionSequenceTransformer(d_model=32)
+    saved = ckpt["config"]
+    assert saved.use_native == (not cli_flags)
+    assert (saved.nhead, saved.num_layers, saved.micro_batch_size) == (8, 3, 5)
+    loaded = ActionSequenceTransformer(d_model=32, nhead=8, num_layers=3)
     loaded.load_state_dict(ckpt["state_dict"])
     logits, _ = loaded(*collate_sequences(list(_replay(250)), dev))
     assert float((logits.max(-1).values - logits.min(-1).values).max().item()) > 1e-6
@@ -256,10 +259,12 @@ def _train_and_save(cfg: NLHERNaDConfig, out_dir: Path) -> tuple[NLHERNaDResult,
     return result, _read(result.checkpoint_path)
 
 
-def _assert_same_weights(actual: dict[str, Any], expected: dict[str, Any]) -> None:
+def _assert_same_weights(
+    actual: dict[str, Any], expected: dict[str, Any], atol: float = 1e-7
+) -> None:
     assert actual.keys() == expected.keys()
     for key, weight in expected.items():
-        torch.testing.assert_close(actual[key], weight, rtol=0.0, atol=1e-7)
+        torch.testing.assert_close(actual[key], weight, rtol=0.0, atol=atol)
 
 
 def test_resume_continues_weights_anchor_optimizer_and_round_numbers(
@@ -298,6 +303,50 @@ def test_resume_from_weights_only_checkpoint_anchors_to_its_policy(tmp_path: Pat
     assert continued["round_idx"] == 3
     _assert_same_weights(continued["reg_state_dict"], saved["state_dict"])
     assert continued["opt_state_dict"]["state"][0]["step"].item() == 1
+
+
+def test_micro_batches_take_the_same_step_as_the_full_batch(tmp_path: Path) -> None:
+    first, _ = _train_and_save(TINY, tmp_path)
+    resume = replace(TINY, rounds=1, resume_from=first.checkpoint_path)
+    (micro, micro_saved), (full, full_saved) = (
+        _train_and_save(replace(resume, micro_batch_size=size), tmp_path / str(size))
+        for size in (7, 100_000)
+    )
+    got, want = micro.history[0], full.history[0]
+    assert (got.policy_loss, got.value_loss, got.entropy) == pytest.approx(
+        (want.policy_loss, want.value_loss, want.entropy), abs=1e-5
+    )
+    _assert_same_weights(micro_saved["state_dict"], full_saved["state_dict"], atol=1e-5)
+    micro_opt, full_opt = (s["opt_state_dict"]["state"] for s in (micro_saved, full_saved))
+    for param, slots in full_opt.items():
+        _assert_same_weights(micro_opt[param], slots, atol=1e-5)
+
+
+def test_non_default_architecture_resumes_and_rejects_mismatches(tmp_path: Path) -> None:
+    deep = replace(TINY, rounds=1, d_model=48, nhead=8, num_layers=3)
+    first, _ = _train_and_save(deep, tmp_path)
+    resume = replace(deep, resume_from=first.checkpoint_path)
+    assert [st.round_idx for st in train_rnad_nlhe(resume).history] == [2]
+    with pytest.raises(ValueError, match="nhead 8 != configured 4"):
+        train_rnad_nlhe(replace(resume, nhead=4))
+    with pytest.raises(ValueError, match="num_layers 3 != configured 2"):
+        train_rnad_nlhe(replace(resume, num_layers=2))
+
+
+@pytest.mark.parametrize(
+    ("config", "message"),
+    [
+        (replace(TINY, nhead=0), "nhead must be a positive integer, got 0"),
+        (replace(TINY, num_layers=0), "num_layers must be a positive integer, got 0"),
+        (replace(TINY, micro_batch_size=-1), "micro_batch_size must be a positive integer, got -1"),
+        (replace(TINY, nhead=5), "d_model 32 must be divisible by nhead 5"),
+    ],
+)
+def test_training_rejects_invalid_architecture_and_micro_batch_size(
+    config: NLHERNaDConfig, message: str
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        train_rnad_nlhe(config)
 
 
 def _first_moment(saved: dict[str, Any]) -> torch.Tensor:

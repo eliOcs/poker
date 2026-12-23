@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 from typing import override
 
@@ -112,8 +112,11 @@ def _save_blueprint(path: Path, preferred: tuple[AbstractActionId, ...]) -> Path
     return path
 
 
-def test_loaded_checkpoint_reproduces_trained_logits(tmp_path: Path) -> None:
-    trained = train_rnad_nlhe(replace(CONFIG, out_dir=str(tmp_path)))
+@pytest.mark.parametrize("config", [CONFIG, replace(CONFIG, d_model=48, nhead=8, num_layers=3)])
+def test_loaded_checkpoint_reproduces_trained_logits(
+    tmp_path: Path, config: NLHERNaDConfig
+) -> None:
+    trained = train_rnad_nlhe(replace(config, out_dir=str(tmp_path)))
     assert trained.checkpoint_path is not None
     loaded = load_rnad_checkpoint(trained.checkpoint_path, CPU)
     assert not loaded.training
@@ -123,6 +126,23 @@ def test_loaded_checkpoint_reproduces_trained_logits(tmp_path: Path) -> None:
         expected, actual = trained.net.eval()(*batch), loaded(*batch)
     assert float(expected[0].abs().max()) > 0.0
     assert torch.equal(actual[0], expected[0]) and torch.equal(actual[1], expected[1])
+
+
+def test_checkpoint_saved_before_architecture_was_configurable_loads_with_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    saved_fields = [f.name for f in fields(CONFIG)]
+    original_fields = saved_fields[: saved_fields.index("out_dir") + 1]
+    monkeypatch.setattr(
+        NLHERNaDConfig, "__getstate__", lambda cfg: [getattr(cfg, name) for name in original_fields]
+    )
+    path, weights = tmp_path / "old.pt", _weights()
+    torch.save({"config": CONFIG, "state_dict": weights}, path)
+    loaded = load_rnad_checkpoint(path, CPU).state_dict()
+    assert loaded.keys() == weights.keys()
+    assert all(torch.equal(loaded[key], weight) for key, weight in weights.items())
+    resumed = train_rnad_nlhe(replace(CONFIG, resume_from=str(path)))
+    assert [st.round_idx for st in resumed.history] == [CONFIG.rounds + 1]
 
 
 def _weights() -> dict[str, torch.Tensor]:
@@ -142,7 +162,9 @@ def _weights() -> dict[str, torch.Tensor]:
         (lambda: {"config": CONFIG, "state_dict": {1: torch.zeros(1)}}, "missing its state_dict"),
         (lambda: {"config": CONFIG, "state_dict": {}}, "do not match"),
         (lambda: {"config": replace(CONFIG, d_model=64), "state_dict": _weights()}, "do not match"),
-        (lambda: {"config": replace(CONFIG, d_model=30), "state_dict": _weights()}, "do not match"),
+        (lambda: {"config": replace(CONFIG, d_model=30), "state_dict": _weights()}, "divisible"),
+        (lambda: {"config": replace(CONFIG, nhead=0), "state_dict": _weights()}, "nhead"),
+        (lambda: {"config": replace(CONFIG, num_layers=3), "state_dict": _weights()}, "not match"),
         (
             lambda: {
                 "config": CONFIG,

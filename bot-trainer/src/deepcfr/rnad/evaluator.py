@@ -51,7 +51,7 @@ _ChooseActions = Callable[[list[_SeatedGame], list[LegalActionSet]], list[Abstra
 def load_rnad_checkpoint(path: str | Path, device: torch.device) -> ActionSequenceTransformer:
     """Load a `train_rnad_nlhe` checkpoint for inference; raises ValueError if it is invalid."""
     payload, config = read_rnad_checkpoint(path)
-    return net_from_checkpoint(payload, config.d_model).to(device).eval()
+    return net_from_checkpoint(payload, config).to(device).eval()
 
 
 @torch.no_grad()
