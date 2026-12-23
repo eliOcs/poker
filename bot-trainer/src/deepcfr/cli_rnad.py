@@ -7,9 +7,12 @@ from collections.abc import Callable
 
 from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_float, positive_int
 from deepcfr.games.nlhe6max_state import NUM_SEATS
+from deepcfr.policy import load_policy
 from deepcfr.rnad import (
     NLHERNaDConfig,
     RNaDConfig,
+    RNaDEvalResult,
+    eval_rnad_vs_blueprint,
     eval_rnad_vs_pool,
     load_rnad_checkpoint,
     train_rnad_leduc,
@@ -58,6 +61,13 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         )
 
 
+def _format_score(res: RNaDEvalResult) -> str:
+    return (
+        f"deals={res.deals} | hands={res.hands} | "
+        f"{res.bb_per_100:+.2f} ± {res.ci95_bb_per_100:.2f} BB/100"
+    )
+
+
 def _cmd_rnad_eval(args: argparse.Namespace) -> None:
     res = eval_rnad_vs_pool(
         load_rnad_checkpoint(args.checkpoint, args.device),
@@ -68,11 +78,33 @@ def _cmd_rnad_eval(args: argparse.Namespace) -> None:
         seed=args.seed,
         device=args.device,
     )
-    print(
-        f"[RNaD Eval] seats={res.num_seats} | opponents={res.opponent_pool} | "
-        f"deals={res.deals} | hands={res.hands} | "
-        f"{res.bb_per_100:+.2f} ± {res.ci95_bb_per_100:.2f} BB/100"
+    print(f"[RNaD Eval] seats={res.num_seats} | opponents={args.opponents} | {_format_score(res)}")
+
+
+def _cmd_rnad_vs_blueprint(args: argparse.Namespace) -> None:
+    blueprint, meta = load_policy(args.blueprint, device=args.device)
+    res = eval_rnad_vs_blueprint(
+        load_rnad_checkpoint(args.checkpoint, args.device),
+        blueprint,
+        num_seats=args.seats,
+        deals=args.deals,
+        stack_mode=args.stack_mode,
+        seed=args.seed,
+        device=args.device,
     )
+    print(
+        f"[RNaD vs Blueprint] seats={res.num_seats} | blueprint_iter={meta.iteration} | "
+        f"{_format_score(res)}"
+    )
+
+
+def _add_duplicate_deal_args(p: argparse.ArgumentParser, default_dev: str) -> None:
+    p.add_argument("--checkpoint", required=True)
+    p.add_argument("--seats", type=int, choices=range(2, NUM_SEATS + 1), default=NUM_SEATS)
+    p.add_argument("--deals", type=positive_int, default=100)
+    p.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
+    p.add_argument("--seed", type=non_negative_int, default=42)
+    p.add_argument("--device", type=parse_torch_device, default=default_dev)
 
 
 def register_rnad_subcommands(
@@ -111,11 +143,11 @@ def register_rnad_subcommands(
     t.set_defaults(func=_cmd_rnad_train)
 
     e = add_parser("rnad-eval", help="Evaluate an RNaD checkpoint on 2-6 player duplicate deals")
-    e.add_argument("--checkpoint", required=True)
-    e.add_argument("--seats", type=int, choices=range(2, NUM_SEATS + 1), default=NUM_SEATS)
+    _add_duplicate_deal_args(e, default_dev)
     e.add_argument("--opponents", type=parse_opponent_pool_name, default="mixed")
-    e.add_argument("--deals", type=positive_int, default=100)
-    e.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
-    e.add_argument("--seed", type=non_negative_int, default=42)
-    e.add_argument("--device", type=parse_torch_device, default=default_dev)
     e.set_defaults(func=_cmd_rnad_eval)
+
+    b = add_parser("rnad-vs-blueprint", help="Play an RNaD checkpoint against a Deep CFR blueprint")
+    _add_duplicate_deal_args(b, default_dev)
+    b.add_argument("--blueprint", required=True)
+    b.set_defaults(func=_cmd_rnad_vs_blueprint)

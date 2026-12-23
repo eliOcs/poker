@@ -14,6 +14,7 @@ from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.games.abstraction import AbstractActionId, LegalActionSet
 from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
 from deepcfr.games.nlhe6max_state import NUM_SEATS, NLHEState, StackMode
+from deepcfr.policy import DeepCFRPolicy
 from deepcfr.scripted_opponents import (
     OpponentPoolName,
     ScriptedAgent,
@@ -31,7 +32,6 @@ _CPU = torch.device("cpu")
 @dataclass(frozen=True, slots=True)
 class RNaDEvalResult:
     num_seats: int
-    opponent_pool: OpponentPoolName
     deals: int
     hands: int
     bb_per_100: float
@@ -95,7 +95,7 @@ def _score_duplicate_deals(
     deals: int,
     stack_mode: StackMode,
     device: torch.device,
-) -> tuple[int, float, float]:
+) -> RNaDEvalResult:
     if not 2 <= num_seats <= NUM_SEATS:
         raise ValueError(f"num_seats must be in 2..{NUM_SEATS}, got {num_seats}")
     if deals < 1:
@@ -115,7 +115,13 @@ def _score_duplicate_deals(
     hero_bb = np.array([g.state.payoffs[g.hero_seat] / g.state.big_blind for g in games])
     deal_means = hero_bb.reshape(deals, num_seats).mean(axis=1)
     ci95 = 1.96 * float(deal_means.std(ddof=1)) / math.sqrt(deals) if deals > 1 else 0.0
-    return len(games), float(deal_means.mean()) * 100.0, ci95 * 100.0
+    return RNaDEvalResult(
+        num_seats=num_seats,
+        deals=deals,
+        hands=len(games),
+        bb_per_100=float(deal_means.mean()) * 100.0,
+        ci95_bb_per_100=ci95 * 100.0,
+    )
 
 
 def eval_rnad_vs_pool(
@@ -138,7 +144,7 @@ def eval_rnad_vs_pool(
         slots = [opponent_slot_for_seat(g.state.acting_seat, g.hero_seat, num_seats) for g in turns]
         return [opponents[s].act_one(g.state, rng) for s, g in zip(slots, turns, strict=True)]
 
-    hands, bb_per_100, ci95 = _score_duplicate_deals(
+    return _score_duplicate_deals(
         net,
         choose_scripted_actions,
         rng,
@@ -147,11 +153,33 @@ def eval_rnad_vs_pool(
         stack_mode=stack_mode,
         device=device,
     )
-    return RNaDEvalResult(
+
+
+def eval_rnad_vs_blueprint(
+    net: ActionSequenceTransformer,
+    blueprint: DeepCFRPolicy,
+    *,
+    num_seats: int = NUM_SEATS,
+    deals: int = 100,
+    stack_mode: StackMode = "variable",
+    seed: int = 42,
+    device: torch.device = _CPU,
+) -> RNaDEvalResult:
+    """Score `net` against a table of `blueprint` copies, playing every deal from each seat."""
+    rng = np.random.default_rng(seed)
+
+    def choose_blueprint_actions(
+        turns: list[_SeatedGame], legals: list[LegalActionSet]
+    ) -> list[AbstractActionId]:
+        probs = blueprint.predict_batch_with_legals([g.state for g in turns], legals)
+        return sample_abstract_actions(probs, rng)
+
+    return _score_duplicate_deals(
+        net,
+        choose_blueprint_actions,
+        rng,
         num_seats=num_seats,
-        opponent_pool=opponent_pool,
         deals=deals,
-        hands=hands,
-        bb_per_100=bb_per_100,
-        ci95_bb_per_100=ci95,
+        stack_mode=stack_mode,
+        device=device,
     )
