@@ -30,6 +30,7 @@ from .transformer import (
     encode_action_sequences_batch,
 )
 
+NLHE_REWARD_SCALE = 50.0
 _ARCHITECTURE_FIELDS = ("d_model", "nhead", "num_layers")
 
 
@@ -269,8 +270,10 @@ def _rnad_update(
         *(col.split(cfg.micro_batch_size) for col in per_step), strict=True
     ):
         logits, values = forward_float32(net, chunk, dev)
-        p_loss = neurd_policy_loss(logits, mask, adv, step_size=0.15)
-        v_loss = 0.5 * F.smooth_l1_loss(values, v_target)
+        p_loss = neurd_policy_loss(
+            logits, mask, adv / NLHE_REWARD_SCALE, step_size=0.10, adv_clip=100.0
+        )
+        v_loss = 0.5 * F.mse_loss(values / NLHE_REWARD_SCALE, v_target / NLHE_REWARD_SCALE)
         weighted = torch.stack((p_loss, v_loss)) * (len(mask) / len(mask_t))
         weighted.sum().backward()
         losses += weighted.detach()

@@ -20,6 +20,7 @@ from deepcfr.train_state import atomic_torch_save
 
 from .engine import masked_log_softmax
 from .nlhe_trainer import (
+    NLHE_REWARD_SCALE,
     NLHERNaDConfig,
     cosine_lr,
     forward_float32,
@@ -41,7 +42,7 @@ class RNaDDistillConfig:
     micro_batch_size: int = 2048
     lr: float = 1e-3
     min_lr: float = 1e-4
-    value_loss_weight: float = 0.1
+    value_loss_weight: float = 1.0
     seed: int = 42
     device: str = "cpu"
     out_dir: str | None = None
@@ -122,7 +123,8 @@ def _distill_update(
         t_log_p = torch.where(t_probs > 0, torch.log(t_probs.clamp(min=1e-12)), 0.0)
         student_log_p = masked_log_softmax(logits, mask)
         kl_loss = (t_probs * (t_log_p - student_log_p)).sum(dim=-1).mean() * share
-        value_loss = 0.5 * F.smooth_l1_loss(values, mc_return) * share
+        value_error = F.mse_loss(values / NLHE_REWARD_SCALE, mc_return / NLHE_REWARD_SCALE)
+        value_loss = 0.5 * value_error * share
         (kl_loss + cfg.value_loss_weight * value_loss).backward()
         losses += torch.stack((kl_loss, value_loss)).detach()
     torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)

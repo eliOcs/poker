@@ -95,9 +95,12 @@ def test_distillation_learns_the_teachers_state_dependent_policy() -> None:
         assert agrees[wanted == action].mean() > 0.9
 
 
-# Heads-up, the folding SB loses 0.5 BB in its only decision: 0.5 * (0.5 * 0.5**2).
-# A checked-down limped pot wins or loses 1 BB at every decision: 0.5 * (1 - 0.5).
-@pytest.mark.parametrize(("action", "value_loss"), [(ACT_FOLD, 0.0625), (ACT_CHECK_CALL, 0.25)])
+# Heads-up, the folding SB loses 0.5 BB in its only decision; a checked-down limped pot wins or
+# loses 1 BB at every decision. Values start at 0 and returns are scaled down by 50 BB.
+@pytest.mark.parametrize(
+    ("action", "value_loss"),
+    [(ACT_FOLD, 0.5 * (0.5 / 50.0) ** 2), (ACT_CHECK_CALL, 0.5 * (1.0 / 50.0) ** 2)],
+)
 def test_every_decision_learns_its_hands_final_result(action: int, value_loss: float) -> None:
     heads_up = replace(TINY, rounds=1, hands_per_round=400, max_players=2)
     result = distill_blueprint_to_rnad(DeepCFRPolicy(_blueprint_net(action)), heads_up)

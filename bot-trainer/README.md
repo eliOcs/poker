@@ -318,6 +318,9 @@ production.
   while keeping Python as the reference for evaluator and feature parity tests.
   `rnad-train` and `rnad-distill` collect their 2-6 player rollouts on the same
   engine; `rnad-distill` lets RNaD start from a blueprint, not uniform play.
+  Both fit values by squared error on returns scaled down from big blinds:
+  payoffs are skewed, and a robust loss or tightly clipped advantages would
+  pull rare big losses toward the median and favor losing actions.
   The Python, C++, and production Node.js encoders share one feature-layout
   contract verified by cross-runtime serving parity tests. Production Node.js
   `.dcp` inference and real-time river/turn subgame refinement live in

@@ -20,7 +20,7 @@ from deepcfr.features import (
     SEAT_OFFSET,
     HandBoardCache,
 )
-from deepcfr.games.abstraction import ACT_CHECK_CALL
+from deepcfr.games.abstraction import ACT_ALL_IN, ACT_CHECK_CALL, NUM_ACTIONS
 from deepcfr.games.cards import parse_card
 from deepcfr.games.nlhe6max import (
     apply_abstract_action,
@@ -38,6 +38,7 @@ from deepcfr.games.nlhe6max_state import (
     NLHEState,
     RaiseAction,
 )
+from deepcfr.native.rnad_rollout import NativeRNaDBatch
 from deepcfr.rnad import (
     ActionSequenceTransformer,
     NLHERNaDConfig,
@@ -46,6 +47,7 @@ from deepcfr.rnad import (
     encode_action_sequence,
     encode_action_sequences_batch,
     neurd_policy_loss,
+    nlhe_trainer,
     train_rnad_nlhe,
     vtrace_regularized_returns,
     vtrace_regularized_returns_batch,
@@ -248,6 +250,29 @@ def test_native_training_rejects_table_sizes_it_cannot_deal() -> None:
 
 TINY = NLHERNaDConfig(rounds=2, hands_per_round=8, d_model=32, anchor_every=10)
 FROZEN_LR = 1e-12
+
+
+def test_training_avoids_an_all_in_that_wins_often_but_loses_more(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    rewards = np.array([15.0] * 9 + [-150.0], dtype=np.float32)  # Mean: -1.5 BB.
+    spot, n = _replay(250)[0], len(rewards)
+    uniform_log_p = np.full(n, -math.log(NUM_ACTIONS), dtype=np.float32)
+    batch = NativeRNaDBatch(
+        *(np.stack([getattr(spot, col)] * n) for col in EncodedSequence.__slots__),
+        legal_mask=np.ones((n, NUM_ACTIONS), dtype=bool),
+        actions=np.full(n, ACT_ALL_IN, dtype=np.int32),
+        behav_log_p=uniform_log_p,
+        reg_log_p=uniform_log_p,
+        rewards=rewards,
+        traj_lengths=np.ones(n, dtype=np.int32),
+    )
+    monkeypatch.setattr(nlhe_trainer, "run_native_rnad_rollout", lambda *_, **__: batch)
+    result = train_rnad_nlhe(replace(TINY, rounds=1))
+    logits, _ = result.net(*collate_sequences([spot], torch.device("cpu")))
+    assert logits[0].argmin().item() == ACT_ALL_IN
+    # Values start at 0: 0.5 * mean((reward / 50 BB)**2) = 0.5 * (9 * 0.3**2 + 3.0**2) / 10.
+    assert result.history[0].value_loss == pytest.approx(0.4905)
 
 
 def _read(path: str | Path) -> dict[str, Any]:

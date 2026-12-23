@@ -54,6 +54,14 @@ def masked_log_softmax(logits: torch.Tensor, legal_mask: torch.Tensor) -> torch.
     return torch.where(legal_mask, log_p, torch.full_like(log_p, _NEG_INF))
 
 
+def _center_legal_logits(logits: torch.Tensor, legal_mask: torch.Tensor) -> torch.Tensor:
+    """Shift legal logits to zero mean, the same policy; illegal actions get 0."""
+    legal_f = legal_mask.to(logits.dtype)
+    denom = legal_f.sum(dim=-1, keepdim=True).clamp(min=1.0)
+    mean_l = (logits * legal_f).sum(dim=-1, keepdim=True) / denom
+    return torch.where(legal_mask, logits - mean_l, torch.zeros_like(logits))
+
+
 def neurd_target_logits(
     logits: torch.Tensor,
     legal_mask: torch.Tensor,
@@ -65,10 +73,7 @@ def neurd_target_logits(
 ) -> torch.Tensor:
     """Compute thresholded, zero-mean NeuRD target logits over legal actions."""
     with torch.no_grad():
-        legal_f = legal_mask.to(logits.dtype)
-        denom = legal_f.sum(dim=-1, keepdim=True).clamp(min=1.0)
-        mean_l = (logits * legal_f).sum(dim=-1, keepdim=True) / denom
-        centered = torch.where(legal_mask, logits - mean_l, torch.zeros_like(logits))
+        centered = _center_legal_logits(logits, legal_mask)
         adv = torch.clamp(advantages, min=-adv_clip, max=adv_clip)
         tgt = torch.clamp(centered + step_size * adv, min=-logit_clip, max=logit_clip)
         return torch.where(legal_mask, tgt, torch.zeros_like(tgt))
@@ -80,10 +85,20 @@ def neurd_policy_loss(
     advantages: torch.Tensor,
     *,
     step_size: float = 0.08,
+    logit_clip: float = 10.0,
+    adv_clip: float = 10.0,
 ) -> torch.Tensor:
-    """Proximal NeuRD MSE loss regressing legal logits onto thresholded target logits."""
-    target = neurd_target_logits(logits, legal_mask, advantages, step_size=step_size)
-    diff = torch.where(legal_mask, logits - target, torch.zeros_like(logits))
+    """Proximal NeuRD MSE loss regressing centered legal logits onto thresholded targets."""
+    target = neurd_target_logits(
+        logits,
+        legal_mask,
+        advantages,
+        step_size=step_size,
+        logit_clip=logit_clip,
+        adv_clip=adv_clip,
+    )
+    centered = _center_legal_logits(logits, legal_mask)
+    diff = torch.where(legal_mask, centered - target, torch.zeros_like(logits))
     return 0.5 * (diff * diff).sum() / max(int(logits.shape[0]), 1)
 
 
