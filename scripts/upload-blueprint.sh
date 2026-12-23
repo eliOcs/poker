@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# Uploads an exported Deep CFR model (.dcp) to the production data volume, next
-# to any others. Point BOT_BLUEPRINT_PATH in config/deploy.yml at the new file
-# name and deploy to switch; switch back the same way to roll back.
+# Uploads an exported bot blueprint (.dcp or .rnad) to the production data
+# volume, next to any others. Point BOT_BLUEPRINT_PATH in config/deploy.yml at
+# the new file name and deploy to switch; switch back the same way to roll back.
 set -euo pipefail
 
 if [[ $# -ne 1 || ! -f "$1" ]]; then
-  echo "Usage: npm run upload:blueprint -- <path/to/model.dcp>" >&2
+  echo "Usage: npm run upload:blueprint -- <path/to/model.{dcp,rnad}>" >&2
   exit 1
 fi
 

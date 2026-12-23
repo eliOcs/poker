@@ -250,6 +250,27 @@ separate opponent pools and warmed-up KL anchors (`--hu-kl-warmup`,
   baseline-adjusted bb/100 vs `1fda7e71`'s −60.01 / −61.65, 0 errors, Python ↔
   Node parity `max_diff = 5.25e-6` across 2–6 seats and 5–200 BB).
 
+- **RNaD `ActionSequenceTransformer` 2–6 player, 5–200 BB** (export SHA-256
+  prefix `0b8d6816`, `rnad-v1-universal-0b8d6816.rnad`, 8.33 MB, `d_model=256`,
+  `nhead=8`, `num_layers=4`): warm-start distilled from `a4e88a42` via
+  `rnad-distill` (1,500 rounds, KL 1.325 → 0.0635 with unbiased scaled MSE
+  values), then refined with 1,000 rounds (1.024M hands, 2,000 AdamW steps) of
+  reservoir-free last-iterate RNaD (`--exploration-eps 0.04`,
+  `--update-epochs 2`, `--eta 0.20`, `--anchor-ema 0.02`, centered unclipped
+  NeuRD). Across 66,000 paired evaluation hands (seeds 42 and 777), it beats
+  `a4e88a42` in HU (**+12.65 ± 10.7 BB/100**, 6k h) and 3-max
+  (**+7.76 ± 10.3**, 9k h; 6-max −5.01 ± 8.5 over 18k h) and crushes the
+  adversarial HU challenger `hu_challenger_r10` (**+56.64 ± 26.6 BB/100**, 3k h;
+  scaling further to `r2000` orbited the Nash basin floor with flat losses
+  `v_loss ≈ 0.019`). Against Slumbot (200 BB HUNL), pure zero-search
+  `0b8d6816.rnad` scored **+26.55 ± 46.24** raw / **+24.73 ± 73.30**
+  baseline-adjusted bb/100 over 2,000 hands (7,424 pure Transformer decisions),
+  while our full production stack (`0b8d6816.rnad` + live ReBeL
+  preflop/flop/turn/river search) pooled **+6.24 ± 38.02** baseline-adjusted
+  bb/100 over 6,000 hands. Live pure Node.js serving achieves exact Python ↔
+  Node parity (`max_diff = 0.00` across 120 multiway spots, 88.8 ms cold load,
+  8.14 ms median latency).
+
 Test fresh attackers against the search-enabled strategy and reserve unseen
 deals before any production rollout.
 
