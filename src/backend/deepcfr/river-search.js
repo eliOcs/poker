@@ -439,7 +439,7 @@ export function refineRiverProbs(state, legal, blueprintProbs) {
 }
 
 /** @param {DecisionNode} root @param {RiverReaches} reaches @param {number} comboCount @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts */
-function runSubgameDcfr(root, reaches, comboCount, opts) {
+export function runSubgameDcfr(root, reaches, comboCount, opts) {
   activeCombos = comboCount;
   for (let t = 1; t <= opts.iters; t += 1) {
     const t15 = Math.pow(t, 1.5);

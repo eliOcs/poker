@@ -108,7 +108,7 @@ const DEFAULT_NET = loadTurnCfvNet(
 );
 
 /** @param {Float32Array} out @param {Float32Array} w @param {Float32Array} bias @param {Float32Array} inp @param {number} rows @param {number} cols @param {boolean} relu @param {Float32Array | undefined} [skip] */
-function linearLayer(out, w, bias, inp, rows, cols, relu, skip) {
+export function linearLayer(out, w, bias, inp, rows, cols, relu, skip) {
   for (let i = 0; i < rows; i += 1) {
     let sum = atF32(bias, i) + (skip ? atF32(skip, i) : 0);
     const row = i * cols;

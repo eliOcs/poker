@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { ABSENT_CARD } from "./cards.js";
 import { NLHE_FEATURE_DIM, encodeState } from "./features.js";
 import { refineFlopProbs } from "./flop-search.js";
+import { refinePreflopProbs } from "./preflop-search.js";
 import { reconstructStateFromRequest } from "./request.js";
 import { refineRiverProbs } from "./river-search.js";
 import { NUM_ACTIONS, computeLegalActions } from "./state.js";
@@ -597,6 +598,7 @@ export function decideRequest(model, rawReq) {
 
   const blueprintProbs = maskedSoftmax(forwardLogits(model, features), mask);
   const refinedProbs =
+    refinePreflopProbs(state, legal) ??
     refineRiverProbs(state, legal, blueprintProbs) ??
     refineTurnProbs(state, legal, blueprintProbs) ??
     refineFlopProbs(state, legal, blueprintProbs);
