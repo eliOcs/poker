@@ -14,6 +14,7 @@ import torch.nn.functional as F
 from deepcfr.games.abstraction import ABSTRACT_ACTION_IDS, NUM_ACTIONS
 from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
 from deepcfr.games.nlhe6max_state import NLHEState
+from deepcfr.train_state import atomic_torch_save
 
 from .engine import masked_log_softmax, neurd_policy_loss, vtrace_regularized_returns
 from .transformer import (
@@ -37,6 +38,8 @@ class NLHERNaDConfig:
     seed: int = 42
     device: str = "cpu"
     out_dir: str | None = None
+    resume_from: str | None = None
+    save_every: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -52,6 +55,14 @@ class NLHERNaDResult:
     history: list[NLHERNaDRoundStats]
     net: ActionSequenceTransformer
     checkpoint_path: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class _TrainingRun:
+    net: ActionSequenceTransformer
+    reg_net: ActionSequenceTransformer
+    opt: torch.optim.Optimizer
+    completed_rounds: int
 
 
 @dataclass(slots=True)
@@ -184,23 +195,76 @@ def net_from_checkpoint(
     return net
 
 
+def _restore_optimizer(opt: torch.optim.Optimizer, saved: object, lr: float) -> None:
+    if not isinstance(saved, dict):
+        raise ValueError("RNaD checkpoint opt_state_dict must be a mapping")
+    try:
+        opt.load_state_dict(saved)
+        moments_match = all(
+            opt.state[p][key].shape == p.shape and bool(torch.isfinite(opt.state[p][key]).all())
+            for p in opt.param_groups[0]["params"]
+            for key in ("exp_avg", "exp_avg_sq")
+        )
+    except (AttributeError, KeyError, TypeError, ValueError) as exc:
+        raise ValueError("RNaD checkpoint opt_state_dict is malformed") from exc
+    if not moments_match:
+        raise ValueError("RNaD checkpoint opt_state_dict does not match its network")
+    opt.param_groups[0]["lr"] = lr
+
+
+def _resume_run(path: str, cfg: NLHERNaDConfig, dev: torch.device) -> _TrainingRun:
+    payload, saved = read_rnad_checkpoint(path)
+    if saved.d_model != cfg.d_model:
+        raise ValueError(f"RNaD checkpoint d_model {saved.d_model} != configured {cfg.d_model}")
+    completed = payload.get("round_idx", saved.rounds)
+    if type(completed) is not int or completed < 0:
+        raise ValueError(f"RNaD checkpoint round_idx must be non-negative, got {completed!r}")
+    net = net_from_checkpoint(payload, cfg.d_model).to(dev)
+    reg_key = "reg_state_dict" if "reg_state_dict" in payload else "state_dict"
+    reg_net = net_from_checkpoint(payload, cfg.d_model, reg_key).to(dev).eval()
+    opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr)
+    if "opt_state_dict" in payload:
+        _restore_optimizer(opt, payload["opt_state_dict"], cfg.lr)
+    return _TrainingRun(net, reg_net, opt, completed)
+
+
+def _start_run(cfg: NLHERNaDConfig, dev: torch.device) -> _TrainingRun:
+    if cfg.resume_from is not None:
+        return _resume_run(cfg.resume_from, cfg, dev)
+    torch.manual_seed(cfg.seed)
+    net = ActionSequenceTransformer(d_model=cfg.d_model).to(dev)
+    opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr)
+    return _TrainingRun(net, copy.deepcopy(net).eval(), opt, 0)
+
+
+def _save_checkpoint(path: Path, cfg: NLHERNaDConfig, run: _TrainingRun, round_idx: int) -> None:
+    atomic_torch_save(
+        {
+            "config": cfg,
+            "state_dict": run.net.state_dict(),
+            "reg_state_dict": run.reg_net.state_dict(),
+            "opt_state_dict": run.opt.state_dict(),
+            "round_idx": round_idx,
+        },
+        path,
+    )
+
+
 def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
     """Train a 2-6 player variable-stack NLHE ActionSequenceTransformer with RNaD."""
-    torch.manual_seed(cfg.seed)
-    rng, dev = np.random.default_rng(cfg.seed), torch.device(cfg.device)
-    net = ActionSequenceTransformer(d_model=cfg.d_model).to(dev)
-    reg_net, opt = copy.deepcopy(net).eval(), torch.optim.AdamW(net.parameters(), lr=cfg.lr)
+    dev = torch.device(cfg.device)
+    run = _start_run(cfg, dev)
+    rng = np.random.default_rng([cfg.seed, run.completed_rounds])
+    path = None if cfg.out_dir is None else Path(cfg.out_dir) / "rnad_nlhe.pt"
     history: list[NLHERNaDRoundStats] = []
-    for rnd in range(1, cfg.rounds + 1):
-        trajs = collect_trajectories(net, reg_net, rng, cfg, dev)
-        p_loss, v_loss, entropy = _rnad_update(net, opt, trajs, cfg, dev)
+    last_round = run.completed_rounds + cfg.rounds
+    for rnd in range(run.completed_rounds + 1, last_round + 1):
+        trajs = collect_trajectories(run.net, run.reg_net, rng, cfg, dev)
+        p_loss, v_loss, entropy = _rnad_update(run.net, run.opt, trajs, cfg, dev)
         if rnd % cfg.anchor_every == 0:
-            reg_net.load_state_dict(net.state_dict())
+            run.reg_net.load_state_dict(run.net.state_dict())
         history.append(NLHERNaDRoundStats(rnd, p_loss, v_loss, entropy))
-    ckpt_path: str | None = None
-    if cfg.out_dir is not None:
-        path = Path(cfg.out_dir) / "rnad_nlhe.pt"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        torch.save({"config": cfg, "state_dict": net.state_dict()}, path)
-        ckpt_path = str(path)
-    return NLHERNaDResult(history, net, ckpt_path)
+        periodic = cfg.save_every > 0 and rnd % cfg.save_every == 0
+        if path is not None and (periodic or rnd == last_round):
+            _save_checkpoint(path, cfg, run, rnd)
+    return NLHERNaDResult(history, run.net, None if path is None else str(path))

@@ -48,6 +48,8 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         seed=args.seed,
         device=args.device,
         out_dir=args.out_dir,
+        resume_from=args.resume,
+        save_every=args.save_every,
     )
     for st in train_rnad_nlhe(cfg).history:
         print(
@@ -102,6 +104,10 @@ def register_rnad_subcommands(
     t.add_argument("--seed", type=non_negative_int, default=42)
     t.add_argument("--device", type=parse_torch_device, default=default_dev)
     t.add_argument("--out-dir", type=str, default=None)
+    t.add_argument("--resume", help="checkpoint to continue from for --rounds more rounds")
+    t.add_argument(
+        "--save-every", type=non_negative_int, default=0, help="rounds between saves to --out-dir"
+    )
     t.set_defaults(func=_cmd_rnad_train)
 
     e = add_parser("rnad-eval", help="Evaluate an RNaD checkpoint on 2-6 player duplicate deals")

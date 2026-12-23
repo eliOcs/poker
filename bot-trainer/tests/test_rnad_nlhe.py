@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import math
+import os
+from collections.abc import Callable
 from dataclasses import replace
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pytest
@@ -17,6 +20,7 @@ from deepcfr.games.nlhe6max_state import CallAction, ConcreteAction, FoldAction,
 from deepcfr.rnad import (
     ActionSequenceTransformer,
     NLHERNaDConfig,
+    NLHERNaDResult,
     collate_sequences,
     encode_action_sequence,
     neurd_policy_loss,
@@ -122,3 +126,113 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     loaded.load_state_dict(ckpt["state_dict"])
     logits, _ = loaded(*collate_sequences(list(_replay(250)), dev))
     assert float((logits.max(-1).values - logits.min(-1).values).max().item()) > 1e-6
+
+
+TINY = NLHERNaDConfig(rounds=2, hands_per_round=8, d_model=32, anchor_every=10)
+FROZEN_LR = 1e-12
+
+
+def _read(path: str | Path) -> dict[str, Any]:
+    return torch.load(path, map_location="cpu", weights_only=False)
+
+
+def _train_and_save(cfg: NLHERNaDConfig, out_dir: Path) -> tuple[NLHERNaDResult, dict[str, Any]]:
+    result = train_rnad_nlhe(replace(cfg, out_dir=str(out_dir)))
+    assert result.checkpoint_path is not None
+    return result, _read(result.checkpoint_path)
+
+
+def _assert_same_weights(actual: dict[str, Any], expected: dict[str, Any]) -> None:
+    assert actual.keys() == expected.keys()
+    for key, weight in expected.items():
+        torch.testing.assert_close(actual[key], weight, rtol=0.0, atol=1e-7)
+
+
+def test_resume_continues_weights_anchor_optimizer_and_round_numbers(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    first, saved = _train_and_save(TINY, tmp_path)
+    assert not saved["reg_state_dict"]["policy_head.weight"].any()
+    resume = replace(TINY, lr=FROZEN_LR, resume_from=first.checkpoint_path)
+    resumed, continued = _train_and_save(resume, tmp_path / "resumed")
+    assert [st.round_idx for st in resumed.history] == [3, 4] and continued["round_idx"] == 4
+    _assert_same_weights(continued["state_dict"], saved["state_dict"])
+    _assert_same_weights(continued["reg_state_dict"], saved["reg_state_dict"])
+    assert continued["opt_state_dict"]["state"][0]["step"].item() == 4
+    assert continued["opt_state_dict"]["param_groups"][0]["lr"] == FROZEN_LR
+
+    raw = "rnad-train --rounds 1 --hands-per-round 8 --d-model 32 --save-every 1 --device cpu"
+    cli_main([*raw.split(), "--resume", str(first.checkpoint_path), "--out-dir", str(tmp_path)])
+    out = capsys.readouterr().out
+    assert out.startswith("[RNaD NLHE] round=  3") and out.count("round=") == 1
+    assert _read(tmp_path / "rnad_nlhe.pt")["round_idx"] == 3
+
+
+def test_resume_trains_on_new_deals_instead_of_replaying_finished_rounds(tmp_path: Path) -> None:
+    frozen = replace(TINY, rounds=1, lr=FROZEN_LR)
+    first, _ = _train_and_save(frozen, tmp_path)
+    resumed = train_rnad_nlhe(replace(frozen, resume_from=first.checkpoint_path))
+    assert resumed.history[0].value_loss != pytest.approx(first.history[0].value_loss, rel=1e-3)
+
+
+def test_resume_from_weights_only_checkpoint_anchors_to_its_policy(tmp_path: Path) -> None:
+    _, saved = _train_and_save(TINY, tmp_path)
+    legacy = tmp_path / "legacy.pt"
+    torch.save({key: saved[key] for key in ("config", "state_dict")}, legacy)
+    resume = replace(TINY, rounds=1, resume_from=str(legacy))
+    _, continued = _train_and_save(resume, tmp_path / "resumed")
+    assert continued["round_idx"] == 3
+    _assert_same_weights(continued["reg_state_dict"], saved["state_dict"])
+    assert continued["opt_state_dict"]["state"][0]["step"].item() == 1
+
+
+def _first_moment(saved: dict[str, Any]) -> torch.Tensor:
+    return saved["opt_state_dict"]["state"][0]["exp_avg"]
+
+
+def _with_first_moment(saved: dict[str, Any], moment: torch.Tensor) -> dict[str, Any]:
+    opt = saved["opt_state_dict"]
+    slots = opt["state"][0] | {"exp_avg": moment}
+    return {"opt_state_dict": opt | {"state": opt["state"] | {0: slots}}}
+
+
+@pytest.mark.parametrize(
+    ("corrupt", "message"),
+    [
+        (lambda _: {"config": replace(TINY, d_model=64)}, "d_model 64 != configured 32"),
+        (lambda _: {"round_idx": -1}, "round_idx"),
+        (lambda _: {"state_dict": {}}, "state_dict weights do not match"),
+        (lambda _: {"reg_state_dict": None}, "missing its reg_state_dict"),
+        (lambda _: {"opt_state_dict": None}, "must be a mapping"),
+        (lambda _: {"opt_state_dict": {}}, "malformed"),
+        (lambda s: {"opt_state_dict": s["opt_state_dict"] | {"state": {}}}, "malformed"),
+        (lambda s: _with_first_moment(s, torch.zeros(1)), "does not match its network"),
+        (lambda s: _with_first_moment(s, _first_moment(s) * torch.nan), "does not match"),
+    ],
+)
+def test_resume_rejects_invalid_checkpoint(
+    tmp_path: Path, corrupt: Callable[[dict[str, Any]], dict[str, Any]], message: str
+) -> None:
+    _, saved = _train_and_save(replace(TINY, rounds=1), tmp_path)
+    bad = tmp_path / "bad.pt"
+    torch.save(saved | corrupt(saved), bad)
+    with pytest.raises(ValueError, match=message):
+        train_rnad_nlhe(replace(TINY, resume_from=str(bad)))
+
+
+@pytest.mark.parametrize(("save_every", "saved_rounds"), [(0, [3]), (2, [2, 3]), (3, [3])])
+def test_save_every_publishes_periodic_and_final_checkpoints(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, save_every: int, saved_rounds: list[int]
+) -> None:
+    published: list[int] = []
+    replace_file = os.replace
+
+    def record_replace(src: Path, dst: Path) -> None:
+        replace_file(src, dst)
+        published.append(_read(dst)["round_idx"])
+
+    monkeypatch.setattr(os, "replace", record_replace)
+    result, final = _train_and_save(replace(TINY, rounds=3, save_every=save_every), tmp_path)
+    assert published == saved_rounds
+    assert [p.name for p in tmp_path.iterdir()] == ["rnad_nlhe.pt"]
+    _assert_same_weights(final["state_dict"], result.net.state_dict())
