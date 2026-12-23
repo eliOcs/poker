@@ -14,7 +14,12 @@ import pytest
 import torch
 
 from deepcfr.cli import main as cli_main
-from deepcfr.features import HandBoardCache
+from deepcfr.features import (
+    HAND_BOARD_OFFSET,
+    LEGAL_ACTION_OFFSET,
+    SEAT_OFFSET,
+    HandBoardCache,
+)
 from deepcfr.games.abstraction import ACT_CHECK_CALL
 from deepcfr.games.cards import parse_card
 from deepcfr.games.nlhe6max import (
@@ -24,10 +29,12 @@ from deepcfr.games.nlhe6max import (
     sample_random_hands,
 )
 from deepcfr.games.nlhe6max_state import (
+    NUM_SEATS,
     VISIBLE_BOARD_CARDS,
     CallAction,
     ConcreteAction,
     FoldAction,
+    FoldedSeat,
     NLHEState,
     RaiseAction,
 )
@@ -43,7 +50,7 @@ from deepcfr.rnad import (
     vtrace_regularized_returns,
     vtrace_regularized_returns_batch,
 )
-from deepcfr.rnad.nlhe_trainer import collect_trajectories
+from deepcfr.rnad.nlhe_trainer import collect_trajectories, sample_six_seat_hands
 from deepcfr.rnad.transformer import (
     ACTION_TOKEN_DIM,
     MAX_ACTION_SEQ,
@@ -157,6 +164,24 @@ def test_batched_vtrace_matches_each_trajectory_and_ignores_padding() -> None:
             assert not actual[n:].any()
 
 
+@pytest.mark.parametrize("num_active", [2, 3, 4, 5, 6])
+def test_six_seat_hands_fund_the_button_and_empty_random_other_seats(num_active: int) -> None:
+    hands = sample_six_seat_hands(np.random.default_rng(num_active), 100, num_active)
+    empty_offsets: set[int] = set()
+    for st in hands:
+        empty = [s for s in range(NUM_SEATS) if st.seats[s] == FoldedSeat(0)]
+        assert st.num_seats == NUM_SEATS and len(empty) == NUM_SEATS - num_active
+        assert all((st.initial_stacks[s] == 0) == (s in empty) for s in range(NUM_SEATS))
+        empty_offsets |= {(s - st.button) % NUM_SEATS for s in empty}
+    assert empty_offsets == (set() if num_active == NUM_SEATS else {1, 2, 3, 4, 5})
+
+
+@pytest.mark.parametrize("num_active", [1, 7])
+def test_six_seat_hands_reject_impossible_player_counts(num_active: int) -> None:
+    with pytest.raises(ValueError):
+        sample_six_seat_hands(np.random.default_rng(0), 1, num_active)
+
+
 def test_vtrace_regularized_returns_and_neurd_policy_loss_exact_values() -> None:
     rewards, values = torch.tensor([0.0, 4.0]), torch.tensor([1.0, 2.0])
     t_lp, b_lp, r_lp = (torch.log(torch.tensor(p)) for p in ([0.5, 0.8], [0.25, 0.8], [0.5, 0.4]))
@@ -189,6 +214,10 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
         len(t) >= 2 and t[0].seq.action_pad_mask.all() and abs(t[0].reward) > 1e-6 for t in trajs
     )
     steps = [r for t in trajs for r in t]
+    seat_cols = slice(SEAT_OFFSET - HAND_BOARD_OFFSET, LEGAL_ACTION_OFFSET - HAND_BOARD_OFFSET)
+    seats = np.stack([r.seq.state_feats[seat_cols] for r in steps]).reshape(-1, NUM_SEATS, 4)
+    live_by_offset = seats[:, :, 2]
+    assert (live_by_offset.sum(axis=1) == 2).all() and live_by_offset.any(axis=0).all()
     unacted = 0.5 * sum(
         len(t) == 1 and t[0].seq.action_pad_mask.all() and t[0].action_idx == 0 for t in trajs
     )

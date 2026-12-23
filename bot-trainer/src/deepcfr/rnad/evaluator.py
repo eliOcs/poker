@@ -13,7 +13,7 @@ import torch
 from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId, LegalActionSet
-from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
+from deepcfr.games.nlhe6max import apply_abstract_action
 from deepcfr.games.nlhe6max_state import NUM_SEATS, NLHEState, StackMode
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.scripted_opponents import (
@@ -24,7 +24,7 @@ from deepcfr.scripted_opponents import (
 )
 
 from .engine import masked_log_softmax
-from .nlhe_trainer import net_from_checkpoint, read_rnad_checkpoint
+from .nlhe_trainer import net_from_checkpoint, read_rnad_checkpoint, sample_six_seat_hands
 from .transformer import ActionSequenceTransformer, collate_sequences, encode_action_sequences_batch
 
 _CPU = torch.device("cpu")
@@ -104,8 +104,9 @@ def _score_duplicate_deals(
         raise ValueError(f"deals must be at least 1, got {deals}")
     games = [
         _SeatedGame(hero_seat, base.clone())
-        for base in sample_random_hands(rng, deals, num_seats=num_seats, stack_mode=stack_mode)
-        for hero_seat in range(num_seats)
+        for base in sample_six_seat_hands(rng, deals, num_seats, stack_mode=stack_mode)
+        for hero_seat in range(NUM_SEATS)
+        if base.initial_stacks[hero_seat] > 0
     ]
     hb_cache: HandBoardCache = {}
 
@@ -144,7 +145,7 @@ def eval_rnad_vs_pool(
     def choose_scripted_actions(
         turns: list[_SeatedGame], _legals: list[LegalActionSet]
     ) -> list[AbstractActionId]:
-        slots = [opponent_slot_for_seat(g.state.acting_seat, g.hero_seat, num_seats) for g in turns]
+        slots = [opponent_slot_for_seat(g.state.acting_seat, g.hero_seat, NUM_SEATS) for g in turns]
         return [opponents[s].act_one(g.state, rng) for s, g in zip(slots, turns, strict=True)]
 
     return _score_duplicate_deals(

@@ -14,8 +14,8 @@ import torch.nn.functional as F
 from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId
-from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
-from deepcfr.games.nlhe6max_state import NLHEState
+from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand, sample_random_hands
+from deepcfr.games.nlhe6max_state import NUM_SEATS, NLHEState, StackMode
 from deepcfr.train_state import atomic_torch_save
 
 from .engine import masked_log_softmax, neurd_policy_loss, vtrace_regularized_returns_batch
@@ -77,6 +77,25 @@ class _StepRecord:
     reward: float = 0.0
 
 
+def _with_empty_seats(st: NLHEState, num_empty: int, rng: np.random.Generator) -> NLHEState:
+    stacks = st.initial_stacks.copy()
+    for offset in rng.choice(NUM_SEATS - 1, size=num_empty, replace=False).tolist():
+        stacks[(st.button + 1 + offset) % NUM_SEATS] = 0
+    return deal_hand(
+        button=st.button, stacks=stacks, hole=st.hole, board=st.board, hand_ranks=st.hand_ranks
+    )
+
+
+def sample_six_seat_hands(
+    rng: np.random.Generator, count: int, num_active: int, *, stack_mode: StackMode = "variable"
+) -> list[NLHEState]:
+    """Deal 6-seat tables with `num_active` funded seats, always including the button."""
+    hands = sample_random_hands(rng, count, num_seats=NUM_SEATS, stack_mode=stack_mode)
+    if num_active == NUM_SEATS:
+        return hands
+    return [_with_empty_seats(st, NUM_SEATS - num_active, rng) for st in hands]
+
+
 def _sample_hands(rng: np.random.Generator, count: int, cfg: NLHERNaDConfig) -> list[NLHEState]:
     unique_n, counts = np.unique(
         rng.integers(cfg.min_players, cfg.max_players + 1, size=count), return_counts=True
@@ -84,7 +103,7 @@ def _sample_hands(rng: np.random.Generator, count: int, cfg: NLHERNaDConfig) -> 
     return [
         st
         for n, c in zip(unique_n.tolist(), counts.tolist(), strict=True)
-        for st in sample_random_hands(rng, c, num_seats=n, stack_mode="variable")
+        for st in sample_six_seat_hands(rng, c, n)
     ]
 
 
@@ -114,7 +133,8 @@ def collect_trajectories(
             st = states[hand_i]
             actor = st.acting_seat
             lp, r_lp = float(lp_np[row, act_idx]), float(reg_np[row, act_idx])
-            kl_s = cfg.eta * (lp - r_lp) / (st.num_seats - 1)
+            num_opponents = sum(stack > 0 for stack in st.initial_stacks) - 1
+            kl_s = cfg.eta * (lp - r_lp) / num_opponents
             for s in range(st.num_seats):
                 if s != actor and (hand_i, s) in trajs:
                     trajs[(hand_i, s)][-1].reward += kl_s

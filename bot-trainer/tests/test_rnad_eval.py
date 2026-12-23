@@ -12,7 +12,12 @@ import pytest
 import torch
 
 from deepcfr.cli import main as cli_main
-from deepcfr.features import NLHE_FEATURE_DIM
+from deepcfr.features import (
+    HAND_BOARD_OFFSET,
+    LEGAL_ACTION_OFFSET,
+    NLHE_FEATURE_DIM,
+    SEAT_OFFSET,
+)
 from deepcfr.games.abstraction import (
     ABSTRACT_ACTION_IDS,
     ACT_CHECK_CALL,
@@ -21,6 +26,7 @@ from deepcfr.games.abstraction import (
     AbstractActionId,
 )
 from deepcfr.games.nlhe6max import sample_random_hands
+from deepcfr.games.nlhe6max_state import NUM_SEATS
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import load_policy, save_checkpoint
@@ -73,6 +79,27 @@ class _AlwaysRaise(_AlwaysFold):
     @override
     def _raises(self, card_ids: torch.Tensor) -> torch.Tensor:
         return torch.ones(card_ids.shape[0], dtype=torch.bool)
+
+
+class _RecordTablesAndFold(_AlwaysFold):
+    def __init__(self) -> None:
+        super().__init__(d_model=32)
+        self.seen: list[torch.Tensor] = []
+
+    @override
+    def forward(
+        self,
+        card_ids: torch.Tensor,
+        state_feats: torch.Tensor,
+        action_tokens: torch.Tensor,
+        action_pad_mask: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        self.seen.append(state_feats)
+        return super().forward(card_ids, state_feats, action_tokens, action_pad_mask)
+
+    def live_by_offset(self) -> torch.Tensor:
+        seat_cols = slice(SEAT_OFFSET - HAND_BOARD_OFFSET, LEGAL_ACTION_OFFSET - HAND_BOARD_OFFSET)
+        return torch.cat(self.seen)[:, seat_cols].reshape(-1, NUM_SEATS, 4)[:, :, 2]
 
 
 def _save_blueprint(path: Path, preferred: tuple[AbstractActionId, ...]) -> Path:
@@ -182,17 +209,29 @@ def test_always_fold_pays_each_blind_once_per_deal(
     )
 
 
-@pytest.mark.parametrize(("num_seats", "deals"), [(2, 600), (6, 200)])
+@pytest.mark.parametrize(("num_seats", "pool", "deals"), [(2, "station", 600), (6, "mixed", 200)])
 def test_raising_strong_hands_beats_always_folding_on_identical_deals(
-    num_seats: int, deals: int
+    num_seats: int, pool: OpponentPoolName, deals: int
 ) -> None:
     selective, folder = (
-        eval_rnad_vs_pool(policy(d_model=32), num_seats=num_seats, deals=deals, seed=2)
+        eval_rnad_vs_pool(
+            policy(d_model=32), num_seats=num_seats, opponent_pool=pool, deals=deals, seed=2
+        )
         for policy in (_RaiseStrongFoldTrash, _AlwaysFold)
     )
     worst_selective = selective.bb_per_100 - selective.ci95_bb_per_100
     best_folder = folder.bb_per_100 + folder.ci95_bb_per_100
     assert worst_selective > best_folder
+
+
+def test_heads_up_evals_seat_both_players_anywhere_on_a_six_seat_table(tmp_path: Path) -> None:
+    blueprint, _ = load_policy(_save_blueprint(tmp_path / "blueprint.pt", (ACT_CHECK_CALL,)))
+    vs_pool, vs_blueprint = _RecordTablesAndFold(), _RecordTablesAndFold()
+    eval_rnad_vs_pool(vs_pool, num_seats=2, deals=60)
+    eval_rnad_vs_blueprint(vs_blueprint, blueprint, num_seats=2, deals=60)
+    for net in (vs_pool, vs_blueprint):
+        live = net.live_by_offset()
+        assert (live.sum(dim=1) == 2).all() and live.any(dim=0).all()
 
 
 def test_rnad_eval_cli_reports_checkpoint_score(
@@ -221,9 +260,11 @@ def test_rnad_eval_cli_reports_checkpoint_score(
     [
         # A folder facing constant raises pays both blinds, 1.5 BB, once per orbit.
         (_AlwaysFold, ABSTRACT_ACTION_IDS[2:], 2, -75.0),
+        (_AlwaysFold, ABSTRACT_ACTION_IDS[2:], 3, -50.0),
         (_AlwaysFold, ABSTRACT_ACTION_IDS[2:], 6, -25.0),
         # A raiser facing constant folds wins 0.5 BB in the BB, 1 BB in the SB, 1.5 BB elsewhere.
         (_AlwaysRaise, (ACT_FOLD,), 2, 75.0),
+        (_AlwaysRaise, (ACT_FOLD,), 3, 100.0),
         (_AlwaysRaise, (ACT_FOLD,), 6, 125.0),
     ],
 )
