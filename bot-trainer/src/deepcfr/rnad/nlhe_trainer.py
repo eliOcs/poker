@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import pickle
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -147,6 +148,40 @@ def _rnad_update(
     opt.step()
     ent = -(probs * torch.where(mask_t, log_p, torch.zeros_like(log_p))).sum(-1).mean()
     return float(p_loss.item()), float(v_loss.item()), float(ent.detach().item())
+
+
+def read_rnad_checkpoint(path: str | Path) -> tuple[dict[object, object], NLHERNaDConfig]:
+    """Read a checkpoint payload and its validated config; raises ValueError if it is invalid."""
+    try:
+        with torch.serialization.safe_globals([NLHERNaDConfig]):
+            payload = torch.load(Path(path), map_location="cpu", weights_only=True)
+    except (pickle.UnpicklingError, RuntimeError, EOFError) as exc:
+        raise ValueError(f"{path} is not a readable RNaD checkpoint") from exc
+    if not isinstance(payload, dict):
+        raise ValueError("RNaD checkpoint must be a mapping")
+    config = payload.get("config")
+    if not isinstance(config, NLHERNaDConfig):
+        raise ValueError("RNaD checkpoint is missing its NLHERNaDConfig")
+    if type(config.d_model) is not int or config.d_model <= 0:
+        raise ValueError(f"RNaD checkpoint d_model must be positive, got {config.d_model!r}")
+    return payload, config
+
+
+def net_from_checkpoint(
+    payload: dict[object, object], d_model: int, key: str = "state_dict"
+) -> ActionSequenceTransformer:
+    """Build the network stored under `key`; raises ValueError if its weights are invalid."""
+    state_dict = payload.get(key)
+    if not isinstance(state_dict, dict) or not all(isinstance(k, str) for k in state_dict):
+        raise ValueError(f"RNaD checkpoint is missing its {key}")
+    try:
+        net = ActionSequenceTransformer(d_model=d_model)
+        net.load_state_dict(state_dict)
+    except (AssertionError, RuntimeError) as exc:
+        raise ValueError(f"RNaD checkpoint {key} weights do not match its architecture") from exc
+    if not all(torch.isfinite(weight).all() for weight in net.state_dict().values()):
+        raise ValueError(f"RNaD checkpoint {key} contains non-finite weights")
+    return net
 
 
 def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:

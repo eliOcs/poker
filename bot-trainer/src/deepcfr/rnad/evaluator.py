@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import math
-import pickle
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -22,7 +22,7 @@ from deepcfr.scripted_opponents import (
 )
 
 from .engine import masked_log_softmax
-from .nlhe_trainer import NLHERNaDConfig
+from .nlhe_trainer import net_from_checkpoint, read_rnad_checkpoint
 from .transformer import ActionSequenceTransformer, collate_sequences, encode_action_sequence
 
 _CPU = torch.device("cpu")
@@ -44,34 +44,13 @@ class _SeatedGame:
     state: NLHEState
 
 
-def _read_checkpoint_payload(path: Path) -> object:
-    try:
-        with torch.serialization.safe_globals([NLHERNaDConfig]):
-            return torch.load(path, map_location="cpu", weights_only=True)
-    except (pickle.UnpicklingError, RuntimeError, EOFError) as exc:
-        raise ValueError(f"{path} is not a readable RNaD checkpoint") from exc
+_ChooseActions = Callable[[list[_SeatedGame], list[LegalActionSet]], list[AbstractActionId]]
 
 
 def load_rnad_checkpoint(path: str | Path, device: torch.device) -> ActionSequenceTransformer:
     """Load a `train_rnad_nlhe` checkpoint for inference; raises ValueError if it is invalid."""
-    payload = _read_checkpoint_payload(Path(path))
-    if not isinstance(payload, dict):
-        raise ValueError("RNaD checkpoint must be a mapping")
-    config, state_dict = payload.get("config"), payload.get("state_dict")
-    if not isinstance(config, NLHERNaDConfig):
-        raise ValueError("RNaD checkpoint is missing its NLHERNaDConfig")
-    if type(config.d_model) is not int or config.d_model <= 0:
-        raise ValueError(f"RNaD checkpoint d_model must be positive, got {config.d_model!r}")
-    if not isinstance(state_dict, dict) or not all(isinstance(k, str) for k in state_dict):
-        raise ValueError("RNaD checkpoint is missing its state_dict")
-    try:
-        net = ActionSequenceTransformer(d_model=config.d_model)
-        net.load_state_dict(state_dict)
-    except (AssertionError, RuntimeError) as exc:
-        raise ValueError("RNaD checkpoint weights do not match its architecture") from exc
-    if not all(torch.isfinite(weight).all() for weight in net.state_dict().values()):
-        raise ValueError("RNaD checkpoint contains non-finite weights")
-    return net.to(device).eval()
+    payload, config = read_rnad_checkpoint(path)
+    return net_from_checkpoint(payload, config.d_model).to(device).eval()
 
 
 @torch.no_grad()
@@ -89,26 +68,54 @@ def _sample_hero_actions(
 
 
 def _play_to_showdown(
-    net: ActionSequenceTransformer,
-    opponents: list[ScriptedAgent],
     games: list[_SeatedGame],
-    rng: np.random.Generator,
-    device: torch.device,
+    choose_hero_actions: _ChooseActions,
+    choose_opponent_actions: _ChooseActions,
 ) -> None:
     while live := [g for g in games if not g.state.is_terminal]:
-        hero_states: list[NLHEState] = []
-        for game in live:
-            st = game.state
-            if st.acting_seat == game.hero_seat:
-                hero_states.append(st)
-                continue
-            slot = opponent_slot_for_seat(st.acting_seat, game.hero_seat, st.num_seats)
-            apply_abstract_action(st, opponents[slot].act_one(st, rng), in_place=True)
-        if hero_states:
-            legals = [st.legal_actions() for st in hero_states]
-            actions = _sample_hero_actions(net, hero_states, legals, rng, device)
-            for st, action, legal in zip(hero_states, actions, legals, strict=True):
-                apply_abstract_action(st, action, legal, in_place=True)
+        hero_turns = [g for g in live if g.state.acting_seat == g.hero_seat]
+        opponent_turns = [g for g in live if g.state.acting_seat != g.hero_seat]
+        for choose_actions, turns in (
+            (choose_opponent_actions, opponent_turns),
+            (choose_hero_actions, hero_turns),
+        ):
+            if turns:
+                legals = [g.state.legal_actions() for g in turns]
+                actions = choose_actions(turns, legals)
+                for game, action, legal in zip(turns, actions, legals, strict=True):
+                    apply_abstract_action(game.state, action, legal, in_place=True)
+
+
+def _score_duplicate_deals(
+    net: ActionSequenceTransformer,
+    choose_opponent_actions: _ChooseActions,
+    rng: np.random.Generator,
+    *,
+    num_seats: int,
+    deals: int,
+    stack_mode: StackMode,
+    device: torch.device,
+) -> tuple[int, float, float]:
+    if not 2 <= num_seats <= NUM_SEATS:
+        raise ValueError(f"num_seats must be in 2..{NUM_SEATS}, got {num_seats}")
+    if deals < 1:
+        raise ValueError(f"deals must be at least 1, got {deals}")
+    games = [
+        _SeatedGame(hero_seat, base.clone())
+        for base in sample_random_hands(rng, deals, num_seats=num_seats, stack_mode=stack_mode)
+        for hero_seat in range(num_seats)
+    ]
+
+    def choose_hero_actions(
+        turns: list[_SeatedGame], legals: list[LegalActionSet]
+    ) -> list[AbstractActionId]:
+        return _sample_hero_actions(net, [g.state for g in turns], legals, rng, device)
+
+    _play_to_showdown(games, choose_hero_actions, choose_opponent_actions)
+    hero_bb = np.array([g.state.payoffs[g.hero_seat] / g.state.big_blind for g in games])
+    deal_means = hero_bb.reshape(deals, num_seats).mean(axis=1)
+    ci95 = 1.96 * float(deal_means.std(ddof=1)) / math.sqrt(deals) if deals > 1 else 0.0
+    return len(games), float(deal_means.mean()) * 100.0, ci95 * 100.0
 
 
 def eval_rnad_vs_pool(
@@ -122,26 +129,29 @@ def eval_rnad_vs_pool(
     device: torch.device = _CPU,
 ) -> RNaDEvalResult:
     """Score `net` against scripted opponents, playing every deal once from each seat."""
-    if not 2 <= num_seats <= NUM_SEATS:
-        raise ValueError(f"num_seats must be in 2..{NUM_SEATS}, got {num_seats}")
-    if deals < 1:
-        raise ValueError(f"deals must be at least 1, got {deals}")
     rng = np.random.default_rng(seed)
-    games = [
-        _SeatedGame(hero_seat, base.clone())
-        for base in sample_random_hands(rng, deals, num_seats=num_seats, stack_mode=stack_mode)
-        for hero_seat in range(num_seats)
-    ]
     opponents = [ScriptedAgent(style) for style in opponent_styles_for(opponent_pool)]
-    _play_to_showdown(net, opponents, games, rng, device)
-    hero_bb = np.array([g.state.payoffs[g.hero_seat] / g.state.big_blind for g in games])
-    deal_means = hero_bb.reshape(deals, num_seats).mean(axis=1)
-    ci95 = 1.96 * float(deal_means.std(ddof=1)) / math.sqrt(deals) if deals > 1 else 0.0
+
+    def choose_scripted_actions(
+        turns: list[_SeatedGame], _legals: list[LegalActionSet]
+    ) -> list[AbstractActionId]:
+        slots = [opponent_slot_for_seat(g.state.acting_seat, g.hero_seat, num_seats) for g in turns]
+        return [opponents[s].act_one(g.state, rng) for s, g in zip(slots, turns, strict=True)]
+
+    hands, bb_per_100, ci95 = _score_duplicate_deals(
+        net,
+        choose_scripted_actions,
+        rng,
+        num_seats=num_seats,
+        deals=deals,
+        stack_mode=stack_mode,
+        device=device,
+    )
     return RNaDEvalResult(
         num_seats=num_seats,
         opponent_pool=opponent_pool,
         deals=deals,
-        hands=len(games),
-        bb_per_100=float(deal_means.mean()) * 100.0,
-        ci95_bb_per_100=ci95 * 100.0,
+        hands=hands,
+        bb_per_100=bb_per_100,
+        ci95_bb_per_100=ci95,
     )
