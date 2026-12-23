@@ -227,13 +227,14 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     assert sum(r.reward for r in steps) + unacted == pytest.approx(opp_kl, abs=1e-5)
 
     raw = "rnad-train --rounds 2 --hands-per-round 10 --d-model 32 --anchor-every 2 --device cpu"
-    raw += " --nhead 8 --num-layers 3 --micro-batch-size 5"
+    raw += " --nhead 8 --num-layers 3 --micro-batch-size 5 --anchor-ema 0.25 --min-lr 1e-5"
     cli_main([str(x) for x in raw.split()] + ["--out-dir", str(tmp_path), *cli_flags])
     assert "[RNaD NLHE] round=  2" in capsys.readouterr().out
     ckpt = torch.load(tmp_path / "rnad_nlhe.pt", map_location="cpu", weights_only=False)
     saved = ckpt["config"]
     assert saved.use_native == (not cli_flags)
     assert (saved.nhead, saved.num_layers, saved.micro_batch_size) == (8, 3, 5)
+    assert (saved.anchor_ema, saved.min_lr) == (0.25, 1e-5)
     loaded = ActionSequenceTransformer(d_model=32, nhead=8, num_layers=3)
     loaded.load_state_dict(ckpt["state_dict"])
     logits, _ = loaded(*collate_sequences(list(_replay(250)), dev))
@@ -340,13 +341,57 @@ def test_non_default_architecture_resumes_and_rejects_mismatches(tmp_path: Path)
         (replace(TINY, num_layers=0), "num_layers must be a positive integer, got 0"),
         (replace(TINY, micro_batch_size=-1), "micro_batch_size must be a positive integer, got -1"),
         (replace(TINY, nhead=5), "d_model 32 must be divisible by nhead 5"),
+        (replace(TINY, anchor_ema=-0.1), "anchor_ema must be a number in .*, got -0.1"),
+        (replace(TINY, anchor_ema=1.1), "anchor_ema must be a number in .*, got 1.1"),
+        (replace(TINY, anchor_ema=math.nan), "anchor_ema must be a number in .*, got nan"),
+        (replace(TINY, anchor_ema=True), "anchor_ema must be a number in .*, got True"),
+        (replace(TINY, min_lr=0.0), "min_lr must be a number in .*, got 0.0"),
+        (replace(TINY, min_lr=2 * TINY.lr), "min_lr must be a number in .*, got 0.0006"),
+        (replace(TINY, min_lr=math.nan), "min_lr must be a number in .*, got nan"),
+        (replace(TINY, lr=math.inf, min_lr=math.inf), "min_lr must be a number in .*, got inf"),
+        (replace(TINY, lr=2.0, min_lr=True), "min_lr must be a number in .*, got True"),
     ],
 )
-def test_training_rejects_invalid_architecture_and_micro_batch_size(
-    config: NLHERNaDConfig, message: str
-) -> None:
+def test_training_rejects_invalid_config(config: NLHERNaDConfig, message: str) -> None:
     with pytest.raises(ValueError, match=message):
         train_rnad_nlhe(config)
+
+
+EMA = replace(TINY, rounds=1, lr=1e-2, anchor_ema=0.25)
+
+
+def test_ema_policy_moves_a_fraction_of_the_way_to_the_trained_weights(tmp_path: Path) -> None:
+    result, saved = _train_and_save(EMA, tmp_path)
+    raw_head, ema_head = (
+        saved[key]["policy_head.weight"] for key in ("state_dict", "ema_state_dict")
+    )
+    assert raw_head.any()
+    torch.testing.assert_close(ema_head, 0.25 * raw_head)  # The policy head starts at zero.
+    _assert_same_weights(result.net.state_dict(), saved["ema_state_dict"], atol=0.0)
+
+
+@pytest.mark.parametrize("saved_ema", [0.25, 0.0])
+def test_resume_continues_the_saved_ema_or_starts_it_from_the_policy(
+    tmp_path: Path, saved_ema: float
+) -> None:
+    first, saved = _train_and_save(replace(EMA, anchor_ema=saved_ema), tmp_path)
+    assert ("ema_state_dict" in saved) == (saved_ema > 0.0)
+    before = saved["ema_state_dict" if saved_ema > 0.0 else "state_dict"]
+    resume = replace(EMA, resume_from=first.checkpoint_path)
+    _, continued = _train_and_save(resume, tmp_path / "resumed")
+    after = continued["state_dict"]
+    expected = {key: 0.75 * weight + 0.25 * after[key] for key, weight in before.items()}
+    _assert_same_weights(continued["ema_state_dict"], expected, atol=1e-6)
+
+
+def test_anchor_snaps_to_the_ema_policy_and_changes_later_training(tmp_path: Path) -> None:
+    cfg = replace(EMA, rounds=2, anchor_every=1, eta=1.0)
+    _, ema = _train_and_save(cfg, tmp_path / "ema")
+    _, raw = _train_and_save(replace(cfg, anchor_ema=0.0), tmp_path / "raw")
+    _assert_same_weights(ema["reg_state_dict"], ema["ema_state_dict"], atol=0.0)
+    _assert_same_weights(raw["reg_state_dict"], raw["state_dict"], atol=0.0)
+    ema_head, raw_head = (saved["state_dict"]["policy_head.weight"] for saved in (ema, raw))
+    assert not torch.allclose(ema_head, raw_head, atol=1e-4)
 
 
 def _first_moment(saved: dict[str, Any]) -> torch.Tensor:
@@ -383,19 +428,38 @@ def test_resume_rejects_invalid_checkpoint(
         train_rnad_nlhe(replace(TINY, resume_from=str(bad)))
 
 
-@pytest.mark.parametrize(("save_every", "saved_rounds"), [(0, [3]), (2, [2, 3]), (3, [3])])
-def test_save_every_publishes_periodic_and_final_checkpoints(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, save_every: int, saved_rounds: list[int]
-) -> None:
-    published: list[int] = []
+@pytest.fixture
+def published(monkeypatch: pytest.MonkeyPatch) -> list[dict[str, Any]]:
+    checkpoints: list[dict[str, Any]] = []
     replace_file = os.replace
 
     def record_replace(src: Path, dst: Path) -> None:
         replace_file(src, dst)
-        published.append(_read(dst)["round_idx"])
+        checkpoints.append(_read(dst))
 
     monkeypatch.setattr(os, "replace", record_replace)
+    return checkpoints
+
+
+@pytest.mark.parametrize(("min_lr", "expected"), [(None, [3e-3] * 3), (1e-3, [3e-3, 2e-3, 1e-3])])
+def test_learning_rate_follows_a_cosine_to_min_lr_over_each_run(
+    tmp_path: Path,
+    published: list[dict[str, Any]],
+    min_lr: float | None,
+    expected: list[float],
+) -> None:
+    cfg = replace(TINY, rounds=3, lr=3e-3, min_lr=min_lr, save_every=1)
+    first, _ = _train_and_save(cfg, tmp_path)
+    _train_and_save(replace(cfg, resume_from=first.checkpoint_path), tmp_path / "resumed")
+    rates = [saved["opt_state_dict"]["param_groups"][0]["lr"] for saved in published]
+    assert rates == pytest.approx(expected * 2)
+
+
+@pytest.mark.parametrize(("save_every", "saved_rounds"), [(0, [3]), (2, [2, 3]), (3, [3])])
+def test_save_every_publishes_periodic_and_final_checkpoints(
+    tmp_path: Path, published: list[dict[str, Any]], save_every: int, saved_rounds: list[int]
+) -> None:
     result, final = _train_and_save(replace(TINY, rounds=3, save_every=save_every), tmp_path)
-    assert published == saved_rounds
+    assert [saved["round_idx"] for saved in published] == saved_rounds
     assert [p.name for p in tmp_path.iterdir()] == ["rnad_nlhe.pt"]
     _assert_same_weights(final["state_dict"], result.net.state_dict())

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import copy
+import math
 import pickle
 from collections.abc import Iterable
 from dataclasses import dataclass, fields, replace
@@ -51,6 +52,8 @@ class NLHERNaDConfig:
     nhead: int = 4
     num_layers: int = 2
     micro_batch_size: int = 2048
+    anchor_ema: float = 0.0
+    min_lr: float | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -74,6 +77,7 @@ class _TrainingRun:
     reg_net: ActionSequenceTransformer
     opt: torch.optim.Optimizer
     completed_rounds: int
+    ema_net: ActionSequenceTransformer | None
 
 
 @dataclass(slots=True)
@@ -275,6 +279,22 @@ def _rnad_update(
     return float(losses[0].item()), float(losses[1].item()), entropy
 
 
+@torch.no_grad()
+def _update_ema(
+    ema_net: ActionSequenceTransformer, net: ActionSequenceTransformer, rate: float
+) -> None:
+    for ema_param, param in zip(ema_net.parameters(), net.parameters(), strict=True):
+        ema_param.lerp_(param, rate)
+
+
+def _cosine_lr(cfg: NLHERNaDConfig, finished_rounds: int) -> float:
+    """Decay from `lr` in this run's first round to `min_lr` in its last, if `min_lr` is set."""
+    if cfg.min_lr is None:
+        return cfg.lr
+    progress = finished_rounds / max(cfg.rounds - 1, 1)
+    return cfg.min_lr + (cfg.lr - cfg.min_lr) * 0.5 * (1.0 + math.cos(math.pi * progress))
+
+
 def _build_net(cfg: NLHERNaDConfig) -> ActionSequenceTransformer:
     return ActionSequenceTransformer(
         d_model=cfg.d_model, nhead=cfg.nhead, num_layers=cfg.num_layers
@@ -288,6 +308,12 @@ def _validate_config(cfg: NLHERNaDConfig) -> None:
             raise ValueError(f"RNaD {name} must be a positive integer, got {value!r}")
     if cfg.d_model % cfg.nhead != 0:
         raise ValueError(f"RNaD d_model {cfg.d_model} must be divisible by nhead {cfg.nhead}")
+    if type(cfg.anchor_ema) not in (int, float) or not 0.0 <= cfg.anchor_ema <= 1.0:
+        raise ValueError(f"RNaD anchor_ema must be a number in [0, 1], got {cfg.anchor_ema!r}")
+    if cfg.min_lr is not None and (
+        type(cfg.min_lr) not in (int, float) or not 0.0 < cfg.min_lr <= cfg.lr < math.inf
+    ):
+        raise ValueError(f"RNaD min_lr must be a number in (0, lr={cfg.lr}], got {cfg.min_lr!r}")
 
 
 def _with_defaults_for_unsaved_fields(saved: NLHERNaDConfig) -> NLHERNaDConfig:
@@ -330,6 +356,14 @@ def net_from_checkpoint(
     return net
 
 
+def policy_net_from_checkpoint(
+    payload: dict[object, object], cfg: NLHERNaDConfig
+) -> ActionSequenceTransformer:
+    """Build the policy to play: the EMA of the trained weights if the run kept one."""
+    key = "ema_state_dict" if "ema_state_dict" in payload else "state_dict"
+    return net_from_checkpoint(payload, cfg, key)
+
+
 def _restore_optimizer(opt: torch.optim.Optimizer, saved: object, lr: float) -> None:
     if not isinstance(saved, dict):
         raise ValueError("RNaD checkpoint opt_state_dict must be a mapping")
@@ -362,7 +396,10 @@ def _resume_run(path: str, cfg: NLHERNaDConfig, dev: torch.device) -> _TrainingR
     opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr)
     if "opt_state_dict" in payload:
         _restore_optimizer(opt, payload["opt_state_dict"], cfg.lr)
-    return _TrainingRun(net, reg_net, opt, completed)
+    ema_net = None
+    if cfg.anchor_ema > 0.0:
+        ema_net = policy_net_from_checkpoint(payload, cfg).to(dev).eval()
+    return _TrainingRun(net, reg_net, opt, completed, ema_net)
 
 
 def _start_run(cfg: NLHERNaDConfig, dev: torch.device) -> _TrainingRun:
@@ -371,10 +408,12 @@ def _start_run(cfg: NLHERNaDConfig, dev: torch.device) -> _TrainingRun:
     torch.manual_seed(cfg.seed)
     net = _build_net(cfg).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr)
-    return _TrainingRun(net, copy.deepcopy(net).eval(), opt, 0)
+    ema_net = copy.deepcopy(net).eval() if cfg.anchor_ema > 0.0 else None
+    return _TrainingRun(net, copy.deepcopy(net).eval(), opt, 0, ema_net)
 
 
 def _save_checkpoint(path: Path, cfg: NLHERNaDConfig, run: _TrainingRun, round_idx: int) -> None:
+    ema = {} if run.ema_net is None else {"ema_state_dict": run.ema_net.state_dict()}
     atomic_torch_save(
         {
             "config": cfg,
@@ -382,6 +421,7 @@ def _save_checkpoint(path: Path, cfg: NLHERNaDConfig, run: _TrainingRun, round_i
             "reg_state_dict": run.reg_net.state_dict(),
             "opt_state_dict": run.opt.state_dict(),
             "round_idx": round_idx,
+            **ema,
         },
         path,
     )
@@ -392,17 +432,21 @@ def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
     _validate_config(cfg)
     dev = torch.device(cfg.device)
     run = _start_run(cfg, dev)
+    policy_net = run.net if run.ema_net is None else run.ema_net
     rng = np.random.default_rng([cfg.seed, run.completed_rounds])
     path = None if cfg.out_dir is None else Path(cfg.out_dir) / "rnad_nlhe.pt"
     history: list[NLHERNaDRoundStats] = []
     last_round = run.completed_rounds + cfg.rounds
     for rnd in range(run.completed_rounds + 1, last_round + 1):
         batch = _collect_batch(run, rng, cfg, dev)
+        run.opt.param_groups[0]["lr"] = _cosine_lr(cfg, rnd - run.completed_rounds - 1)
         p_loss, v_loss, entropy = _rnad_update(run.net, run.opt, batch, cfg, dev)
+        if run.ema_net is not None:
+            _update_ema(run.ema_net, run.net, cfg.anchor_ema)
         if rnd % cfg.anchor_every == 0:
-            run.reg_net.load_state_dict(run.net.state_dict())
+            run.reg_net.load_state_dict(policy_net.state_dict())
         history.append(NLHERNaDRoundStats(rnd, p_loss, v_loss, entropy))
         periodic = cfg.save_every > 0 and rnd % cfg.save_every == 0
         if path is not None and (periodic or rnd == last_round):
             _save_checkpoint(path, cfg, run, rnd)
-    return NLHERNaDResult(history, run.net, None if path is None else str(path))
+    return NLHERNaDResult(history, policy_net, None if path is None else str(path))

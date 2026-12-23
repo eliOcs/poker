@@ -112,7 +112,14 @@ def _save_blueprint(path: Path, preferred: tuple[AbstractActionId, ...]) -> Path
     return path
 
 
-@pytest.mark.parametrize("config", [CONFIG, replace(CONFIG, d_model=48, nhead=8, num_layers=3)])
+@pytest.mark.parametrize(
+    "config",
+    [
+        CONFIG,
+        replace(CONFIG, d_model=48, nhead=8, num_layers=3),
+        replace(CONFIG, anchor_ema=0.25),
+    ],
+)
 def test_loaded_checkpoint_reproduces_trained_logits(
     tmp_path: Path, config: NLHERNaDConfig
 ) -> None:
@@ -161,6 +168,10 @@ def _weights() -> dict[str, torch.Tensor]:
         (lambda: {"config": CONFIG}, "missing its state_dict"),
         (lambda: {"config": CONFIG, "state_dict": {1: torch.zeros(1)}}, "missing its state_dict"),
         (lambda: {"config": CONFIG, "state_dict": {}}, "do not match"),
+        (
+            lambda: {"config": CONFIG, "state_dict": _weights(), "ema_state_dict": None},
+            "missing its ema_state_dict",
+        ),
         (lambda: {"config": replace(CONFIG, d_model=64), "state_dict": _weights()}, "do not match"),
         (lambda: {"config": replace(CONFIG, d_model=30), "state_dict": _weights()}, "divisible"),
         (lambda: {"config": replace(CONFIG, nhead=0), "state_dict": _weights()}, "nhead"),

@@ -24,7 +24,7 @@ from deepcfr.scripted_opponents import (
 )
 
 from .engine import masked_log_softmax
-from .nlhe_trainer import net_from_checkpoint, read_rnad_checkpoint, sample_six_seat_hands
+from .nlhe_trainer import policy_net_from_checkpoint, read_rnad_checkpoint, sample_six_seat_hands
 from .transformer import ActionSequenceTransformer, collate_sequences, encode_action_sequences_batch
 
 _CPU = torch.device("cpu")
@@ -51,7 +51,7 @@ _ChooseActions = Callable[[list[_SeatedGame], list[LegalActionSet]], list[Abstra
 def load_rnad_checkpoint(path: str | Path, device: torch.device) -> ActionSequenceTransformer:
     """Load a `train_rnad_nlhe` checkpoint for inference; raises ValueError if it is invalid."""
     payload, config = read_rnad_checkpoint(path)
-    return net_from_checkpoint(payload, config).to(device).eval()
+    return policy_net_from_checkpoint(payload, config).to(device).eval()
 
 
 @torch.no_grad()
