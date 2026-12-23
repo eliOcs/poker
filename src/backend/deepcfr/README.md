@@ -16,15 +16,17 @@ production model storage and deployment live in
   Zod.
 - **Cross-runtime feature parity.** The state machine and feature encoder mirror
   `bot-trainer`'s Python and C++ implementations, and inference-time tail
-  pruning matches the Python server; cross-runtime parity tests verify that
-  exported checkpoints produce matching blueprint strategies. Checkpoints
-  trained against an older or incompatible feature layout are rejected at load
-  time.
+  pruning of blueprint outputs matches the Python server; cross-runtime parity
+  tests verify that exported checkpoints produce matching blueprint strategies.
+  Checkpoints trained against an older or incompatible feature layout are
+  rejected at load time.
 - **Real-time subgame refinement.** Where solving is fast enough for live play,
   the server solves the current subgame directly via DCFR+ (`source: "search"`)
   and extracts the equilibrium strategy (falling back to regrets or the
   blueprint only on zero reach) instead of answering from the blueprint
-  (`source: "blueprint"`):
+  (`source: "blueprint"`). Search strategies skip the blueprint's tail pruning,
+  because their low-probability actions are equilibrium mixing, not softmax
+  noise:
   - **Entry range estimation** propagates the cached heads-up preflop DCFR+
     equilibrium ranges into heads-up flop, turn, and river subgames (updating
     postflop streets with action likelihoods), while multiway hands blend the

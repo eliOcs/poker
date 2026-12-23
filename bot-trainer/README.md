@@ -310,8 +310,8 @@ production.
   proportionally to cumulative weight.
 - **Inference-time tail pruning.** Neural softmax strategy heads carry
   low-probability noise tails on dominated actions; both the Python and Node.js
-  servers prune sub-threshold tail actions and renormalize surviving legal
-  choices in lockstep.
+  servers prune sub-threshold tail actions from blueprint strategies and
+  renormalize surviving legal choices in lockstep.
 - **Native C++ traversal & cross-runtime parity.** Pure Python tree stepping and
   feature encoding left the GPU idle; compiling the identical state machine and
   encoder into a C++17/OpenMP shared library saturates GPU inference batches

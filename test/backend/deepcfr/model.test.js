@@ -190,4 +190,30 @@ describe("bot engine policy models", () => {
     assert.equal(legacy.featureDim, NLHE_FEATURE_DIM - 1);
     assert.ok(result.strategy.length > 0);
   });
+
+  it("keeps the rare raises a river search mixes in, but not its zero-probability fold", () => {
+    const fold = { type: "fold" };
+    const call = { type: "call" };
+    const { source, strategy } = decideRequest(load(encoded(syntheticDcp())), {
+      id: 1,
+      button: 0,
+      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+      seat: 0,
+      hole: ["Kd", "Ks"],
+      board: ["Kc", "8d", "5s", "2c", "3h"],
+      actions: [
+        ...[fold, fold, fold, { type: "raise", to: 250 }, fold, call],
+        ...[call, call, call, call],
+        { type: "raise", to: 200 },
+      ],
+    });
+
+    assert.equal(source, "search");
+    assert.ok(
+      strategy.some(({ type, p }) => type === "raise" && p > 0.01 && p < 0.12),
+    );
+    assert.ok(strategy.every(({ type }) => type !== "fold"));
+    const total = strategy.reduce((sum, { p }) => sum + p, 0);
+    assert.ok(Math.abs(total - 1) < 1e-5);
+  });
 });

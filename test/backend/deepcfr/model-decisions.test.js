@@ -139,12 +139,12 @@ describe("Node Deep CFR inference engine", () => {
     assert.ok(Math.abs(total - 1) < 1e-3);
   });
 
-  it("prunes low-probability softmax tails and renormalizes surviving actions", () => {
+  it("prunes a 9% blueprint softmax tail and renormalizes surviving actions", () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-prune-"));
     tmpDirs.push(dir);
     const modelPath = path.join(dir, "prune.dcp");
     writeSyntheticDcp(modelPath, {
-      headBias: [3.0, 2.0, -2.0, -3.0, -4.0, -5.0, -5.0, -6.0],
+      headBias: [3.0, 2.0, 1.0, -3.0, -4.0, -5.0, -5.0, -6.0],
     });
 
     const model = loadPolicyModel(modelPath);

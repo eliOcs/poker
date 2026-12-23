@@ -58,6 +58,7 @@ const TENSORS_PER_BLOCK = 6;
 const LAYER_NORM_EPS = 1e-5;
 // Below 1 / NUM_ACTIONS, so the likeliest legal action always survives.
 const PROB_CUTOFF = 0.12;
+const SEARCH_PROB_CUTOFF = 1e-4;
 
 /**
  * @param {number} featureDim
@@ -565,9 +566,10 @@ function recordActionChoice(act, prob, choices, raiseByTo) {
 /**
  * @param {LegalAction[]} legal
  * @param {Float32Array} probs
+ * @param {number} cutoff
  * @returns {StrategyChoice[]}
  */
-function buildStrategyChoices(legal, probs) {
+function buildStrategyChoices(legal, probs, cutoff) {
   /** @type {StrategyChoice[]} */
   const choices = [];
   /** @type {Map<Cents, number>} */
@@ -575,7 +577,7 @@ function buildStrategyChoices(legal, probs) {
 
   for (const act of legal) {
     const p = at(probs, act.actionId);
-    if (p >= PROB_CUTOFF) recordActionChoice(act, p, choices, raiseByTo);
+    if (p >= cutoff) recordActionChoice(act, p, choices, raiseByTo);
   }
   for (const [to, p] of [...raiseByTo.entries()].sort((a, b) => a[0] - b[0])) {
     choices.push({ type: "raise", to, p });
@@ -604,7 +606,7 @@ export function decideRequest(model, rawReq) {
   if (preflopProbs) {
     return {
       id,
-      strategy: buildStrategyChoices(legal, preflopProbs),
+      strategy: buildStrategyChoices(legal, preflopProbs, SEARCH_PROB_CUTOFF),
       source: "search",
     };
   }
@@ -618,6 +620,7 @@ export function decideRequest(model, rawReq) {
     strategy: buildStrategyChoices(
       postflop ? postflop.legal : legal,
       postflop ? postflop.probs : blueprintProbs,
+      postflop ? SEARCH_PROB_CUTOFF : PROB_CUTOFF,
     ),
     source: postflop ? "search" : "blueprint",
   };

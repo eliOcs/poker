@@ -27,10 +27,20 @@ describe("decision feedback", () => {
     );
   });
 
-  it("counts a near size as the engine's, and an unused size as only close", () => {
+  it("counts a near size as the engine's, and an unused or negligible size as only close", () => {
+    const withTinyRaise = [
+      { type: "call", p: 0.199 },
+      { type: "raise", to: 750, p: 0.8 },
+      { type: "raise", to: 5000, p: 0.001 },
+    ];
     assert.deepStrictEqual(
-      [grade({ type: "raise", to: 800 }), grade({ type: "raise", to: 1200 })],
-      ["optimal", "close"],
+      [
+        grade({ type: "raise", to: 800 }),
+        grade({ type: "raise", to: 1200 }),
+        gradeDecision(withTinyRaise, { type: "raise", to: 5000 }, FACING_OPEN)
+          .grade,
+      ],
+      ["optimal", "close", "close"],
     );
   });
 

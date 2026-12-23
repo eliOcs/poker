@@ -98,7 +98,10 @@ export function gradeDecision(strategy, action, spot) {
   /** @type {DecisionGrade} */
   let grade = "optimal";
   if (typeFrequency < CLOSE_FREQUENCY) grade = "suboptimal";
-  else if (typeFrequency < CORRECT_FREQUENCY || chosenFrequency === 0) {
+  else if (
+    typeFrequency < CORRECT_FREQUENCY ||
+    chosenFrequency < CLOSE_FREQUENCY
+  ) {
     grade = "close";
   }
 
