@@ -485,7 +485,7 @@ function normalizeActionWeights(weights, heroIdx, stride, legal) {
   return out;
 }
 
-/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {LegalAction[]} legal @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts */
+/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {LegalAction[]} legal @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
 export function solveSubgameDcfrPolicy(
   root,
   target,
@@ -495,13 +495,13 @@ export function solveSubgameDcfrPolicy(
   opts,
 ) {
   if (!solveSubgameDcfr(root, target, reaches, combos, opts)) return undefined;
-  return (
+  const probs =
     normalizeActionWeights(
       target.stratSum,
       combos.heroIdx,
       combos.count,
       legal,
     ) ??
-    normalizeActionWeights(target.regrets, combos.heroIdx, combos.count, legal)
-  );
+    normalizeActionWeights(target.regrets, combos.heroIdx, combos.count, legal);
+  return probs ? { probs, legal } : undefined;
 }

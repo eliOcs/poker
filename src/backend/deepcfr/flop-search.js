@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { ALL_CARD_IDS, evaluateHand5to7 } from "./cards.js";
+import { injectContinuousBet } from "./continuous-sizing.js";
 import {
   buildStreetHandStrengthMap,
   popcount5,
@@ -106,7 +107,7 @@ export function buildFlopBoardClusters(board3, combos) {
   return { boardFeats, clusters };
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @returns {Float32Array | undefined} */
+/** @param {NLHEState} state @param {LegalAction[]} legal @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
 export function refineFlopProbs(state, legal) {
   const info = identifyFlopSubgame(state);
   if (!info) return undefined;
@@ -115,10 +116,20 @@ export function refineFlopProbs(state, legal) {
   const combos = buildFlopCombos(board3, state.hole[info.actingSeat]);
   const reaches = estimateFlopEntryRanges(state, combos, info.seats);
   const { boardFeats, clusters } = buildFlopBoardClusters(board3, combos);
-  const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
+  const sl = injectContinuousBet(
+    state,
+    info,
+    legal,
+    reaches,
+    boardFeats,
+    clusters,
+    combos,
+    FLOP_NET,
+  );
+  const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
   /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
   const ctxProjByNode = new Map();
-  return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, legal, {
+  return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, {
     iters: FLOP_DCFR_ITERS,
     warmup: FLOP_DCFR_WARMUP,
     players: RIVER_PLAYERS_HU,

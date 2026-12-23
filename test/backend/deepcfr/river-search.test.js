@@ -258,8 +258,8 @@ describe("bot engine river search", () => {
       },
     );
     assert.ok(pRegret !== undefined);
-    assert.equal(pRegret[1], 1);
-    assert.equal(pRegret[0], 0);
+    assert.equal(pRegret.probs[1], 1);
+    assert.equal(pRegret.probs[0], 0);
 
     // Zero hero reach with tied leaf values -> stratSum=0 and regrets=0 -> undefined.
     const t2 = mkTarget();

@@ -58,8 +58,8 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     assert.ok(pFlushRiver && pBrickRiver);
     assert.deepStrictEqual(pFlushRiver, pBrickRiver);
     let total = 0;
-    for (const act of legal) {
-      const p = pFlushRiver[act.actionId];
+    for (const act of pFlushRiver.legal) {
+      const p = pFlushRiver.probs[act.actionId];
       assert.ok(p !== undefined);
       total += p;
     }
@@ -202,9 +202,9 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
       const legal = computeLegalActions(state);
       const refined = refineTurnProbs(state, legal);
       assert.ok(refined);
-      const foldAct = legal.find((a) => a.kind === "fold");
+      const foldAct = refined.legal.find((a) => a.kind === "fold");
       assert.ok(foldAct);
-      const foldProb = refined[foldAct.actionId];
+      const foldProb = refined.probs[foldAct.actionId];
       assert.ok(foldProb !== undefined);
       return foldProb;
     };

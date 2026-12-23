@@ -1,4 +1,5 @@
 import { ALL_CARD_IDS } from "./cards.js";
+import { injectContinuousBet } from "./continuous-sizing.js";
 import {
   NUM_CARDS,
   RIVER_COMBOS,
@@ -17,6 +18,7 @@ import {
   identifyTurnSubgame,
 } from "./river-tree.js";
 import {
+  DEFAULT_TURN_NET,
   buildTurnBoardClusters,
   evalTurnCfvLeaf,
   precomputeLeafCtx,
@@ -190,7 +192,7 @@ function evalShowdownRunouts(outEv, rOpp, halfTotal, bundle) {
     outEv[i] = at(outEv, i) * at(bundle.comboWeightDenom, i);
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @returns {Float32Array | undefined} */
+/** @param {NLHEState} state @param {LegalAction[]} legal @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
 export function refineTurnProbs(state, legal) {
   const info = identifyTurnSubgame(state);
   if (!info) return undefined;
@@ -201,10 +203,20 @@ export function refineTurnProbs(state, legal) {
   const reaches = estimateTurnEntryRanges(state, combos, info.seats);
   const runouts = buildRiverRunouts(board4, combos);
   const { boardFeats, clusters } = buildTurnBoardClusters(board4, combos);
-  const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
+  const sl = injectContinuousBet(
+    state,
+    info,
+    legal,
+    reaches,
+    boardFeats,
+    clusters,
+    combos,
+    DEFAULT_TURN_NET,
+  );
+  const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
   /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
   const ctxProjByNode = new Map();
-  return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, legal, {
+  return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, {
     iters: TURN_DCFR_ITERS,
     warmup: TURN_DCFR_WARMUP,
     players: RIVER_PLAYERS_HU,

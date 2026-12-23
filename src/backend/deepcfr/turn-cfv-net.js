@@ -100,7 +100,7 @@ export function loadTurnCfvNet(
   };
 }
 
-const DEFAULT_NET = loadTurnCfvNet(
+export const DEFAULT_TURN_NET = loadTurnCfvNet(
   DEFAULT_PATH,
   MAGIC,
   TURN_CTX_DIM,
@@ -179,7 +179,7 @@ export function buildTurnBoardClusters(board4, combos) {
 }
 
 /** @param {Float32Array} boardFeats @param {number} leafSpr @param {TurnCfvNet} [net] */
-export function precomputeLeafCtx(boardFeats, leafSpr, net = DEFAULT_NET) {
+export function precomputeLeafCtx(boardFeats, leafSpr, net = DEFAULT_TURN_NET) {
   if (!(leafSpr >= 0)) {
     throw new Error(`Turn CFV leaf requires non-negative SPR, got ${leafSpr}`);
   }
@@ -260,7 +260,7 @@ export function evalTurnCfvLeaf(
   ctxProj,
   clusters,
   combos,
-  net = DEFAULT_NET,
+  net = DEFAULT_TURN_NET,
 ) {
   const [r0, r1] = huReaches;
   const tot0 = accumulateSide(r0, CARD_SUM0, M0, clusters, combos);

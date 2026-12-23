@@ -108,12 +108,12 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
     assert.ok(pA && pB);
     assert.deepStrictEqual(pA, pB);
     let total = 0;
-    for (const act of legal) total += pA[act.actionId] ?? 0;
+    for (const act of pA.legal) total += pA.probs[act.actionId] ?? 0;
     assert.ok(Math.abs(total - 1) < 1e-5);
     // Unshackled DCFR equilibrium bets top set on Ah 8h 3c rather than passively checking.
     assert.ok(
-      (pA[1] ?? 1) < 0.85,
-      `top set should bet actively on flop (${pA[1]})`,
+      (pA.probs[1] ?? 1) < 0.85,
+      `top set should bet actively on flop (${pA.probs[1]})`,
     );
 
     const [rOop, rIp] = estimateFlopEntryRanges(
