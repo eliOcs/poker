@@ -74,6 +74,47 @@ def neurd_target_logits(
         return torch.where(legal_mask, tgt, torch.zeros_like(tgt))
 
 
+def neurd_policy_loss(
+    logits: torch.Tensor,
+    legal_mask: torch.Tensor,
+    advantages: torch.Tensor,
+    *,
+    step_size: float = 0.08,
+) -> torch.Tensor:
+    """Proximal NeuRD MSE loss regressing legal logits onto thresholded target logits."""
+    target = neurd_target_logits(logits, legal_mask, advantages, step_size=step_size)
+    diff = torch.where(legal_mask, logits - target, torch.zeros_like(logits))
+    return 0.5 * (diff * diff).sum() / max(int(logits.shape[0]), 1)
+
+
+def vtrace_regularized_returns(
+    rewards: torch.Tensor,
+    values: torch.Tensor,
+    target_log_probs: torch.Tensor,
+    behavior_log_probs: torch.Tensor,
+    reg_log_probs: torch.Tensor,
+    *,
+    eta: float = 0.20,
+    rho_bar: float = 1.0,
+    c_bar: float = 1.0,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Compute exact per-player KL-regularized V-trace targets and advantages."""
+    with torch.no_grad():
+        reg_r = rewards - eta * (target_log_probs - reg_log_probs)
+        ratio = torch.exp(torch.clamp(target_log_probs - behavior_log_probs, -20.0, 20.0))
+        rho, c = torch.clamp(ratio, max=rho_bar), torch.clamp(ratio, max=c_bar)
+        inv_behav = torch.clamp(torch.exp(-behavior_log_probs), max=10.0)
+        v_targets, advantages = torch.empty_like(values), torch.empty_like(values)
+        v_next = torch.zeros((), dtype=values.dtype, device=values.device)
+        val_next = v_next
+        for t in range(int(rewards.shape[0]) - 1, -1, -1):
+            r_t, v_t = reg_r[t], values[t]
+            v_s = v_t + rho[t] * (r_t + val_next - v_t) + c[t] * (v_next - val_next)
+            v_targets[t], advantages[t] = v_s, (r_t + v_next - v_t) * inv_behav[t]
+            v_next, val_next = v_s, v_t
+        return v_targets, advantages
+
+
 def _strategy_from_logits(
     logits: torch.Tensor, game: CompiledGame
 ) -> tuple[torch.Tensor, torch.Tensor]:

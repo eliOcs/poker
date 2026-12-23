@@ -192,6 +192,8 @@ type = "layers"
 containers = ["deepcfr.rnad"]
 exhaustive = true
 layers = [
+    "nlhe_trainer",
+    "transformer",
     "engine",
 ]
 
