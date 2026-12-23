@@ -600,8 +600,8 @@ export function decideRequest(model, rawReq) {
   const refinedProbs =
     refinePreflopProbs(state, legal) ??
     refineRiverProbs(state, legal, blueprintProbs) ??
-    refineTurnProbs(state, legal, blueprintProbs) ??
-    refineFlopProbs(state, legal, blueprintProbs);
+    refineTurnProbs(state, legal) ??
+    refineFlopProbs(state, legal);
   return {
     id,
     strategy: buildStrategyChoices(legal, refinedProbs ?? blueprintProbs),

@@ -370,7 +370,7 @@ function evaluateHeroActionValues(root, target, combos, initReaches, evalLeaf) {
  * @param {number} etaBet
  * @returns {Float32Array | undefined}
  */
-export function applyPiklRegularization(
+function applyPiklRegularization(
   legal,
   blueprintProbs,
   heroActionEv,
@@ -459,7 +459,7 @@ export function runSubgameDcfr(root, reaches, comboCount, opts) {
 }
 
 /** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts */
-export function solveSubgameDcfr(root, target, reaches, combos, opts) {
+function solveSubgameDcfr(root, target, reaches, combos, opts) {
   runSubgameDcfr(root, reaches, combos.count, opts);
   const { heroActionEv, villainMass } = evaluateHeroActionValues(
     root,
@@ -469,4 +469,39 @@ export function solveSubgameDcfr(root, target, reaches, combos, opts) {
     opts.evalLeaf,
   );
   return villainMass > MIN_VILLAIN_MASS ? heroActionEv : undefined;
+}
+
+/** @param {Float32Array} weights @param {number} heroIdx @param {number} stride @param {LegalAction[]} legal */
+function normalizeActionWeights(weights, heroIdx, stride, legal) {
+  let sum = 0;
+  for (let a = 0; a < legal.length; a += 1) {
+    sum += atF32(weights, a * stride + heroIdx);
+  }
+  if (!(sum > 0)) return undefined;
+  const out = new Float32Array(NUM_ACTIONS);
+  for (let a = 0; a < legal.length; a += 1) {
+    out[at(legal, a).actionId] = atF32(weights, a * stride + heroIdx) / sum;
+  }
+  return out;
+}
+
+/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {LegalAction[]} legal @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts */
+export function solveSubgameDcfrPolicy(
+  root,
+  target,
+  reaches,
+  combos,
+  legal,
+  opts,
+) {
+  if (!solveSubgameDcfr(root, target, reaches, combos, opts)) return undefined;
+  return (
+    normalizeActionWeights(
+      target.stratSum,
+      combos.heroIdx,
+      combos.count,
+      legal,
+    ) ??
+    normalizeActionWeights(target.regrets, combos.heroIdx, combos.count, legal)
+  );
 }

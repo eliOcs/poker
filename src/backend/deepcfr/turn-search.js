@@ -6,7 +6,7 @@ import {
   buildBoardCombos,
   estimateTurnEntryRanges,
 } from "./river-ranges.js";
-import { applyPiklRegularization, solveSubgameDcfr } from "./river-search.js";
+import { solveSubgameDcfrPolicy } from "./river-search.js";
 import {
   dispatchTwoWayTerminal,
   evalTwoWayShowdown,
@@ -37,7 +37,7 @@ import { at } from "./at.js";
 
 const REMAINING_RIVERS = 48;
 const TURN_NUM_RIVERS = 6;
-const TURN_DCFR_ITERS = 32;
+const TURN_DCFR_ITERS = 48;
 const TURN_DCFR_WARMUP = 8;
 const R_REACH = new Float32Array(RIVER_COMBOS);
 const TMP_R_EV = new Float32Array(RIVER_COMBOS);
@@ -190,8 +190,8 @@ function evalShowdownRunouts(outEv, rOpp, halfTotal, bundle) {
     outEv[i] = at(outEv, i) * at(bundle.comboWeightDenom, i);
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {Float32Array} blueprintProbs @returns {Float32Array | undefined} */
-export function refineTurnProbs(state, legal, blueprintProbs) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @returns {Float32Array | undefined} */
+export function refineTurnProbs(state, legal) {
   const info = identifyTurnSubgame(state);
   if (!info) return undefined;
   const [b0, b1, b2, b3] = state.board;
@@ -204,7 +204,7 @@ export function refineTurnProbs(state, legal, blueprintProbs) {
   const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
   /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
   const ctxProjByNode = new Map();
-  const heroEv = solveSubgameDcfr(root, targetNode, reaches, combos, {
+  return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, legal, {
     iters: TURN_DCFR_ITERS,
     warmup: TURN_DCFR_WARMUP,
     players: RIVER_PLAYERS_HU,
@@ -246,13 +246,4 @@ export function refineTurnProbs(state, legal, blueprintProbs) {
       );
     },
   });
-  return applyPiklRegularization(
-    legal,
-    blueprintProbs,
-    heroEv,
-    state,
-    info,
-    4,
-    8,
-  );
 }

@@ -15,10 +15,7 @@ import {
   FLOP_COMBOS,
   estimateFlopEntryRanges,
 } from "../../../src/backend/deepcfr/river-ranges.js";
-import {
-  NUM_ACTIONS,
-  computeLegalActions,
-} from "../../../src/backend/deepcfr/state.js";
+import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 import { writeSyntheticDcp } from "./fixtures.js";
 import fs from "node:fs";
 import os from "node:os";
@@ -89,8 +86,6 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       actions: [f, f, f, { type: "raise", to: 250 }, f, c, c],
     });
     const legal = computeLegalActions(state);
-    const bp = new Float32Array(NUM_ACTIONS);
-    for (const act of legal) bp[act.actionId] = 1 / legal.length;
 
     const [b0, b1, b2] = state.board;
     const dealt = new Set([b0, b1, b2, ...state.hole.flat()]);
@@ -105,18 +100,21 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
     const pA = refineFlopProbs(
       { ...state, board: [b0, b1, b2, tA, rA] },
       legal,
-      bp,
     );
     const pB = refineFlopProbs(
       { ...state, board: [b0, b1, b2, tB, rB] },
       legal,
-      bp,
     );
     assert.ok(pA && pB);
     assert.deepStrictEqual(pA, pB);
     let total = 0;
     for (const act of legal) total += pA[act.actionId] ?? 0;
     assert.ok(Math.abs(total - 1) < 1e-5);
+    // Unshackled DCFR equilibrium bets top set on Ah 8h 3c rather than passively checking.
+    assert.ok(
+      (pA[1] ?? 1) < 0.85,
+      `top set should bet actively on flop (${pA[1]})`,
+    );
 
     const [rOop, rIp] = estimateFlopEntryRanges(
       state,

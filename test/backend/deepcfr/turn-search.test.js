@@ -6,10 +6,7 @@ import {
   TURN_COMBOS,
   estimateTurnEntryRanges,
 } from "../../../src/backend/deepcfr/river-ranges.js";
-import {
-  NUM_ACTIONS,
-  computeLegalActions,
-} from "../../../src/backend/deepcfr/state.js";
+import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 import {
   buildTurnCombos,
   refineTurnProbs,
@@ -40,8 +37,6 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
       ],
     });
     const legal = computeLegalActions(state);
-    const bp = new Float32Array(NUM_ACTIONS);
-    for (const act of legal) bp[act.actionId] = 1 / legal.length;
     const [b0, b1, b2, b3] = state.board;
     const dealt = new Set([b0, b1, b2, b3, ...state.hole.flat()]);
     const heartSuit = parseCard("Qh") & 3;
@@ -55,12 +50,10 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     const pFlushRiver = refineTurnProbs(
       { ...state, board: [b0, b1, b2, b3, flushRiver] },
       legal,
-      bp,
     );
     const pBrickRiver = refineTurnProbs(
       { ...state, board: [b0, b1, b2, b3, brickRiver] },
       legal,
-      bp,
     );
     assert.ok(pFlushRiver && pBrickRiver);
     assert.deepStrictEqual(pFlushRiver, pBrickRiver);
@@ -207,9 +200,7 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
         actions: [...preflopAndFlop, { type: "raise", to: 500 }],
       });
       const legal = computeLegalActions(state);
-      const bp = new Float32Array(NUM_ACTIONS);
-      for (const act of legal) bp[act.actionId] = 1 / legal.length;
-      const refined = refineTurnProbs(state, legal, bp);
+      const refined = refineTurnProbs(state, legal);
       assert.ok(refined);
       const foldAct = legal.find((a) => a.kind === "fold");
       assert.ok(foldAct);

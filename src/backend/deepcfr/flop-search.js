@@ -10,7 +10,7 @@ import {
   NUM_CARDS,
   estimateFlopEntryRanges,
 } from "./river-ranges.js";
-import { applyPiklRegularization, solveSubgameDcfr } from "./river-search.js";
+import { solveSubgameDcfrPolicy } from "./river-search.js";
 import { dispatchTwoWayTerminal } from "./river-terminals.js";
 import {
   RIVER_PLAYERS_HU,
@@ -39,7 +39,7 @@ const FLOP_NET = loadTurnCfvNet(
   fileURLToPath(new URL("./flop-cfv-net.bin", import.meta.url)),
   FLOP_CFV_MAGIC,
 );
-const FLOP_DCFR_ITERS = 32;
+const FLOP_DCFR_ITERS = 48;
 const FLOP_DCFR_WARMUP = 8;
 
 /** @param {ThreeCardBoard} board3 @param {readonly [CardId, CardId]} hole @returns {FlopCombos} */
@@ -106,8 +106,8 @@ export function buildFlopBoardClusters(board3, combos) {
   return { boardFeats, clusters };
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {Float32Array} blueprintProbs @returns {Float32Array | undefined} */
-export function refineFlopProbs(state, legal, blueprintProbs) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @returns {Float32Array | undefined} */
+export function refineFlopProbs(state, legal) {
   const info = identifyFlopSubgame(state);
   if (!info) return undefined;
   /** @type {ThreeCardBoard} */
@@ -118,7 +118,7 @@ export function refineFlopProbs(state, legal, blueprintProbs) {
   const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
   /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
   const ctxProjByNode = new Map();
-  const heroEv = solveSubgameDcfr(root, targetNode, reaches, combos, {
+  return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, legal, {
     iters: FLOP_DCFR_ITERS,
     warmup: FLOP_DCFR_WARMUP,
     players: RIVER_PLAYERS_HU,
@@ -153,13 +153,4 @@ export function refineFlopProbs(state, legal, blueprintProbs) {
       );
     },
   });
-  return applyPiklRegularization(
-    legal,
-    blueprintProbs,
-    heroEv,
-    state,
-    info,
-    4,
-    8,
-  );
 }

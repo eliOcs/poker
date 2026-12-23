@@ -1,7 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
-import { refineRiverProbs } from "../../../src/backend/deepcfr/river-search.js";
+import {
+  refineRiverProbs,
+  solveSubgameDcfrPolicy,
+} from "../../../src/backend/deepcfr/river-search.js";
+import { RIVER_PLAYERS_HU } from "../../../src/backend/deepcfr/river-tree.js";
+import { buildRiverCombos } from "../../../src/backend/deepcfr/river-ranges.js";
+import { parseCard } from "../../../src/backend/deepcfr/cards.js";
 import {
   NUM_ACTIONS,
   computeLegalActions,
@@ -188,6 +194,82 @@ describe("bot engine river search", () => {
 
     assert.equal(
       refineRiverProbs(state, legal, new Float32Array(NUM_ACTIONS)),
+      undefined,
+    );
+  });
+
+  it("extracts direct DCFR equilibrium or regret fallback from solveSubgameDcfrPolicy", () => {
+    const combos = buildRiverCombos(
+      [
+        parseCard("As"),
+        parseCard("Ks"),
+        parseCard("Qs"),
+        parseCard("Js"),
+        parseCard("Ts"),
+      ],
+      [parseCard("2h"), parseCard("3d")],
+    );
+    /** @type {LegalAction[]} */
+    const legal = [
+      { kind: "fold", actionId: 0 },
+      { kind: "checkCall", actionId: 1 },
+    ];
+    /** @returns {import("../../../src/backend/deepcfr/river-tree.js").DecisionNode} */
+    const mkTarget = () => ({
+      kind: "decision",
+      player: 0,
+      children: [
+        { kind: "fold", arity: 2, winner: 1, contribs: [0, 0] },
+        { kind: "showdown", arity: 2, contribs: [0, 0], effRemRatio: 0 },
+      ],
+      regrets: new Float32Array(2 * combos.count),
+      stratSum: new Float32Array(2 * combos.count),
+      isTarget: true,
+    });
+    const zeroR = new Float32Array(combos.count);
+    const unitR = new Float32Array(combos.count).fill(1);
+
+    // Zero villain reach -> undefined.
+    const t0 = mkTarget();
+    assert.equal(
+      solveSubgameDcfrPolicy(t0, t0, [unitR, zeroR], combos, legal, {
+        iters: 4,
+        warmup: 1,
+        players: RIVER_PLAYERS_HU,
+        evalLeaf: (_n, _r, _p, out) => out.fill(0, 0, combos.count),
+      }),
+      undefined,
+    );
+
+    // Zero hero reach with positive villain reach -> stratSum is 0, falls back to positive regrets (picks action 1).
+    const t1 = mkTarget();
+    const pRegret = solveSubgameDcfrPolicy(
+      t1,
+      t1,
+      [zeroR, unitR],
+      combos,
+      legal,
+      {
+        iters: 4,
+        warmup: 1,
+        players: RIVER_PLAYERS_HU,
+        evalLeaf: (node, _r, _p, out) =>
+          out.fill(node.kind === "showdown" ? 1 : 0, 0, combos.count),
+      },
+    );
+    assert.ok(pRegret !== undefined);
+    assert.equal(pRegret[1], 1);
+    assert.equal(pRegret[0], 0);
+
+    // Zero hero reach with tied leaf values -> stratSum=0 and regrets=0 -> undefined.
+    const t2 = mkTarget();
+    assert.equal(
+      solveSubgameDcfrPolicy(t2, t2, [zeroR, unitR], combos, legal, {
+        iters: 4,
+        warmup: 1,
+        players: RIVER_PLAYERS_HU,
+        evalLeaf: (_n, _r, _p, out) => out.fill(0, 0, combos.count),
+      }),
       undefined,
     );
   });
