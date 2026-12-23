@@ -55,6 +55,8 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         anchor_every=args.anchor_every,
         anchor_ema=args.anchor_ema,
         min_lr=args.min_lr,
+        exploration_eps=args.exploration_eps,
+        update_epochs=args.update_epochs,
         seed=args.seed,
         device=args.device,
         out_dir=args.out_dir,
@@ -168,6 +170,15 @@ def register_rnad_subcommands(
         type=float,
         default=0.0,
         help="per-round rate in [0, 1] of the averaged policy to anchor to and play; 0 disables it",
+    )
+    t.add_argument(
+        "--exploration-eps",
+        type=float,
+        default=0.0,
+        help="share in [0, 1) of uniform legal play mixed into rollouts",
+    )
+    t.add_argument(
+        "--update-epochs", type=positive_int, default=1, help="optimizer steps per rollout batch"
     )
     t.add_argument("--seed", type=non_negative_int, default=42)
     t.add_argument("--device", type=parse_torch_device, default=default_dev)

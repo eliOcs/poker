@@ -15,8 +15,8 @@ from . import get_native_lib
 
 _I32, _I64, _F32, _BOOL = ctypes.c_int32, ctypes.c_int64, ctypes.c_float, ctypes.c_bool
 _INPUTS = ((_I64, (7,)), (_F32, (102,)), (_F32, (32, 16)), (_BOOL, (32,)), (_BOOL, (8,)))
-_CALLBACK_COLUMNS = (*_INPUTS, (_I32, ()), (_F32, ()), (_F32, ()))
-_BATCH_COLUMNS = (*_CALLBACK_COLUMNS, (_F32, ()), (_I32, ()))
+_CALLBACK_COLUMNS = (*_INPUTS, (_I32, ()), *[(_F32, ())] * 3)
+_BATCH_COLUMNS = (*_INPUTS, (_I32, ()), *[(_F32, ())] * 3, (_I32, ()))
 _InferCallback = ctypes.CFUNCTYPE(_I32, _I32, *[ctypes.c_void_p] * len(_CALLBACK_COLUMNS))
 
 
@@ -63,7 +63,11 @@ def run_native_rnad_rollout(
     eta: float,
     seed: int,
 ) -> NativeRNaDBatch:
-    """Play hands to the end; `infer_fn` maps `card_ids`..`legal_mask` views to decision columns."""
+    """Play hands to the end.
+
+    `infer_fn` maps `card_ids`..`legal_mask` views to the chosen actions and their log-probs under
+    the behavior, target, and regularization policies.
+    """
     errors: list[BaseException] = []
 
     def on_ply(n: int, *addresses: int) -> int:

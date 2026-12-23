@@ -17,7 +17,7 @@ namespace {
 
 using RnadInferCallback = int32_t (*)(int32_t n, const int64_t* card_ids, const float* state_feats, const float* tokens,
                                       const uint8_t* pad_mask, const uint8_t* legal_mask, int32_t* out_actions,
-                                      float* out_log_p, float* out_reg_log_p);
+                                      float* out_log_p, float* out_target_log_p, float* out_reg_log_p);
 
 struct RnadRolloutParams {
   int32_t num_hands;
@@ -106,9 +106,9 @@ void encode_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size
   std::fill_n(batch.action_pad_mask.row(row) + num_tokens, MAX_ACTION_SEQ - num_tokens, uint8_t{1});
 }
 
-void apply_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size_t row, float eta) {
+void apply_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size_t row, float eta, float target_log_p) {
   const int actor = acting_seat(hand.state);
-  const float kl_share = eta * (batch.behav_log_p.data[row] - batch.reg_log_p.data[row]) / hand.num_opponents;
+  const float kl_share = eta * (target_log_p - batch.reg_log_p.data[row]) / hand.num_opponents;
   for (int s = 0; s < NUM_SEATS; ++s) {
     if (s != actor && hand.last_step[s] >= 0) batch.rewards.data[hand.last_step[s]] += kl_share;
   }
@@ -126,18 +126,22 @@ bool play_hands(const std::vector<DealData>& deals, std::vector<RolloutHand>& ha
                 RnadInferCallback infer_cb) {
   std::vector<size_t> live(hands.size());
   for (size_t i = 0; i < live.size(); ++i) live[i] = i;
+  std::vector<float> target_log_p;
   while (!live.empty()) {
     const size_t base = batch.actions.data.size();
     batch.for_each_column([&](auto& column) { column.resize(base + live.size()); });
+    target_log_p.resize(live.size());
 #pragma omp parallel for schedule(static)
     for (size_t i = 0; i < live.size(); ++i) encode_step(hands[live[i]], deals[live[i]], batch, base + i);
     if (infer_cb(static_cast<int32_t>(live.size()), batch.card_ids.row(base), batch.state_feats.row(base),
                  batch.action_tokens.row(base), batch.action_pad_mask.row(base), batch.legal_mask.row(base),
-                 batch.actions.row(base), batch.behav_log_p.row(base), batch.reg_log_p.row(base)) != 0) {
+                 batch.actions.row(base), batch.behav_log_p.row(base), target_log_p.data(),
+                 batch.reg_log_p.row(base)) != 0) {
       return false;
     }
 #pragma omp parallel for schedule(static)
-    for (size_t i = 0; i < live.size(); ++i) apply_step(hands[live[i]], deals[live[i]], batch, base + i, eta);
+    for (size_t i = 0; i < live.size(); ++i)
+      apply_step(hands[live[i]], deals[live[i]], batch, base + i, eta, target_log_p[i]);
     live.erase(std::remove_if(live.begin(), live.end(), [&](size_t h) { return is_terminal(hands[h].state); }),
                live.end());
   }

@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 import os
 from collections.abc import Callable
-from dataclasses import replace
+from dataclasses import fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -20,7 +20,7 @@ from deepcfr.features import (
     SEAT_OFFSET,
     HandBoardCache,
 )
-from deepcfr.games.abstraction import ACT_ALL_IN, ACT_CHECK_CALL, NUM_ACTIONS
+from deepcfr.games.abstraction import ACT_ALL_IN, ACT_CHECK_CALL, ACT_FOLD, NUM_ACTIONS
 from deepcfr.games.cards import parse_card
 from deepcfr.games.nlhe6max import (
     apply_abstract_action,
@@ -46,13 +46,19 @@ from deepcfr.rnad import (
     collate_sequences,
     encode_action_sequence,
     encode_action_sequences_batch,
+    masked_log_softmax,
     neurd_policy_loss,
     nlhe_trainer,
     train_rnad_nlhe,
     vtrace_regularized_returns,
     vtrace_regularized_returns_batch,
 )
-from deepcfr.rnad.nlhe_trainer import collect_trajectories, sample_six_seat_hands
+from deepcfr.rnad.nlhe_trainer import (
+    collect_batch,
+    collect_trajectories,
+    read_rnad_checkpoint,
+    sample_six_seat_hands,
+)
 from deepcfr.rnad.transformer import (
     ACTION_TOKEN_DIM,
     MAX_ACTION_SEQ,
@@ -230,6 +236,7 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
 
     raw = "rnad-train --rounds 2 --hands-per-round 10 --d-model 32 --anchor-every 2 --device cpu"
     raw += " --nhead 8 --num-layers 3 --micro-batch-size 5 --anchor-ema 0.25 --min-lr 1e-5"
+    raw += " --exploration-eps 0.25 --update-epochs 2"
     cli_main([str(x) for x in raw.split()] + ["--out-dir", str(tmp_path), *cli_flags])
     assert "[RNaD NLHE] round=  2" in capsys.readouterr().out
     ckpt = torch.load(tmp_path / "rnad_nlhe.pt", map_location="cpu", weights_only=False)
@@ -237,6 +244,7 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     assert saved.use_native == (not cli_flags)
     assert (saved.nhead, saved.num_layers, saved.micro_batch_size) == (8, 3, 5)
     assert (saved.anchor_ema, saved.min_lr) == (0.25, 1e-5)
+    assert (saved.exploration_eps, saved.update_epochs) == (0.25, 2)
     loaded = ActionSequenceTransformer(d_model=32, nhead=8, num_layers=3)
     loaded.load_state_dict(ckpt["state_dict"])
     logits, _ = loaded(*collate_sequences(list(_replay(250)), dev))
@@ -250,6 +258,86 @@ def test_native_training_rejects_table_sizes_it_cannot_deal() -> None:
 
 TINY = NLHERNaDConfig(rounds=2, hands_per_round=8, d_model=32, anchor_every=10)
 FROZEN_LR = 1e-12
+CPU = torch.device("cpu")
+
+
+def _taken_log_probs(net: ActionSequenceTransformer, batch: NativeRNaDBatch) -> np.ndarray:
+    columns = (batch.card_ids, batch.state_feats, batch.action_tokens, batch.action_pad_mask)
+    with torch.no_grad():
+        logits, _ = net(*map(torch.as_tensor, columns))
+    log_p = masked_log_softmax(logits, torch.as_tensor(batch.legal_mask)).double().numpy()
+    return log_p[np.arange(len(log_p)), batch.actions]
+
+
+@pytest.mark.parametrize("use_native", [False, True])
+def test_exploring_rollouts_keep_regularized_rewards_zero_sum(use_native: bool) -> None:
+    cfg = replace(TINY, hands_per_round=32, max_players=2, eta=0.5)
+    cfg = replace(cfg, use_native=use_native, exploration_eps=0.25)
+    torch.manual_seed(3)
+    net, reg_net = (ActionSequenceTransformer(d_model=32).eval() for _ in range(2))
+    torch.nn.init.normal_(net.policy_head.weight, std=0.1)
+    batch = collect_batch(net, reg_net, np.random.default_rng(4), cfg, CPU)
+
+    target_log_p, reg_log_p = _taken_log_probs(net, batch), _taken_log_probs(reg_net, batch)
+    behav_p = 0.75 * np.exp(target_log_p) + 0.25 / batch.legal_mask.sum(axis=1)
+    np.testing.assert_allclose(batch.behav_log_p, np.log(behav_p), atol=1e-5)
+    np.testing.assert_allclose(batch.reg_log_p, reg_log_p, atol=1e-5)
+    # The big blind has no step to credit when the button opens: no KL, and no 0.5 BB if it folds.
+    opens = batch.action_pad_mask.all(axis=1)
+    uncredited = 0.5 * float((batch.actions[opens] == ACT_FOLD).sum())
+    penalties = 0.5 * (target_log_p - reg_log_p)[~opens]
+    assert np.abs(penalties).max() > 0.1
+    total = batch.rewards.sum(dtype=np.float64) + uncredited - penalties.sum()
+    assert total == pytest.approx(0.0, abs=1e-5)
+
+
+@pytest.mark.parametrize("use_native", [False, True])
+def test_only_exploration_samples_actions_the_policy_never_takes(use_native: bool) -> None:
+    net = ActionSequenceTransformer(d_model=32).eval()
+    with torch.no_grad():
+        net.policy_head.bias[[ACT_CHECK_CALL, ACT_FOLD]] = torch.tensor([200.0, 100.0])
+    cfg = replace(TINY, hands_per_round=64, use_native=use_native)
+    greedy, exploring = (
+        collect_batch(net, net, np.random.default_rng(5), replace(cfg, exploration_eps=eps), CPU)
+        for eps in (0.0, 0.2)
+    )
+    preferred = np.where(greedy.legal_mask[:, ACT_CHECK_CALL], ACT_CHECK_CALL, ACT_FOLD)
+    np.testing.assert_array_equal(greedy.actions, preferred)
+    assert set(exploring.actions.tolist()) == set(range(NUM_ACTIONS))
+    assert exploring.legal_mask[np.arange(len(exploring.actions)), exploring.actions].all()
+
+
+def test_each_update_epoch_takes_another_optimizer_step_on_the_batch(tmp_path: Path) -> None:
+    (one, one_saved), (two, two_saved) = (
+        _train_and_save(replace(TINY, update_epochs=epochs), tmp_path / str(epochs))
+        for epochs in (1, 2)
+    )
+    steps = [s["opt_state_dict"]["state"][0]["step"].item() for s in (one_saved, two_saved)]
+    assert steps == [TINY.rounds, 2 * TINY.rounds]
+    assert [st.round_idx for st in two.history] == [1, 2]
+    assert two.history[0].value_loss < one.history[0].value_loss
+    one_head, two_head = (s["state_dict"]["policy_head.weight"] for s in (one_saved, two_saved))
+    assert not torch.allclose(one_head, two_head, atol=1e-4)
+
+
+def test_later_update_epochs_keep_the_rollout_policy_targets() -> None:
+    # The NeuRD loss depends on the advantages, not on the logits being trained, so it only
+    # changes between epochs if the advantages are recomputed under the updated network.
+    cfg = replace(TINY, rounds=1, lr=1e-2, eta=1.0, exploration_eps=0.25)
+    one, three = (train_rnad_nlhe(replace(cfg, update_epochs=n)).history[0] for n in (1, 3))
+    assert three.policy_loss == pytest.approx(one.policy_loss, rel=1e-4)
+
+
+def test_checkpoint_saved_before_exploration_existed_loads_with_defaults(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    names = [f.name for f in fields(TINY) if f.name not in ("exploration_eps", "update_epochs")]
+    saved = replace(TINY, min_lr=1e-5, exploration_eps=0.5, update_epochs=3)
+    with monkeypatch.context() as patch:
+        patch.setattr(NLHERNaDConfig, "__getstate__", lambda cfg: [getattr(cfg, n) for n in names])
+        torch.save({"config": saved}, tmp_path / "old.pt")
+    _, loaded = read_rnad_checkpoint(tmp_path / "old.pt")
+    assert loaded == replace(TINY, min_lr=1e-5)
 
 
 def test_training_avoids_an_all_in_that_wins_often_but_loses_more(
@@ -370,6 +458,13 @@ def test_non_default_architecture_resumes_and_rejects_mismatches(tmp_path: Path)
         (replace(TINY, anchor_ema=1.1), "anchor_ema must be a number in .*, got 1.1"),
         (replace(TINY, anchor_ema=math.nan), "anchor_ema must be a number in .*, got nan"),
         (replace(TINY, anchor_ema=True), "anchor_ema must be a number in .*, got True"),
+        (replace(TINY, exploration_eps=-0.1), "exploration_eps must be a number in .*, got -0.1"),
+        (replace(TINY, exploration_eps=1.0), "exploration_eps must be a number in .*, got 1.0"),
+        (replace(TINY, exploration_eps=math.nan), "exploration_eps must be a number .*, got nan"),
+        (replace(TINY, exploration_eps=True), "exploration_eps must be a number in .*, got True"),
+        (replace(TINY, update_epochs=0), "update_epochs must be a positive integer, got 0"),
+        (replace(TINY, update_epochs=-1), "update_epochs must be a positive integer, got -1"),
+        (replace(TINY, update_epochs=True), "update_epochs must be a positive integer, got True"),
         (replace(TINY, min_lr=0.0), "min_lr must be a number in .*, got 0.0"),
         (replace(TINY, min_lr=2 * TINY.lr), "min_lr must be a number in .*, got 0.0006"),
         (replace(TINY, min_lr=math.nan), "min_lr must be a number in .*, got nan"),

@@ -321,6 +321,12 @@ production.
   Both fit values by squared error on returns scaled down from big blinds:
   payoffs are skewed, and a robust loss or tightly clipped advantages would
   pull rare big losses toward the median and favor losing actions.
+  `rnad-train --exploration-eps` keeps rarely chosen actions sampled. V-trace
+  corrects by the mixed policy that acted, but opponents are paid the KL of the
+  unmixed policy: only that cancels its penalty and keeps the regularized game
+  zero-sum. Those payments are fixed at rollout time, so targets and advantages
+  are computed once, from the rollout-time policy, and every `--update-epochs`
+  step fits them; recomputing the penalty alone would break the cancellation.
   The Python, C++, and production Node.js encoders share one feature-layout
   contract verified by cross-runtime serving parity tests. Production Node.js
   `.dcp` inference and real-time river/turn subgame refinement live in

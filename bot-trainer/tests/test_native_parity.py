@@ -2,7 +2,7 @@
 
 import numpy as np
 import pytest
-from rnad_rollout_mirror import RolloutMirror
+from rnad_rollout_mirror import KL_ETA, RolloutMirror
 
 from deepcfr.features import (
     NLHE_FEATURE_DIM,
@@ -551,9 +551,9 @@ def test_heads_up_rollouts_deal_btn_sb_vs_bb_and_match_analytical_payoffs() -> N
         )
 
 
-def test_rnad_rollout_matches_python_infosets_in_packed_trajectories() -> None:
+def test_rnad_rollout_matches_python_infosets_and_target_policy_kl_credits() -> None:
     mirror = RolloutMirror()
-    batch = run_native_rnad_rollout(mirror.infer, 300, 20, 60, max_stack_bb=2e3, eta=0.0, seed=5)
+    batch = run_native_rnad_rollout(mirror.infer, 300, 20, 60, max_stack_bb=2e3, eta=KL_ETA, seed=5)
     assert max(len(st.history) for st in mirror.hands) > 32
     for name, column in zip(batch.__slots__, zip(*mirror.plies, strict=True), strict=False):
         expected = np.concatenate(column)[batch.behav_log_p.astype(int)]
@@ -562,7 +562,7 @@ def test_rnad_rollout_matches_python_infosets_in_packed_trajectories() -> None:
     owners = batch.reg_log_p[ends].astype(int)
     np.testing.assert_array_equal(batch.reg_log_p, np.repeat(owners, batch.traj_lengths))
     assert len(np.unique(owners)) == len(owners)
-    mirror.check_payoffs(batch.rewards, ends, owners)
+    mirror.check_rewards(batch)
 
 
 @pytest.mark.parametrize(
@@ -571,7 +571,7 @@ def test_rnad_rollout_matches_python_infosets_in_packed_trajectories() -> None:
 )
 def test_rnad_rollout_credits_opponents_kl(hu_pct: int, preflop: list[float], river: float) -> None:
     batch = run_native_rnad_rollout(
-        lambda *views: (_call_or_open(views[1], views[4]).argmax(axis=1), [1], [0]),
+        lambda *views: (_call_or_open(views[1], views[4]).argmax(axis=1), [-7], [1], [0]),
         num_hands=20,
         hu_pct=hu_pct,
         stack_mode="fixed",
@@ -589,5 +589,5 @@ def test_rnad_rollout_credits_opponents_kl(hu_pct: int, preflop: list[float], ri
 def test_rnad_rollout_rejects_invalid_params_and_open_limps(hands: int, error: str) -> None:
     with pytest.raises((RuntimeError, ValueError), match=error):
         run_native_rnad_rollout(
-            lambda *views: ([1] * len(views[0]), [1], [0]), hands, eta=0.5, seed=1
+            lambda *views: ([1] * len(views[0]), [1], [1], [0]), hands, eta=0.5, seed=1
         )

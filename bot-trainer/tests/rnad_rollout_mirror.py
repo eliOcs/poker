@@ -9,9 +9,11 @@ from deepcfr.features import LEGAL_ACTION_OFFSET, POSITION_OFFSET, SCALAR_OFFSET
 from deepcfr.games.cards import canonicalize_cards_batch
 from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand
 from deepcfr.games.nlhe6max_state import FoldedSeat, NLHEState
+from deepcfr.native.rnad_rollout import NativeRNaDBatch
 from deepcfr.rnad.transformer import EncodedSequence, encode_action_sequences_batch
 
 _SUIT_MAPS = np.array(list(permutations(range(4))))
+KL_ETA = 0.5
 _ACTION_WEIGHTS = np.array([0.1, 1.0, 0.5, 0.5, 0.3, 0.3, 0.3, 0.1])
 
 
@@ -35,9 +37,14 @@ class RolloutMirror:
         self.rng = np.random.default_rng(5)
         self.hands: list[NLHEState] = []
         self.plies: list[list[np.ndarray]] = []
+        self.kl_credits: list[float] = []
+        self.last_steps: dict[tuple[int, int], int] = {}
 
     def infer(self, *views: np.ndarray) -> list[np.ndarray]:
-        """Check infosets against Python, then act; log-probs identify the step and trajectory."""
+        """Check infosets against Python, then act.
+
+        Behavior and regularization log-probs identify the step and trajectory.
+        """
         self.hands = self.hands or [_deal_with_first_actor_in_seat_0(row) for row in views[1]]
         live = [(i, st) for i, st in enumerate(self.hands) if not st.is_terminal]
         legals = [st.legal_actions() for _, st in live]
@@ -49,14 +56,35 @@ class RolloutMirror:
         np.testing.assert_array_equal(views[4], [legal.mask() for legal in legals])
         actions = (views[4] * self.rng.random(views[4].shape) * _ACTION_WEIGHTS).argmax(axis=1)
         steps = np.arange(len(live)) + sum(len(ply[0]) for ply in self.plies)
-        decisions = [actions, steps, np.array([i * 6 + st.acting_seat for i, st in live])]
-        self.plies.append([*(view.copy() for view in views), *decisions])
-        for (_, st), legal, action in zip(live, legals, actions, strict=True):
+        owners = np.array([i * 6 + st.acting_seat for i, st in live])
+        kl = steps % 9 / 4 - 0.75
+        self.plies.append([*(view.copy() for view in views), actions, steps, owners])
+        for (i, st), legal, action, step_kl in zip(live, legals, actions, kl, strict=True):
+            self._credit_opponents(i, st, KL_ETA * step_kl)
             apply_abstract_action(st, action, legal, in_place=True)
-        return decisions
+        return [actions, steps, owners + kl, owners]
 
-    def check_payoffs(self, rewards: np.ndarray, ends: np.ndarray, owners: np.ndarray) -> None:
-        assert float(np.abs(np.delete(rewards, ends)).max()) == 0.0
+    def _credit_opponents(self, hand: int, st: NLHEState, penalty: float) -> None:
+        opponents = [
+            s for s, stack in enumerate(st.initial_stacks) if stack and s != st.acting_seat
+        ]
+        for step in (self.last_steps.get((hand, s)) for s in opponents):
+            if step is not None:
+                self.kl_credits[step] += penalty / len(opponents)
+        self.last_steps[hand, st.acting_seat] = len(self.kl_credits)
+        self.kl_credits.append(0.0)
+
+    def check_rewards(self, batch: NativeRNaDBatch) -> None:
+        """Check that rewards are KL credits, plus the payoff at the end of each trajectory."""
+        ends = batch.traj_lengths.cumsum() - 1
+        credits = np.array(self.kl_credits)[batch.behav_log_p.astype(int)]
+        assert np.ptp(np.delete(credits, ends)) > 1.0
+        np.testing.assert_allclose(
+            np.delete(batch.rewards, ends), np.delete(credits, ends), atol=1e-5
+        )
+        self._check_payoffs(batch.rewards - credits, ends, batch.reg_log_p[ends].astype(int))
+
+    def _check_payoffs(self, rewards: np.ndarray, ends: np.ndarray, owners: np.ndarray) -> None:
         hs, ss = owners // 6, owners % 6
         chk = [
             (i, h, s)

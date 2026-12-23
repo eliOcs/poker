@@ -55,6 +55,8 @@ class NLHERNaDConfig:
     micro_batch_size: int = 2048
     anchor_ema: float = 0.0
     min_lr: float | None = None
+    exploration_eps: float = 0.0
+    update_epochs: int = 1
 
 
 @dataclass(frozen=True, slots=True)
@@ -135,16 +137,25 @@ def _sample_policy(
     rng: np.random.Generator,
     dev: torch.device,
     *infosets_and_legal_mask: np.ndarray | torch.Tensor,
-) -> tuple[list[AbstractActionId], np.ndarray, np.ndarray]:
+    exploration_eps: float = 0.0,
+) -> tuple[list[AbstractActionId], np.ndarray, np.ndarray, np.ndarray]:
+    """Act; return the actions' log-probs under the behavior, target, and anchor policies."""
     *batch, mask_t = (torch.as_tensor(col, device=dev) for col in infosets_and_legal_mask)
     with torch.no_grad():
         log_p = masked_log_softmax(forward_float32(net, batch, dev)[0], mask_t)
         reg_lp = masked_log_softmax(forward_float32(reg_net, batch, dev)[0], mask_t)
         probs = torch.where(mask_t, torch.exp(log_p), torch.zeros_like(log_p))
-        prob_np, lp_np, reg_np = probs.cpu().numpy(), log_p.cpu().numpy(), reg_lp.cpu().numpy()
+        behav_lp = log_p
+        if exploration_eps > 0.0:
+            legal_f = mask_t.to(probs.dtype)
+            uniform = legal_f / legal_f.sum(dim=-1, keepdim=True).clamp(min=1.0)
+            probs = (1.0 - exploration_eps) * probs + exploration_eps * uniform
+            behav_lp = torch.where(mask_t, torch.log(probs.clamp(min=1e-12)), -1e9)
+        prob_np, *log_probs = (t.cpu().numpy() for t in (probs, behav_lp, log_p, reg_lp))
     actions = sample_abstract_actions(prob_np, rng)
     taken = np.arange(len(actions)), actions
-    return actions, lp_np[taken], reg_np[taken]
+    behav_np, target_np, reg_np = (lp[taken] for lp in log_probs)
+    return actions, behav_np, target_np, reg_np
 
 
 def collect_trajectories(
@@ -163,18 +174,20 @@ def collect_trajectories(
         seqs = encode_action_sequences_batch([states[i] for i in live], legals, hb_cache=hb_cache)
         batch = collate_sequences(seqs, dev)
         mask_t = torch.as_tensor(masks, dtype=torch.bool, device=dev)
-        actions, log_ps, reg_log_ps = _sample_policy(net, reg_net, rng, dev, *batch, mask_t)
+        actions, behav_lps, target_lps, reg_lps = _sample_policy(
+            net, reg_net, rng, dev, *batch, mask_t, exploration_eps=cfg.exploration_eps
+        )
         for row, (hand_i, act_idx) in enumerate(zip(live, actions, strict=True)):
             st = states[hand_i]
             actor = st.acting_seat
-            lp, r_lp = float(log_ps[row]), float(reg_log_ps[row])
+            target_lp, reg_lp = float(target_lps[row]), float(reg_lps[row])
             num_opponents = sum(stack > 0 for stack in st.initial_stacks) - 1
-            kl_s = cfg.eta * (lp - r_lp) / num_opponents
+            kl_s = cfg.eta * (target_lp - reg_lp) / num_opponents
             for s in range(st.num_seats):
                 if s != actor and (hand_i, s) in trajs:
                     trajs[(hand_i, s)][-1].reward += kl_s
             trajs.setdefault((hand_i, actor), []).append(
-                _StepRecord(seqs[row], masks[row], act_idx, lp, r_lp)
+                _StepRecord(seqs[row], masks[row], act_idx, float(behav_lps[row]), reg_lp)
             )
             apply_abstract_action(st, act_idx, legals[row], in_place=True)
     for (hand_i, seat), steps in trajs.items():
@@ -206,12 +219,16 @@ def native_table_mix(cfg: NLHERNaDConfig) -> tuple[int, int]:
     return 100 * (2 in sizes) // len(sizes), 100 * shorthanded // len(sizes)
 
 
-def _collect_batch(
-    run: _TrainingRun, rng: np.random.Generator, cfg: NLHERNaDConfig, dev: torch.device
+def collect_batch(
+    net: ActionSequenceTransformer,
+    reg_net: ActionSequenceTransformer,
+    rng: np.random.Generator,
+    cfg: NLHERNaDConfig,
+    dev: torch.device,
 ) -> NativeRNaDBatch:
     if not cfg.use_native:
-        return _pack_trajectories(collect_trajectories(run.net, run.reg_net, rng, cfg, dev))
-    infer = partial(_sample_policy, run.net, run.reg_net, rng, dev)
+        return _pack_trajectories(collect_trajectories(net, reg_net, rng, cfg, dev))
+    infer = partial(_sample_policy, net, reg_net, rng, dev, exploration_eps=cfg.exploration_eps)
     seed = int(rng.integers(1 << 63))
     return run_native_rnad_rollout(
         infer, cfg.hands_per_round, *native_table_mix(cfg), eta=cfg.eta, seed=seed
@@ -258,27 +275,29 @@ def _rnad_update(
     cfg: NLHERNaDConfig,
     dev: torch.device,
 ) -> tuple[float, float, float]:
-    """Take one full-batch optimizer step, accumulating gradients over micro-batches."""
+    """Fit the rollout policy's targets with one full-batch optimizer step per update epoch."""
     columns = (batch.card_ids, batch.state_feats, batch.action_tokens, batch.action_pad_mask)
     inputs = [torch.as_tensor(col, device=dev) for col in columns]
     mask_t = torch.as_tensor(batch.legal_mask, device=dev)
     v_targets, adv_matrix, entropy = _regularized_targets(net, inputs, mask_t, batch, cfg, dev)
     per_step = (*inputs, mask_t, v_targets, adv_matrix)
     losses = torch.zeros(2, device=dev)
-    opt.zero_grad(set_to_none=True)
-    for *chunk, mask, v_target, adv in zip(
-        *(col.split(cfg.micro_batch_size) for col in per_step), strict=True
-    ):
-        logits, values = forward_float32(net, chunk, dev)
-        p_loss = neurd_policy_loss(
-            logits, mask, adv / NLHE_REWARD_SCALE, step_size=0.10, adv_clip=100.0
-        )
-        v_loss = 0.5 * F.mse_loss(values / NLHE_REWARD_SCALE, v_target / NLHE_REWARD_SCALE)
-        weighted = torch.stack((p_loss, v_loss)) * (len(mask) / len(mask_t))
-        weighted.sum().backward()
-        losses += weighted.detach()
-    torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
-    opt.step()
+    for _ in range(cfg.update_epochs):
+        losses.zero_()
+        opt.zero_grad(set_to_none=True)
+        for *chunk, mask, v_target, adv in zip(
+            *(col.split(cfg.micro_batch_size) for col in per_step), strict=True
+        ):
+            logits, values = forward_float32(net, chunk, dev)
+            p_loss = neurd_policy_loss(
+                logits, mask, adv / NLHE_REWARD_SCALE, step_size=0.10, adv_clip=100.0
+            )
+            v_loss = 0.5 * F.mse_loss(values / NLHE_REWARD_SCALE, v_target / NLHE_REWARD_SCALE)
+            weighted = torch.stack((p_loss, v_loss)) * (len(mask) / len(mask_t))
+            weighted.sum().backward()
+            losses += weighted.detach()
+        torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
+        opt.step()
     return float(losses[0].item()), float(losses[1].item()), entropy
 
 
@@ -305,7 +324,7 @@ def _build_net(cfg: NLHERNaDConfig) -> ActionSequenceTransformer:
 
 
 def validate_config(cfg: NLHERNaDConfig) -> None:
-    for name in (*_ARCHITECTURE_FIELDS, "micro_batch_size"):
+    for name in (*_ARCHITECTURE_FIELDS, "micro_batch_size", "update_epochs"):
         value = getattr(cfg, name)
         if type(value) is not int or value <= 0:
             raise ValueError(f"RNaD {name} must be a positive integer, got {value!r}")
@@ -313,6 +332,9 @@ def validate_config(cfg: NLHERNaDConfig) -> None:
         raise ValueError(f"RNaD d_model {cfg.d_model} must be divisible by nhead {cfg.nhead}")
     if type(cfg.anchor_ema) not in (int, float) or not 0.0 <= cfg.anchor_ema <= 1.0:
         raise ValueError(f"RNaD anchor_ema must be a number in [0, 1], got {cfg.anchor_ema!r}")
+    eps = cfg.exploration_eps
+    if type(eps) not in (int, float) or not 0.0 <= eps < 1.0:
+        raise ValueError(f"RNaD exploration_eps must be a number in [0, 1), got {eps!r}")
     if cfg.min_lr is not None and (
         type(cfg.min_lr) not in (int, float) or not 0.0 < cfg.min_lr <= cfg.lr < math.inf
     ):
@@ -441,7 +463,7 @@ def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
     history: list[NLHERNaDRoundStats] = []
     last_round = run.completed_rounds + cfg.rounds
     for rnd in range(run.completed_rounds + 1, last_round + 1):
-        batch = _collect_batch(run, rng, cfg, dev)
+        batch = collect_batch(run.net, run.reg_net, rng, cfg, dev)
         run.opt.param_groups[0]["lr"] = cosine_lr(cfg, rnd - run.completed_rounds - 1)
         p_loss, v_loss, entropy = _rnad_update(run.net, run.opt, batch, cfg, dev)
         if run.ema_net is not None:
