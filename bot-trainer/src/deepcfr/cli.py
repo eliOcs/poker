@@ -24,6 +24,7 @@ from deepcfr.cli_args import (
     stack_bb_float,
 )
 from deepcfr.cli_pbs import register_pbs_subcommands
+from deepcfr.cli_rnad import register_rnad_subcommands
 from deepcfr.cli_train import (
     configure_equilibrium_parser,
     configure_expand_parser,
@@ -544,6 +545,7 @@ def main(argv: list[str] | None = None) -> None:
     p_vs.set_defaults(func=_cmd_vs_engine)
 
     register_pbs_subcommands(sub.add_parser, default_dev)
+    register_rnad_subcommands(sub.add_parser, default_dev)
 
     args = parser.parse_args(argv)
     args.func(args)

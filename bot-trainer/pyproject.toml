@@ -142,12 +142,12 @@ containers = ["deepcfr"]
 exhaustive = true
 layers = [
     "cli",
-    "cli_train | cli_pbs",
+    "cli_train | cli_pbs | cli_rnad",
     "cli_args | equilibrium",
     "refine",
     "arena | offtree_eval",
     "export | serve",
-    "trainer_nlhe | trainer_leduc",
+    "trainer_nlhe | trainer_leduc | rnad",
     "policy | batched_traversal | training_reservoirs | sdcfr_distill",
     "nlhe_train_config",
     "train_state | native",
@@ -184,6 +184,15 @@ layers = [
     "nlhe6max | preflop_equity",
     "nlhe6max_state",
     "abstraction | cards | leduc",
+]
+
+[[tool.importlinter.contracts]]
+name = "RNaD package layered architecture"
+type = "layers"
+containers = ["deepcfr.rnad"]
+exhaustive = true
+layers = [
+    "engine",
 ]
 
 [[tool.importlinter.contracts]]
