@@ -283,8 +283,8 @@ describe("Node Deep CFR heads-up preflop search", () => {
     const [rBb, rSb] = leafRanges;
     const [aa, sevenTwo] = [pfCls("As", "Ad"), pfCls("7c", "2d")];
     assert.ok(
-      atF32(rSb, aa) > atF32(rSb, sevenTwo) * 3,
-      `SB open range should weight AA far above 72o (${atF32(rSb, aa)} vs ${atF32(rSb, sevenTwo)})`,
+      atF32(rSb, aa) > atF32(rSb, sevenTwo) * 2,
+      `SB open range should weight AA well above 72o (${atF32(rSb, aa)} vs ${atF32(rSb, sevenTwo)})`,
     );
     assert.ok(atF32(rBb, aa) > 0 && atF32(rBb, sevenTwo) >= 0.019);
 

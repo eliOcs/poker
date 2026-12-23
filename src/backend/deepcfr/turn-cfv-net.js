@@ -109,10 +109,27 @@ export const DEFAULT_TURN_NET = loadTurnCfvNet(
 
 /** @param {Float32Array} out @param {Float32Array} w @param {Float32Array} bias @param {Float32Array} inp @param {number} rows @param {number} cols @param {boolean} relu @param {Float32Array | undefined} [skip] */
 export function linearLayer(out, w, bias, inp, rows, cols, relu, skip) {
+  // Unrolled 4x with direct typed-array reads: keeps hot matvecs fast and avoids
+  // overflowing V8's signed 32-bit coverage counter at larger hidden dimensions.
+  const end4 = cols - (cols & 3);
   for (let i = 0; i < rows; i += 1) {
-    let sum = atF32(bias, i) + (skip ? atF32(skip, i) : 0);
+    let sum =
+      /** @type {number} */ (bias[i]) +
+      (skip ? /** @type {number} */ (skip[i]) : 0);
     const row = i * cols;
-    for (let j = 0; j < cols; j += 1) sum += atF32(w, row + j) * atF32(inp, j);
+    let j = 0;
+    for (; j < end4; j += 4) {
+      const r = row + j;
+      sum +=
+        /** @type {number} */ (w[r]) * /** @type {number} */ (inp[j]) +
+        /** @type {number} */ (w[r + 1]) * /** @type {number} */ (inp[j + 1]) +
+        /** @type {number} */ (w[r + 2]) * /** @type {number} */ (inp[j + 2]) +
+        /** @type {number} */ (w[r + 3]) * /** @type {number} */ (inp[j + 3]);
+    }
+    for (; j < cols; j += 1) {
+      sum +=
+        /** @type {number} */ (w[row + j]) * /** @type {number} */ (inp[j]);
+    }
     out[i] = relu && sum < 0 ? 0 : sum;
   }
 }
