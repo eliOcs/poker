@@ -597,18 +597,18 @@ export function decideRequest(model, rawReq) {
   for (const act of legal) mask[act.actionId] = true;
 
   const blueprintProbs = maskedSoftmax(forwardLogits(model, features), mask);
-  const refinedProbs =
-    refinePreflopProbs(state, legal) ??
-    refineRiverProbs(state, legal, blueprintProbs);
-  if (refinedProbs) {
+  const preflopProbs = refinePreflopProbs(state, legal);
+  if (preflopProbs) {
     return {
       id,
-      strategy: buildStrategyChoices(legal, refinedProbs),
+      strategy: buildStrategyChoices(legal, preflopProbs),
       source: "search",
     };
   }
   const postflop =
-    refineTurnProbs(state, legal) ?? refineFlopProbs(state, legal);
+    refineRiverProbs(state, legal) ??
+    refineTurnProbs(state, legal) ??
+    refineFlopProbs(state, legal);
   return {
     id,
     strategy: buildStrategyChoices(

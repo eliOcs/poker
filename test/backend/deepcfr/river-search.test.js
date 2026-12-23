@@ -8,10 +8,7 @@ import {
 import { RIVER_PLAYERS_HU } from "../../../src/backend/deepcfr/river-tree.js";
 import { buildRiverCombos } from "../../../src/backend/deepcfr/river-ranges.js";
 import { parseCard } from "../../../src/backend/deepcfr/cards.js";
-import {
-  NUM_ACTIONS,
-  computeLegalActions,
-} from "../../../src/backend/deepcfr/state.js";
+import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 
 /**
  * @typedef {import("../../../src/backend/bot-engine.js").EngineAction} EngineAction
@@ -85,12 +82,10 @@ function riverDecision(seat, hole, board, actions, buttonStack = 10000) {
 /** @param {import("../../../src/backend/deepcfr/state.js").NLHEState} state */
 function refinedStrategy(state) {
   const legal = computeLegalActions(state);
-  const uniform = new Float32Array(NUM_ACTIONS);
-  for (const action of legal) uniform[action.actionId] = 1 / legal.length;
-  const probs = refineRiverProbs(state, legal, uniform);
-  assert.ok(probs, "the search refines the decision");
-  return legal.map((action) => {
-    const p = probs[action.actionId];
+  const res = refineRiverProbs(state, legal);
+  assert.ok(res, "the search refines the decision");
+  return res.legal.map((action) => {
+    const p = res.probs[action.actionId];
     assert.ok(p !== undefined);
     return { kind: action.kind, p };
   });
@@ -165,18 +160,16 @@ describe("bot engine river search", () => {
       ],
     }).state;
     const legal = computeLegalActions(state);
-    const uniform = new Float32Array(NUM_ACTIONS);
-    for (const action of legal) uniform[action.actionId] = 1 / legal.length;
-    const probs = refineRiverProbs(state, legal, uniform);
-    assert.ok(probs, "the search refines the decision");
+    const res = refineRiverProbs(state, legal);
+    assert.ok(res, "the search refines the decision");
 
-    const allIn = legal.find(
+    const allIn = res.legal.find(
       (action) => action.kind === "raise" && action.raiseTo === 19800,
     );
     assert.ok(allIn, "all-in is legal");
     assert.ok(
-      (probs[allIn.actionId] ?? 0) < 0.05,
-      `all-in share ${probs[allIn.actionId]}`,
+      (res.probs[allIn.actionId] ?? 0) < 0.05,
+      `all-in share ${res.probs[allIn.actionId]}`,
     );
   });
 
@@ -192,10 +185,7 @@ describe("bot engine river search", () => {
     }).state;
     const legal = computeLegalActions(state);
 
-    assert.equal(
-      refineRiverProbs(state, legal, new Float32Array(NUM_ACTIONS)),
-      undefined,
-    );
+    assert.equal(refineRiverProbs(state, legal), undefined);
   });
 
   it("extracts direct DCFR equilibrium or regret fallback from solveSubgameDcfrPolicy", () => {

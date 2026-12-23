@@ -21,27 +21,34 @@ production model storage and deployment live in
   trained against an older or incompatible feature layout are rejected at load
   time.
 - **Real-time subgame refinement.** Where solving is fast enough for live play,
-  the server refines the blueprint's raw action distribution
-  (`source: "search"`) instead of returning the blueprint directly
+  the server solves the current subgame directly via DCFR+ (`source: "search"`)
+  and extracts the equilibrium strategy (falling back to regrets or the
+  blueprint only on zero reach) instead of answering from the blueprint
   (`source: "blueprint"`):
   - **Entry range estimation** geometrically blends a compact distilled
     blueprint likelihood network (`river-range-net.bin`) with
     hand-strength/draw heuristics so ranges remain calibrated after off-tree
     human play.
+  - **Preflop search** runs on heads-up preflop decisions across the 169
+    canonical hand classes, evaluating postflop continuation leaves with a
+    zero-sum-exact counterfactual value network (`preflop-cfv-net.bin`),
+    snapping observed off-tree raises onto the tree, and caching solved tables
+    in a bounded ring buffer.
   - **River search** runs on heads-up and three-way river decisions when all
-    entrants enter with chips behind. It solves the subgame with DCFR anchored
-    to the blueprint via piKL regularization (exact heads-up; first-order
-    opponent card removal three-way) and injects any observed off-tree river
-    bet sizes into the tree.
-  - **Turn search** runs on heads-up turn decisions, evaluating non-all-in
-    river continuation leaves with a zero-sum-exact counterfactual value
-    network (`turn-cfv-net.bin`, trained on exact 48-river PBS equilibria) and
-    all-in leaves via texture-stratified river runouts.
-  - **Flop search** runs on heads-up flop decisions, evaluating turn+river
-    continuation and all-in leaves with a zero-sum-exact counterfactual value
-    network (`flop-cfv-net.bin`, trained on 49-turn PBS equilibria).
-  - Preflop, multiway flops/turns, and four-or-more-way rivers answer directly
-    from the blueprint.
+    entrants enter with chips behind. It solves the exact river subgame with
+    DCFR+ (exact heads-up; first-order opponent card removal three-way) and
+    injects any observed off-tree river bet sizes into the tree.
+  - **Turn search** runs on heads-up turn decisions, injecting an optimized
+    continuous bet size when checked to, evaluating non-all-in river
+    continuation leaves with a zero-sum-exact counterfactual value network
+    (`turn-cfv-net.bin`), and evaluating all-in leaves via texture-stratified
+    river runouts.
+  - **Flop search** runs on heads-up flop decisions, injecting an optimized
+    continuous bet size when checked to and evaluating turn+river continuation
+    and all-in leaves with a zero-sum-exact counterfactual value network
+    (`flop-cfv-net.bin`).
+  - Multiway preflops, multiway flops/turns, and four-or-more-way rivers answer
+    directly from the blueprint.
 
 ## Running locally
 
