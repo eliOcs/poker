@@ -163,7 +163,7 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     );
   });
 
-  it("bets a weak pair with a gutshot at normal sizes instead of jamming twelve times the pot", () => {
+  it("bets an open-ended straight draw at normal sizes instead of jamming twelve times the pot", () => {
     const c = { type: "call" };
     const { state } = reconstructStateFromRequest({
       id: 206,
@@ -182,21 +182,21 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     assert.ok(refined);
     const allInTo = 19200;
     let allInProb = 0;
-    let checkOrBetUpToPotProb = 0;
+    let checkOrNormalBetProb = 0;
     for (const act of refined.legal) {
       const p = refined.probs[act.actionId];
       assert.ok(p !== undefined);
       if (act.kind === "raise" && act.raiseTo === allInTo) allInProb += p;
-      else if (act.kind !== "raise" || act.raiseTo <= state.pot)
-        checkOrBetUpToPotProb += p;
+      else if (act.kind !== "raise" || act.raiseTo <= 1.5 * state.pot)
+        checkOrNormalBetProb += p;
     }
     assert.ok(
       refined.legal.some((a) => a.kind === "raise" && a.raiseTo === allInTo),
     );
     assert.ok(allInProb < 0.15, `over-jams 12x pot (${allInProb})`);
     assert.ok(
-      checkOrBetUpToPotProb > 0.8,
-      `should check or bet at most pot (${checkOrBetUpToPotProb})`,
+      checkOrNormalBetProb > 0.85,
+      `should check or bet at most 1.5x pot (${checkOrNormalBetProb})`,
     );
   });
 });

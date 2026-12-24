@@ -264,12 +264,29 @@ separate opponent pools and warmed-up KL anchors (`--hu-kl-warmup`,
   scaling further to `r2000` orbited the Nash basin floor with flat losses
   `v_loss ≈ 0.019`). Against Slumbot (200 BB HUNL), pure zero-search
   `0b8d6816.rnad` scored **+26.55 ± 46.24** raw / **+24.73 ± 73.30**
-  baseline-adjusted bb/100 over 2,000 hands (7,424 pure Transformer decisions),
-  while our full production stack (`0b8d6816.rnad` + live ReBeL
-  preflop/flop/turn/river search) pooled **+6.24 ± 38.02** baseline-adjusted
-  bb/100 over 6,000 hands. Live pure Node.js serving achieves exact Python ↔
-  Node parity (`max_diff = 0.00` across 120 multiway spots, 88.8 ms cold load,
-  8.14 ms median latency).
+  baseline-adjusted bb/100 over 2,000 hands (7,424 pure Transformer decisions).
+  Live pure Node.js serving achieves exact Python ↔ Node parity (`max_diff =
+0.00` across 120 multiway spots, 88.8 ms cold load, 8.14 ms median latency).
+
+- **4-street nested ReBeL v4 search (`turn-cfv-net.bin` / `flop-cfv-net.bin` /
+  `preflop-cfv-net.bin`, 492 KB / 492 KB / 991 KB, `compact_hidden=192`,
+  `preflop_hidden=224`)**: replaces heuristic postflop range replay with exact
+  ring-cached Bayesian DCFR+ range propagation across Preflop → Flop → Turn →
+  River, removes the turn all-in 6-river arbitrage gap via exact `spr=0`
+  48-river showdown targets (cutting turn all-in wMAE from 3.26% to **1.37%**
+  pot across 1,500 exact `spr=0` spots, unseen flop on-policy wMAE from 3.22%
+  to **2.80%**, and 200 BB preflop exploitability from 1.176 to **0.759
+  BB/100** over 4 GPU ReBeL rounds: 6,859 turn, 6,255 flop, and 5,372 preflop
+  PBSs), deepens HU postflop off-path raise trees and DCFR+ iterations, and
+  replaces near-duplicate observed postflop bet sizes instead of splitting
+  range mass. Against Slumbot (200 BB HUNL) paired with `0b8d6816.rnad`, the
+  nested 4-street engine scores **+22.93 ± 44.08** raw / **+22.78 ± 36.67**
+  baseline-adjusted bb/100 over 8,000 hands (SB +29.7, BB +15.9; every final
+  street positive: preflop +11.2, flop +54.1, turn +4.5, river +12.4 bb/100
+  adj), with the final `S1–S5 + ReBeL v4` configuration scoring **+31.23 ±
+  94.56** raw / **+59.70 ± 83.64** baseline-adjusted over 2,000 hands (SB
+  +43.3, BB +76.1; river +142.4 bb/100 adj) at 88–304 ms single-threaded warm
+  postflop latency.
 
 Test fresh attackers against the search-enabled strategy and reserve unseen
 deals before any production rollout.
