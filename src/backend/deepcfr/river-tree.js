@@ -191,10 +191,7 @@ function rawRaiseTargets(
   if (currentBet === 0) {
     return [currentBet + roundHalfEven(0.65 * potAfterCall)];
   }
-  if (
-    street === 3 &&
-    allInTo > currentBet + roundHalfEven(1.8 * potAfterCall)
-  ) {
+  if (allInTo > currentBet + roundHalfEven(1.8 * potAfterCall)) {
     return [currentBet + roundHalfEven(0.85 * potAfterCall)];
   }
   return [];
@@ -311,9 +308,7 @@ function canStatusReopen(status, currentBet, bigBlind) {
 
 /** @param {TreeEnv} env */
 function maxOffRaises(env) {
-  return env.isThreeWay || env.street === 2
-    ? MAX_OFF_PATH_RAISES_MW
-    : MAX_OFF_PATH_RAISES_HU;
+  return env.isThreeWay ? MAX_OFF_PATH_RAISES_MW : MAX_OFF_PATH_RAISES_HU;
 }
 
 /** @param {NodeCursor} cur @param {Cents} currentBet @param {TreeEnv} env @param {boolean} offPath @param {TreeAction[]} actions */

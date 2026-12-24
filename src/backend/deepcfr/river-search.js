@@ -33,8 +33,8 @@ import { at, atCard, atF32 } from "./at.js";
  * @typedef {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} DcfrOptions
  */
 
-const DCFR_ITERS_HU = 64;
-const DCFR_WARMUP_HU = 16;
+const DCFR_ITERS_HU = 128;
+const DCFR_WARMUP_HU = 32;
 const DCFR_ITERS_MW = 32;
 const DCFR_WARMUP_MW = 8;
 const MAX_CFR_DEPTH = 24;

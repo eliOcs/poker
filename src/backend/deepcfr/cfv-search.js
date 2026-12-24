@@ -19,8 +19,8 @@ import { evalTurnCfvLeaf, precomputeLeafCtx } from "./turn-cfv-net.js";
  * @typedef {{ key: string, leaf: StreetLeafRanges }} StreetLeafCacheEntry
  */
 
-const CFV_DCFR_ITERS = 48;
-const CFV_DCFR_WARMUP = 8;
+const CFV_DCFR_ITERS = 64;
+const CFV_DCFR_WARMUP = 16;
 
 /** @type {WeakMap<TurnCfvNet, { ring: Array<StreetLeafCacheEntry | undefined>, cursor: number }>} */
 const STREET_LEAF_CACHE = new WeakMap();

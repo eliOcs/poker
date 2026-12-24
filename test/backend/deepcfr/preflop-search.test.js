@@ -105,7 +105,7 @@ describe("Node Deep CFR heads-up preflop search", () => {
     // Second hole card at the exact same root history hits the ring-buffer cache.
     const sb72 = mk(1, 1, ["7c", "2d"], []);
     const p72 = assertProbDist(refinePreflopProbs(sb72.state, sb72.legal));
-    assert.ok(atF32(p72, 0) + atF32(p72, 1) > 0.7);
+    assert.ok(atF32(pAA, 2) > 2 * atF32(p72, 2));
     // Cache hit matches a fresh uncached net instance identically.
     const freshNet = loadPreflopCfvNet();
     const p72Fresh = assertProbDist(
@@ -190,18 +190,19 @@ describe("Node Deep CFR heads-up preflop search", () => {
     );
     assert.strictEqual(atF32(pRegret, 0), 1);
 
-    // Facing BB 10 BB 3-bet: both SB and BB reaches are 0 -> both stratSum and regrets are 0 -> undefined fallback.
-    const sbVs3bet = mk(
+    // Facing BB iso-raise after limping: both SB and BB reaches are 0 -> both stratSum and regrets are 0 -> undefined fallback.
+    const sbVsIsoZeroReach = mk(
       0,
       0,
       ["As", "Ad"],
-      [
-        { type: "raise", to: 250 },
-        { type: "raise", to: 1000 },
-      ],
+      [{ type: "call" }, { type: "raise", to: 450 }],
     );
     assert.strictEqual(
-      refinePreflopProbs(sbVs3bet.state, sbVs3bet.legal, sbLosesNet),
+      refinePreflopProbs(
+        sbVsIsoZeroReach.state,
+        sbVsIsoZeroReach.legal,
+        sbLosesNet,
+      ),
       undefined,
     );
 
@@ -266,6 +267,26 @@ describe("Node Deep CFR heads-up preflop search", () => {
     }
   });
 
+  it("5-bets aces instead of flatting a 4-bet 200 BB deep", () => {
+    const { state } = reconstructStateFromRequest({
+      id: 409,
+      button: 0,
+      stacks: HU,
+      seat: 1,
+      hole: ["As", "Ad"],
+      board: ["Kh", "9s", "4d"],
+      actions: [
+        { type: "raise", to: 250 },
+        { type: "raise", to: 1000 },
+        { type: "raise", to: 2400 },
+        { type: "call" },
+      ],
+    });
+    const flatRange = estimateHuPreflopLeafRanges(state)?.[0];
+    assert.ok(flatRange);
+    assert.ok(atF32(flatRange, pfCls("As", "Ad")) < 0.1);
+  });
+
   it("propagates cached HU preflop equilibrium ranges into flop, turn, and river entry ranges", () => {
     const flopState = reconstructStateFromRequest({
       id: 410,
@@ -286,7 +307,7 @@ describe("Node Deep CFR heads-up preflop search", () => {
       atF32(rSb, aa) > atF32(rSb, sevenTwo) * 2,
       `SB open range should weight AA well above 72o (${atF32(rSb, aa)} vs ${atF32(rSb, sevenTwo)})`,
     );
-    assert.ok(atF32(rBb, aa) > 0 && atF32(rBb, sevenTwo) >= 0.019);
+    assert.ok(atF32(rBb, aa) > 0 && atF32(rBb, sevenTwo) >= 0.0099);
 
     /** @param {{ c0: readonly number[], c1: readonly number[] }} combos @param {string} x @param {string} y */
     const idxOf = (combos, x, y) => {

@@ -29,11 +29,11 @@ import { at, atF32, atU8 } from "./at.js";
  */
 
 const NEAR_ALL_IN = 0.85;
-const PF_MAX_RAISES = 3;
-const PF_DCFR_ITERS = 48;
-const PF_DCFR_WARMUP = 8;
+const PF_MAX_RAISES = 4;
+const PF_DCFR_ITERS = 96;
+const PF_DCFR_WARMUP = 24;
 const PF_CACHE_SIZE = 32;
-const PF_RANGE_FLOOR = 0.02;
+const PF_RANGE_FLOOR = 0.01;
 
 /** @type {WeakMap<PreflopCfvNet, { ring: Array<PfCacheEntry | undefined>, cursor: number }>} */
 const PF_CACHE = new WeakMap();
@@ -109,7 +109,8 @@ function defaultPfActions(cur, st) {
     pushRaise(out, st, st);
   } else if (cur.raises < PF_MAX_RAISES && cOpp < st) {
     const target = cur.raises === 0 ? 2.5 : cOpp * 3;
-    if (target < near) out.push({ kind: "raise", toBb: target });
+    if (cur.raises < PF_MAX_RAISES - 1 && target < near)
+      out.push({ kind: "raise", toBb: target });
     pushRaise(out, st, st);
   }
   return out;
