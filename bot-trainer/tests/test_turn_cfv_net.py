@@ -150,9 +150,9 @@ def test_train_turn_cfv_cli_convergence_and_artifacts(
             ),
         ),
         (
-            "positive",
+            "spr values must be non-negative",
             lambda: train_turn_cfv_models(
-                _save_bad("spr", {"spr": np.zeros_like(base_d["spr"])}), out_dir, epochs=1
+                _save_bad("spr", {"spr": -base_d["spr"]}), out_dir, epochs=1
             ),
         ),
         (

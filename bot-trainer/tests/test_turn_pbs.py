@@ -87,6 +87,25 @@ def test_turn_end_oracle_exact_checkdown_and_zero_sum() -> None:
     assert float(sol.m1.sum()) == pytest.approx(1.0, abs=1e-5)
 
 
+def test_all_in_turn_pays_exact_showdown_equity() -> None:
+    board = np.array([parse_card(c) for c in ("Ac", "Ad", "7s", "2h")], dtype=np.int32)
+    rng = np.random.default_rng(23)
+    r0 = torch.from_numpy(rng.dirichlet(np.ones(TURN_COMBOS)).astype(np.float32))
+    r1 = torch.from_numpy(rng.dirichlet(np.ones(TURN_COMBOS)).astype(np.float32))
+    all_in = solve_turn_end_pbs(board, 0.0, r0, r1)
+    assert float(r0 @ all_in.cfv_p0 + r1 @ all_in.cfv_p1) == pytest.approx(0.0, abs=1e-5)
+    river_limit = solve_turn_end_pbs(board, 1e-4, r0, r1, iters=32)
+    assert torch.allclose(all_in.cfv_p0, river_limit.cfv_p0, rtol=0.0, atol=1e-3)
+    assert torch.allclose(all_in.cfv_p1, river_limit.cfv_p1, rtol=0.0, atol=1e-3)
+
+    quads, air = _turn_idx(board, "Ah", "As"), _turn_idx(board, "9c", "8d")
+    only_quads, only_air = torch.zeros(TURN_COMBOS), torch.zeros(TURN_COMBOS)
+    only_quads[quads], only_air[air] = 1.0, 1.0
+    nuts_vs_air = solve_turn_end_pbs(board, 0.0, only_quads, only_air)
+    assert float(nuts_vs_air.cfv_p0[quads]) == pytest.approx(0.5, abs=1e-6)
+    assert float(nuts_vs_air.cfv_p1[air]) == pytest.approx(-0.5, abs=1e-6)
+
+
 def test_generate_turn_pbs_dataset_cli_and_validation(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -101,16 +120,24 @@ def test_generate_turn_pbs_dataset_cli_and_validation(
     zs = (data["r0"] * data["cfv0"]).sum(axis=1) + (data["r1"] * data["cfv1"]).sum(axis=1)
     assert np.allclose(zs, 0.0, atol=1e-4)
 
+    all_in = tmp_path / "all_in.npz"
+    cli_main(f"generate-turn-pbs --out {all_in} --samples 2 --all-in-frac 1.0 --device cpu".split())
+    assert np.load(all_in)["spr"].tolist() == [0.0, 0.0]
+
     vb, vr = np.array([0, 1, 2, 3], dtype=np.int32), torch.ones(TURN_COMBOS, dtype=torch.float32)
     for msg, fn in (
         ("valid card", lambda: extract_turn_board_features(np.array([0, 1, 2]))),
         ("distinct", lambda: extract_turn_board_features(np.array([0, 0, 2, 3]))),
         ("reaches", lambda: solve_turn_end_pbs(vb, 1.0, torch.ones(10), vr)),
-        ("spr", lambda: solve_turn_end_pbs(vb, 0.0, vr, vr)),
+        ("spr must be non-negative", lambda: solve_turn_end_pbs(vb, -0.1, vr, vr)),
         ("Invalid dataset args", lambda: generate_turn_pbs_dataset(out, num_samples=0)),
         (
             "Invalid dataset args",
             lambda: generate_turn_pbs_dataset(out, num_samples=1, min_spr=2.0, max_spr=1.0),
+        ),
+        (
+            "all_in_frac=1.1",
+            lambda: generate_turn_pbs_dataset(out, num_samples=1, all_in_frac=1.1),
         ),
     ):
         with pytest.raises(ValueError, match=msg):

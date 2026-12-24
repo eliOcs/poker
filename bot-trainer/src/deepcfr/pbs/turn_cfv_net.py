@@ -212,8 +212,8 @@ def _validate_turn_dataset_values(data: np.lib.npyio.NpzFile) -> None:
     for k in ("board_feats", "spr", "r0", "r1", "cfv0", "cfv1", "m0", "m1", "v0", "v1"):
         if not bool(np.all(np.isfinite(data[k]))):
             raise ValueError(f"Dataset array {k!r} contains non-finite values")
-    if not bool(np.all(data["spr"] > 0)):
-        raise ValueError("Dataset spr values must be strictly positive")
+    if bool(np.any(data["spr"] < 0)):
+        raise ValueError("Dataset spr values must be non-negative")
     cl = data["clusters"]
     if int(cl.min()) < 0 or int(cl.max()) >= TURN_CLUSTERS:
         raise ValueError("Dataset cluster IDs out of bounds")

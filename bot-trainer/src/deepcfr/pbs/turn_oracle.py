@@ -9,6 +9,7 @@ import numpy as np
 import torch
 
 from .river_solver import solve_river_pbs
+from .river_terminals import build_river_board_index, eval_showdown_cfv
 from .turn_features import (
     NUM_CARDS,
     TURN_CLUSTERS,
@@ -51,6 +52,18 @@ def aggregate_cluster_targets(
     return mass, ev
 
 
+def _eval_turn_all_in_rivers(
+    boards5: np.ndarray, r0_r: torch.Tensor, r1_r: torch.Tensor, dev: torch.device
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Evaluate exact pot-normalized showdown CFVs on all 48 rivers at spr=0."""
+    index = build_river_board_index(boards5, device=dev)
+    opp_reaches = torch.stack([r1_r, r0_r]).gather(2, index.sorted_to_orig.expand(2, -1, -1))
+    half_pot = torch.full((2, TURN_LIVE_CARDS), 0.5, dtype=torch.float32, device=dev)
+    cfv = eval_showdown_cfv(index, opp_reaches, half_pot)
+    cfv0, cfv1 = cfv.gather(2, index.orig_to_sorted.expand(2, -1, -1))
+    return cfv0, cfv1
+
+
 def solve_turn_end_pbs(
     board4: np.ndarray,
     spr: float,
@@ -68,8 +81,8 @@ def solve_turn_end_pbs(
     board_feats, clusters = extract_turn_board_features(b4)
     if reach_p0.shape != (TURN_COMBOS,) or reach_p1.shape != (TURN_COMBOS,):
         raise ValueError(f"Expected 1D reaches of length {TURN_COMBOS}")
-    if spr <= 0.0:
-        raise ValueError(f"spr must be positive, got {spr}")
+    if spr < 0.0:
+        raise ValueError(f"spr must be non-negative, got {spr}")
 
     dev = device if device is not None else reach_p0.device
     live_mask = np.ones(NUM_CARDS, dtype=bool)
@@ -79,22 +92,26 @@ def solve_turn_end_pbs(
 
     t2r = torch.as_tensor(TURN_TO_RIVER_IDX, dtype=torch.long, device=dev)
     r0, r1 = reach_p0.to(dev, dtype=torch.float32), reach_p1.to(dev, dtype=torch.float32)
-    res = solve_river_pbs(
-        boards5,
-        torch.full((TURN_LIVE_CARDS,), float(spr), dtype=torch.float32, device=dev),
-        r0[t2r],
-        r1[t2r],
-        iters=iters,
-        bet_fractions=bet_fractions,
-        raise_fractions=raise_fractions,
-        max_raises=max_raises,
-        device=dev,
-    )
+    if spr == 0.0:
+        r_cfv0, r_cfv1 = _eval_turn_all_in_rivers(boards5, r0[t2r], r1[t2r], dev)
+    else:
+        res = solve_river_pbs(
+            boards5,
+            torch.full((TURN_LIVE_CARDS,), float(spr), dtype=torch.float32, device=dev),
+            r0[t2r],
+            r1[t2r],
+            iters=iters,
+            bet_fractions=bet_fractions,
+            raise_fractions=raise_fractions,
+            max_raises=max_raises,
+            device=dev,
+        )
+        r_cfv0, r_cfv1 = res.cfv_p0, res.cfv_p1
     cfv0 = torch.zeros(TURN_COMBOS, dtype=torch.float32, device=dev)
     cfv1 = torch.zeros(TURN_COMBOS, dtype=torch.float32, device=dev)
     flat_idx = t2r.reshape(-1)
-    cfv0.scatter_add_(0, flat_idx, res.cfv_p0.reshape(-1))
-    cfv1.scatter_add_(0, flat_idx, res.cfv_p1.reshape(-1))
+    cfv0.scatter_add_(0, flat_idx, r_cfv0.reshape(-1))
+    cfv1.scatter_add_(0, flat_idx, r_cfv1.reshape(-1))
     cfv0, cfv1 = cfv0 / RIVER_CHANCE_DENOM, cfv1 / RIVER_CHANCE_DENOM
 
     m0, v0 = aggregate_cluster_targets(r0, cfv0, turn_valid_opp_mass(r1), clusters)
@@ -156,18 +173,22 @@ def generate_turn_pbs_dataset(
     iters: int = 96,
     min_spr: float = 0.15,
     max_spr: float = 25.0,
+    all_in_frac: float = 0.1,
     seed: int = 42,
     device: torch.device | None = None,
 ) -> Path:
     """Generate an exact 48-river Turn-End PBS dataset saved as compressed `.npz`."""
-    if num_samples < 1 or min_spr <= 0.0 or max_spr < min_spr:
-        raise ValueError(f"Invalid dataset args: samples={num_samples}, spr=[{min_spr}, {max_spr}]")
+    if num_samples < 1 or min_spr <= 0.0 or max_spr < min_spr or not (0.0 <= all_in_frac <= 1.0):
+        raise ValueError(
+            f"Invalid dataset args: samples={num_samples}, spr=[{min_spr}, {max_spr}], all_in_frac={all_in_frac}"
+        )
 
     rng, dev = np.random.default_rng(seed), device if device is not None else torch.device("cpu")
     records: list[tuple[np.ndarray, float, np.ndarray, np.ndarray, TurnEndSolution]] = []
     for _ in range(num_samples):
         b4 = np.sort(rng.choice(NUM_CARDS, 4, replace=False)).astype(np.int32)
-        spr = float(np.exp(rng.uniform(np.log(min_spr), np.log(max_spr))))
+        all_in = float(rng.random()) < all_in_frac
+        spr = 0.0 if all_in else float(np.exp(rng.uniform(np.log(min_spr), np.log(max_spr))))
         _, cl = extract_turn_board_features(b4)
         r0, r1 = sample_diverse_range(rng, cl), sample_diverse_range(rng, cl)
         sol = solve_turn_end_pbs(

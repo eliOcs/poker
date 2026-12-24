@@ -69,6 +69,7 @@ def _cmd_generate_turn_pbs(args: argparse.Namespace) -> None:
         iters=args.iters,
         min_spr=args.min_spr,
         max_spr=args.max_spr,
+        all_in_frac=args.all_in_frac,
         seed=args.seed,
         device=args.device,
     )
@@ -327,6 +328,7 @@ def register_pbs_subcommands(
     p_gt.add_argument("--iters", type=positive_int, default=96)
     p_gt.add_argument("--min-spr", type=positive_float, default=0.15)
     p_gt.add_argument("--max-spr", type=positive_float, default=25.0)
+    p_gt.add_argument("--all-in-frac", type=float, default=0.1)
     p_gt.add_argument("--seed", type=non_negative_int, default=42)
     p_gt.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_gt.set_defaults(func=_cmd_generate_turn_pbs)

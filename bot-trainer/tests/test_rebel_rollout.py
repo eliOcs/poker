@@ -60,6 +60,7 @@ def test_card_compatible_rollout_and_cli(
             1.0, abs=1e-4
         )
         assert float((torch.from_numpy(r0) * flop_valid_opp_mass(torch.from_numpy(r1))).sum()) > 0.0
+    assert min(spr for _, spr, _, _ in batch.turn_pbs) == 0.0
     for b4, spr, r0, r1 in batch.turn_pbs:
         assert (
             b4.shape == (4,)
@@ -70,7 +71,7 @@ def test_card_compatible_rollout_and_cli(
             tuple(b4[:3].tolist()) in flop_boards
             and spr <= flop_boards[tuple(b4[:3].tolist())] + 1e-3
         )
-        assert spr >= 1e-3 and r0.shape == (TURN_COMBOS,) and r1.shape == (TURN_COMBOS,)
+        assert spr >= 0.0 and r0.shape == (TURN_COMBOS,) and r1.shape == (TURN_COMBOS,)
         assert float(r0.sum()) == pytest.approx(1.0, abs=1e-4) and float(r1.sum()) == pytest.approx(
             1.0, abs=1e-4
         )

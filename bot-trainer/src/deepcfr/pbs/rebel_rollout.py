@@ -152,7 +152,7 @@ def _step_street(
         sn = _rem_spr(spr_in, _node_stake(res.tree, nid, b))
         r0_b = _norm_1d(r0_n[nid][b].detach().cpu().numpy())
         r1_b = _norm_1d(r1_n[nid][b].detach().cpu().numpy())
-        out.append((brd, sn if is_flop else max(sn, 1e-3), r0_b, r1_b))
+        out.append((brd, sn, r0_b, r1_b))
     return out
 
 

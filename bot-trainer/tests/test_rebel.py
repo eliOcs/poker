@@ -74,6 +74,7 @@ def test_rebel_self_play_round_and_cli(tmp_path: Path, capsys: pytest.CaptureFix
     assert merged["v0"].shape == (24, PREFLOP_CLASSES)
     zs = (merged["w0"] * merged["v0"]).sum(axis=1) + (merged["w1"] * merged["v1"]).sum(axis=1)
     assert float(np.abs(zs).max()) < 1e-5
-    assert float(np.abs(np.load(out_dir / "round_2" / "turn_merged.npz")["v0"]).max()) > 0.05
+    turn_merged = np.load(out_dir / "round_2" / "turn_merged.npz")
+    assert float(np.abs(turn_merged["v0"]).max()) > 0.05 and float(turn_merged["spr"].min()) == 0.0
     with pytest.raises(ValueError, match="Need rounds"):
         run_rebel_self_play(out_dir, (t_bin, f_bin, p_bin), ReBeLConfig(rounds=0))
