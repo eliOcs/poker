@@ -10,7 +10,7 @@ import {
   computeHuCompletedStreetInfo,
   identifyFlopSubgame,
 } from "./river-tree.js";
-import { buildStreetClusters, loadTurnCfvNet } from "./turn-cfv-net.js";
+import { buildStreetBoardInputs, loadTurnCfvNet } from "./turn-cfv-net.js";
 import { at, atI32 } from "./at.js";
 
 /**
@@ -18,6 +18,7 @@ import { at, atI32 } from "./at.js";
  * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
+ * @typedef {import("./turn-cfv-net.js").TurnCfvNet} TurnCfvNet
  * @typedef {readonly [CardId, CardId, CardId]} ThreeCardBoard
  * @typedef {{ count: 1176, c0: CardId[], c1: CardId[], heroIdx: number }} FlopCombos
  */
@@ -52,8 +53,8 @@ export function buildFlopCombos(board3, hole) {
   return { count: FLOP_COMBOS, c0, c1, heroIdx };
 }
 
-/** @param {ThreeCardBoard} board3 @param {FlopCombos} combos */
-export function buildFlopBoardClusters(board3, combos) {
+/** @param {ThreeCardBoard} board3 @param {FlopCombos} combos @param {TurnCfvNet} [net] */
+export function buildFlopBoardClusters(board3, combos, net = FLOP_NET) {
   const vis = /** @type {[CardId, CardId, CardId]} */ ([...board3]);
   const bs = summarizeBoard(vis);
   let conn = 0;
@@ -74,7 +75,7 @@ export function buildFlopBoardClusters(board3, combos) {
     Math.min(conn, 5) / 5,
     Number(atI32(bs.bRanks, 12) > 0),
   );
-  return { boardFeats, clusters: buildStreetClusters(vis, bs, combos) };
+  return buildStreetBoardInputs(vis, bs, boardFeats, combos, net);
 }
 
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
@@ -90,19 +91,20 @@ export function refineFlopProbs(state, legal, huPreflopRanges) {
     info.seats,
     huPreflopRanges,
   );
-  const { boardFeats, clusters } = buildFlopBoardClusters(board3, combos);
+  const board = buildFlopBoardClusters(board3, combos);
   const sl = injectContinuousBet(
     state,
     info,
     legal,
     reaches,
-    boardFeats,
-    clusters,
+    board.boardFeats,
+    board.clusters,
     combos,
     FLOP_NET,
+    board.comboEmb,
   );
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
-  const opts = cfvDcfrOptions({ combos, boardFeats, clusters }, FLOP_NET);
+  const opts = cfvDcfrOptions({ combos, ...board }, FLOP_NET);
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 

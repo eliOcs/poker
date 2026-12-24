@@ -22,6 +22,7 @@ import {
   loadTurnCfvNet,
 } from "../../../src/backend/deepcfr/turn-cfv-net.js";
 import { buildTurnCombos } from "../../../src/backend/deepcfr/turn-search.js";
+import { loadComboNet } from "./combo-cfv-net.js";
 
 const F = { type: "fold" };
 const C = { type: "call" };
@@ -34,7 +35,7 @@ const FLOP_NET = loadTurnCfvNet(
 );
 
 /** @param {Record<string, unknown>} req */
-function prepTurn(req) {
+function prepTurn(req, net = DEFAULT_TURN_NET) {
   const { state } = reconstructStateFromRequest(req);
   const legal = computeLegalActions(state);
   const info = identifyTurnSubgame(state);
@@ -47,8 +48,8 @@ function prepTurn(req) {
   ]);
   const combos = buildTurnCombos(b4, state.hole[info.actingSeat]);
   const reaches = estimateTurnEntryRanges(state, combos, info.seats);
-  const { boardFeats, clusters } = buildTurnBoardClusters(b4, combos);
-  return { state, info, legal, reaches, boardFeats, clusters, combos };
+  const board = buildTurnBoardClusters(b4, combos, net);
+  return { state, info, legal, reaches, combos, ...board };
 }
 
 /** @param {Record<string, unknown>} req */
@@ -64,8 +65,8 @@ function prepFlop(req) {
   ]);
   const combos = buildFlopCombos(b3, state.hole[info.actingSeat]);
   const reaches = estimateFlopEntryRanges(state, combos, info.seats);
-  const { boardFeats, clusters } = buildFlopBoardClusters(b3, combos);
-  return { state, info, legal, reaches, boardFeats, clusters, combos };
+  const board = buildFlopBoardClusters(b3, combos);
+  return { state, info, legal, reaches, combos, ...board };
 }
 
 /** @param {ReturnType<typeof prepTurn> | ReturnType<typeof prepFlop>} ctx @param {typeof DEFAULT_TURN_NET} net @param {typeof ctx.legal} [legal] @param {typeof ctx.reaches} [reaches] */
@@ -79,6 +80,7 @@ const run = (ctx, net, legal = ctx.legal, reaches = ctx.reaches) =>
     ctx.clusters,
     ctx.combos,
     net,
+    ctx.comboEmb,
   );
 
 describe("Node live continuous bet-size injection", () => {
@@ -149,6 +151,46 @@ describe("Node live continuous bet-size injection", () => {
       assert.ok(
         aug.length === f.legal.length || aug.some((a) => a.actionId === 3),
       );
+    }
+  });
+
+  it("sizes bets with the per-combo head of a v2 net for either player", () => {
+    const net = loadComboNet("TCFV");
+    const clusterOnly = {
+      ...net,
+      headWW: net.headWW.map(() => 0),
+      headWB: net.headWB.map(() => 0),
+    };
+    for (const [seat, checks] of /** @type {const} */ ([
+      [0, [C, C, C, C]],
+      [1, [C, C, C]],
+    ])) {
+      const spot = prepTurn(
+        {
+          id: 508,
+          button: 0,
+          stacks: HU,
+          seat,
+          hole: ["As", "Ad"],
+          board: ["Ah", "8h", "3c", "2d"],
+          actions: [{ type: "raise", to: 250 }, ...checks],
+        },
+        net,
+      );
+      const oneHand = new Float32Array(spot.combos.count);
+      oneHand[spot.combos.heroIdx] = 1;
+      const [r0, r1] = spot.reaches;
+      const known = /** @type {const} */ (
+        spot.info.seats[0] === seat ? [oneHand, r1] : [r0, oneHand]
+      );
+      // A single known hand blocks some villain combos completely.
+      for (const reaches of [spot.reaches, known]) {
+        const [full, base] = [net, clusterOnly].map((n) =>
+          run(spot, n, [], reaches).map((a) => a.kind === "raise" && a.raiseTo),
+        );
+        assert.ok(full?.[0] && base?.[0]);
+        assert.notDeepStrictEqual(full, base);
+      }
     }
   });
 

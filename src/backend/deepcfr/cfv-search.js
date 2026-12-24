@@ -15,7 +15,7 @@ import { evalTurnCfvLeaf, precomputeLeafCtx } from "./turn-cfv-net.js";
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./turn-cfv-net.js").StreetComboPairs} StreetComboPairs
  * @typedef {import("./turn-cfv-net.js").TurnCfvNet} TurnCfvNet
- * @typedef {{ combos: StreetComboPairs, reaches: [Float32Array, Float32Array], boardFeats: Float32Array, clusters: Uint8Array }} StreetEntry
+ * @typedef {{ combos: StreetComboPairs, reaches: [Float32Array, Float32Array], boardFeats: Float32Array, clusters: Uint8Array, comboEmb: Float32Array }} StreetEntry
  * @typedef {{ key: string, leaf: StreetLeafRanges }} StreetLeafCacheEntry
  */
 
@@ -26,7 +26,8 @@ const CFV_DCFR_WARMUP = 16;
 const STREET_LEAF_CACHE = new WeakMap();
 
 /** @param {Omit<StreetEntry, "reaches">} entry @param {TurnCfvNet} net @returns {DcfrOptions} */
-export function cfvDcfrOptions({ combos, boardFeats, clusters }, net) {
+export function cfvDcfrOptions(entry, net) {
+  const { combos, boardFeats, clusters, comboEmb } = entry;
   /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
   const ctxByNode = new Map();
   /** @type {TwoWayShowdownEvaluator} */
@@ -37,7 +38,17 @@ export function cfvDcfrOptions({ combos, boardFeats, clusters }, net) {
       ctx = precomputeLeafCtx(boardFeats, leafSpr, net);
       ctxByNode.set(node, ctx);
     }
-    evalTurnCfvLeaf(out, reaches, player, cMin, ctx, clusters, combos, net);
+    evalTurnCfvLeaf(
+      out,
+      reaches,
+      player,
+      cMin,
+      ctx,
+      clusters,
+      combos,
+      net,
+      comboEmb,
+    );
   };
   return {
     iters: CFV_DCFR_ITERS,

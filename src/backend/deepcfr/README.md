@@ -57,6 +57,11 @@ production model storage and deployment live in
     continuous bet size when checked to and evaluating turn+river continuation
     and all-in leaves with a zero-sum-exact counterfactual value network
     (`flop-cfv-net.bin`).
+  - **Turn and flop value networks** come in two binary versions, detected on
+    load. Version 1 values hands by strength/draw cluster. Version 2 adds a
+    per-combo term for the hand's own features and the share of the opponent's
+    range it blocks, so hands in one cluster can differ. Bet sizing and solving
+    always share the same leaf values.
   - **Observed off-tree bet sizes** on every postflop street replace the nearest
     default size when close to it, and otherwise join the tree as an extra
     size. Keeping two near-identical sizes would split the bettor's range
