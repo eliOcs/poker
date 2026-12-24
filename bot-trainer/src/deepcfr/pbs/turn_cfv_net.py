@@ -126,23 +126,22 @@ def _compact_tensors(model: CompactTurnCFVNet) -> tuple[torch.Tensor, ...]:
     )
 
 
-def export_turn_cfv_bin(model: CompactTurnCFVNet, out_path: Path) -> Path:
+def export_cfv_bin(model: CompactTurnCFVNet, out_path: Path, magic: bytes) -> Path:
     """Export CompactTurnCFVNet to compact little-endian float32 `.bin` for Node.js."""
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    header = TURN_CFV_MAGIC + struct.pack("<I", model.hidden_dim)
+    header = magic + struct.pack("<I", model.hidden_dim)
     payload = b"".join(
-        t.detach().cpu().to(torch.float32).contiguous().numpy().tobytes()
-        for t in _compact_tensors(model)
+        t.detach().cpu().numpy().astype("<f4").tobytes() for t in _compact_tensors(model)
     )
     out_path.write_bytes(header + payload)
     return out_path
 
 
-def load_turn_cfv_bin(path: Path) -> CompactTurnCFVNet:
+def load_cfv_bin(path: Path, magic: bytes) -> CompactTurnCFVNet:
     """Load CompactTurnCFVNet from a `.bin` export and validate magic and byte size."""
     raw = path.read_bytes()
-    if len(raw) < 12 or raw[:8] != TURN_CFV_MAGIC:
-        raise ValueError(f"Invalid Turn CFV binary header in {path}")
+    if len(raw) < 12 or raw[:8] != magic:
+        raise ValueError(f"Invalid CFV binary header in {path}")
     (hidden_dim,) = struct.unpack("<I", raw[8:12])
     model = CompactTurnCFVNet(hidden_dim=int(hidden_dim))
     tensors = _compact_tensors(model)
@@ -157,6 +156,16 @@ def load_turn_cfv_bin(path: Path) -> CompactTurnCFVNet:
             t.copy_(torch.from_numpy(arr.copy()))
             off += nbytes
     return model
+
+
+def export_turn_cfv_bin(model: CompactTurnCFVNet, out_path: Path) -> Path:
+    """Export a compact Turn CFV net (`TCFV01`)."""
+    return export_cfv_bin(model, out_path, TURN_CFV_MAGIC)
+
+
+def load_turn_cfv_bin(path: Path) -> CompactTurnCFVNet:
+    """Load a compact Turn CFV net (`TCFV01`)."""
+    return load_cfv_bin(path, TURN_CFV_MAGIC)
 
 
 @dataclass(frozen=True, slots=True)

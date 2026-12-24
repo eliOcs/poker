@@ -116,15 +116,8 @@ function scoreCandidateBet(b, effSpr, heroPlayer, boardFeats, net) {
   return ev;
 }
 
-/** @param {number} minB @param {number} maxB @param {number} effSpr @param {0 | 1} heroPlayer @param {Float32Array} boardFeats @param {TurnCfvNet} net */
-function optimizeContinuousBetFrac(
-  minB,
-  maxB,
-  effSpr,
-  heroPlayer,
-  boardFeats,
-  net,
-) {
+/** @param {number} minB @param {number} maxB @param {(b: number) => number} score */
+function optimizeContinuousBetFrac(minB, maxB, score) {
   const grid = Array.from(
     { length: COARSE_POINTS },
     (_, j) => minB * Math.pow(maxB / minB, j / (COARSE_POINTS - 1)),
@@ -132,13 +125,7 @@ function optimizeContinuousBetFrac(
   let bestIdx = 0;
   let bestEv = -Infinity;
   for (let j = 0; j < COARSE_POINTS; j += 1) {
-    const ev = scoreCandidateBet(
-      at(grid, j),
-      effSpr,
-      heroPlayer,
-      boardFeats,
-      net,
-    );
+    const ev = score(at(grid, j));
     if (ev > bestEv) {
       bestEv = ev;
       bestIdx = j;
@@ -148,21 +135,21 @@ function optimizeContinuousBetFrac(
   let hi = at(grid, Math.min(COARSE_POINTS - 1, bestIdx + 1));
   let x1 = hi - PHI * (hi - lo);
   let x2 = lo + PHI * (hi - lo);
-  let f1 = scoreCandidateBet(x1, effSpr, heroPlayer, boardFeats, net);
-  let f2 = scoreCandidateBet(x2, effSpr, heroPlayer, boardFeats, net);
+  let f1 = score(x1);
+  let f2 = score(x2);
   for (let s = 0; s < GOLDEN_STEPS; s += 1) {
     if (f1 > f2) {
       hi = x2;
       x2 = x1;
       f2 = f1;
       x1 = hi - PHI * (hi - lo);
-      f1 = scoreCandidateBet(x1, effSpr, heroPlayer, boardFeats, net);
+      f1 = score(x1);
     } else {
       lo = x1;
       x1 = x2;
       f1 = f2;
       x2 = lo + PHI * (hi - lo);
-      f2 = scoreCandidateBet(x2, effSpr, heroPlayer, boardFeats, net);
+      f2 = score(x2);
     }
   }
   return 0.5 * (lo + hi);
@@ -205,13 +192,8 @@ export function injectContinuousBet(
   }
   const effSpr = Math.min(info.stacks0[0], info.stacks0[1]) / info.pot0;
   const heroPlayer = info.seats[0] === info.actingSeat ? 0 : 1;
-  const bStar = optimizeContinuousBetFrac(
-    minB,
-    maxB,
-    effSpr,
-    heroPlayer,
-    boardFeats,
-    net,
+  const bStar = optimizeContinuousBetFrac(minB, maxB, (b) =>
+    scoreCandidateBet(b, effSpr, heroPlayer, boardFeats, net),
   );
   const raiseTo = /** @type {Cents} */ (
     Math.min(

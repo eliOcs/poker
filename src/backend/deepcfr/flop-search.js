@@ -1,25 +1,17 @@
 import { fileURLToPath } from "node:url";
-import { ALL_CARD_IDS, evaluateHand5to7 } from "./cards.js";
+import { ALL_CARD_IDS } from "./cards.js";
 import { cfvDcfrOptions, solveCompletedStreet } from "./cfv-search.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
-import {
-  buildStreetHandStrengthMap,
-  popcount5,
-  summarizeBoard,
-} from "./river-range-features.js";
-import {
-  FLOP_COMBOS,
-  NUM_CARDS,
-  estimateFlopEntryRanges,
-} from "./river-ranges.js";
+import { popcount5, summarizeBoard } from "./river-range-features.js";
+import { FLOP_COMBOS, estimateFlopEntryRanges } from "./river-ranges.js";
 import { solveSubgameDcfrPolicy } from "./river-search.js";
 import {
   buildRiverSubgameTree,
   computeHuCompletedStreetInfo,
   identifyFlopSubgame,
 } from "./river-tree.js";
-import { comboDrawClass, loadTurnCfvNet } from "./turn-cfv-net.js";
-import { at, atCard, atF32, atI32 } from "./at.js";
+import { buildStreetClusters, loadTurnCfvNet } from "./turn-cfv-net.js";
+import { at, atI32 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -82,22 +74,7 @@ export function buildFlopBoardClusters(board3, combos) {
     Math.min(conn, 5) / 5,
     Number(atI32(bs.bRanks, 12) > 0),
   );
-  const hsMap = buildStreetHandStrengthMap(vis);
-  const clusters = new Uint8Array(FLOP_COMBOS);
-  /** @type {CardId[]} */
-  const cards = [board3[0], board3[0], ...board3];
-  for (let i = 0; i < FLOP_COMBOS; i += 1) {
-    const a = atCard(combos.c0, i);
-    const b = atCard(combos.c1, i);
-    cards[0] = a;
-    cards[1] = b;
-    const hsBin = Math.min(
-      15,
-      Math.floor(atF32(hsMap, a * NUM_CARDS + b) * 16),
-    );
-    clusters[i] = hsBin * 4 + comboDrawClass(bs, a, b, evaluateHand5to7(cards));
-  }
-  return { boardFeats, clusters };
+  return { boardFeats, clusters: buildStreetClusters(vis, bs, combos) };
 }
 
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */

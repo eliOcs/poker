@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import struct
 from dataclasses import dataclass
 from pathlib import Path
 from typing import override
@@ -13,7 +12,7 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from .flop_features import FLOP_CLUSTERS, FLOP_COMBOS, FLOP_CTX_DIM, flop_valid_opp_mass
-from .turn_cfv_net import CompactTurnCFVNet
+from .turn_cfv_net import CompactTurnCFVNet, export_cfv_bin, load_cfv_bin
 from .turn_features import encode_spr_features
 
 FLOP_CFV_MAGIC = b"FCFV01\x00\x00"
@@ -76,50 +75,14 @@ class FullFlopCFVNet(nn.Module):
         return _zero_sum_shift(raw[:, :, 0], raw[:, :, 1], r0 * vo1, r1 * vo0)
 
 
-def _flop_compact_weights(model: CompactTurnCFVNet) -> tuple[torch.Tensor, ...]:
-    return (
-        model.ctx_fc.weight,
-        model.ctx_fc.bias,
-        model.range_fc.weight,
-        model.fc2.weight,
-        model.fc2.bias,
-        model.fc3.weight,
-        model.fc3.bias,
-        model.head.weight,
-        model.head.bias,
-    )
-
-
 def export_flop_cfv_bin(model: CompactTurnCFVNet, out_path: Path) -> Path:
-    """Export compact 64-cluster Flop CFV net to little-endian float32 `.bin` (`FCFV01`)."""
-    out_path.parent.mkdir(parents=True, exist_ok=True)
-    header = FLOP_CFV_MAGIC + struct.pack("<I", model.hidden_dim)
-    payload = b"".join(
-        t.detach().cpu().to(torch.float32).contiguous().numpy().tobytes()
-        for t in _flop_compact_weights(model)
-    )
-    out_path.write_bytes(header + payload)
-    return out_path
+    """Export a compact Flop CFV net (`FCFV01`)."""
+    return export_cfv_bin(model, out_path, FLOP_CFV_MAGIC)
 
 
 def load_flop_cfv_bin(path: Path) -> CompactTurnCFVNet:
-    """Load compact 64-cluster Flop CFV net from `.bin` and validate `FCFV01` header & size."""
-    raw = path.read_bytes()
-    if len(raw) < 12 or raw[:8] != FLOP_CFV_MAGIC:
-        raise ValueError(f"Invalid Flop CFV binary header in {path}")
-    (hidden_dim,) = struct.unpack("<I", raw[8:12])
-    model = CompactTurnCFVNet(hidden_dim=int(hidden_dim))
-    weights = _flop_compact_weights(model)
-    expected = 12 + sum(w.numel() * 4 for w in weights)
-    if len(raw) != expected:
-        raise ValueError(f"Expected {expected} bytes in {path}, got {len(raw)}")
-    off = 12
-    with torch.no_grad():
-        for w in weights:
-            arr = np.frombuffer(raw, dtype="<f4", count=w.numel(), offset=off).reshape(w.shape)
-            w.copy_(torch.from_numpy(arr.copy()))
-            off += w.numel() * 4
-    return model
+    """Load a compact Flop CFV net (`FCFV01`)."""
+    return load_cfv_bin(path, FLOP_CFV_MAGIC)
 
 
 @dataclass(frozen=True, slots=True)

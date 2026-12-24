@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from functools import lru_cache
 
 import numpy as np
 import torch
@@ -16,16 +15,8 @@ from .turn_features import (
     TURN_COMBOS,
     TURN_LIVE_CARDS,
     extract_turn_board_features,
+    street_pair_tables,
 )
-
-
-@lru_cache(maxsize=4)
-def _pair_tables_np(live_cards: int) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    pi, pj = np.triu_indices(live_cards, k=1)
-    cc = np.stack(
-        [np.flatnonzero((k == pi) | (k == pj)) for k in range(live_cards)], axis=0
-    ).astype(np.int64)
-    return pi.astype(np.int64), pj.astype(np.int64), cc
 
 
 @dataclass(frozen=True, slots=True)
@@ -38,6 +29,7 @@ class _StreetTables:
     river_pot: torch.Tensor
     fold_st: torch.Tensor
     n_combos: int
+    live_cards: int
 
 
 @dataclass(frozen=True, slots=True)
@@ -99,19 +91,21 @@ def _build_street_tables(
     sd_ctx = torch.cat([bf_exp, _encode_spr_torch(leaf_spr)], dim=-1).reshape(t_sd * bsz, 12)
     cl_sd = clusters[None].expand(t_sd, -1, -1).reshape(t_sd * bsz, n_combos)
     fold_st = torch.stack([_stakes(tree.nodes[nid]) for nid in tree.fold_ids], dim=0)
-    pi, pj, cc = _pair_tables_np(live_cards)
+    cc, ti, tj = street_pair_tables(live_cards, dev)
     return _StreetTables(
-        cc=torch.as_tensor(cc, dtype=torch.long, device=dev),
-        ti=torch.as_tensor(pi, dtype=torch.long, device=dev),
-        tj=torch.as_tensor(pj, dtype=torch.long, device=dev),
+        cc=cc,
+        ti=ti,
+        tj=tj,
         cl_sd=cl_sd,
         sd_ctx=sd_ctx,
         river_pot=river_pot.reshape(t_sd * bsz),
         fold_st=fold_st,
         n_combos=n_combos,
+        live_cards=live_cards,
     )
 
 
+@torch.no_grad()
 def _eval_turn_terminals(
     tree: RiverTree,
     tables: _StreetTables,
@@ -141,36 +135,39 @@ def _eval_turn_terminals(
     r1_sd = torch.stack([r1_nodes[nid] for nid in tree.showdown_ids], dim=0).reshape(
         t_sd * bsz, n_combos
     )
-    vo1 = _valid_opp_mass(r1_sd, tables.cc, tables.ti, tables.tj)
-    vo0 = _valid_opp_mass(r0_sd, tables.cc, tables.ti, tables.tj)
-    s0 = r0_sd.sum(dim=1, keepdim=True)
-    s1 = r1_sd.sum(dim=1, keepdim=True)
-    uni = torch.full_like(r0_sd, 1.0 / n_combos)
-    r0_n = torch.where(s0 > 1e-30, r0_sd / s0.clamp_min(1e-30), uni)
-    r1_n = torch.where(s1 > 1e-30, r1_sd / s1.clamp_min(1e-30), uni)
-
-    m0 = torch.zeros((t_sd * bsz, TURN_CLUSTERS), dtype=r0_sd.dtype, device=r0_sd.device)
-    m1 = torch.zeros_like(m0)
-    m0.scatter_add_(1, tables.cl_sd, r0_n)
-    m1.scatter_add_(1, tables.cl_sd, r1_n)
-    cw0 = torch.zeros_like(m0)
-    cw1 = torch.zeros_like(m0)
-    cw0.scatter_add_(1, tables.cl_sd, r0_sd * vo1)
-    cw1.scatter_add_(1, tables.cl_sd, r1_sd * vo0)
-    joint = cw0.sum(dim=1, keepdim=True)
-    use_cw = joint > 1e-12 * s0 * s1
-    w0 = torch.where(use_cw, cw0, m0)
-    w1 = torch.where(use_cw, cw1, m1)
-    with torch.no_grad():
-        v0, v1 = leaf_net(tables.sd_ctx, m0, m1, w0, w1)
-    v_p = v0 if player == 0 else v1
-    v_opp = vo1 if player == 0 else vo0
-    sd_vals = (tables.river_pot[:, None] * v_p.gather(1, tables.cl_sd) * v_opp).view(
-        t_sd, bsz, n_combos
-    )
+    cfvs = eval_leaf_cfvs(leaf_net, tables.sd_ctx, r0_sd, r1_sd, tables.cl_sd, tables.live_cards)
+    sd_vals = (tables.river_pot[:, None] * cfvs[player]).view(t_sd, bsz, n_combos)
     for i, nid in enumerate(tree.showdown_ids):
         vals[nid] = sd_vals[i]
     return vals
+
+
+def eval_leaf_cfvs(
+    leaf_net: CompactTurnCFVNet,
+    ctx: torch.Tensor,
+    r0: torch.Tensor,
+    r1: torch.Tensor,
+    clusters: torch.Tensor,
+    live_cards: int,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Both players' combo CFVs [B, N] in leaf pots, for unnormalized reaches at each leaf."""
+    pairs = street_pair_tables(live_cards, r0.device)
+    vo1, vo0 = _valid_opp_mass(r1, *pairs), _valid_opp_mass(r0, *pairs)
+    s0 = r0.sum(dim=1, keepdim=True)
+    s1 = r1.sum(dim=1, keepdim=True)
+    uni = torch.full_like(r0, 1.0 / r0.shape[1])
+    r0_n = torch.where(s0 > 1e-30, r0 / s0.clamp_min(1e-30), uni)
+    r1_n = torch.where(s1 > 1e-30, r1 / s1.clamp_min(1e-30), uni)
+    use_cw = (r0 * vo1).sum(dim=1, keepdim=True) > 1e-12 * s0 * s1
+    w0 = torch.where(use_cw, r0 * vo1, r0_n)
+    w1 = torch.where(use_cw, r1 * vo0, r1_n)
+
+    def by_cluster(x: torch.Tensor) -> torch.Tensor:
+        return x.new_zeros((x.shape[0], TURN_CLUSTERS)).scatter_add_(1, clusters, x)
+
+    m0, m1 = by_cluster(r0_n), by_cluster(r1_n)
+    c0, c1 = leaf_net(ctx, m0, m1, by_cluster(w0), by_cluster(w1))
+    return c0.gather(1, clusters) * vo1, c1.gather(1, clusters) * vo0
 
 
 def _eval_turn_strategy_cfv(

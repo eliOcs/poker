@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { evaluateHand5to7 } from "./cards.js";
-import { FLOP_COMBOS, NUM_CARDS, TURN_COMBOS } from "./river-ranges.js";
+import { FLOP_COMBOS, NUM_CARDS } from "./river-ranges.js";
 import {
   buildStreetHandStrengthMap,
   flushDrawSuit,
@@ -14,6 +14,7 @@ import { atCard, atF32, atI32, atU8 } from "./at.js";
 /**
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./river-range-features.js").BoardSummary} BoardSummary
+ * @typedef {import("./river-range-features.js").FlopOrTurnBoard} FlopOrTurnBoard
  * @typedef {import("./river-terminals.js").TwoReaches} TwoReaches
  * @typedef {readonly [CardId, CardId, CardId, CardId]} FourCardBoard
  * @typedef {{ count: 1128 | 1176, c0: readonly CardId[], c1: readonly CardId[] }} StreetComboPairs
@@ -161,7 +162,7 @@ function extractTurnBoardFeatures(board4, bs) {
 }
 
 /** @param {BoardSummary} bs @param {CardId} a @param {CardId} b @param {number} score */
-export function comboDrawClass(bs, a, b, score) {
+function comboDrawClass(bs, a, b, score) {
   const fdSuit = flushDrawSuit(bs.bSuits, a, b);
   const hasSd =
     straightDrawHits(bs.bRmask | (1 << (a >> 2)) | (1 << (b >> 2)), score) >= 1;
@@ -172,16 +173,13 @@ export function comboDrawClass(bs, a, b, score) {
   return hasSd || nutFd ? 3 : 2;
 }
 
-/** @param {FourCardBoard} board4 @param {StreetComboPairs} combos */
-export function buildTurnBoardClusters(board4, combos) {
-  const vis = /** @type {[CardId, CardId, CardId, CardId]} */ ([...board4]);
-  const bs = summarizeBoard(vis);
-  const boardFeats = extractTurnBoardFeatures(board4, bs);
-  const hsMap = buildStreetHandStrengthMap(vis);
-  const clusters = new Uint8Array(TURN_COMBOS);
+/** @param {FlopOrTurnBoard} board @param {BoardSummary} bs @param {StreetComboPairs} combos */
+export function buildStreetClusters(board, bs, combos) {
+  const hsMap = buildStreetHandStrengthMap(board);
+  const clusters = new Uint8Array(combos.count);
   /** @type {CardId[]} */
-  const cards = [board4[0], board4[0], ...board4];
-  for (let i = 0; i < TURN_COMBOS; i += 1) {
+  const cards = [board[0], board[0], ...board];
+  for (let i = 0; i < combos.count; i += 1) {
     const a = atCard(combos.c0, i);
     const b = atCard(combos.c1, i);
     cards[0] = a;
@@ -192,7 +190,15 @@ export function buildTurnBoardClusters(board4, combos) {
     );
     clusters[i] = hsBin * 4 + comboDrawClass(bs, a, b, evaluateHand5to7(cards));
   }
-  return { boardFeats, clusters };
+  return clusters;
+}
+
+/** @param {FourCardBoard} board4 @param {StreetComboPairs} combos */
+export function buildTurnBoardClusters(board4, combos) {
+  const vis = /** @type {[CardId, CardId, CardId, CardId]} */ ([...board4]);
+  const bs = summarizeBoard(vis);
+  const boardFeats = extractTurnBoardFeatures(board4, bs);
+  return { boardFeats, clusters: buildStreetClusters(vis, bs, combos) };
 }
 
 /** @param {Float32Array} boardFeats @param {number} leafSpr @param {TurnCfvNet} [net] */
@@ -268,6 +274,15 @@ function computeBlockerWeights(r0, r1, tot0, tot1, clusters, combos) {
   return joint;
 }
 
+/** @param {Float32Array} ctxProj @param {TurnCfvNet} net */
+function runTrunk(ctxProj, net) {
+  const h = net.hiddenDim;
+  linearLayer(net.h0, net.rangeW, ctxProj, M_BOTH, h, RANGE_IN_DIM, true);
+  linearLayer(net.hMid, net.fc2W, net.fc2B, net.h0, h, h, true);
+  linearLayer(net.h1, net.fc3W, net.fc3B, net.hMid, h, h, true, net.h0);
+  linearLayer(RAW_OUT, net.headW, net.headB, net.h1, RANGE_IN_DIM, h, false);
+}
+
 /** @param {Float32Array} outEv @param {TwoReaches} huReaches @param {0 | 1} player @param {number} cMin @param {Float32Array} ctxProj @param {Uint8Array} clusters @param {StreetComboPairs} combos @param {TurnCfvNet} [net] */
 export function evalTurnCfvLeaf(
   outEv,
@@ -287,11 +302,7 @@ export function evalTurnCfvLeaf(
     return;
   }
   const joint = computeBlockerWeights(r0, r1, tot0, tot1, clusters, combos);
-  const h = net.hiddenDim;
-  linearLayer(net.h0, net.rangeW, ctxProj, M_BOTH, h, RANGE_IN_DIM, true);
-  linearLayer(net.hMid, net.fc2W, net.fc2B, net.h0, h, h, true);
-  linearLayer(net.h1, net.fc3W, net.fc3B, net.hMid, h, h, true, net.h0);
-  linearLayer(RAW_OUT, net.headW, net.headB, net.h1, RANGE_IN_DIM, h, false);
+  runTrunk(ctxProj, net);
 
   const [w0, w1, inv] =
     joint > 1e-12 * tot0 * tot1 ? [CW0, CW1, 1 / joint] : [M0, M1, 1];

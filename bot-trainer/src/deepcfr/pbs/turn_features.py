@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 import numpy as np
 import torch
 
@@ -137,6 +139,17 @@ def extract_turn_board_features(board4: np.ndarray) -> tuple[np.ndarray, np.ndar
     )
     clusters = bucket_street_combos(b4, live, _TURN_I, _TURN_J, suit_cnt, b_rmask)
     return board_feats, clusters
+
+
+@lru_cache(maxsize=8)
+def street_pair_tables(
+    live_cards: int, device: torch.device
+) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    """Each live card's combos [L, L-1], then each combo's low and high live-card index [N]."""
+    pi, pj = np.triu_indices(live_cards, k=1)
+    cc = np.stack([np.flatnonzero((k == pi) | (k == pj)) for k in range(live_cards)], axis=0)
+    cc_t, ti, tj = (torch.as_tensor(t, dtype=torch.long, device=device) for t in (cc, pi, pj))
+    return cc_t, ti, tj
 
 
 def turn_valid_opp_mass(reach_opp: torch.Tensor) -> torch.Tensor:
