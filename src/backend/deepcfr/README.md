@@ -43,8 +43,7 @@ production model storage and deployment live in
     in a bounded ring buffer.
   - **River search** runs on heads-up and three-way river decisions when all
     entrants enter with chips behind. It solves the exact river subgame with
-    DCFR+ (exact heads-up; first-order opponent card removal three-way) and
-    injects any observed off-tree river bet sizes into the tree.
+    DCFR+ (exact heads-up; first-order opponent card removal three-way).
   - **Turn search** runs on heads-up turn decisions, injecting an optimized
     continuous bet size when checked to and evaluating both river continuation
     and all-in leaves with a zero-sum-exact counterfactual value network
@@ -55,6 +54,11 @@ production model storage and deployment live in
     continuous bet size when checked to and evaluating turn+river continuation
     and all-in leaves with a zero-sum-exact counterfactual value network
     (`flop-cfv-net.bin`).
+  - **Observed off-tree bet sizes** on every postflop street replace the nearest
+    default size when close to it, and otherwise join the tree as an extra
+    size. Keeping two near-identical sizes would split the bettor's range
+    between them, distorting later-street ranges and wasting solve time. The
+    all-in is never replaced.
   - Multiway preflops, multiway flops/turns, and four-or-more-way rivers answer
     directly from the blueprint.
 

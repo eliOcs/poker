@@ -49,6 +49,7 @@ export const RIVER_PLAYERS_MW = [0, 1, 2];
 const MAX_OFF_PATH_RAISES_HU = 2;
 const MAX_OFF_PATH_RAISES_MW = 1;
 const MAX_ON_PATH_RAISES = 4;
+const NEAR_DUPLICATE_RAISE_RATIO = 0.22;
 
 /** @param {number} idx @returns {RiverPlayer} */
 function playerAt(idx) {
@@ -250,14 +251,28 @@ function actionOrderKey(act) {
   return act.kind === "call" ? 1 : 2;
 }
 
+/** @param {TreeAction[]} actions @param {Cents} obsTo @param {Cents} allInTo */
+function findNearDuplicateRaise(actions, obsTo, allInTo) {
+  const [nearest] = actions
+    .filter((a) => a.kind === "raise")
+    .filter((a) => a.to < allInTo)
+    .sort((a, b) => Math.abs(a.to - obsTo) - Math.abs(b.to - obsTo));
+  if (!nearest) return undefined;
+  const maxGap = NEAR_DUPLICATE_RAISE_RATIO * Math.max(nearest.to, obsTo);
+  return Math.abs(nearest.to - obsTo) <= maxGap ? nearest : undefined;
+}
+
 /**
  * @param {TreeAction[]} actions
  * @param {ActionRecord} obs
+ * @param {Cents} allInTo
  */
-function ensureObservedRaise(actions, obs) {
+function ensureObservedRaise(actions, obs, allInTo) {
   if (obs.action.kind !== "raise") return;
   const obsTo = obs.action.to;
   if (actions.some((a) => a.kind === "raise" && a.to === obsTo)) return;
+  const nearDuplicate = findNearDuplicateRaise(actions, obsTo, allInTo);
+  if (nearDuplicate) actions.splice(actions.indexOf(nearDuplicate), 1);
   actions.push({ kind: "raise", to: obsTo });
   actions.sort((a, b) => {
     const d = actionOrderKey(a) - actionOrderKey(b);
@@ -353,7 +368,10 @@ function actionsForNode(cur, env) {
   if (currentBet > at(cur.bets, cur.player)) actions.push({ kind: "fold" });
   actions.push({ kind: "call" });
   appendRaiseActions(cur, currentBet, env, offPath, actions);
-  if (!offPath) ensureObservedRaise(actions, at(env.riverHist, cur.histIdx));
+  if (!offPath) {
+    const allInTo = at(cur.bets, cur.player) + at(cur.rems, cur.player);
+    ensureObservedRaise(actions, at(env.riverHist, cur.histIdx), allInTo);
+  }
   return actions;
 }
 
