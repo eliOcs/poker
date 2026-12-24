@@ -127,15 +127,13 @@ turn, and the joint solves play their own:
   (−1.3 ± 30.5 BB/100).
 - **The search method is the main limit.** Solving turn and river together fixes
   what better networks did not, given enough iterations: 64 are too few, above
-  all with deep stacks. The likely reason is that the search values each river
-  afresh on every iteration, so its values jump around, while a joint solve keeps
-  improving one river strategy.
+  all with deep stacks. On 12 of these spots v4 lost 4.2% of the pot. Freshly
+  solved rivers in place of the network cut that to 2.9%, and the joint solve to
+  0.5%. The likely reason is that the search values each river afresh on every
+  iteration, so its values jump around, while a joint solve keeps improving one
+  river strategy.
 - **More iterations do not fix the search.** Going from 80 to 320 made play more
   exploitable (+0.71 ± 0.65).
-- **Two results need rechecking.** Freshly solved rivers in place of the network
-  helped only with stacks up to about four times the pot, and other ways of
-  averaging iterations changed little. Both were scored against an opponent who
-  exploited only the turn, which understates losses.
 - **Weight rarely held hands in training.** They barely count in the usual error
   measure, but a perfect opponent looks for them. Giving all hands half of the
   loss weight cut their error from 4.2% to 3.6% on the turn and from 2.5% to 2.2%
