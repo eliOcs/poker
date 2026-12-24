@@ -1,17 +1,8 @@
 import { ALL_CARD_IDS } from "./cards.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
-import {
-  NUM_CARDS,
-  RIVER_COMBOS,
-  TURN_COMBOS,
-  buildBoardCombos,
-  estimateTurnEntryRanges,
-} from "./river-ranges.js";
+import { TURN_COMBOS, estimateTurnEntryRanges } from "./river-ranges.js";
 import { solveSubgameDcfrPolicy } from "./river-search.js";
-import {
-  dispatchTwoWayTerminal,
-  evalTwoWayShowdown,
-} from "./river-terminals.js";
+import { dispatchTwoWayTerminal } from "./river-terminals.js";
 import {
   RIVER_PLAYERS_HU,
   buildRiverSubgameTree,
@@ -27,22 +18,15 @@ import { at } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
- * @typedef {import("./river-ranges.js").BoardCombos} BoardCombos
  * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {readonly [CardId, CardId, CardId, CardId]} FourCardBoard
- * @typedef {{ count: 1128, c0: CardId[], c1: CardId[], heroIdx: number, pairIdx: Int32Array }} TurnCombos
- * @typedef {{ card: CardId, weight: number, combos: BoardCombos, turnIdx: Int32Array }} RiverRunout
- * @typedef {{ runouts: RiverRunout[], comboWeightDenom: Float32Array }} RunoutBundle
+ * @typedef {{ count: 1128, c0: CardId[], c1: CardId[], heroIdx: number }} TurnCombos
  */
 
-const REMAINING_RIVERS = 48;
-const TURN_NUM_RIVERS = 6;
 const TURN_DCFR_ITERS = 48;
 const TURN_DCFR_WARMUP = 8;
-const R_REACH = new Float32Array(RIVER_COMBOS);
-const TMP_R_EV = new Float32Array(RIVER_COMBOS);
 
 /** @param {FourCardBoard} board4 @param {readonly [CardId, CardId]} hole @returns {TurnCombos} */
 export function buildTurnCombos(board4, hole) {
@@ -51,7 +35,6 @@ export function buildTurnCombos(board4, hole) {
   const c0 = [];
   /** @type {CardId[]} */
   const c1 = [];
-  const pairIdx = new Int32Array(NUM_CARDS * NUM_CARDS).fill(-1);
   const hLo = Math.min(...hole);
   const hHi = Math.max(...hole);
   let heroIdx = -1;
@@ -62,134 +45,11 @@ export function buildTurnCombos(board4, hole) {
       const b = at(ALL_CARD_IDS, j);
       if (dead.has(b)) continue;
       if (a === hLo && b === hHi) heroIdx = c0.length;
-      pairIdx[a * NUM_CARDS + b] = c0.length;
       c0.push(a);
       c1.push(b);
     }
   }
-  return { count: TURN_COMBOS, c0, c1, heroIdx, pairIdx };
-}
-
-/** @param {FourCardBoard} board4 @param {CardId} card @param {Set<number>} flushSuits @param {Uint8Array} rankPresent @param {number} maxRank */
-function riverTextureBucket(board4, card, flushSuits, rankPresent, maxRank) {
-  const rank = card >> 2;
-  if (flushSuits.has(card & 3)) return 0;
-  if (rankPresent[rank] === 1) return 1;
-  let near = 0;
-  for (const b of board4) if (Math.abs((b >> 2) - rank) <= 2) near += 1;
-  if (near >= 2) return 2;
-  return rank > maxRank || rank >= 9 ? 3 : 4;
-}
-
-/** @param {FourCardBoard} board4 @returns {CardId[][]} */
-function partitionRiverBuckets(board4) {
-  const dead = new Set(board4);
-  const suitCnt = new Int32Array(4);
-  const rankPresent = new Uint8Array(13);
-  let maxRank = -1;
-  for (const c of board4) {
-    suitCnt[c & 3] = at(suitCnt, c & 3) + 1;
-    rankPresent[c >> 2] = 1;
-    if (c >> 2 > maxRank) maxRank = c >> 2;
-  }
-  /** @type {Set<number>} */
-  const flushSuits = new Set();
-  for (let s = 0; s < 4; s += 1) if (at(suitCnt, s) >= 2) flushSuits.add(s);
-  /** @type {CardId[][]} */
-  const buckets = [[], [], [], [], []];
-  for (const c of ALL_CARD_IDS) {
-    if (dead.has(c)) continue;
-    at(
-      buckets,
-      riverTextureBucket(board4, c, flushSuits, rankPresent, maxRank),
-    ).push(c);
-  }
-  return buckets.filter((b) => b.length > 0);
-}
-
-/** @param {number[]} counts @param {CardId[][]} nonEmpty @param {number} targetK @param {1 | -1} delta */
-function findBucketToAdjust(counts, nonEmpty, targetK, delta) {
-  let best = -1;
-  let bestScore = -Infinity;
-  for (let i = 0; i < counts.length; i += 1) {
-    const cnt = at(counts, i);
-    const len = at(nonEmpty, i).length;
-    const next = cnt + delta;
-    if (next < 1) continue;
-    const ideal = (len / REMAINING_RIVERS) * targetK;
-    const score = delta * (ideal - cnt);
-    if (score > bestScore) {
-      bestScore = score;
-      best = i;
-    }
-  }
-  return best;
-}
-
-/** @param {FourCardBoard} board4 @returns {{ card: CardId, weight: number }[]} */
-export function selectStratifiedRivers(board4) {
-  const nonEmpty = partitionRiverBuckets(board4);
-  const counts = nonEmpty.map((b) =>
-    Math.max(1, Math.round((b.length / REMAINING_RIVERS) * TURN_NUM_RIVERS)),
-  );
-  let total = counts.reduce((acc, n) => acc + n, 0);
-  while (total !== TURN_NUM_RIVERS) {
-    const delta = /** @type {1 | -1} */ (Math.sign(TURN_NUM_RIVERS - total));
-    // No turn board splits its rivers into more textures than runouts.
-    const idx = findBucketToAdjust(counts, nonEmpty, TURN_NUM_RIVERS, delta);
-    counts[idx] = at(counts, idx) + delta;
-    total += delta;
-  }
-  /** @type {{ card: CardId, weight: number }[]} */
-  const reps = [];
-  for (let b = 0; b < nonEmpty.length; b += 1) {
-    const arr = at(nonEmpty, b);
-    const k = at(counts, b);
-    const weight = arr.length / (REMAINING_RIVERS * k);
-    for (let j = 0; j < k; j += 1) {
-      const idx = Math.floor(((j + 0.5) * arr.length) / k);
-      reps.push({ card: at(arr, idx), weight });
-    }
-  }
-  return reps;
-}
-
-/** @param {FourCardBoard} board4 @param {TurnCombos} tc @returns {RunoutBundle} */
-function buildRiverRunouts(board4, tc) {
-  const runouts = selectStratifiedRivers(board4).map(({ card, weight }) => {
-    const combos = buildBoardCombos([...board4, card]);
-    const turnIdx = new Int32Array(RIVER_COMBOS);
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
-      const key = at(combos.c0, i) * NUM_CARDS + at(combos.c1, i);
-      turnIdx[i] = at(tc.pairIdx, key);
-    }
-    return { card, weight, combos, turnIdx };
-  });
-  const comboWeightDenom = new Float32Array(TURN_COMBOS);
-  for (let i = 0; i < TURN_COMBOS; i += 1) {
-    const [a, b] = [at(tc.c0, i), at(tc.c1, i)];
-    let wSum = 0;
-    for (const ro of runouts)
-      if (ro.card !== a && ro.card !== b) wSum += ro.weight;
-    comboWeightDenom[i] = 1 / wSum;
-  }
-  return { runouts, comboWeightDenom };
-}
-
-/** @param {Float32Array} outEv @param {Float32Array} rOpp @param {number} halfTotal @param {RunoutBundle} bundle */
-function evalShowdownRunouts(outEv, rOpp, halfTotal, bundle) {
-  outEv.fill(0, 0, TURN_COMBOS);
-  for (const ro of bundle.runouts) {
-    for (let i = 0; i < RIVER_COMBOS; i += 1)
-      R_REACH[i] = at(rOpp, at(ro.turnIdx, i));
-    if (!evalTwoWayShowdown(TMP_R_EV, R_REACH, halfTotal, ro.combos)) continue;
-    for (let i = 0; i < RIVER_COMBOS; i += 1) {
-      const ti = at(ro.turnIdx, i);
-      outEv[ti] = at(outEv, ti) + ro.weight * at(TMP_R_EV, i);
-    }
-  }
-  for (let i = 0; i < TURN_COMBOS; i += 1)
-    outEv[i] = at(outEv, i) * at(bundle.comboWeightDenom, i);
+  return { count: TURN_COMBOS, c0, c1, heroIdx };
 }
 
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
@@ -206,7 +66,6 @@ export function refineTurnProbs(state, legal, huPreflopRanges) {
     info.seats,
     huPreflopRanges,
   );
-  const runouts = buildRiverRunouts(board4, combos);
   const { boardFeats, clusters } = buildTurnBoardClusters(board4, combos);
   const sl = injectContinuousBet(
     state,
@@ -233,15 +92,6 @@ export function refineTurnProbs(state, legal, huPreflopRanges) {
         p,
         combos,
         (o, huReaches, player, cMin, sdNode) => {
-          if (sdNode.effRemRatio === 0) {
-            evalShowdownRunouts(
-              o,
-              huReaches[player === 0 ? 1 : 0],
-              0.5 + cMin,
-              runouts,
-            );
-            return;
-          }
           let ctxProj = ctxProjByNode.get(sdNode);
           if (!ctxProj) {
             ctxProj = precomputeLeafCtx(

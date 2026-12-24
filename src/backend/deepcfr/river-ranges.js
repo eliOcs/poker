@@ -150,7 +150,7 @@ function enumerateUnsortedCombos(board) {
 }
 
 /** @param {FiveCardBoard} board @returns {BoardCombos} */
-export function buildBoardCombos(board) {
+function buildBoardCombos(board) {
   const { rawC0, rawC1, rawScore, order } = enumerateUnsortedCombos(board);
   order.sort((i, j) => at(rawScore, i) - at(rawScore, j));
   /** @type {CardId[]} */

@@ -1,6 +1,7 @@
 import { describe, it } from "node:test";
 import assert from "node:assert";
 import { ALL_CARD_IDS, parseCard } from "../../../src/backend/deepcfr/cards.js";
+import { estimateHuPreflopLeafRanges } from "../../../src/backend/deepcfr/preflop-search.js";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import {
   TURN_COMBOS,
@@ -10,7 +11,6 @@ import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 import {
   buildTurnCombos,
   refineTurnProbs,
-  selectStratifiedRivers,
 } from "../../../src/backend/deepcfr/turn-search.js";
 
 describe("Node Deep CFR heads-up turn subgame search", () => {
@@ -64,64 +64,6 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
       total += p;
     }
     assert.ok(Math.abs(total - 1) < 1e-5);
-  });
-
-  it("weights stratified river runouts to match exact texture stratum deck probabilities", () => {
-    /** @type {readonly [import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId, import("../../../src/backend/deepcfr/cards.js").CardId]} */
-    const board4 = [
-      parseCard("Qh"),
-      parseCard("Jh"),
-      parseCard("9d"),
-      parseCard("4c"),
-    ];
-    const reps = selectStratifiedRivers(board4);
-    const boardSet = new Set(board4);
-    const seen = new Set();
-    const heartSuit = parseCard("Qh") & 3;
-    const boardRanks = new Set(board4.map((c) => c >> 2));
-    let totalWeight = 0;
-    let flushWeight = 0;
-    let pairWeight = 0;
-
-    for (const { card, weight } of reps) {
-      assert.ok(
-        !boardSet.has(card),
-        "sampled river must not collide with board",
-      );
-      assert.ok(!seen.has(card), "sampled rivers must be distinct");
-      seen.add(card);
-      totalWeight += weight;
-      if ((card & 3) === heartSuit) {
-        flushWeight += weight;
-      } else if (boardRanks.has(card >> 2)) {
-        pairWeight += weight;
-      }
-    }
-
-    assert.ok(Math.abs(totalWeight - 1) < 1e-6);
-    assert.ok(
-      Math.abs(flushWeight - 11 / 48) < 1e-6,
-      `flush stratum weight should match 11/48, got ${flushWeight}`,
-    );
-    assert.ok(
-      Math.abs(pairWeight - 10 / 48) < 1e-6,
-      `pairing stratum weight should match 10/48, got ${pairWeight}`,
-    );
-  });
-
-  it("trims river textures to six runouts when rounding gives each its own", () => {
-    const board4 = /** @type {const} */ ([
-      parseCard("4d"),
-      parseCard("Ad"),
-      parseCard("Ah"),
-      parseCard("As"),
-    ]);
-
-    const reps = selectStratifiedRivers(board4);
-    const totalWeight = reps.reduce((sum, { weight }) => sum + weight, 0);
-
-    assert.strictEqual(new Set(reps.map(({ card }) => card)).size, 6);
-    assert.ok(Math.abs(totalWeight - 1) < 1e-6);
   });
 
   it("incorporates distilled range-net action likelihoods into turn entry ranges", () => {
@@ -218,6 +160,43 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     assert.ok(
       shortAllInFold < 0.2,
       `nut flush draw should continue facing short jam (${shortAllInFold})`,
+    );
+  });
+
+  it("bets a weak pair with a gutshot at normal sizes instead of jamming twelve times the pot", () => {
+    const c = { type: "call" };
+    const { state } = reconstructStateFromRequest({
+      id: 206,
+      button: 0,
+      stacks: [20000, 20000, 0, 0, 0, 0],
+      seat: 1,
+      hole: ["Th", "4s"],
+      board: ["7c", "3s", "2h", "5d"],
+      actions: [{ type: "raise", to: 200 }, c, { type: "raise", to: 600 }, c],
+    });
+    const refined = refineTurnProbs(
+      state,
+      computeLegalActions(state),
+      estimateHuPreflopLeafRanges(state),
+    );
+    assert.ok(refined);
+    const allInTo = 19200;
+    let allInProb = 0;
+    let checkOrBetUpToPotProb = 0;
+    for (const act of refined.legal) {
+      const p = refined.probs[act.actionId];
+      assert.ok(p !== undefined);
+      if (act.kind === "raise" && act.raiseTo === allInTo) allInProb += p;
+      else if (act.kind !== "raise" || act.raiseTo <= state.pot)
+        checkOrBetUpToPotProb += p;
+    }
+    assert.ok(
+      refined.legal.some((a) => a.kind === "raise" && a.raiseTo === allInTo),
+    );
+    assert.ok(allInProb < 0.15, `over-jams 12x pot (${allInProb})`);
+    assert.ok(
+      checkOrBetUpToPotProb > 0.8,
+      `should check or bet at most pot (${checkOrBetUpToPotProb})`,
     );
   });
 });

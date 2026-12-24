@@ -44,10 +44,11 @@ production model storage and deployment live in
     DCFR+ (exact heads-up; first-order opponent card removal three-way) and
     injects any observed off-tree river bet sizes into the tree.
   - **Turn search** runs on heads-up turn decisions, injecting an optimized
-    continuous bet size when checked to, evaluating non-all-in river
-    continuation leaves with a zero-sum-exact counterfactual value network
-    (`turn-cfv-net.bin`), and evaluating all-in leaves via texture-stratified
-    river runouts.
+    continuous bet size when checked to and evaluating both river continuation
+    and all-in leaves with a zero-sum-exact counterfactual value network
+    (`turn-cfv-net.bin`). All-in leaves deliberately do not sample river
+    runouts: any gap between sampled runouts and the network's clustered values
+    is a fake edge that deep all-in pots magnify into over-jamming.
   - **Flop search** runs on heads-up flop decisions, injecting an optimized
     continuous bet size when checked to and evaluating turn+river continuation
     and all-in leaves with a zero-sum-exact counterfactual value network

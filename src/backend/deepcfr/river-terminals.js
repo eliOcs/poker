@@ -277,17 +277,16 @@ function evalTwoWayFold(out, rOpp, val, combos) {
 }
 
 /** @param {Float32Array} outEv @param {Float32Array} rOpp @param {number} halfTotal @param {GroupedCombos} combos */
-export function evalTwoWayShowdown(outEv, rOpp, halfTotal, combos) {
+function evalTwoWayShowdown(outEv, rOpp, halfTotal, combos) {
   if (computeShowdownStats(rOpp, combos, OPP_U) === 0) {
     outEv.fill(0, 0, combos.count);
-    return false;
+    return;
   }
   for (let i = 0; i < combos.count; i += 1) {
     const valid = atF32(OPP_U.valid, i);
     outEv[i] =
       0.5 * valid + halfTotal * (atF32(OPP_U.win, i) - atF32(OPP_U.lose, i));
   }
-  return true;
 }
 
 /** @param {Float32Array} out @param {Extract<FoldNode | ShowdownNode, { arity: 2 }>} node @param {TwoReaches} reaches @param {0 | 1} p @param {ComboPairs} combos @param {TwoWayShowdownEvaluator} evalSd */
