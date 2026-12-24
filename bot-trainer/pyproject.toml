@@ -143,6 +143,7 @@ exhaustive = true
 layers = [
     "cli",
     "cli_train | cli_pbs | cli_rnad",
+    "cli_study",
     "cli_args | equilibrium",
     "refine",
     "arena | offtree_eval",

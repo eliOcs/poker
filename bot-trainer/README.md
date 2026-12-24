@@ -102,34 +102,37 @@ far as their reported exploitability, which counts mistakes on both streets.
 
 Turn play was tested on 40 held-out turn spots, using the trainer's search with
 half-pot, pot and all-in bets. The figure is what a perfect opponent could win
-with every river solved exactly, with its 95% interval:
+over both streets, with its 95% interval. Networks play solved rivers after their
+turn, and the joint solves play their own:
 
 | Turn play                                           | Loss (% of pot) | GPU time |
 | --------------------------------------------------- | --------------: | -------: |
-| Search with the v4 network (live)                   |     3.80 ± 0.50 |        – |
-| Search with a per-hand network                      |     3.60 ± 0.49 |    0.3 s |
-| Same, trained with more weight on rarely held hands |     3.34 ± 0.53 |    0.3 s |
-| Turn and river solved together, 64 iterations       |     2.30 ± 0.60 |    3.6 s |
-| Turn and river solved together, 250 iterations      | **0.42 ± 0.15** |     11 s |
+| Search with the v4 network (live)                   |     4.46 ± 0.61 |        – |
+| Search with a per-hand network                      |     4.40 ± 0.70 |    0.3 s |
+| Same, trained with more weight on rarely held hands |     3.95 ± 0.58 |    0.3 s |
+| Turn and river solved together, 64 iterations       |     5.11 ± 1.26 |    3.6 s |
+| Turn and river solved together, 250 iterations      | **0.64 ± 0.21** |     11 s |
 
 - **Network accuracy is not strength.** The per-hand turn network has half the
-  error of v4 (3.0% of the pot against 6.0%), yet play is only slightly harder to
-  exploit. Per-hand turn and flop networks together tied v4 over 3,006 mirrored
-  pairs (−1.3 ± 30.5 BB/100).
-- **The search method is the main limit.** Replacing the network with freshly
-  solved rivers did not help on 10 of these spots, except on the three with
-  stacks up to about four times the pot. Solving turn and river together did.
-  The likely reason is that the search values each river afresh on every
-  iteration, so its values jump around, while a joint solve keeps improving one
-  river strategy.
-- **More iterations do not fix it.** Going from 80 to 320 made play more
-  exploitable (+1.20 ± 0.62). Other ways of averaging iterations changed little
-  or made it worse.
+  error of v4 (3.0% of the pot against 6.0%), yet its play is as easy to exploit.
+  Per-hand turn and flop networks together tied v4 over 3,006 mirrored pairs
+  (−1.3 ± 30.5 BB/100).
+- **The search method is the main limit.** Solving turn and river together fixes
+  what better networks did not, given enough iterations: 64 are too few, above
+  all with deep stacks. The likely reason is that the search values each river
+  afresh on every iteration, so its values jump around, while a joint solve keeps
+  improving one river strategy.
+- **More iterations do not fix the search.** Going from 80 to 320 made play more
+  exploitable (+0.71 ± 0.65).
+- **Two results need rechecking.** Freshly solved rivers in place of the network
+  helped only with stacks up to about four times the pot, and other ways of
+  averaging iterations changed little. Both were scored against an opponent who
+  exploited only the turn, which understates losses.
 - **Weight rarely held hands in training.** They barely count in the usual error
   measure, but a perfect opponent looks for them. Giving all hands half of the
   loss weight cut their error from 4.2% to 3.6% on the turn and from 2.5% to 2.2%
-  on the flop, with overall error unchanged. The gain in play is not certain yet
-  (0.26 ± 0.28 on the same spots).
+  on the flop, with overall error unchanged. Turn play became slightly harder to
+  exploit (by 0.45 ± 0.38 on the same spots).
 - **More data helps more than a bigger network.** Error fell from 3.5% to 2.7%
   between 1,500 and 6,200 samples. Going from 128 to 192 hidden units changed
   nothing on the turn, and little on the flop.
@@ -153,10 +156,12 @@ Use the first of these that can answer the question:
 
 1. **Exact exploitability** of a spot or street. Score the opponent's best
    response with exact values, never with the network under test.
-   `turn-river-verify` does this for the joint solver, but no command does it for
-   network-backed play yet: `turn-verify`, `flop-verify`, `preflop-verify` and the
-   preflop figure from `rebel-train` all use the network itself, so they show that
-   a solve converged, not that play is sound.
+   `turn-play-verify` compares value networks this way on the same turns, dealt
+   from a flop dataset they were not trained on. `turn-river-verify` does it for
+   the joint solver. Nothing does it for flop or preflop play yet: `turn-verify`,
+   `flop-verify`, `preflop-verify` and the preflop figure from `rebel-train` use
+   the network itself, so they show that a solve converged, not that play is
+   sound.
 2. **Fresh attackers** for whole-game play. Train one per target with equal
    budgets and new seeds (`refine --mode attack`), then compare winnings with
    `eval-offtree`. The older `response` mode lets the target choose the

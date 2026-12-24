@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pytest
 import torch
 
 from deepcfr.cli import main as cli_main
 from deepcfr.games.cards import parse_card
-from deepcfr.pbs import TURN_COMBOS, solve_turn_river
+from deepcfr.pbs import (
+    TURN_COMBOS,
+    CompactTurnCFVNet,
+    export_turn_cfv_bin,
+    generate_flop_pbs_dataset,
+    solve_turn_river,
+    turn_play_exploitability,
+)
 
 _BOARD = np.sort([parse_card(c) for c in ("As", "Ks", "Qs", "Js")]).astype(np.int32)
 _LIVE = [c for c in range(52) if c not in _BOARD]
@@ -41,6 +50,21 @@ def test_polar_range_bluffs_both_streets_at_the_theoretical_rate() -> None:
     assert sol.exploitability < 0.005
 
 
+def test_turn_play_scores_near_zero_at_equilibrium_and_badly_when_it_folds_to_every_bet() -> None:
+    rng = np.random.default_rng(1)
+    r0, r1 = (torch.from_numpy(rng.random(TURN_COMBOS)) for _ in range(2))
+    spot = (_BOARD, 1.0, r0, r1)
+    sol = solve_turn_river(*spot, iters=60, bet_fractions=(1.0,))
+    assert turn_play_exploitability(*spot, sol.tree, sol.turn_strategies) < 0.01
+
+    overfolds = dict(sol.turn_strategies)
+    for node, strategy in overfolds.items():
+        if sol.tree.nodes[node].children[0] in sol.tree.fold_ids:
+            overfolds[node] = torch.zeros_like(strategy)
+            overfolds[node][:, 0] = 1.0
+    assert turn_play_exploitability(*spot, sol.tree, overfolds) > 0.2
+
+
 def test_rejects_spots_it_cannot_solve() -> None:
     r = _range({_NUTS: 1.0})
     with pytest.raises(ValueError, match="4-card board"):
@@ -56,3 +80,28 @@ def test_turn_river_verify_cli(capsys: pytest.CaptureFixture[str]) -> None:
     )
     out = capsys.readouterr().out
     assert "[Turn+river] spots=1 iters=2" in out and "expl mean=" in out
+
+
+def test_turn_play_verify_cli_compares_networks_on_the_same_turns(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    net = export_turn_cfv_bin(CompactTurnCFVNet(hidden_dim=8), tmp_path / "turn.bin")
+    spots = generate_flop_pbs_dataset(tmp_path / "flop.npz", net, num_samples=6, iters=1, seed=4)
+    # Only two spots leave both players a hand on the turn, so the others must be passed over.
+    data = dict(np.load(spots))
+    data["r0"][2:] = 0.0
+    np.savez(spots, **{**data, "spr": np.full_like(data["spr"], 5.0)})
+    cmd = f"turn-play-verify --turn-net {net} {tmp_path}/copy.bin --flop-spots {spots}"
+    (tmp_path / "copy.bin").write_bytes(net.read_bytes())
+    fast = "--iters 1 --river-iters 1 --joint-iters 1 --device cpu --batch"
+    cli_main(f"{cmd} {fast} 2".split())
+    out = capsys.readouterr().out
+    assert out.count("a perfect opponent wins") == 3
+    assert "joint solve, 1 iterations: a perfect" in out
+    assert "less than the first network by 0.00 ± 0.00% pot" in out
+
+    with pytest.raises(ValueError, match="usable spots"):
+        cli_main(f"{cmd} {fast} 50".split())
+    with pytest.raises(SystemExit):
+        cli_main(f"{cmd} {fast} 1".split())
+    assert "at least 2 spots" in capsys.readouterr().err

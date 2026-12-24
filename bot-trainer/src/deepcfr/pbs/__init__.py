@@ -16,6 +16,7 @@ from .flop_features import (
     FLOP_CLUSTERS,
     FLOP_COMBOS,
     FLOP_CTX_DIM,
+    FLOP_TO_TURN_IDX,
     extract_flop_board_features,
     extract_flop_combo_features,
     flop_valid_opp_mass,
@@ -77,13 +78,18 @@ from .turn_features import (
     turn_valid_opp_mass,
 )
 from .turn_oracle import TurnEndSolution, generate_turn_pbs_dataset, solve_turn_end_pbs
-from .turn_river_solver import TurnRiverSolution, solve_turn_river
+from .turn_river_solver import (
+    TurnRiverSolution,
+    solve_turn_river,
+    turn_play_exploitability,
+)
 from .turn_solver import TurnSolveResult, solve_turn_pbs, turn_exploitability
 
 __all__ = [
     "FLOP_CLUSTERS",
     "FLOP_COMBOS",
     "FLOP_CTX_DIM",
+    "FLOP_TO_TURN_IDX",
     "PREFLOP_CLASSES",
     "PREFLOP_COMBOS",
     "PREFLOP_COMBO_CLASS",
@@ -158,5 +164,6 @@ __all__ = [
     "train_preflop_cfv_model",
     "train_turn_cfv_model",
     "turn_exploitability",
+    "turn_play_exploitability",
     "turn_valid_opp_mass",
 ]

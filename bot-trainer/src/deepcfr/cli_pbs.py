@@ -11,6 +11,7 @@ import numpy as np
 import torch
 
 from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_float, positive_int
+from deepcfr.cli_study import register_study_subcommands
 from deepcfr.pbs import (
     FLOP_COMBOS,
     RIVER_COMBOS,
@@ -482,3 +483,5 @@ def register_pbs_subcommands(
     p_cs.add_argument("--seed", type=non_negative_int, default=42)
     p_cs.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_cs.set_defaults(func=_cmd_continuous_sizing_verify)
+
+    register_study_subcommands(add_parser, default_dev)

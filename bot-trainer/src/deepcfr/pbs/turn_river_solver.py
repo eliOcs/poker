@@ -9,7 +9,13 @@ from functools import partial
 import numpy as np
 import torch
 
-from .river_solver import dcfr_river_update, eval_river_strategy, regret_match
+from .river_solver import (
+    dcfr_river_update,
+    eval_river_strategy,
+    propagate_reaches,
+    regret_match,
+    solve_river_pbs,
+)
 from .river_terminals import (
     RIVER_COMBOS,
     RiverBoardIndex,
@@ -82,6 +88,19 @@ def _deal_rivers(board4: np.ndarray, leaves: torch.Tensor, leaf_pots: torch.Tens
     return _Rivers(leaves, leaf_pots[leaves, None], index, turn_combos)
 
 
+def _split_leaves(
+    board4: np.ndarray, spr: float, turn: RiverTree
+) -> tuple[_Rivers, _Rivers, torch.Tensor]:
+    """Rivers of the all-in leaves, of the leaves with chips left, and the latter's SPRs."""
+    leaf_stakes = [turn.nodes[n].stakes for n in turn.showdown_ids]
+    pots = 2.0 * torch.cat([s for s in leaf_stakes if s is not None])
+    river_sprs = (spr + 0.5 - 0.5 * pots) / pots
+    chips_left = river_sprs > 1e-5
+    all_in = _deal_rivers(board4, (~chips_left).nonzero()[:, 0], pots)
+    played = _deal_rivers(board4, chips_left.nonzero()[:, 0], pots)
+    return all_in, played, river_sprs[chips_left].repeat_interleave(TURN_LIVE_CARDS)
+
+
 def _river_reaches(rivers: _Rivers, turn_reaches: torch.Tensor) -> torch.Tensor:
     dealt = turn_reaches[rivers.leaves, 0][:, rivers.turn_combos]
     return dealt.reshape(-1, RIVER_COMBOS).gather(1, rivers.index.sorted_to_orig)
@@ -138,14 +157,9 @@ def solve_turn_river(
         raise_fractions=raise_fractions,
         max_raises=2,
     )
-    leaf_stakes = [turn.nodes[n].stakes for n in turn.showdown_ids]
-    pots = 2.0 * torch.cat([s for s in leaf_stakes if s is not None])
-    river_sprs = (spr + 0.5 - 0.5 * pots) / pots
-    chips_left = river_sprs > 1e-5
-    all_in = _deal_rivers(board4, (~chips_left).nonzero()[:, 0], pots)
-    played = _deal_rivers(board4, chips_left.nonzero()[:, 0], pots)
+    all_in, played, river_sprs = _split_leaves(board4, spr, turn)
     river = build_river_tree(
-        river_sprs[chips_left].repeat_interleave(TURN_LIVE_CARDS),
+        river_sprs,
         bet_fractions=bet_fractions,
         raise_fractions=raise_fractions,
     )
@@ -173,3 +187,48 @@ def solve_turn_river(
     cfv0 = eval_street_strategy(turn, average_play, strategies, r0, r1, 0)
     gain = best_response_gain(turn, best_play, strategies, r0, r1)
     return TurnRiverSolution(turn, strategies, float((r0 * cfv0).sum()) / dealt_mass, float(gain))
+
+
+@torch.no_grad()
+def turn_play_exploitability(
+    board4: np.ndarray,
+    spr: float,
+    reach_p0: torch.Tensor,
+    reach_p1: torch.Tensor,
+    turn: RiverTree,
+    strategies: _Tables,
+    *,
+    river_iters: int = 192,
+) -> float:
+    """Pot fraction a perfect opponent wins from one spot's turn play followed by solved rivers.
+
+    Each river is solved for the ranges the turn play brings to it, as live search would. The
+    opponent exploits both streets, so what `river_iters` leaves unsolved counts too. A hand
+    missing from a player's range there wins extra, because the opponent does not expect it, so
+    ranges of only a few hands score badly even at equilibrium.
+    """
+    r0, r1 = ((r / r.sum()).float()[None] for r in (reach_p0, reach_p1))
+    all_in, played, river_sprs = _split_leaves(board4, spr, turn)
+    leaf_reaches = [
+        torch.stack([nodes[n] for n in turn.showdown_ids])
+        for nodes in (propagate_reaches(turn, strategies, r, p) for p, r in enumerate((r0, r1)))
+    ]
+    reaches = [_river_reaches(played, r) for r in leaf_reaches]
+    held = [r.sum(dim=1, keepdim=True) > 0 for r in reaches]
+    # A line the turn play never takes says nothing about the range, so assume any hand.
+    ranges = [torch.where(h, r, 1.0) for h, r in zip(held, reaches, strict=True)]
+    to_combos = played.index.orig_to_sorted
+    solved = solve_river_pbs(
+        board4,
+        river_sprs,
+        *(r.gather(1, to_combos) for r in ranges),
+        iters=river_iters,
+        board_index=played.index,
+    )
+
+    def exploit_rivers(reaches: _Reaches, player: int) -> torch.Tensor:
+        args = (solved.tree, played.index, solved.avg_strategies, reaches[1 - player], player)
+        return eval_river_strategy(*args, best_response=True)
+
+    best_play = partial(_leaf_values, all_in, played, exploit_rivers)
+    return float(best_response_gain(turn, best_play, strategies, r0, r1))
