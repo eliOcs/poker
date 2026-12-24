@@ -61,7 +61,8 @@ production model storage and deployment live in
     load. Version 1 values hands by strength/draw cluster. Version 2 adds a
     per-combo term for the hand's own features and the share of the opponent's
     range it blocks, so hands in one cluster can differ. Bet sizing and solving
-    always share the same leaf values.
+    always share the same leaf values. `bot-trainer` and Node check their
+    version 2 values against one fixture (`combo-cfv-parity.json`).
   - **Observed off-tree bet sizes** on every postflop street replace the nearest
     default size when close to it, and otherwise join the tree as an extra
     size. Keeping two near-identical sizes would split the bettor's range

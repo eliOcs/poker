@@ -19,7 +19,7 @@ from .turn_features import (
     NUM_CARDS,
     TURN_LIVE_CARDS,
     encode_spr_features,
-    extract_turn_board_features,
+    extract_turn_combo_features,
 )
 from .turn_oracle import (
     TurnEndSolution,
@@ -42,13 +42,15 @@ def _eval_flop_all_in_turns(
     dev: torch.device,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Evaluate all 49 turn boards at spr=0 (all-in checkdown) via CompactTurnCFVNet."""
-    feats = [extract_turn_board_features(boards4[b]) for b in range(FLOP_LIVE_CARDS)]
+    feats = [extract_turn_combo_features(boards4[b]) for b in range(FLOP_LIVE_CARDS)]
     bf = np.stack([f[0] for f in feats], axis=0)
     cl = torch.from_numpy(np.stack([f[1] for f in feats], axis=0)).to(dev, dtype=torch.long)
     spr0 = np.broadcast_to(encode_spr_features(0.0), (FLOP_LIVE_CARDS, 4))
     ctx = torch.from_numpy(np.concatenate([bf, spr0], axis=1)).to(dev, dtype=torch.float32)
     net = turn_leaf_net.to(dev).eval()
-    return eval_leaf_cfvs(net, ctx, r0_t, r1_t, cl, TURN_LIVE_CARDS)
+    cf = torch.from_numpy(np.stack([f[2] for f in feats], axis=0)).to(dev)
+    emb = net.encode_board_combos(cf, ctx[:, :8]) if net.emb_dim > 0 else None
+    return eval_leaf_cfvs(net, ctx, r0_t, r1_t, cl, emb, TURN_LIVE_CARDS)
 
 
 def solve_flop_end_pbs(

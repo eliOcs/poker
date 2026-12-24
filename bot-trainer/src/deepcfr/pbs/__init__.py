@@ -19,6 +19,7 @@ from .flop_features import (
     FLOP_COMBOS,
     FLOP_CTX_DIM,
     extract_flop_board_features,
+    extract_flop_combo_features,
     flop_valid_opp_mass,
 )
 from .flop_oracle import FlopEndSolution, generate_flop_pbs_dataset, solve_flop_end_pbs
@@ -75,6 +76,7 @@ from .turn_features import (
     TURN_CTX_DIM,
     encode_spr_features,
     extract_turn_board_features,
+    extract_turn_combo_features,
     turn_valid_opp_mass,
 )
 from .turn_oracle import TurnEndSolution, generate_turn_pbs_dataset, solve_turn_end_pbs
@@ -129,7 +131,9 @@ __all__ = [
     "export_preflop_cfv_bin",
     "export_turn_cfv_bin",
     "extract_flop_board_features",
+    "extract_flop_combo_features",
     "extract_turn_board_features",
+    "extract_turn_combo_features",
     "flop_exploitability",
     "flop_valid_opp_mass",
     "generate_flop_pbs_dataset",

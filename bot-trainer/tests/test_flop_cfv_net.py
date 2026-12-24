@@ -103,7 +103,14 @@ def test_train_flop_cfv_validation_and_cli(
         tmp_path / "det_flop.npz", const_bin, num_samples=n_det, iters=2, all_in_frac=0.5, seed=7
     )
     res_init = train_flop_cfv_models(
-        det_ds, tmp_path / "t1", epochs=1, batch_size=6, lr=5e-3, compact_hidden=16, full_hidden=32
+        det_ds,
+        tmp_path / "t1",
+        epochs=1,
+        batch_size=6,
+        lr=5e-3,
+        compact_hidden=16,
+        full_hidden=32,
+        emb_dim=16,
     )
     res_fit = train_flop_cfv_models(
         det_ds,
@@ -113,6 +120,7 @@ def test_train_flop_cfv_validation_and_cli(
         lr=5e-3,
         compact_hidden=16,
         full_hidden=32,
+        emb_dim=16,
     )
     assert res_fit.compact_val_mae_pot < res_init.compact_val_mae_pot * 0.5
     assert res_fit.full_val_mae_pot < res_init.full_val_mae_pot * 0.5
@@ -124,6 +132,7 @@ def test_train_flop_cfv_validation_and_cli(
     )
     cli_main(cmd.split())
     assert "Trained Flop CFV nets" in capsys.readouterr().out
-    assert load_flop_cfv_bin(out_dir / "flop-cfv-net.bin").hidden_dim == 16
+    default_net = load_flop_cfv_bin(out_dir / "flop-cfv-net.bin")
+    assert (default_net.hidden_dim, default_net.emb_dim) == (16, 0)
     ckpt = torch.load(out_dir / "full-flop-cfv.pt", map_location="cpu", weights_only=True)
     assert ckpt["hidden_dim"] == 32

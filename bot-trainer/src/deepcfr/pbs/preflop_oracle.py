@@ -14,7 +14,7 @@ from .flop_cfv_net import load_flop_cfv_bin
 from .flop_features import (
     FLOP_COMBOS,
     FLOP_LIVE_CARDS,
-    extract_flop_board_features,
+    extract_flop_combo_features,
     flop_valid_opp_mass,
 )
 from .flop_solver import solve_flop_pbs
@@ -115,14 +115,16 @@ def _eval_preflop_all_in_flops(
     dev: torch.device,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     k_flops = boards3.shape[0]
-    feats = [extract_flop_board_features(boards3[k]) for k in range(k_flops)]
+    feats = [extract_flop_combo_features(boards3[k]) for k in range(k_flops)]
     bf = np.stack([f[0] for f in feats], axis=0)
     cl = torch.from_numpy(np.stack([f[1] for f in feats], axis=0)).to(dev, dtype=torch.long)
     ctx = torch.from_numpy(
         np.concatenate([bf, np.broadcast_to(encode_spr_features(0.0), (k_flops, 4))], axis=1)
     ).to(dev, dtype=torch.float32)
     net = flop_leaf_net.to(dev).eval()
-    return eval_leaf_cfvs(net, ctx, r0_f, r1_f, cl, FLOP_LIVE_CARDS)
+    cf = torch.from_numpy(np.stack([f[2] for f in feats], axis=0)).to(dev)
+    emb = net.encode_board_combos(cf, ctx[:, :8]) if net.emb_dim > 0 else None
+    return eval_leaf_cfvs(net, ctx, r0_f, r1_f, cl, emb, FLOP_LIVE_CARDS)
 
 
 def _ratio_class_ev(

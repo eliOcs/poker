@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import json
+import struct
 from pathlib import Path
 
 import numpy as np
@@ -9,6 +11,7 @@ import pytest
 import torch
 
 from deepcfr.cli import main as cli_main
+from deepcfr.games.cards import parse_card
 from deepcfr.pbs import (
     TURN_CLUSTERS,
     TURN_COMBOS,
@@ -16,12 +19,21 @@ from deepcfr.pbs import (
     CompactTurnCFVNet,
     FullTurnCFVNet,
     encode_spr_features,
+    export_flop_cfv_bin,
     export_turn_cfv_bin,
+    extract_flop_combo_features,
+    extract_turn_combo_features,
     generate_turn_pbs_dataset,
+    load_flop_cfv_bin,
     load_turn_cfv_bin,
     train_turn_cfv_models,
     turn_valid_opp_mass,
 )
+from deepcfr.pbs.turn_cfv_net import blocked_mass
+from deepcfr.pbs.turn_features import COMBO_STATIC_FEAT_DIM, street_pair_tables
+from deepcfr.pbs.turn_solver import eval_leaf_cfvs
+
+_NODE_TESTS = Path(__file__).resolve().parents[2] / "test" / "backend" / "deepcfr"
 
 
 def test_turn_cfv_nets_zero_sum_and_bin_roundtrip(tmp_path: Path) -> None:
@@ -62,6 +74,95 @@ def test_turn_cfv_nets_zero_sum_and_bin_roundtrip(tmp_path: Path) -> None:
     ):
         with pytest.raises(ValueError, match=msg):
             fn()
+
+
+def test_blocker_head_matches_brute_force_per_strength_tier() -> None:
+    torch.manual_seed(3)
+    net = CompactTurnCFVNet(hidden_dim=8, emb_dim=4).eval()
+    _, ti, tj = street_pair_tables(48, torch.device("cpu"))
+    r = torch.softmax(torch.randn(1, TURN_COMBOS), dim=1)
+    cl = torch.randint(0, TURN_CLUSTERS, (1, TURN_COMBOS))
+    no_emb, no_w = torch.zeros(1, TURN_COMBOS, 4), torch.zeros(1, TURN_COMBOS)
+    inputs = (torch.zeros(1, TURN_CTX_DIM), *torch.zeros(2, 1, TURN_CLUSTERS), cl, no_emb, r, r)
+    # Column order is the Node.js inference contract: whole range, then strongest tier first.
+    lo_hi = ((0, 64), (48, 64), (32, 48), (16, 32), (0, 16))
+    for k, (lo, hi) in enumerate(lo_hi):
+        with torch.no_grad():
+            for p in net.parameters():
+                p.zero_()
+            net.head_w.bias[4 + k] = 1.0
+            share = net.eval_combos(*inputs, no_w, no_w)[0][0]
+        for h in (0, 500, TURN_COMBOS - 1):
+            blocks = (ti == ti[h]) | (tj == ti[h]) | (ti == tj[h]) | (tj == tj[h])
+            exp = float(r[0, blocks & (cl[0] >= lo) & (cl[0] < hi)].sum())
+            assert float(share[h]) == pytest.approx(exp, abs=1e-6)
+
+
+def test_per_combo_net_roundtrip_zero_sum_and_same_cluster_split(tmp_path: Path) -> None:
+    torch.manual_seed(5)
+    net = CompactTurnCFVNet(hidden_dim=16, emb_dim=8, enc_hidden=12)
+    ctx, cf = torch.randn(2, TURN_CTX_DIM), torch.randn(2, TURN_COMBOS, COMBO_STATIC_FEAT_DIM)
+    cl = torch.zeros((2, TURN_COMBOS), dtype=torch.long)
+    r = torch.zeros(2, TURN_COMBOS)
+    r[:, -1] = 1.0  # the opponent holds one combo, which only the combos sharing a card block
+    cf[:, -2] = cf[:, 0]  # combos 0 and -2 differ only in blockers, 0 and 2 only in features
+    w0, w1 = torch.softmax(torch.randn(2, 2, TURN_COMBOS), dim=2)
+    m = torch.eye(TURN_CLUSTERS)[:1].expand(2, -1)
+
+    @torch.no_grad()
+    def evaluate(n: CompactTurnCFVNet) -> torch.Tensor:
+        emb = n.encode_board_combos(cf, ctx[:, :8])
+        return torch.stack(n.eval_combos(ctx, m, m, cl, emb, r, r, w0, w1))
+
+    v = evaluate(net)
+    assert float(((w0 * v[0]).sum(dim=1) + (w1 * v[1]).sum(dim=1)).abs().max()) < 1e-5
+    assert float((v[:, :, [2, -2]] - v[:, :, :1]).abs().min()) > 1e-4
+
+    with pytest.raises(ValueError, match="combo embeddings"):
+        net(ctx, m, m)
+
+    for export, load, magic in (
+        (export_turn_cfv_bin, load_turn_cfv_bin, b"TCFV02"),
+        (export_flop_cfv_bin, load_flop_cfv_bin, b"FCFV02"),
+    ):
+        path = export(net, tmp_path / "v2.bin")
+        raw = path.read_bytes()
+        assert raw[:20] == magic + bytes(2) + struct.pack("<III", 16, 8, 12)
+        assert raw[-32:] == net.c_enc2.bias.detach().numpy().astype("<f4").tobytes()
+        assert torch.equal(evaluate(load(path)), v)
+        no_emb = raw[:12] + bytes(4) + raw[16:]
+        for bad, msg in ((raw[:16], "header"), (no_emb, "header"), (raw[:-4], "Expected")):
+            path.write_bytes(bad)
+            with pytest.raises(ValueError, match=msg):
+                load(path)
+
+
+def test_per_combo_values_match_the_fixture_shared_with_node(tmp_path: Path) -> None:
+    parity = json.loads((_NODE_TESTS / "combo-cfv-parity.json").read_text())
+    path = tmp_path / "net.bin"
+    export_turn_cfv_bin(CompactTurnCFVNet(8, emb_dim=4, enc_hidden=6), path)
+    n_floats = (path.stat().st_size - 20) // 4
+    weights = ((np.arange(n_floats) * 7919 % 2003) / 2003 - 0.5) / 2
+    spr = torch.from_numpy(encode_spr_features(np.array([2.0])))
+    for street, magic, load, extract, live, cards in (
+        ("turn", b"TCFV02", load_turn_cfv_bin, extract_turn_combo_features, 48, "Ah 8h 3h 2c"),
+        ("flop", b"FCFV02", load_flop_cfv_bin, extract_flop_combo_features, 49, "7h 7d 5h"),
+    ):
+        dims = struct.pack("<III", 8, 4, 6)
+        path.write_bytes(magic + bytes(2) + dims + weights.astype("<f4").tobytes())
+        net, board = load(path), np.array([parse_card(c) for c in cards.split()])
+        bf, cl, cf = (torch.from_numpy(x)[None] for x in extract(board))
+        i = torch.arange(cl.shape[1])[None]
+        r0, r1, none = i * 37 % 101 / 101, i * 53 % 97 / 97, torch.zeros(i.shape)
+        emb, ctx = net.encode_board_combos(cf, bf), torch.cat([bf, spr], dim=1)
+        got = []
+        for a, b, p in ((r0, r1, 0), (r0, r1, 1), (none, r1, 0), (r0, none, 1)):
+            # Node pays half the pot plus the zero-sum value of a leaf pot of 2.
+            opp, pairs = (b, a)[p], street_pair_tables(live, torch.device("cpu"))
+            fold = 0.5 * (opp.sum() - blocked_mass(opp, *pairs))
+            cfv = eval_leaf_cfvs(net, ctx, a, b, cl, emb, live)[p]
+            got.append((fold + 2 * cfv)[0, parity["combos"]].tolist())
+        assert np.allclose(got, parity[street], atol=1e-3)
 
 
 def test_train_turn_cfv_cli_convergence_and_artifacts(

@@ -8,12 +8,12 @@ import numpy as np
 import torch
 import torch.nn.functional as F
 
-from .flop_features import FLOP_LIVE_CARDS, extract_flop_board_features, flop_valid_opp_mass
+from .flop_features import FLOP_LIVE_CARDS, extract_flop_combo_features, flop_valid_opp_mass
 from .river_tree import NEAR_ALL_IN_FRAC
 from .turn_cfv_net import CompactTurnCFVNet
 from .turn_features import (
     TURN_LIVE_CARDS,
-    extract_turn_board_features,
+    extract_turn_combo_features,
     turn_valid_opp_mass,
 )
 from .turn_solver import TurnSolveResult, eval_leaf_cfvs, solve_street_pbs
@@ -57,6 +57,7 @@ def eval_continuous_bet_objective(
     leaf_net: CompactTurnCFVNet,
     *,
     live_cards: int,
+    combo_emb: torch.Tensor | None = None,
     actor: int = 0,
     base_cfv_act: torch.Tensor | None = None,
     temp: float = 0.05,
@@ -85,9 +86,11 @@ def eval_continuous_bet_objective(
     r_act_k = r_act[None].expand(k, -1)
     p_call = (1.0 / (1.0 + bet_fracs))[:, None].expand(k, r_opp.shape[0])
 
+    emb_k = None if combo_emb is None else combo_emb[None].expand(k, -1, -1)
+
     def leaf_cfvs(r_call: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         ranges = (r_act_k, r_call) if actor == 0 else (r_call, r_act_k)
-        return eval_leaf_cfvs(leaf_net, ctx, *ranges, cl_k, live_cards)
+        return eval_leaf_cfvs(leaf_net, ctx, *ranges, cl_k, emb_k, live_cards)
 
     for _ in range(br_steps):
         ev_call_opp = next_pot[:, None] * leaf_cfvs(r_opp[None] * p_call)[1 - actor]
@@ -109,6 +112,7 @@ def optimize_continuous_bet_size(
     leaf_net: CompactTurnCFVNet,
     *,
     live_cards: int,
+    combo_emb: torch.Tensor | None = None,
     actor: int = 0,
     base_cfv_act: torch.Tensor | None = None,
     min_frac: float = 0.15,
@@ -157,6 +161,7 @@ def optimize_continuous_bet_size(
                 r1_n,
                 net,
                 live_cards=live_cards,
+                combo_emb=combo_emb,
                 actor=actor,
                 base_cfv_act=base_t,
             )
@@ -174,6 +179,7 @@ def optimize_continuous_bet_size(
                 r1_n,
                 net,
                 live_cards=live_cards,
+                combo_emb=combo_emb,
                 actor=actor,
                 base_cfv_act=base_t,
             )
@@ -206,10 +212,10 @@ def solve_with_continuous_sizing(
     """Solve a Flop (3-card) or Turn (4-card) PBS and inject autograd-optimized bet size b*."""
     arr = np.asarray(board, dtype=np.int32).reshape(-1)
     if arr.shape[0] == 3:
-        bf_np, cl_np = extract_flop_board_features(arr)
+        bf_np, cl_np, cf_np = extract_flop_combo_features(arr)
         live_cards = FLOP_LIVE_CARDS
     elif arr.shape[0] == 4:
-        bf_np, cl_np = extract_turn_board_features(arr)
+        bf_np, cl_np, cf_np = extract_turn_combo_features(arr)
         live_cards = TURN_LIVE_CARDS
     else:
         raise ValueError(f"Expected 3-card flop or 4-card turn board, got shape {arr.shape}")
@@ -217,6 +223,7 @@ def solve_with_continuous_sizing(
     dev = device if device is not None else reach_p0.device
     bf_t = torch.from_numpy(bf_np)[None].to(dev, dtype=torch.float32)
     cl_t = torch.from_numpy(cl_np)[None].to(dev, dtype=torch.long)
+    cf_t = torch.from_numpy(cf_np)[None]
     spr_t = torch.tensor([float(spr)], dtype=torch.float32, device=dev)
     r0_t = reach_p0.to(dev, dtype=torch.float32)
     r1_t = reach_p1.to(dev, dtype=torch.float32)
@@ -230,12 +237,17 @@ def solve_with_continuous_sizing(
         r1_n[None],
         leaf_net,
         live_cards=live_cards,
+        combo_feats=cf_t,
         iters=iters,
         bet_fractions=base_bet_fractions,
         raise_fractions=raise_fractions,
         max_raises=max_raises,
         device=dev,
     )
+    combo_emb = None
+    if leaf_net.emb_dim > 0:
+        with torch.no_grad():
+            combo_emb = leaf_net.encode_board_combos(base_res.combo_feats, bf_t)[0]
     opt_res = optimize_continuous_bet_size(
         bf_t[0],
         cl_t[0],
@@ -244,6 +256,7 @@ def solve_with_continuous_sizing(
         r1_n,
         leaf_net,
         live_cards=live_cards,
+        combo_emb=combo_emb,
         actor=0,
         base_cfv_act=base_res.cfv_p0[0],
         steps=opt_steps,
@@ -257,6 +270,7 @@ def solve_with_continuous_sizing(
         r1_n[None],
         leaf_net,
         live_cards=live_cards,
+        combo_feats=cf_t,
         iters=iters,
         bet_fractions=expanded_fracs,
         raise_fractions=raise_fractions,

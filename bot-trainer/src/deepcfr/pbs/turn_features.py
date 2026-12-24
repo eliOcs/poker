@@ -16,6 +16,8 @@ TURN_STRENGTH_BINS = 16
 TURN_DRAW_CLASSES = 4
 TURN_CLUSTERS = TURN_STRENGTH_BINS * TURN_DRAW_CLASSES  # 64
 TURN_CTX_DIM = 12  # 8 board texture + 4 SPR features
+COMBO_STATIC_FEAT_DIM = 14
+COMBO_DYN_BLOCKER_DIM = 5
 
 _TURN_I, _TURN_J = np.triu_indices(TURN_LIVE_CARDS, k=1)
 _TURN_PAIR_LUT = np.full((TURN_LIVE_CARDS, TURN_LIVE_CARDS), -1, dtype=np.int64)
@@ -48,15 +50,15 @@ def encode_spr_features(spr: float | np.ndarray) -> np.ndarray:
     ).astype(np.float32)
 
 
-def bucket_street_combos(
+def extract_street_combo_features(
     board: np.ndarray,
     live: np.ndarray,
     pair_i: np.ndarray,
     pair_j: np.ndarray,
     suit_cnt: np.ndarray,
     b_rmask: int,
-) -> np.ndarray:
-    """Compute 64-cluster IDs (16 exact HS percentile bins x 4 draw classes) for flop/turn."""
+) -> tuple[np.ndarray, np.ndarray]:
+    """Compute 64-cluster IDs [N] and static per-combo features [N, 14] for flop/turn."""
     live_n = int(live.shape[0])
     n_combos = int(pair_i.shape[0])
     c0, c1 = live[pair_i], live[pair_j]
@@ -101,7 +103,36 @@ def bucket_street_combos(
     draw_cls[has_fd & (~has_sd) & (~nut_fd)] = 2
     draw_cls[has_fd & (has_sd | nut_fd)] = 3
     hs_bin = np.clip((hs * TURN_STRENGTH_BINS).astype(np.int64), 0, TURN_STRENGTH_BINS - 1)
-    return hs_bin * TURN_DRAW_CLASSES + draw_cls
+    clusters = hs_bin * TURN_DRAW_CLASSES + draw_cls
+
+    category = scores >> 20
+    b_max = int((board >> 2).max())
+    dom_suit = int(np.argmax(suit_cnt))
+    dom_r = np.maximum(
+        np.where(s0 == dom_suit, (r0 + 1) / 13.0, 0.0),
+        np.where(s1 == dom_suit, (r1 + 1) / 13.0, 0.0),
+    ) * float(suit_cnt[dom_suit] >= 2)
+    # Column order is the Node.js inference contract.
+    combo_feats = np.stack(
+        [
+            hs,
+            (hs * 16.0 - np.floor(np.minimum(hs * 16.0, 15.0))) - 0.5,
+            hs * hs,
+            category / 8.0,
+            r0 == r1,
+            same_s,
+            np.maximum(r0, r1) / 12.0,
+            np.minimum(r0, r1) / 12.0,
+            has_fd,
+            nut_fd,
+            np.where(category < 4, np.minimum(sd_hits, 2) / 2.0, 0.0),
+            dom_r,
+            ((r0 > b_max).astype(np.int32) + (r1 > b_max)) * 0.5,
+            (r0 == b_max) | (r1 == b_max),
+        ],
+        axis=1,
+    ).astype(np.float32)
+    return clusters, combo_feats
 
 
 def count_board_straight_connect(b_rmask: int) -> int:
@@ -111,6 +142,11 @@ def count_board_straight_connect(b_rmask: int) -> int:
 
 def extract_turn_board_features(board4: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute 8 board texture features and 64-cluster IDs for all 1,128 turn combos."""
+    return extract_turn_combo_features(board4)[:2]
+
+
+def extract_turn_combo_features(board4: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute board texture [8], cluster IDs [1128] and static combo features [1128, 14]."""
     b4 = np.asarray(board4, dtype=np.int32).reshape(-1)
     if b4.shape[0] != 4 or int(b4.min()) < 0 or int(b4.max()) >= NUM_CARDS:
         raise ValueError(f"Expected 4 valid card IDs in 0..51, got {b4.tolist()}")
@@ -137,8 +173,10 @@ def extract_turn_board_features(board4: np.ndarray) -> tuple[np.ndarray, np.ndar
         ],
         dtype=np.float32,
     )
-    clusters = bucket_street_combos(b4, live, _TURN_I, _TURN_J, suit_cnt, b_rmask)
-    return board_feats, clusters
+    clusters, combo_feats = extract_street_combo_features(
+        b4, live, _TURN_I, _TURN_J, suit_cnt, b_rmask
+    )
+    return board_feats, clusters, combo_feats
 
 
 @lru_cache(maxsize=8)

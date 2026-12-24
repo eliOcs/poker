@@ -11,11 +11,24 @@ import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from .flop_features import FLOP_CLUSTERS, FLOP_COMBOS, FLOP_CTX_DIM, flop_valid_opp_mass
-from .turn_cfv_net import CompactTurnCFVNet, export_cfv_bin, load_cfv_bin
+from .flop_features import (
+    FLOP_CLUSTERS,
+    FLOP_COMBOS,
+    FLOP_CTX_DIM,
+    extract_flop_combo_features,
+    flop_valid_opp_mass,
+)
+from .turn_cfv_net import (
+    ComboTrainNet,
+    CompactTurnCFVNet,
+    combo_train_inputs,
+    export_cfv_bin,
+    load_cfv_bin,
+)
 from .turn_features import encode_spr_features
 
 FLOP_CFV_MAGIC = b"FCFV01\x00\x00"
+FLOP_CFV_V2_MAGIC = b"FCFV02\x00\x00"
 
 
 def _zero_sum_shift(
@@ -76,13 +89,13 @@ class FullFlopCFVNet(nn.Module):
 
 
 def export_flop_cfv_bin(model: CompactTurnCFVNet, out_path: Path) -> Path:
-    """Export a compact Flop CFV net (`FCFV01`)."""
-    return export_cfv_bin(model, out_path, FLOP_CFV_MAGIC)
+    """Export a Flop CFV net as `FCFV01` (cluster-only) or `FCFV02` (per-combo)."""
+    return export_cfv_bin(model, out_path, FLOP_CFV_MAGIC, FLOP_CFV_V2_MAGIC)
 
 
 def load_flop_cfv_bin(path: Path) -> CompactTurnCFVNet:
-    """Load a compact Flop CFV net (`FCFV01`)."""
-    return load_cfv_bin(path, FLOP_CFV_MAGIC)
+    """Load a `FCFV01` or `FCFV02` Flop CFV net."""
+    return load_cfv_bin(path, FLOP_CFV_MAGIC, FLOP_CFV_V2_MAGIC)
 
 
 @dataclass(frozen=True, slots=True)
@@ -112,13 +125,14 @@ def _validate_flop_values(data: np.lib.npyio.NpzFile) -> None:
 
 def _validate_flop_dataset(data: np.lib.npyio.NpzFile) -> int:
     req = ("board_feats", "spr", "clusters", "r0", "r1", "cfv0", "cfv1", "m0", "m1", "v0", "v1")
-    missing = [k for k in req if k not in data]
+    missing = [k for k in ("boards", *req) if k not in data]
     if missing:
         raise ValueError(f"Flop dataset missing required keys: {missing}")
     n = int(data["spr"].shape[0])
     if n < 4 or data["spr"].ndim != 1:
         raise ValueError(f"Need at least 4 1D Flop PBS samples, got {data['spr'].shape}")
     expected = {
+        "boards": (n, 3),
         "board_feats": (n, 8),
         "clusters": (n, FLOP_COMBOS),
         "r0": (n, FLOP_COMBOS),
@@ -180,12 +194,13 @@ def train_flop_cfv_models(
     batch_size: int = 128,
     lr: float = 2e-3,
     compact_hidden: int = 96,
+    emb_dim: int = 0,
     full_hidden: int = 256,
     val_frac: float = 0.1,
     seed: int = 42,
     device: torch.device | None = None,
 ) -> FlopCFVTrainResult:
-    """Train both Compact (Node `FCFV01` `.bin`) and Full (GPU `.pt`) Flop-End CFV networks."""
+    """Train both Compact (Node `.bin`) and Full (GPU `.pt`) Flop-End CFV networks."""
     if epochs < 1 or not (0.0 < val_frac < 0.5):
         raise ValueError(f"Invalid epochs={epochs} or val_frac={val_frac}")
     dev = device if device is not None else torch.device("cpu")
@@ -218,15 +233,20 @@ def train_flop_cfv_models(
     va, tr = torch.as_tensor(perm[:n_val], device=dev), torch.as_tensor(perm[n_val:], device=dev)
 
     torch.manual_seed(seed)
-    compact = CompactTurnCFVNet(hidden_dim=compact_hidden).to(dev)
+    compact = CompactTurnCFVNet(hidden_dim=compact_hidden, emb_dim=emb_dim).to(dev)
+    model, inputs, targets, bonus = compact, (ctx, m0, m1, cw0, cw1), (v0, v1), 0.02
+    if emb_dim > 0:
+        feats = np.stack([extract_flop_combo_features(b)[2] for b in data["boards"]])
+        inputs = combo_train_inputs((ctx, m0, m1, cl), (r0, r1), (r0 * vo1, r1 * vo0), feats)
+        model, targets, bonus = ComboTrainNet(compact), (ev0, ev1), 0.05 / FLOP_COMBOS
     _fit_flop_net(
-        compact,
-        (ctx[tr], m0[tr], m1[tr], cw0[tr], cw1[tr]),
-        (v0[tr], v1[tr]),
+        model,
+        tuple(t[tr] for t in inputs),
+        (targets[0][tr], targets[1][tr]),
         epochs=epochs,
         batch_size=batch_size,
         lr=lr,
-        bonus=0.02,
+        bonus=bonus,
         seed=seed,
     )
     full = FullFlopCFVNet(hidden_dim=full_hidden).to(dev)
@@ -242,8 +262,10 @@ def train_flop_cfv_models(
     )
 
     with torch.no_grad():
-        cp0, cp1 = compact(ctx[va], m0[va], m1[va], cw0[va], cw1[va])
-        c0, c1 = cp0.gather(1, cl[va]) * vo1[va], cp1.gather(1, cl[va]) * vo0[va]
+        cp0, cp1 = model(*(t[va] for t in inputs))
+        if emb_dim == 0:
+            cp0, cp1 = cp0.gather(1, cl[va]), cp1.gather(1, cl[va])
+        c0, c1 = cp0 * vo1[va], cp1 * vo0[va]
         compact_mae = float(
             0.5
             * (

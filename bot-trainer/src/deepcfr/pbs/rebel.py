@@ -31,6 +31,7 @@ class ReBeLConfig:
     compact_hidden: int = 96
     preflop_hidden: int = 128
     seed: int = 42
+    emb_dim: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -129,6 +130,7 @@ def _retrain_postflop(
         rdir / f"{street}_net",
         epochs=cfg.train_epochs,
         compact_hidden=h,
+        emb_dim=cfg.emb_dim,
         full_hidden=h,
         seed=seed,
         device=dev,

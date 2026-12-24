@@ -14,7 +14,7 @@ from .turn_features import (
     TURN_CLUSTERS,
     TURN_COMBOS,
     TURN_LIVE_CARDS,
-    extract_turn_board_features,
+    extract_turn_combo_features,
     street_pair_tables,
 )
 
@@ -25,6 +25,7 @@ class _StreetTables:
     ti: torch.Tensor
     tj: torch.Tensor
     cl_sd: torch.Tensor
+    emb_sd: torch.Tensor | None
     sd_ctx: torch.Tensor
     river_pot: torch.Tensor
     fold_st: torch.Tensor
@@ -44,6 +45,7 @@ class TurnSolveResult:
     tree: RiverTree
     board_feats: torch.Tensor  # [B, 8]
     clusters: torch.Tensor  # [B, 1128]
+    combo_feats: torch.Tensor  # [B, 1128, 14]
 
 
 def _legal(node: RiverNode) -> torch.Tensor:
@@ -75,12 +77,15 @@ def _encode_spr_torch(spr: torch.Tensor) -> torch.Tensor:
     )
 
 
+@torch.no_grad()
 def _build_street_tables(
     tree: RiverTree,
     spr: torch.Tensor,
     board_feats: torch.Tensor,
     clusters: torch.Tensor,
     live_cards: int,
+    leaf_net: CompactTurnCFVNet,
+    combo_feats: torch.Tensor,
 ) -> _StreetTables:
     dev = spr.device
     t_sd, bsz, n_combos = len(tree.showdown_ids), tree.batch_size, int(clusters.shape[1])
@@ -91,12 +96,16 @@ def _build_street_tables(
     sd_ctx = torch.cat([bf_exp, _encode_spr_torch(leaf_spr)], dim=-1).reshape(t_sd * bsz, 12)
     cl_sd = clusters[None].expand(t_sd, -1, -1).reshape(t_sd * bsz, n_combos)
     fold_st = torch.stack([_stakes(tree.nodes[nid]) for nid in tree.fold_ids], dim=0)
+    emb_sd = None
+    if leaf_net.emb_dim > 0:
+        emb_sd = leaf_net.encode_board_combos(combo_feats, board_feats).repeat(t_sd, 1, 1)
     cc, ti, tj = street_pair_tables(live_cards, dev)
     return _StreetTables(
         cc=cc,
         ti=ti,
         tj=tj,
         cl_sd=cl_sd,
+        emb_sd=emb_sd,
         sd_ctx=sd_ctx,
         river_pot=river_pot.reshape(t_sd * bsz),
         fold_st=fold_st,
@@ -135,7 +144,9 @@ def _eval_turn_terminals(
     r1_sd = torch.stack([r1_nodes[nid] for nid in tree.showdown_ids], dim=0).reshape(
         t_sd * bsz, n_combos
     )
-    cfvs = eval_leaf_cfvs(leaf_net, tables.sd_ctx, r0_sd, r1_sd, tables.cl_sd, tables.live_cards)
+    cfvs = eval_leaf_cfvs(
+        leaf_net, tables.sd_ctx, r0_sd, r1_sd, tables.cl_sd, tables.emb_sd, tables.live_cards
+    )
     sd_vals = (tables.river_pot[:, None] * cfvs[player]).view(t_sd, bsz, n_combos)
     for i, nid in enumerate(tree.showdown_ids):
         vals[nid] = sd_vals[i]
@@ -148,6 +159,7 @@ def eval_leaf_cfvs(
     r0: torch.Tensor,
     r1: torch.Tensor,
     clusters: torch.Tensor,
+    combo_emb: torch.Tensor | None,
     live_cards: int,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Both players' combo CFVs [B, N] in leaf pots, for unnormalized reaches at each leaf."""
@@ -166,8 +178,11 @@ def eval_leaf_cfvs(
         return x.new_zeros((x.shape[0], TURN_CLUSTERS)).scatter_add_(1, clusters, x)
 
     m0, m1 = by_cluster(r0_n), by_cluster(r1_n)
-    c0, c1 = leaf_net(ctx, m0, m1, by_cluster(w0), by_cluster(w1))
-    return c0.gather(1, clusters) * vo1, c1.gather(1, clusters) * vo0
+    if combo_emb is None:
+        c0, c1 = leaf_net(ctx, m0, m1, by_cluster(w0), by_cluster(w1))
+        return c0.gather(1, clusters) * vo1, c1.gather(1, clusters) * vo0
+    v0, v1 = leaf_net.eval_combos(ctx, m0, m1, clusters, combo_emb, r0_n, r1_n, w0, w1)
+    return v0 * vo1, v1 * vo0
 
 
 def _eval_turn_strategy_cfv(
@@ -241,18 +256,20 @@ def solve_street_pbs(
     leaf_net: CompactTurnCFVNet,
     *,
     live_cards: int,
+    combo_feats: torch.Tensor,
     iters: int = 64,
     bet_fractions: tuple[float, ...] = (0.5, 1.0),
     raise_fractions: tuple[float, ...] = (1.0,),
     max_raises: int = 2,
     device: torch.device | None = None,
 ) -> TurnSolveResult:
-    """Solve a batch of HU postflop street PBSs backed by a 64-cluster zero-sum CFV net."""
+    """Solve a batch of HU postflop street PBSs backed by a zero-sum CFV net."""
     dev = device if device is not None else spr.device
     bsz, n_combos = int(clusters.shape[0]), int(clusters.shape[1])
     net = leaf_net.to(dev).eval()
     bf_t = board_feats.to(dev, dtype=torch.float32)
     cl_t = clusters.to(dev, dtype=torch.long)
+    cf_t = combo_feats.to(dev, dtype=torch.float32)
     spr_d = spr.to(dev, dtype=torch.float32)
     tree = build_river_tree(
         spr_d,
@@ -260,7 +277,7 @@ def solve_street_pbs(
         raise_fractions=raise_fractions,
         max_raises=max_raises,
     )
-    tables = _build_street_tables(tree, spr_d, bf_t, cl_t, live_cards)
+    tables = _build_street_tables(tree, spr_d, bf_t, cl_t, live_cards, net, cf_t)
 
     r0_raw = reach_p0.to(dev, dtype=torch.float32)
     r1_raw = reach_p1.to(dev, dtype=torch.float32)
@@ -287,7 +304,9 @@ def solve_street_pbs(
     cfv0 = _eval_turn_strategy_cfv(tree, tables, net, avg_strats, r0_s, r1_s, 0) * s1
     cfv1 = _eval_turn_strategy_cfv(tree, tables, net, avg_strats, r0_s, r1_s, 1) * s0
     valid_mass = (r0_raw * _valid_opp_mass(r1_raw, tables.cc, tables.ti, tables.tj)).sum(dim=1)
-    return TurnSolveResult(cfv0, cfv1, avg_strats[0], avg_strats, valid_mass, tree, bf_t, cl_t)
+    return TurnSolveResult(
+        cfv0, cfv1, avg_strats[0], avg_strats, valid_mass, tree, bf_t, cl_t, cf_t
+    )
 
 
 def street_exploitability(
@@ -303,9 +322,8 @@ def street_exploitability(
     dev = result.tree.device
     net = leaf_net.to(dev).eval()
     spr_d = spr.to(dev, dtype=torch.float32)
-    tables = _build_street_tables(
-        result.tree, spr_d, result.board_feats, result.clusters, live_cards
-    )
+    leaf = (live_cards, net, result.combo_feats)
+    tables = _build_street_tables(result.tree, spr_d, result.board_feats, result.clusters, *leaf)
     r0_raw = reach_p0.to(dev, dtype=torch.float32)
     r1_raw = reach_p1.to(dev, dtype=torch.float32)
     r0_s = r0_raw / r0_raw.sum(dim=1, keepdim=True).clamp_min(1e-30)
@@ -353,9 +371,10 @@ def solve_turn_pbs(
     if reach_p0.shape != (bsz, TURN_COMBOS) or reach_p1.shape != (bsz, TURN_COMBOS):
         raise ValueError(f"Expected reach tensors of shape ({bsz}, {TURN_COMBOS})")
 
-    feats_list = [extract_turn_board_features(arr[b]) for b in range(bsz)]
+    feats_list = [extract_turn_combo_features(arr[b]) for b in range(bsz)]
     bf_t = torch.from_numpy(np.stack([f[0] for f in feats_list], axis=0))
     cl_t = torch.from_numpy(np.stack([f[1] for f in feats_list], axis=0))
+    cf_t = torch.from_numpy(np.stack([f[2] for f in feats_list], axis=0))
     return solve_street_pbs(
         bf_t,
         cl_t,
@@ -364,6 +383,7 @@ def solve_turn_pbs(
         reach_p1,
         leaf_net,
         live_cards=TURN_LIVE_CARDS,
+        combo_feats=cf_t,
         iters=iters,
         bet_fractions=bet_fractions,
         raise_fractions=raise_fractions,

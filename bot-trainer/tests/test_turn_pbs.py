@@ -16,10 +16,12 @@ from deepcfr.pbs import (
     TURN_CTX_DIM,
     encode_spr_features,
     extract_turn_board_features,
+    extract_turn_combo_features,
     generate_turn_pbs_dataset,
     solve_turn_end_pbs,
     turn_valid_opp_mass,
 )
+from deepcfr.pbs.turn_features import extract_street_combo_features
 
 
 def _turn_idx(board4: np.ndarray, c_a: str, c_b: str) -> int:
@@ -46,6 +48,20 @@ def test_turn_features_clusters_and_valid_opp_mass() -> None:
     pf, pcl = extract_turn_board_features(paired_tt)
     assert float(pf[1]) == 1.0 and float(pf[3]) == 1.0 and float(pf[7]) == 0.0
     assert int(pcl[_turn_idx(paired_tt, "Ah", "2h")] % 4) == 3
+
+    # Columns: hs, hs_local, hs^2, category, pair, suited, hi, lo, fd, nut fd, sd outs, dom_r, over, top.
+    royal = extract_turn_combo_features(board)[2][_turn_idx(board, "Jh", "Th")]
+    exp = [1, 0.5, 1, 1, 0, 1, 9 / 12, 8 / 12, 0, 0, 0, 10 / 13, 0, 0]
+    assert royal.tolist() == pytest.approx(exp, abs=1e-6)
+    cf = extract_turn_combo_features(paired_tt)[2]
+    assert cf[_turn_idx(paired_tt, "Ah", "2h"), 8:].tolist() == [1, 1, 0, 0, 0.5, 0]
+    # Two suits tie at two board cards: the lower suit index (diamonds) is the dominant one.
+    assert float(cf[_turn_idx(paired_tt, "Ad", "2h"), 11]) == 1.0
+    assert cf[_turn_idx(paired_tt, "8c", "6s"), 10:].tolist() == [1, 0, 0.5, 0]
+    live, suits = np.setdiff1d(np.arange(52), board), np.bincount(board & 3, minlength=4)
+    rmask = int(np.bitwise_or.reduce(1 << (board >> 2)))
+    pairs = np.triu_indices(48, k=1)
+    assert np.array_equal(extract_street_combo_features(board, live, *pairs, suits, rmask)[0], cl)
 
     spr_f = encode_spr_features(np.array([0.5, 4.0], dtype=np.float32))
     assert spr_f.shape == (2, 4) and np.all(np.isfinite(spr_f))
