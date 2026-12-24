@@ -160,7 +160,7 @@ def eval_leaf_cfvs(
     return v0 * vo1, v1 * vo0
 
 
-def _eval_turn_strategy_cfv(
+def eval_street_strategy(
     tree: RiverTree,
     leaf_values: LeafValues,
     strategies: dict[int, torch.Tensor],
@@ -187,7 +187,7 @@ def _eval_turn_strategy_cfv(
     return vals[0]
 
 
-def _dcfr_turn_update(
+def dcfr_street_update(
     tree: RiverTree,
     leaf_values: LeafValues,
     regrets: dict[int, torch.Tensor],
@@ -267,14 +267,14 @@ def solve_street_pbs(
         nid: regret_match(regrets[nid], _legal(tree.nodes[nid])) for nid in tree.decision_ids
     }
     for t in range(1, iters + 1):
-        _dcfr_turn_update(tree, leaf, regrets, strat_sums, cur_strats, roots, 0, t)
-        _dcfr_turn_update(tree, leaf, regrets, strat_sums, cur_strats, roots, 1, t)
+        dcfr_street_update(tree, leaf, regrets, strat_sums, cur_strats, roots, 0, t)
+        dcfr_street_update(tree, leaf, regrets, strat_sums, cur_strats, roots, 1, t)
 
     avg_strats = {
         nid: regret_match(strat_sums[nid], _legal(tree.nodes[nid])) for nid in tree.decision_ids
     }
-    cfv0 = _eval_turn_strategy_cfv(tree, leaf, avg_strats, r0_s, r1_s, 0) * s1
-    cfv1 = _eval_turn_strategy_cfv(tree, leaf, avg_strats, r0_s, r1_s, 1) * s0
+    cfv0 = eval_street_strategy(tree, leaf, avg_strats, r0_s, r1_s, 0) * s1
+    cfv1 = eval_street_strategy(tree, leaf, avg_strats, r0_s, r1_s, 1) * s0
     valid_mass = (r0_raw * _valid_opp_mass(r1_raw)).sum(dim=1)
     return TurnSolveResult(
         cfv0, cfv1, avg_strats[0], avg_strats, valid_mass, tree, bf_t, cl_t, cf_t
@@ -298,20 +298,21 @@ def street_exploitability(
     r1_raw = reach_p1.to(dev, dtype=torch.float32)
     r0_s = r0_raw / r0_raw.sum(dim=1, keepdim=True).clamp_min(1e-30)
     r1_s = r1_raw / r1_raw.sum(dim=1, keepdim=True).clamp_min(1e-30)
-    br0 = (
-        r0_s
-        * _eval_turn_strategy_cfv(
-            result.tree, leaf, result.avg_strategies, r0_s, r1_s, 0, best_response=True
-        )
-    ).sum(dim=1)
-    br1 = (
-        r1_s
-        * _eval_turn_strategy_cfv(
-            result.tree, leaf, result.avg_strategies, r0_s, r1_s, 1, best_response=True
-        )
-    ).sum(dim=1)
-    norm_mass = (r0_s * _valid_opp_mass(r1_s)).sum(dim=1).clamp_min(1e-30)
-    return 0.5 * (br0 + br1) / norm_mass
+    return best_response_gain(result.tree, leaf, result.avg_strategies, r0_s, r1_s)
+
+
+def best_response_gain(
+    tree: RiverTree,
+    leaf_values: LeafValues,
+    strategies: dict[int, torch.Tensor],
+    r0: torch.Tensor,
+    r1: torch.Tensor,
+) -> torch.Tensor:
+    """Average pot fraction a best responder wins from the strategies, given the leaf values."""
+    br0 = eval_street_strategy(tree, leaf_values, strategies, r0, r1, 0, best_response=True)
+    br1 = eval_street_strategy(tree, leaf_values, strategies, r0, r1, 1, best_response=True)
+    norm_mass = (r0 * _valid_opp_mass(r1)).sum(dim=1).clamp_min(1e-30)
+    return 0.5 * ((r0 * br0).sum(dim=1) + (r1 * br1).sum(dim=1)) / norm_mass
 
 
 def solve_turn_pbs(

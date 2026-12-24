@@ -91,7 +91,7 @@ def propagate_reaches(
     return reaches
 
 
-def _eval_strategy_cfv(
+def eval_river_strategy(
     tree: RiverTree,
     index: RiverBoardIndex,
     strategies: dict[int, torch.Tensor],
@@ -118,7 +118,7 @@ def _eval_strategy_cfv(
     return vals[0]
 
 
-def _dcfr_player_update(
+def dcfr_river_update(
     tree: RiverTree,
     index: RiverBoardIndex,
     regrets: dict[int, torch.Tensor],
@@ -193,15 +193,15 @@ def solve_river_pbs(
         nid: regret_match(regrets[nid], _node_legal(tree.nodes[nid])) for nid in tree.decision_ids
     }
     for t in range(1, iters + 1):
-        _dcfr_player_update(tree, index, regrets, strat_sums, cur_strats, roots, 0, t)
-        _dcfr_player_update(tree, index, regrets, strat_sums, cur_strats, roots, 1, t)
+        dcfr_river_update(tree, index, regrets, strat_sums, cur_strats, roots, 0, t)
+        dcfr_river_update(tree, index, regrets, strat_sums, cur_strats, roots, 1, t)
 
     avg_strats = {
         nid: regret_match(strat_sums[nid], _node_legal(tree.nodes[nid]))
         for nid in tree.decision_ids
     }
-    cfv0_s = _eval_strategy_cfv(tree, index, avg_strats, r1_s, 0) * s1
-    cfv1_s = _eval_strategy_cfv(tree, index, avg_strats, r0_s, 1) * s0
+    cfv0_s = eval_river_strategy(tree, index, avg_strats, r1_s, 0) * s1
+    cfv1_s = eval_river_strategy(tree, index, avg_strats, r0_s, 1) * s0
     valid_mass = (r0_raw * eval_fold_cfv(index, r1_raw, torch.ones(bsz, device=dev))).sum(dim=1)
     inv = index.orig_to_sorted
     root_orig = avg_strats[0].gather(2, inv[:, None, :].expand_as(avg_strats[0]))
@@ -227,13 +227,13 @@ def river_exploitability(
     r1_s = r1_raw / r1_raw.sum(dim=1, keepdim=True).clamp_min(1e-30)
     br0 = (
         r0_s
-        * _eval_strategy_cfv(
+        * eval_river_strategy(
             result.tree, result.index, result.avg_strategies, r1_s, 0, best_response=True
         )
     ).sum(dim=1)
     br1 = (
         r1_s
-        * _eval_strategy_cfv(
+        * eval_river_strategy(
             result.tree, result.index, result.avg_strategies, r0_s, 1, best_response=True
         )
     ).sum(dim=1)
