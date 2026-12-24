@@ -87,13 +87,24 @@ const [M0_N, M1_N] = [
 const [CW0, CW1] = [new Float32Array(PF_CLASSES), new Float32Array(PF_CLASSES)];
 const RAW_OUT = new Float32Array(PF_RANGE_DIM);
 
+const SHARED_CARD_CLASSES = Array.from({ length: PF_CLASSES }, (_, i) => {
+  const row = PREFLOP_DISJOINT.subarray(i * PF_CLASSES, (i + 1) * PF_CLASSES);
+  const classes = Uint8Array.from(
+    [...row.keys()].filter((j) => atF32(row, j) < 1),
+  );
+  const blocked = Float32Array.from(classes, (j) => 1 - atF32(row, j));
+  return { classes, blocked };
+});
+
 /** @param {Float32Array} out @param {Float32Array} src */
 export function matvecDisjoint(out, src) {
+  let total = 0;
+  for (let j = 0; j < PF_CLASSES; j += 1) total += atF32(src, j);
   for (let i = 0; i < PF_CLASSES; i += 1) {
-    let sum = 0;
-    const row = i * PF_CLASSES;
-    for (let j = 0; j < PF_CLASSES; j += 1) {
-      sum += atF32(PREFLOP_DISJOINT, row + j) * atF32(src, j);
+    const { classes, blocked } = at(SHARED_CARD_CLASSES, i);
+    let sum = total;
+    for (let k = 0; k < classes.length; k += 1) {
+      sum -= atF32(blocked, k) * atF32(src, atU8(classes, k));
     }
     out[i] = sum;
   }
