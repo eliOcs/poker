@@ -77,6 +77,7 @@ from .turn_features import (
     turn_valid_opp_mass,
 )
 from .turn_oracle import TurnEndSolution, generate_turn_pbs_dataset, solve_turn_end_pbs
+from .turn_river_solver import TurnRiverSolution, solve_turn_river
 from .turn_solver import TurnSolveResult, solve_turn_pbs, turn_exploitability
 
 __all__ = [
@@ -110,6 +111,7 @@ __all__ = [
     "RiverSolveResult",
     "RiverTree",
     "TurnEndSolution",
+    "TurnRiverSolution",
     "TurnSolveResult",
     "build_preflop_tree",
     "build_river_board_index",
@@ -150,6 +152,7 @@ __all__ = [
     "solve_river_pbs",
     "solve_turn_end_pbs",
     "solve_turn_pbs",
+    "solve_turn_river",
     "solve_with_continuous_sizing",
     "train_flop_cfv_model",
     "train_preflop_cfv_model",

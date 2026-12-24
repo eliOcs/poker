@@ -31,6 +31,7 @@ from deepcfr.pbs import (
     solve_preflop_pbs,
     solve_river_pbs,
     solve_turn_pbs,
+    solve_turn_river,
     solve_with_continuous_sizing,
     train_flop_cfv_model,
     train_preflop_cfv_model,
@@ -117,6 +118,26 @@ def _cmd_turn_verify(args: argparse.Namespace) -> None:
         f"time={dt:.2f}s ({args.batch / dt:.1f} solves/s) | "
         f"expl mean={float(expl.mean()) * 100:.4f}% max={float(expl.max()) * 100:.4f}% pot | "
         f"zs_err={float(zs):.2e}"
+    )
+
+
+def _cmd_turn_river_verify(args: argparse.Namespace) -> None:
+    rng = np.random.default_rng(args.seed)
+    expl: list[float] = []
+    t0 = time.perf_counter()
+    for _ in range(args.batch):
+        board = np.sort(rng.choice(52, 4, replace=False)).astype(np.int32)
+        spr = float(np.exp(rng.uniform(np.log(0.25), np.log(15.0))))
+        r0, r1 = (
+            torch.from_numpy(rng.dirichlet(np.ones(TURN_COMBOS))).to(args.device, torch.float32)
+            for _ in range(2)
+        )
+        expl.append(solve_turn_river(board, spr, r0, r1, iters=args.iters).exploitability)
+    dt = time.perf_counter() - t0
+    print(
+        f"[Turn+river] spots={args.batch} iters={args.iters} device={args.device} "
+        f"time={dt / args.batch:.1f}s/spot | "
+        f"expl mean={np.mean(expl) * 100:.4f}% max={max(expl) * 100:.4f}% pot"
     )
 
 
@@ -345,6 +366,15 @@ def register_pbs_subcommands(
     p_tv.add_argument("--seed", type=non_negative_int, default=42)
     p_tv.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_tv.set_defaults(func=_cmd_turn_verify)
+
+    p_tr = add_parser(
+        "turn-river-verify", help="Solve HU turns jointly with all rivers; report exploitability"
+    )
+    p_tr.add_argument("--batch", type=positive_int, default=4)
+    p_tr.add_argument("--iters", type=positive_int, default=250)
+    p_tr.add_argument("--seed", type=non_negative_int, default=42)
+    p_tr.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_tr.set_defaults(func=_cmd_turn_river_verify)
 
     p_gf = add_parser("generate-flop-pbs", help="Generate 49-turn Flop-End PBS training dataset")
     p_gf.add_argument("--out", type=Path, required=True)

@@ -88,6 +88,14 @@ rules matter:
   cluster. Above 0 adds a per-hand term with card-removal features. Node reads
   both.
 
+## Solving turns for study
+
+`solve_turn_river` solves one heads-up turn spot together with all 48 rivers. It
+uses no network: each river keeps its own strategy and improves it on every
+iteration. It is far too slow for live play, but its answers can be trusted as
+far as their reported exploitability, which counts mistakes on both streets.
+`turn-river-verify` reports that figure for random spots.
+
 ## What we have learned
 
 ### Search and value networks
@@ -144,10 +152,11 @@ with every river solved exactly, with its 95% interval:
 Use the first of these that can answer the question:
 
 1. **Exact exploitability** of a spot or street. Score the opponent's best
-   response with exact values, never with the network under test. No command does
-   this for turn or flop play yet: `turn-verify`, `flop-verify`,
-   `preflop-verify` and the preflop figure from `rebel-train` all use the
-   network itself, so they show that a solve converged, not that play is sound.
+   response with exact values, never with the network under test.
+   `turn-river-verify` does this for the joint solver, but no command does it for
+   network-backed play yet: `turn-verify`, `flop-verify`, `preflop-verify` and the
+   preflop figure from `rebel-train` all use the network itself, so they show that
+   a solve converged, not that play is sound.
 2. **Fresh attackers** for whole-game play. Train one per target with equal
    budgets and new seeds (`refine --mode attack`), then compare winnings with
    `eval-offtree`. The older `response` mode lets the target choose the

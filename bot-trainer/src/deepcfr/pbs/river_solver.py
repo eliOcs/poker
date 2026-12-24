@@ -127,7 +127,8 @@ def dcfr_river_update(
     roots: tuple[torch.Tensor, torch.Tensor],
     player: int,
     iter_idx: int,
-) -> None:
+) -> torch.Tensor:
+    """Update one player's regrets and strategies; return their root CFVs before the update."""
     my_reaches = propagate_reaches(tree, cur_strats, roots[player], player)
     opp_reaches = propagate_reaches(tree, cur_strats, roots[1 - player], 1 - player)
     vals = _eval_all_terminals(tree, index, opp_reaches, player)
@@ -147,6 +148,7 @@ def dcfr_river_update(
         regrets[nid] = (regrets[nid] * pos_disc + inst_regret).clamp_min(0.0)
         strat_sums[nid] = strat_sums[nid] + (strat_w * my_reaches[nid][:, None, :] * strat)
         cur_strats[nid] = regret_match(regrets[nid], legal)
+    return vals[0]
 
 
 def solve_river_pbs(
