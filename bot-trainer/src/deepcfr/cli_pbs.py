@@ -32,9 +32,9 @@ from deepcfr.pbs import (
     solve_river_pbs,
     solve_turn_pbs,
     solve_with_continuous_sizing,
-    train_flop_cfv_models,
+    train_flop_cfv_model,
     train_preflop_cfv_model,
-    train_turn_cfv_models,
+    train_turn_cfv_model,
     turn_exploitability,
 )
 
@@ -81,7 +81,7 @@ def _cmd_generate_turn_pbs(args: argparse.Namespace) -> None:
 
 
 def _cmd_train_turn_cfv(args: argparse.Namespace) -> None:
-    res = train_turn_cfv_models(
+    res = train_turn_cfv_model(
         args.dataset,
         args.out_dir,
         epochs=args.epochs,
@@ -89,15 +89,10 @@ def _cmd_train_turn_cfv(args: argparse.Namespace) -> None:
         lr=args.lr,
         compact_hidden=args.compact_hidden,
         emb_dim=args.emb_dim,
-        full_hidden=args.full_hidden,
         seed=args.seed,
         device=args.device,
     )
-    print(
-        f"Trained Turn CFV nets | compact_val_mae={res.compact_val_mae_pot * 100:.2f}% pot "
-        f"({res.compact_bin_path}) | full_val_mae={res.full_val_mae_pot * 100:.2f}% pot "
-        f"({res.full_ckpt_path})"
-    )
+    print(f"Trained Turn CFV net | val_mae={res.val_mae_pot * 100:.2f}% pot ({res.bin_path})")
 
 
 def _cmd_turn_verify(args: argparse.Namespace) -> None:
@@ -146,7 +141,7 @@ def _cmd_generate_flop_pbs(args: argparse.Namespace) -> None:
 
 
 def _cmd_train_flop_cfv(args: argparse.Namespace) -> None:
-    res = train_flop_cfv_models(
+    res = train_flop_cfv_model(
         args.dataset,
         args.out_dir,
         epochs=args.epochs,
@@ -154,15 +149,10 @@ def _cmd_train_flop_cfv(args: argparse.Namespace) -> None:
         lr=args.lr,
         compact_hidden=args.compact_hidden,
         emb_dim=args.emb_dim,
-        full_hidden=args.full_hidden,
         seed=args.seed,
         device=args.device,
     )
-    print(
-        f"Trained Flop CFV nets | compact_val_mae={res.compact_val_mae_pot * 100:.2f}% pot "
-        f"({res.compact_bin_path}) | full_val_mae={res.full_val_mae_pot * 100:.2f}% pot "
-        f"({res.full_ckpt_path})"
-    )
+    print(f"Trained Flop CFV net | val_mae={res.val_mae_pot * 100:.2f}% pot ({res.bin_path})")
 
 
 def _cmd_flop_verify(args: argparse.Namespace) -> None:
@@ -336,9 +326,7 @@ def register_pbs_subcommands(
     p_gt.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_gt.set_defaults(func=_cmd_generate_turn_pbs)
 
-    p_tc = add_parser(
-        "train-turn-cfv", help="Train compact (Node .bin) and full (GPU) Turn-End CFV nets"
-    )
+    p_tc = add_parser("train-turn-cfv", help="Train Turn-End CFV net (.bin)")
     p_tc.add_argument("--dataset", type=Path, required=True)
     p_tc.add_argument("--out-dir", type=Path, required=True)
     p_tc.add_argument("--epochs", type=positive_int, default=40)
@@ -346,7 +334,6 @@ def register_pbs_subcommands(
     p_tc.add_argument("--lr", type=positive_float, default=2e-3)
     p_tc.add_argument("--compact-hidden", type=positive_int, default=96)
     p_tc.add_argument("--emb-dim", type=non_negative_int, default=0)
-    p_tc.add_argument("--full-hidden", type=positive_int, default=256)
     p_tc.add_argument("--seed", type=non_negative_int, default=42)
     p_tc.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_tc.set_defaults(func=_cmd_train_turn_cfv)
@@ -371,9 +358,7 @@ def register_pbs_subcommands(
     p_gf.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_gf.set_defaults(func=_cmd_generate_flop_pbs)
 
-    p_fc = add_parser(
-        "train-flop-cfv", help="Train compact (Node .bin) and full (GPU) Flop-End CFV nets"
-    )
+    p_fc = add_parser("train-flop-cfv", help="Train Flop-End CFV net (.bin)")
     p_fc.add_argument("--dataset", type=Path, required=True)
     p_fc.add_argument("--out-dir", type=Path, required=True)
     p_fc.add_argument("--epochs", type=positive_int, default=50)
@@ -381,7 +366,6 @@ def register_pbs_subcommands(
     p_fc.add_argument("--lr", type=positive_float, default=2e-3)
     p_fc.add_argument("--compact-hidden", type=positive_int, default=96)
     p_fc.add_argument("--emb-dim", type=non_negative_int, default=0)
-    p_fc.add_argument("--full-hidden", type=positive_int, default=256)
     p_fc.add_argument("--seed", type=non_negative_int, default=42)
     p_fc.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_fc.set_defaults(func=_cmd_train_flop_cfv)

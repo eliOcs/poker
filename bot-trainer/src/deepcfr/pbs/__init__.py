@@ -8,11 +8,9 @@ from .continuous_sizing import (
     solve_with_continuous_sizing,
 )
 from .flop_cfv_net import (
-    FlopCFVTrainResult,
-    FullFlopCFVNet,
     export_flop_cfv_bin,
     load_flop_cfv_bin,
-    train_flop_cfv_models,
+    train_flop_cfv_model,
 )
 from .flop_features import (
     FLOP_CLUSTERS,
@@ -63,12 +61,11 @@ from .river_terminals import (
 )
 from .river_tree import RiverNode, RiverTree, build_river_tree
 from .turn_cfv_net import (
+    CFVTrainResult,
     CompactTurnCFVNet,
-    FullTurnCFVNet,
-    TurnCFVTrainResult,
     export_turn_cfv_bin,
     load_turn_cfv_bin,
-    train_turn_cfv_models,
+    train_turn_cfv_model,
 )
 from .turn_features import (
     TURN_CLUSTERS,
@@ -95,14 +92,12 @@ __all__ = [
     "TURN_CLUSTERS",
     "TURN_COMBOS",
     "TURN_CTX_DIM",
+    "CFVTrainResult",
     "CompactTurnCFVNet",
     "ContinuousBetResult",
     "ContinuousSizingSolveResult",
-    "FlopCFVTrainResult",
     "FlopEndSolution",
     "FlopSolveResult",
-    "FullFlopCFVNet",
-    "FullTurnCFVNet",
     "OnPolicyBatch",
     "PreflopCFVNet",
     "PreflopCFVTrainResult",
@@ -114,7 +109,6 @@ __all__ = [
     "RiverNode",
     "RiverSolveResult",
     "RiverTree",
-    "TurnCFVTrainResult",
     "TurnEndSolution",
     "TurnSolveResult",
     "build_preflop_tree",
@@ -157,9 +151,9 @@ __all__ = [
     "solve_turn_end_pbs",
     "solve_turn_pbs",
     "solve_with_continuous_sizing",
-    "train_flop_cfv_models",
+    "train_flop_cfv_model",
     "train_preflop_cfv_model",
-    "train_turn_cfv_models",
+    "train_turn_cfv_model",
     "turn_exploitability",
     "turn_valid_opp_mass",
 ]
