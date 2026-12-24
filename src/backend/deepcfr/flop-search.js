@@ -1,5 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { ALL_CARD_IDS, evaluateHand5to7 } from "./cards.js";
+import { cfvDcfrOptions } from "./cfv-search.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
 import {
   buildStreetHandStrengthMap,
@@ -12,23 +13,12 @@ import {
   estimateFlopEntryRanges,
 } from "./river-ranges.js";
 import { solveSubgameDcfrPolicy } from "./river-search.js";
-import { dispatchTwoWayTerminal } from "./river-terminals.js";
-import {
-  RIVER_PLAYERS_HU,
-  buildRiverSubgameTree,
-  identifyFlopSubgame,
-} from "./river-tree.js";
-import {
-  comboDrawClass,
-  evalTurnCfvLeaf,
-  loadTurnCfvNet,
-  precomputeLeafCtx,
-} from "./turn-cfv-net.js";
+import { buildRiverSubgameTree, identifyFlopSubgame } from "./river-tree.js";
+import { comboDrawClass, loadTurnCfvNet } from "./turn-cfv-net.js";
 import { at, atCard, atF32, atI32 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
- * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {readonly [CardId, CardId, CardId]} ThreeCardBoard
@@ -40,8 +30,6 @@ const FLOP_NET = loadTurnCfvNet(
   fileURLToPath(new URL("./flop-cfv-net.bin", import.meta.url)),
   FLOP_CFV_MAGIC,
 );
-const FLOP_DCFR_ITERS = 48;
-const FLOP_DCFR_WARMUP = 8;
 
 /** @param {ThreeCardBoard} board3 @param {readonly [CardId, CardId]} hole @returns {FlopCombos} */
 export function buildFlopCombos(board3, hole) {
@@ -132,41 +120,6 @@ export function refineFlopProbs(state, legal, huPreflopRanges) {
     FLOP_NET,
   );
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
-  /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
-  const ctxProjByNode = new Map();
-  return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, {
-    iters: FLOP_DCFR_ITERS,
-    warmup: FLOP_DCFR_WARMUP,
-    players: RIVER_PLAYERS_HU,
-    evalLeaf: (node, r, p, out) => {
-      dispatchTwoWayTerminal(
-        out,
-        node,
-        r,
-        p,
-        combos,
-        (o, huReaches, player, cMin, sdNode) => {
-          let ctxProj = ctxProjByNode.get(sdNode);
-          if (!ctxProj) {
-            ctxProj = precomputeLeafCtx(
-              boardFeats,
-              sdNode.effRemRatio / (1 + 2 * cMin),
-              FLOP_NET,
-            );
-            ctxProjByNode.set(sdNode, ctxProj);
-          }
-          evalTurnCfvLeaf(
-            o,
-            huReaches,
-            player,
-            cMin,
-            ctxProj,
-            clusters,
-            combos,
-            FLOP_NET,
-          );
-        },
-      );
-    },
-  });
+  const opts = cfvDcfrOptions({ combos, boardFeats, clusters }, FLOP_NET);
+  return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }

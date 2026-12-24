@@ -26,6 +26,7 @@ import { at, atCard, atF32 } from "./at.js";
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[], heroIdx: number }} SubgameCombos
  * @typedef {(node: FoldNode | ShowdownNode, reaches: RiverReaches, player: RiverPlayer, outEv: Float32Array) => void} LeafEvaluator
+ * @typedef {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} DcfrOptions
  */
 
 const DCFR_ITERS_HU = 64;
@@ -347,7 +348,7 @@ export function refineRiverProbs(state, legal, huPreflopRanges) {
   });
 }
 
-/** @param {DecisionNode} root @param {RiverReaches} reaches @param {number} comboCount @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts */
+/** @param {DecisionNode} root @param {RiverReaches} reaches @param {number} comboCount @param {DcfrOptions} opts */
 export function runSubgameDcfr(root, reaches, comboCount, opts) {
   activeCombos = comboCount;
   for (let t = 1; t <= opts.iters; t += 1) {
@@ -381,7 +382,7 @@ function normalizeActionWeights(weights, heroIdx, stride, legal) {
   return out;
 }
 
-/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {LegalAction[]} legal @param {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} opts @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {LegalAction[]} legal @param {DcfrOptions} opts @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
 export function solveSubgameDcfrPolicy(
   root,
   target,
