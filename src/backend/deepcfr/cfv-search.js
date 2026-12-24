@@ -1,20 +1,31 @@
+import { lookupRingCache, storeRingCache } from "./preflop-search.js";
+import { extractStreetLeafRanges, runSubgameDcfr } from "./river-search.js";
 import { dispatchTwoWayTerminal } from "./river-terminals.js";
-import { RIVER_PLAYERS_HU } from "./river-tree.js";
+import { RIVER_PLAYERS_HU, buildCompletedStreetTree } from "./river-tree.js";
+import { VISIBLE_BOARD_CARDS } from "./state.js";
 import { evalTurnCfvLeaf, precomputeLeafCtx } from "./turn-cfv-net.js";
 
 /**
+ * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./river-search.js").DcfrOptions} DcfrOptions
  * @typedef {import("./river-terminals.js").TwoWayShowdownEvaluator} TwoWayShowdownEvaluator
+ * @typedef {import("./river-tree.js").CompletedStreetInfo} CompletedStreetInfo
  * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
+ * @typedef {import("./state.js").ActionRecord} ActionRecord
+ * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./turn-cfv-net.js").StreetComboPairs} StreetComboPairs
  * @typedef {import("./turn-cfv-net.js").TurnCfvNet} TurnCfvNet
- * @typedef {{ combos: StreetComboPairs, boardFeats: Float32Array, clusters: Uint8Array }} StreetCfvContext
+ * @typedef {{ combos: StreetComboPairs, reaches: [Float32Array, Float32Array], boardFeats: Float32Array, clusters: Uint8Array }} StreetEntry
+ * @typedef {{ key: string, leaf: StreetLeafRanges }} StreetLeafCacheEntry
  */
 
 const CFV_DCFR_ITERS = 48;
 const CFV_DCFR_WARMUP = 8;
 
-/** @param {StreetCfvContext} entry @param {TurnCfvNet} net @returns {DcfrOptions} */
+/** @type {WeakMap<TurnCfvNet, { ring: Array<StreetLeafCacheEntry | undefined>, cursor: number }>} */
+const STREET_LEAF_CACHE = new WeakMap();
+
+/** @param {Omit<StreetEntry, "reaches">} entry @param {TurnCfvNet} net @returns {DcfrOptions} */
 export function cfvDcfrOptions({ combos, boardFeats, clusters }, net) {
   /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
   const ctxByNode = new Map();
@@ -36,4 +47,35 @@ export function cfvDcfrOptions({ combos, boardFeats, clusters }, net) {
       dispatchTwoWayTerminal(out, node, reaches, player, combos, evalShowdown);
     },
   };
+}
+
+/** @param {ActionRecord} rec */
+function encodeAction({ seat, street, action }) {
+  const size = action.kind === "raise" ? action.to : "";
+  return `${street}${seat}${action.kind}${size}`;
+}
+
+/** @param {NLHEState} state @param {CompletedStreetInfo} info */
+function completedStreetKey(state, info) {
+  const board = state.board.slice(0, VISIBLE_BOARD_CARDS[info.street]);
+  const actions = state.history
+    .filter((rec) => rec.street <= info.street)
+    .map(encodeAction);
+  return [info.pot0, info.stacks0, board, actions].join("|");
+}
+
+/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {TurnCfvNet} net @param {() => StreetEntry} buildEntry @returns {StreetLeafRanges} */
+export function solveCompletedStreet(state, info, net, buildEntry) {
+  const key = completedStreetKey(state, info);
+  let cached = lookupRingCache(STREET_LEAF_CACHE, net, key);
+  if (!cached) {
+    const entry = buildEntry();
+    const { combos, reaches } = entry;
+    const { root, pathSteps } = buildCompletedStreetTree(state, info);
+    runSubgameDcfr(root, reaches, combos.count, cfvDcfrOptions(entry, net));
+    const ranges = extractStreetLeafRanges(combos.count, reaches, pathSteps);
+    cached = { key, leaf: { combos, ranges } };
+    storeRingCache(STREET_LEAF_CACHE, net, cached);
+  }
+  return cached.leaf;
 }

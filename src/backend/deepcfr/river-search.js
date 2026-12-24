@@ -3,6 +3,8 @@ import {
   RIVER_COMBOS,
   buildRiverCombos,
   estimateRiverEntryRanges,
+  normalizeRangeInPlace,
+  projectStreetLeafRanges,
 } from "./river-ranges.js";
 import { evalRiverTerminal } from "./river-terminals.js";
 import {
@@ -17,8 +19,10 @@ import { at, atCard, atF32 } from "./at.js";
 /**
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./river-ranges.js").ComboCount} ComboCount
+ * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./river-tree.js").DecisionNode} DecisionNode
  * @typedef {import("./river-tree.js").FoldNode} FoldNode
+ * @typedef {import("./river-tree.js").PathStep} PathStep
  * @typedef {import("./river-tree.js").RiverNode} RiverNode
  * @typedef {import("./river-tree.js").RiverPlayer} RiverPlayer
  * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
@@ -36,6 +40,7 @@ const DCFR_WARMUP_MW = 8;
 const MAX_CFR_DEPTH = 24;
 const MAX_NODE_ACTIONS = 8;
 const MIN_VILLAIN_MASS = 1e-12;
+const STREET_RANGE_FLOOR = 1e-3;
 
 const REACH_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
@@ -323,19 +328,17 @@ function findTargetVillainMass(node, target, combos, reaches, depth) {
   return -1;
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
-export function refineRiverProbs(state, legal, huPreflopRanges) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @param {StreetLeafRanges} [huTurnLeaf] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+export function refineRiverProbs(state, legal, huPreflopRanges, huTurnLeaf) {
   const info = identifyRiverSubgame(state);
   if (!info) return undefined;
 
   const actingSeat = info.actingSeat;
   const combos = buildRiverCombos(state.board, state.hole[actingSeat]);
-  const reaches = estimateRiverEntryRanges(
-    state,
-    combos,
-    info.seats,
-    huPreflopRanges,
-  );
+  const reaches =
+    huTurnLeaf && info.seats.length === 2
+      ? projectStreetLeafRanges(huTurnLeaf.combos, huTurnLeaf.ranges, combos)
+      : estimateRiverEntryRanges(state, combos, info.seats, huPreflopRanges);
   const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
   const mw = info.seats.length === 3;
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, legal, {
@@ -366,6 +369,38 @@ export function runSubgameDcfr(root, reaches, comboCount, opts) {
       dcfrTraverse(root, ctx, 0, ROOT_EV);
     }
   }
+}
+
+/** @param {Float32Array} weights @param {number} numActions @param {number} actionIdx @param {number} stride @param {number} i */
+function actionShare(weights, numActions, actionIdx, stride, i) {
+  let sum = 0;
+  for (let a = 0; a < numActions; a += 1) sum += atF32(weights, a * stride + i);
+  return sum > 0 ? atF32(weights, actionIdx * stride + i) / sum : undefined;
+}
+
+/** @param {PathStep} step @param {number} stride @param {number} i */
+export function observedActionProb({ node, matchIdx }, stride, i) {
+  const k = node.children.length;
+  return (
+    actionShare(node.stratSum, k, matchIdx, stride, i) ??
+    actionShare(node.regrets, k, matchIdx, stride, i) ??
+    1 / k
+  );
+}
+
+/** @param {number} comboCount @param {readonly [Float32Array, Float32Array]} entryReaches @param {PathStep[]} pathSteps @returns {[Float32Array, Float32Array]} */
+export function extractStreetLeafRanges(comboCount, entryReaches, pathSteps) {
+  /** @type {[Float32Array, Float32Array]} */
+  const ranges = [entryReaches[0].slice(), entryReaches[1].slice()];
+  for (const step of pathSteps) {
+    const dst = at(ranges, step.node.player);
+    for (let c = 0; c < comboCount; c += 1) {
+      const p = observedActionProb(step, comboCount, c);
+      dst[c] = atF32(dst, c) * Math.max(STREET_RANGE_FLOOR, p);
+    }
+  }
+  for (const range of ranges) normalizeRangeInPlace(range);
+  return ranges;
 }
 
 /** @param {Float32Array} weights @param {number} heroIdx @param {number} stride @param {LegalAction[]} legal */

@@ -38,6 +38,8 @@ import { at } from "./at.js";
  * @typedef {{ street: 2, actingSeat: SeatIndex, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair }} TurnSubgameInfo
  * @typedef {{ street: 1, actingSeat: SeatIndex, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair }} FlopSubgameInfo
  * @typedef {RiverSubgameInfo | TurnSubgameInfo | FlopSubgameInfo} SubgameInfo
+ * @typedef {{ street: 1 | 2, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair }} CompletedStreetInfo
+ * @typedef {{ node: DecisionNode, matchIdx: number }} PathStep
  */
 
 /** @type {readonly [0, 1]} */
@@ -136,6 +138,24 @@ export function identifyFlopSubgame(state) {
     street: 1,
     ...buildTwoWayState(state, state.phase.actingSeat, seats),
   };
+}
+
+/** @param {NLHEState} state @param {1 | 2} street @returns {CompletedStreetInfo | undefined} */
+export function computeHuCompletedStreetInfo(state, street) {
+  if (state.street <= street || state.phase.kind !== "active") return undefined;
+  const seats = findRiverEntrySeats(state, street);
+  if (seats?.length !== 2) return undefined;
+  const [s0, s1] = seats;
+  let pot0 = state.pot;
+  /** @type {[Cents, Cents]} */
+  const stacks0 = [seatStack(state.seats[s0]), seatStack(state.seats[s1])];
+  for (const { seat, street: recStreet, action } of state.history) {
+    if (recStreet < street || action.kind === "fold") continue;
+    const paid = Math.round(action.amountBb * state.bigBlind);
+    pot0 -= paid;
+    stacks0[seat === s0 ? 0 : 1] += paid;
+  }
+  return { street, seats, pot0, stacks0 };
 }
 
 /**
@@ -505,8 +525,8 @@ function applyCursorAction(cur, act, nextHistIdx, pot0) {
   };
 }
 
-/** @param {NLHEState} state @param {SubgameInfo} info @param {LegalAction[]} targetLegal @returns {{ root: DecisionNode, targetNode: DecisionNode }} */
-export function buildRiverSubgameTree(state, info, targetLegal) {
+/** @param {NLHEState} state @param {SubgameInfo | CompletedStreetInfo} info @param {LegalAction[]} targetLegal */
+function buildStreetTree(state, info, targetLegal) {
   /** @type {TreeEnv} */
   const env = {
     street: info.street,
@@ -528,6 +548,8 @@ export function buildRiverSubgameTree(state, info, targetLegal) {
   );
   /** @type {DecisionNode | undefined} */
   let targetNode;
+  /** @type {PathStep[]} */
+  const pathSteps = [];
 
   /** @param {NodeCursor} cur @returns {DecisionNode} */
   function buildNode(cur) {
@@ -537,22 +559,14 @@ export function buildRiverSubgameTree(state, info, targetLegal) {
       cur.histIdx >= 0 && cur.histIdx < env.riverHist.length
         ? at(env.riverHist, cur.histIdx)
         : undefined;
-    /** @type {RiverNode[]} */
-    const children = [];
-    for (const act of actions) {
-      const nextHistIdx = matchesObservedAction(
-        obs,
-        cur.player,
-        seatToPlayer,
-        act,
-      )
-        ? cur.histIdx + 1
-        : -1;
+    const matchIdx = actions.findIndex((act) =>
+      matchesObservedAction(obs, cur.player, seatToPlayer, act),
+    );
+    const children = actions.map((act, idx) => {
+      const nextHistIdx = idx === matchIdx ? cur.histIdx + 1 : -1;
       const step = applyCursorAction(cur, act, nextHistIdx, env.pot0);
-      children.push(
-        step.kind === "terminal" ? step.node : buildNode(step.cursor),
-      );
-    }
+      return step.kind === "terminal" ? step.node : buildNode(step.cursor);
+    });
     // Every decision can at least check or call.
     const nonEmptyChildren = /** @type {[RiverNode, ...RiverNode[]]} */ (
       children
@@ -567,6 +581,7 @@ export function buildRiverSubgameTree(state, info, targetLegal) {
       isTarget,
     };
     if (isTarget) targetNode = node;
+    if (obs) pathSteps[cur.histIdx] = { node, matchIdx };
     return node;
   }
 
@@ -597,7 +612,17 @@ export function buildRiverSubgameTree(state, info, targetLegal) {
           folded: [false, false],
           statuses: [u, u],
         };
-  const root = buildNode(initCursor);
+  return { root: buildNode(initCursor), targetNode, pathSteps };
+}
+
+/** @param {NLHEState} state @param {SubgameInfo} info @param {LegalAction[]} targetLegal @returns {{ root: DecisionNode, targetNode: DecisionNode }} */
+export function buildRiverSubgameTree(state, info, targetLegal) {
+  const { root, targetNode } = buildStreetTree(state, info, targetLegal);
   // The tree always holds the observed river actions, which lead to it.
   return { root, targetNode: /** @type {DecisionNode} */ (targetNode) };
+}
+
+/** @param {NLHEState} state @param {CompletedStreetInfo} info @returns {{ root: DecisionNode, pathSteps: PathStep[] }} */
+export function buildCompletedStreetTree(state, info) {
+  return buildStreetTree(state, info, []);
 }

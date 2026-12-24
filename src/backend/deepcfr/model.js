@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import { ABSENT_CARD } from "./cards.js";
 import { NLHE_FEATURE_DIM, encodeState } from "./features.js";
-import { refineFlopProbs } from "./flop-search.js";
+import { estimateHuFlopLeafRanges, refineFlopProbs } from "./flop-search.js";
 import {
   estimateHuPreflopLeafRanges,
   refinePreflopProbs,
@@ -14,7 +14,7 @@ import {
   loadRnadModelFromBuffer,
 } from "./rnad-model.js";
 import { NUM_ACTIONS, computeLegalActions } from "./state.js";
-import { refineTurnProbs } from "./turn-search.js";
+import { estimateHuTurnLeafRanges, refineTurnProbs } from "./turn-search.js";
 import { at } from "./at.js";
 
 /**
@@ -23,6 +23,7 @@ import { at } from "./at.js";
  * @typedef {import("./cards.js").SevenEncodedCards} SevenEncodedCards
  * @typedef {import("./features.js").EncodedState} EncodedState
  * @typedef {import("./state.js").LegalAction} LegalAction
+ * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {{ weight: Float32Array, bias: Float32Array, rows: number, cols: number }} LinearLayer
  * @typedef {{ weight: Float32Array, bias: Float32Array, dim: number }} LayerNormLayer
  * @typedef {{ norm: LayerNormLayer, fc1: LinearLayer, fc2: LinearLayer }} ResBlockWeights
@@ -598,6 +599,18 @@ function buildStrategyChoices(legal, probs, cutoff) {
   }));
 }
 
+/** @param {NLHEState} state @param {LegalAction[]} legal */
+function refinePostflopProbs(state, legal) {
+  const huPfRanges = estimateHuPreflopLeafRanges(state);
+  if (state.street === 1) return refineFlopProbs(state, legal, huPfRanges);
+  const huFlopLeaf = estimateHuFlopLeafRanges(state, huPfRanges);
+  if (state.street === 2) {
+    return refineTurnProbs(state, legal, huPfRanges, huFlopLeaf);
+  }
+  const huTurnLeaf = estimateHuTurnLeafRanges(state, huFlopLeaf);
+  return refineRiverProbs(state, legal, huPfRanges, huTurnLeaf);
+}
+
 /**
  * @param {BlueprintModel} model
  * @param {unknown} rawReq
@@ -622,11 +635,7 @@ export function decideRequest(model, rawReq) {
       source: "search",
     };
   }
-  const huPfRanges = estimateHuPreflopLeafRanges(state);
-  const postflop =
-    refineRiverProbs(state, legal, huPfRanges) ??
-    refineTurnProbs(state, legal, huPfRanges) ??
-    refineFlopProbs(state, legal, huPfRanges);
+  const postflop = refinePostflopProbs(state, legal);
   return {
     id,
     strategy: buildStrategyChoices(

@@ -7,7 +7,7 @@ import {
   precomputePreflopCtx,
 } from "./preflop-cfv-net.js";
 import { PF_CLASS, RANGE_NUM_CARDS } from "./river-range-features.js";
-import { runSubgameDcfr } from "./river-search.js";
+import { observedActionProb, runSubgameDcfr } from "./river-search.js";
 import { RIVER_PLAYERS_HU } from "./river-tree.js";
 import { NUM_ACTIONS } from "./state.js";
 import { at, atF32, atU8 } from "./at.js";
@@ -15,6 +15,7 @@ import { at, atF32, atU8 } from "./at.js";
 /**
  * @typedef {import("./preflop-cfv-net.js").PreflopCfvNet} PreflopCfvNet
  * @typedef {import("./river-tree.js").DecisionNode} DecisionNode
+ * @typedef {import("./river-tree.js").PathStep} PathStep
  * @typedef {import("./river-tree.js").RiverNode} RiverNode
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
@@ -25,7 +26,6 @@ import { at, atF32, atU8 } from "./at.js";
  * @typedef {{ actor: 0 | 1, c0: number, c1: number, raises: number, bbOpt: boolean, histIdx: number }} PfCursor
  * @typedef {{ key: string, stratSum: Float32Array, regrets: Float32Array }} PfCacheEntry
  * @typedef {{ key: string, ranges: readonly [Float32Array, Float32Array] }} PfLeafCacheEntry
- * @typedef {{ node: DecisionNode, matchIdx: number }} PfPathStep
  */
 
 const NEAR_ALL_IN = 0.85;
@@ -160,7 +160,7 @@ function legalToPfActions(legal, info) {
 function buildPreflopTree(effStackBb, history, targetActs) {
   /** @type {DecisionNode | undefined} */
   let targetNode;
-  /** @type {PfPathStep[]} */
+  /** @type {PathStep[]} */
   const pathSteps = [];
 
   /** @param {PfCursor} cur @param {PfAction} act @param {number} nextHistIdx @returns {RiverNode} */
@@ -300,7 +300,7 @@ function encodePfAction(act) {
  * @param {string} key
  * @returns {T | undefined}
  */
-function lookupRingCache(cache, net, key) {
+export function lookupRingCache(cache, net, key) {
   const bucket = cache.get(net);
   if (!bucket) return undefined;
   return bucket.ring.find((entry) => entry?.key === key);
@@ -312,7 +312,7 @@ function lookupRingCache(cache, net, key) {
  * @param {PreflopCfvNet} net
  * @param {T} entry
  */
-function storeRingCache(cache, net, entry) {
+export function storeRingCache(cache, net, entry) {
   let bucket = cache.get(net);
   if (!bucket) {
     bucket = { ring: new Array(PF_CACHE_SIZE).fill(undefined), cursor: 0 };
@@ -337,26 +337,15 @@ function normalizeHeroWeights(weights, heroClass, legal) {
   return out;
 }
 
-/** @param {Float32Array} weights @param {number} numActions @param {number} actionIdx @param {number} cls */
-function classActionProb(weights, numActions, actionIdx, cls) {
-  let sum = 0;
-  for (let a = 0; a < numActions; a += 1) {
-    sum += atF32(weights, a * PF_CLASSES + cls);
-  }
-  return sum > 0 ? atF32(weights, actionIdx * PF_CLASSES + cls) / sum : -1;
-}
-
-/** @param {PfPathStep[]} pathSteps @returns {readonly [Float32Array, Float32Array]} */
+/** @param {PathStep[]} pathSteps @returns {readonly [Float32Array, Float32Array]} */
 function extractLeafRanges(pathSteps) {
   const rBb = new Float32Array(PF_CLASSES).fill(1);
   const rSb = new Float32Array(PF_CLASSES).fill(1);
-  for (const { node, matchIdx } of pathSteps) {
-    const dst = node.player === 0 ? rBb : rSb;
-    const k = node.children.length;
+  for (const step of pathSteps) {
+    const dst = step.node.player === 0 ? rBb : rSb;
     for (let c = 0; c < PF_CLASSES; c += 1) {
-      let p = classActionProb(node.stratSum, k, matchIdx, c);
-      if (p < 0) p = classActionProb(node.regrets, k, matchIdx, c);
-      dst[c] = atF32(dst, c) * Math.max(PF_RANGE_FLOOR, p < 0 ? 1 / k : p);
+      const p = observedActionProb(step, PF_CLASSES, c);
+      dst[c] = atF32(dst, c) * Math.max(PF_RANGE_FLOOR, p);
     }
   }
   return [rBb, rSb];

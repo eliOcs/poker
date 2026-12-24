@@ -1,14 +1,23 @@
 import { ALL_CARD_IDS } from "./cards.js";
-import { cfvDcfrOptions } from "./cfv-search.js";
+import { cfvDcfrOptions, solveCompletedStreet } from "./cfv-search.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
-import { TURN_COMBOS, estimateTurnEntryRanges } from "./river-ranges.js";
+import {
+  TURN_COMBOS,
+  estimateTurnEntryRanges,
+  projectStreetLeafRanges,
+} from "./river-ranges.js";
 import { solveSubgameDcfrPolicy } from "./river-search.js";
-import { buildRiverSubgameTree, identifyTurnSubgame } from "./river-tree.js";
+import {
+  buildRiverSubgameTree,
+  computeHuCompletedStreetInfo,
+  identifyTurnSubgame,
+} from "./river-tree.js";
 import { DEFAULT_TURN_NET, buildTurnBoardClusters } from "./turn-cfv-net.js";
 import { at } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {readonly [CardId, CardId, CardId, CardId]} FourCardBoard
@@ -39,20 +48,17 @@ export function buildTurnCombos(board4, hole) {
   return { count: TURN_COMBOS, c0, c1, heroIdx };
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
-export function refineTurnProbs(state, legal, huPreflopRanges) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @param {StreetLeafRanges} [huFlopLeaf] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+export function refineTurnProbs(state, legal, huPreflopRanges, huFlopLeaf) {
   const info = identifyTurnSubgame(state);
   if (!info) return undefined;
   const [b0, b1, b2, b3] = state.board;
   /** @type {FourCardBoard} */
   const board4 = [b0, b1, b2, b3];
   const combos = buildTurnCombos(board4, state.hole[info.actingSeat]);
-  const reaches = estimateTurnEntryRanges(
-    state,
-    combos,
-    info.seats,
-    huPreflopRanges,
-  );
+  const reaches = huFlopLeaf
+    ? projectStreetLeafRanges(huFlopLeaf.combos, huFlopLeaf.ranges, combos)
+    : estimateTurnEntryRanges(state, combos, info.seats, huPreflopRanges);
   const { boardFeats, clusters } = buildTurnBoardClusters(board4, combos);
   const sl = injectContinuousBet(
     state,
@@ -70,4 +76,21 @@ export function refineTurnProbs(state, legal, huPreflopRanges) {
     DEFAULT_TURN_NET,
   );
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
+}
+
+/** @param {NLHEState} state @param {StreetLeafRanges} [flop] @returns {StreetLeafRanges | undefined} */
+export function estimateHuTurnLeafRanges(state, flop) {
+  const info = computeHuCompletedStreetInfo(state, 2);
+  if (!flop || !info) return undefined;
+  return solveCompletedStreet(state, info, DEFAULT_TURN_NET, () => {
+    const [b0, b1, b2, b3] = state.board;
+    /** @type {FourCardBoard} */
+    const board4 = [b0, b1, b2, b3];
+    const combos = buildTurnCombos(board4, [0, 1]);
+    return {
+      combos,
+      reaches: projectStreetLeafRanges(flop.combos, flop.ranges, combos),
+      ...buildTurnBoardClusters(board4, combos),
+    };
+  });
 }

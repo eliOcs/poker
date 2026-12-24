@@ -29,10 +29,12 @@ production model storage and deployment live in
   (`source: "blueprint"`). Search strategies skip the blueprint's tail pruning,
   because their low-probability actions are equilibrium mixing, not softmax
   noise:
-  - **Entry range estimation** propagates the cached heads-up preflop DCFR+
-    equilibrium ranges into heads-up flop, turn, and river subgames (updating
-    postflop streets with action likelihoods), while multiway hands blend the
-    distilled blueprint likelihood network (`river-range-net.bin`) with
+  - **Entry range estimation** in two-player hands propagates solved DCFR+
+    ranges across Preflop -> Flop -> Turn -> River: each completed street is
+    re-solved with its observed bet sizes, and Bayes' rule on the solved
+    strategy gives the next street's entry ranges. The solves are ring-cached,
+    so later decisions in a hand reuse them. Hands dealt to more players blend
+    the distilled blueprint likelihood network (`river-range-net.bin`) with
     hand-strength/draw heuristics.
   - **Preflop search** runs on heads-up preflop decisions across the 169
     canonical hand classes, evaluating postflop continuation leaves with a

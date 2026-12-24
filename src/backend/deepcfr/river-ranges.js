@@ -33,6 +33,7 @@ import { at, atCard, atF32, atU8 } from "./at.js";
  * @property {Int32Array} groupEnds
  * @property {number} numGroups
  * @typedef {BoardCombos & { heroIdx: number }} RiverCombos
+ * @typedef {{ combos: ComboPairs, ranges: readonly [Float32Array, Float32Array] }} StreetLeafRanges
  */
 
 export const NUM_CARDS = 52;
@@ -450,7 +451,7 @@ function applyPostflopAction(range, rec, pct, draws, params, streetRaises) {
 }
 
 /** @param {Float32Array} range */
-function normalizeRangeInPlace(range) {
+export function normalizeRangeInPlace(range) {
   let sum = 0;
   for (let i = 0; i < range.length; i += 1) sum += at(range, i);
   if (sum <= 0) throw new Error("River range weights collapsed to zero");
@@ -606,6 +607,26 @@ export function estimateFlopEntryRanges(state, combos, seats, huPreflopRanges) {
   return /** @type {[Float32Array, Float32Array]} */ (
     estimateEntryRanges(state, { street: 1, combos }, seats, huPreflopRanges)
   );
+}
+
+/** @param {ComboPairs} prevCombos @param {readonly [Float32Array, Float32Array]} prevRanges @param {ComboPairs} nextCombos @returns {[Float32Array, Float32Array]} */
+export function projectStreetLeafRanges(prevCombos, prevRanges, nextCombos) {
+  const prevIdx = new Int32Array(NUM_CARDS * NUM_CARDS);
+  for (let i = 0; i < prevCombos.count; i += 1) {
+    prevIdx[at(prevCombos.c0, i) * NUM_CARDS + at(prevCombos.c1, i)] = i;
+  }
+  /** @param {Float32Array} src */
+  const project = (src) => {
+    const dst = new Float32Array(nextCombos.count);
+    for (let i = 0; i < dst.length; i += 1) {
+      const pair = at(nextCombos.c0, i) * NUM_CARDS + at(nextCombos.c1, i);
+      dst[i] = atF32(src, at(prevIdx, pair));
+    }
+    if (dst.every((w) => w === 0)) dst.fill(1);
+    normalizeRangeInPlace(dst);
+    return dst;
+  };
+  return [project(prevRanges[0]), project(prevRanges[1])];
 }
 
 /** @param {readonly CardId[]} board @returns {ComboPairs} */

@@ -1,6 +1,6 @@
 import { fileURLToPath } from "node:url";
 import { ALL_CARD_IDS, evaluateHand5to7 } from "./cards.js";
-import { cfvDcfrOptions } from "./cfv-search.js";
+import { cfvDcfrOptions, solveCompletedStreet } from "./cfv-search.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
 import {
   buildStreetHandStrengthMap,
@@ -13,12 +13,17 @@ import {
   estimateFlopEntryRanges,
 } from "./river-ranges.js";
 import { solveSubgameDcfrPolicy } from "./river-search.js";
-import { buildRiverSubgameTree, identifyFlopSubgame } from "./river-tree.js";
+import {
+  buildRiverSubgameTree,
+  computeHuCompletedStreetInfo,
+  identifyFlopSubgame,
+} from "./river-tree.js";
 import { comboDrawClass, loadTurnCfvNet } from "./turn-cfv-net.js";
 import { at, atCard, atF32, atI32 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {readonly [CardId, CardId, CardId]} ThreeCardBoard
@@ -122,4 +127,20 @@ export function refineFlopProbs(state, legal, huPreflopRanges) {
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
   const opts = cfvDcfrOptions({ combos, boardFeats, clusters }, FLOP_NET);
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
+}
+
+/** @param {NLHEState} state @param {readonly [Float32Array, Float32Array]} [pfRanges] @returns {StreetLeafRanges | undefined} */
+export function estimateHuFlopLeafRanges(state, pfRanges) {
+  const info = computeHuCompletedStreetInfo(state, 1);
+  if (!pfRanges || !info) return undefined;
+  return solveCompletedStreet(state, info, FLOP_NET, () => {
+    /** @type {ThreeCardBoard} */
+    const board3 = [state.board[0], state.board[1], state.board[2]];
+    const combos = buildFlopCombos(board3, [0, 1]);
+    return {
+      combos,
+      reaches: estimateFlopEntryRanges(state, combos, info.seats, pfRanges),
+      ...buildFlopBoardClusters(board3, combos),
+    };
+  });
 }
