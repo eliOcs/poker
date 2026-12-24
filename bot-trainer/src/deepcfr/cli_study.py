@@ -10,6 +10,7 @@ import numpy as np
 import torch
 
 from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_int
+from deepcfr.cli_solve_turn import register_solve_turn
 from deepcfr.pbs import (
     FLOP_TO_TURN_IDX,
     load_turn_cfv_bin,
@@ -74,7 +75,8 @@ def _cmd_turn_play_verify(args: argparse.Namespace) -> None:
 def register_study_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
-    """Register the commands that check play against exact solutions."""
+    """Register the commands that solve turns exactly and check play against them."""
+    register_solve_turn(add_parser, default_dev)
     p = add_parser(
         "turn-play-verify", help="Exact exploitability of turn search with value networks"
     )

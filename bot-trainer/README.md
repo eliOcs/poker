@@ -96,6 +96,14 @@ iteration. It is far too slow for live play, but its answers can be trusted as
 far as their reported exploitability, which counts mistakes on both streets.
 `turn-river-verify` reports that figure for random spots.
 
+`solve-turn` answers a question about one spot: which hands bet, call or fold,
+and how far the answer is from perfect. `--after` moves to a later decision:
+
+```bash
+.venv/bin/deepcfr solve-turn --board Qd8s2dQc --pot 10 --stack 40 \
+  --oop "22+, A2s+, KTs+, ATo+" --ip "TT+:0.8, A9s+, KQ" --after check bet50
+```
+
 ## What we have learned
 
 ### Search and value networks

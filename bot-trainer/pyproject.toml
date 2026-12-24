@@ -144,6 +144,7 @@ layers = [
     "cli",
     "cli_train | cli_pbs | cli_rnad",
     "cli_study",
+    "cli_solve_turn",
     "cli_args | equilibrium",
     "refine",
     "arena | offtree_eval",
@@ -182,7 +183,7 @@ type = "layers"
 containers = ["deepcfr.games"]
 exhaustive = true
 layers = [
-    "nlhe6max | preflop_equity",
+    "hand_range | nlhe6max | preflop_equity",
     "nlhe6max_state",
     "abstraction | cards | leduc",
 ]
