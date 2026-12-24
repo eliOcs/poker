@@ -90,7 +90,7 @@ def eval_continuous_bet_objective(
 
     def leaf_cfvs(r_call: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
         ranges = (r_act_k, r_call) if actor == 0 else (r_call, r_act_k)
-        return eval_leaf_cfvs(leaf_net, ctx, *ranges, cl_k, emb_k, live_cards)
+        return eval_leaf_cfvs(leaf_net, ctx, *ranges, cl_k, emb_k)
 
     for _ in range(br_steps):
         ev_call_opp = next_pot[:, None] * leaf_cfvs(r_opp[None] * p_call)[1 - actor]
@@ -236,7 +236,6 @@ def solve_with_continuous_sizing(
         r0_n[None],
         r1_n[None],
         leaf_net,
-        live_cards=live_cards,
         combo_feats=cf_t,
         iters=iters,
         bet_fractions=base_bet_fractions,
@@ -269,7 +268,6 @@ def solve_with_continuous_sizing(
         r0_n[None],
         r1_n[None],
         leaf_net,
-        live_cards=live_cards,
         combo_feats=cf_t,
         iters=iters,
         bet_fractions=expanded_fracs,

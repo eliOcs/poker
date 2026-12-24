@@ -17,7 +17,6 @@ from .flop_features import (
 from .turn_cfv_net import CompactTurnCFVNet, load_turn_cfv_bin
 from .turn_features import (
     NUM_CARDS,
-    TURN_LIVE_CARDS,
     encode_spr_features,
     extract_turn_combo_features,
 )
@@ -50,7 +49,7 @@ def _eval_flop_all_in_turns(
     net = turn_leaf_net.to(dev).eval()
     cf = torch.from_numpy(np.stack([f[2] for f in feats], axis=0)).to(dev)
     emb = net.encode_board_combos(cf, ctx[:, :8]) if net.emb_dim > 0 else None
-    return eval_leaf_cfvs(net, ctx, r0_t, r1_t, cl, emb, TURN_LIVE_CARDS)
+    return eval_leaf_cfvs(net, ctx, r0_t, r1_t, cl, emb)
 
 
 def solve_flop_end_pbs(

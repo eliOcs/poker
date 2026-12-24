@@ -124,7 +124,7 @@ def _eval_preflop_all_in_flops(
     net = flop_leaf_net.to(dev).eval()
     cf = torch.from_numpy(np.stack([f[2] for f in feats], axis=0)).to(dev)
     emb = net.encode_board_combos(cf, ctx[:, :8]) if net.emb_dim > 0 else None
-    return eval_leaf_cfvs(net, ctx, r0_f, r1_f, cl, emb, FLOP_LIVE_CARDS)
+    return eval_leaf_cfvs(net, ctx, r0_f, r1_f, cl, emb)
 
 
 def _ratio_class_ev(

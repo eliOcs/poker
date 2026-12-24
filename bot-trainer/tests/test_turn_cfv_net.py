@@ -150,7 +150,7 @@ def test_per_combo_values_match_the_fixture_shared_with_node(tmp_path: Path) -> 
             # Node pays half the pot plus the zero-sum value of a leaf pot of 2.
             opp, pairs = (b, a)[p], street_pair_tables(live, torch.device("cpu"))
             fold = 0.5 * (opp.sum() - blocked_mass(opp, *pairs))
-            cfv = eval_leaf_cfvs(net, ctx, a, b, cl, emb, live)[p]
+            cfv = eval_leaf_cfvs(net, ctx, a, b, cl, emb)[p]
             got.append((fold + 2 * cfv)[0, parity["combos"]].tolist())
         assert np.allclose(got, parity[street], atol=1e-3)
 
@@ -283,6 +283,6 @@ def test_per_combo_training_learns_the_values_of_rarely_held_hands(
     clusters = torch.from_numpy(data["clusters"].astype(np.int64))
     with torch.no_grad():
         emb = net.encode_board_combos(feats, board_feats)
-        cfv0, _ = eval_leaf_cfvs(net, ctx, r, r, clusters, emb, 48 if turn else 49)
+        cfv0, _ = eval_leaf_cfvs(net, ctx, r, r, clusters, emb)
     ev = (cfv0 / valid_opp_mass(r)).numpy()
     assert ev[rare].mean() == pytest.approx(-0.5, abs=0.05)
