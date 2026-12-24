@@ -1,4 +1,4 @@
-"""Behavioral tests for Compact & Full Turn-End PBS CFV networks, binary export, and training."""
+"""Behavioral tests for Turn-End PBS CFV networks, binary export, and training."""
 
 from __future__ import annotations
 
@@ -22,9 +22,12 @@ from deepcfr.pbs import (
     export_turn_cfv_bin,
     extract_flop_combo_features,
     extract_turn_combo_features,
+    flop_valid_opp_mass,
+    generate_flop_pbs_dataset,
     generate_turn_pbs_dataset,
     load_flop_cfv_bin,
     load_turn_cfv_bin,
+    train_flop_cfv_model,
     train_turn_cfv_model,
     turn_valid_opp_mass,
 )
@@ -244,3 +247,42 @@ def test_train_turn_cfv_cli_convergence_and_artifacts(
     ):
         with pytest.raises(ValueError, match=msg):
             fn()
+
+
+@pytest.mark.parametrize("street", ["turn", "flop"])
+def test_per_combo_training_learns_the_values_of_rarely_held_hands(
+    tmp_path: Path, street: str
+) -> None:
+    turn = street == "turn"
+    ds = tmp_path / "ds.npz"
+    if turn:
+        generate_turn_pbs_dataset(ds, num_samples=8, iters=1, seed=5)
+    else:
+        turn_net = export_turn_cfv_bin(CompactTurnCFVNet(hidden_dim=8), tmp_path / "turn.bin")
+        generate_flop_pbs_dataset(ds, turn_net, num_samples=8, iters=1, seed=5)
+    valid_opp_mass = turn_valid_opp_mass if turn else flop_valid_opp_mass
+    combo_features = extract_turn_combo_features if turn else extract_flop_combo_features
+
+    # Both players almost never hold a weak hand, and weak hands lose half the pot.
+    data = dict(np.load(ds))
+    rare = data["clusters"] < TURN_CLUSTERS // 2
+    reach = np.where(rare, 1e-6, 1.0).astype(np.float32)
+    reach /= reach.sum(axis=1, keepdims=True)
+    r = torch.from_numpy(reach)
+    cfv = torch.where(torch.from_numpy(rare), -0.5 * valid_opp_mass(r), 0.0).numpy()
+    np.savez(ds, **{**data, "r0": reach, "r1": reach, "cfv0": cfv, "cfv1": cfv})
+
+    train = train_turn_cfv_model if turn else train_flop_cfv_model
+    res = train(
+        ds, tmp_path / "out", epochs=30, batch_size=4, lr=5e-3, compact_hidden=16, emb_dim=4
+    )
+    net = (load_turn_cfv_bin if turn else load_flop_cfv_bin)(res.bin_path)
+    board_feats = torch.from_numpy(data["board_feats"]).float()
+    ctx = torch.cat([board_feats, torch.from_numpy(encode_spr_features(data["spr"]))], dim=1)
+    feats = torch.from_numpy(np.stack([combo_features(b)[2] for b in data["boards"]]))
+    clusters = torch.from_numpy(data["clusters"].astype(np.int64))
+    with torch.no_grad():
+        emb = net.encode_board_combos(feats, board_feats)
+        cfv0, _ = eval_leaf_cfvs(net, ctx, r, r, clusters, emb, 48 if turn else 49)
+    ev = (cfv0 / valid_opp_mass(r)).numpy()
+    assert ev[rare].mean() == pytest.approx(-0.5, abs=0.05)

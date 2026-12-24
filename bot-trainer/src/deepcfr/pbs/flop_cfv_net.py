@@ -14,6 +14,7 @@ from .flop_features import (
     flop_valid_opp_mass,
 )
 from .turn_cfv_net import (
+    EVEN_HAND_LOSS_WEIGHT,
     CFVTrainResult,
     ComboTrainNet,
     CompactTurnCFVNet,
@@ -132,7 +133,11 @@ def train_flop_cfv_model(
     if emb_dim > 0:
         feats = np.stack([extract_flop_combo_features(b)[2] for b in data["boards"]])
         inputs = combo_train_inputs((ctx, m0, m1, cl), (r0, r1), (r0 * vo1, r1 * vo0), feats)
-        model, targets, bonus = ComboTrainNet(compact), (ev0, ev1), 0.05 / FLOP_COMBOS
+        model, targets, bonus = (
+            ComboTrainNet(compact),
+            (ev0, ev1),
+            EVEN_HAND_LOSS_WEIGHT / FLOP_COMBOS,
+        )
     fit_cfv_net(
         model,
         tuple(t[tr] for t in inputs),

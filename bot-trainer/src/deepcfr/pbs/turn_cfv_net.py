@@ -28,6 +28,8 @@ from .turn_features import (
 TURN_CFV_MAGIC = b"TCFV01\x00\x00"
 TURN_CFV_V2_MAGIC = b"TCFV02\x00\x00"
 _BOARD_FEAT_DIM = 8
+# Loss weight spread evenly over all hands, next to a total of 1 spread by how often each is held.
+EVEN_HAND_LOSS_WEIGHT = 1.0
 
 
 def _project_zero_sum(
@@ -369,7 +371,11 @@ def train_turn_cfv_model(
     if emb_dim > 0:
         feats = np.stack([extract_turn_combo_features(b)[2] for b in data["boards"]])
         inputs = combo_train_inputs((ctx, m0, m1, cl), (r0, r1), (r0 * v_opp1, r1 * v_opp0), feats)
-        model, targets, bonus = ComboTrainNet(compact), (ev0, ev1), 0.05 / TURN_COMBOS
+        model, targets, bonus = (
+            ComboTrainNet(compact),
+            (ev0, ev1),
+            EVEN_HAND_LOSS_WEIGHT / TURN_COMBOS,
+        )
     fit_cfv_net(
         model,
         tuple(t[tr] for t in inputs),
