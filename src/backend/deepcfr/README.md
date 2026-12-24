@@ -28,7 +28,9 @@ production model storage and deployment live in
   blueprint only on zero reach) instead of answering from the blueprint
   (`source: "blueprint"`). Search strategies skip the blueprint's tail pruning,
   because their low-probability actions are equilibrium mixing, not softmax
-  noise:
+  noise. Turn and flop solves stop at the end of the street, so they only
+  approximate equilibrium; see
+  [what limits them](../../../bot-trainer/README.md#search-and-value-networks):
   - **Entry range estimation** in two-player hands propagates solved DCFR+
     ranges across Preflop -> Flop -> Turn -> River: each completed street is
     re-solved with its observed bet sizes, and Bayes' rule on the solved
