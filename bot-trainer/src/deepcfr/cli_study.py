@@ -24,7 +24,7 @@ def _deal_turns(
     flop_spots: Path, count: int, seed: int
 ) -> list[tuple[np.ndarray, float, torch.Tensor, torch.Tensor]]:
     """Deal one turn card onto randomly chosen flop spots that still have chips behind."""
-    data = np.load(flop_spots)
+    data = dict(np.load(flop_spots))
     rng = np.random.default_rng(seed)
     turns = []
     for i in rng.permutation(np.flatnonzero(data["spr"] > 0)):
