@@ -39,8 +39,11 @@ production model storage and deployment live in
   - **Preflop search** runs on heads-up preflop decisions across the 169
     canonical hand classes, evaluating postflop continuation leaves with a
     zero-sum-exact counterfactual value network (`preflop-cfv-net.bin`),
-    snapping observed off-tree raises onto the tree, and caching solved tables
-    in a bounded ring buffer.
+    and caching solves in bounded ring buffers. One solve of the default tree
+    per stack depth answers every decision and flop entry whose actions it
+    contains. Any other line gets its own solve with the observed sizes, so
+    default sizes should match the legal actions where that keeps the tree
+    small.
   - **River search** runs on heads-up and three-way river decisions when all
     entrants enter with chips behind. It solves the exact river subgame with
     DCFR+ (exact heads-up; first-order opponent card removal three-way).

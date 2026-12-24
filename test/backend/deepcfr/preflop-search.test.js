@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { atF32 } from "../../../src/backend/deepcfr/at.js";
-import { parseCard } from "../../../src/backend/deepcfr/cards.js";
+import { ALL_CARD_IDS, parseCard } from "../../../src/backend/deepcfr/cards.js";
 import {
   decideRequest,
   loadPolicyModel,
@@ -42,6 +42,7 @@ import { writeSyntheticDcp } from "./fixtures.js";
 const pfCls = (a, b) =>
   PF_CLASS[parseCard(a) * RANGE_NUM_CARDS + parseCard(b)] ?? -1;
 const HU = [20000, 20000, 0, 0, 0, 0];
+const HU_20BB = [2000, 2000, 0, 0, 0, 0];
 
 /** @param {number} button @param {number} seat @param {string[]} hole @param {unknown[]} actions @param {number[]} [stacks] */
 function mk(button, seat, hole, actions, stacks = HU) {
@@ -65,6 +66,32 @@ function assertProbDist(probs) {
   assert.ok(Math.abs(sum - 1) < 1e-5, `probabilities must sum to 1 (${sum})`);
   return arr;
 }
+
+/**
+ * Zero head weights leave only the head bias, so a few hidden units suffice.
+ * @param {Float32Array} headB
+ */
+const biasOnlyNet = (headB) => ({
+  ...DEFAULT_PF_NET,
+  hiddenDim: 4,
+  headW: new Float32Array(338 * 4),
+  headB,
+});
+const sbLosesNet = biasOnlyNet(
+  new Float32Array(338).fill(100, 0, 169).fill(-100, 169),
+);
+
+/** @param {unknown[]} actions */
+const flopStateAfter = (actions) =>
+  reconstructStateFromRequest({
+    id: 420,
+    button: 0,
+    stacks: HU,
+    seat: 1,
+    hole: ["As", "Ad"],
+    board: ["Kh", "9s", "4d"],
+    actions,
+  }).state;
 
 describe("Node Deep CFR heads-up preflop search", () => {
   it("computes exact 169x169 card removal and zero-sum PCFV01 leaf values", () => {
@@ -106,12 +133,59 @@ describe("Node Deep CFR heads-up preflop search", () => {
     const sb72 = mk(1, 1, ["7c", "2d"], []);
     const p72 = assertProbDist(refinePreflopProbs(sb72.state, sb72.legal));
     assert.ok(atF32(pAA, 2) > 2 * atF32(p72, 2));
-    // Cache hit matches a fresh uncached net instance identically.
-    const freshNet = loadPreflopCfvNet();
-    const p72Fresh = assertProbDist(
-      refinePreflopProbs(sb72.state, sb72.legal, freshNet),
+  });
+
+  it("answers on-tree decisions and flop entries at a stack depth from one solve", () => {
+    const net = biasOnlyNet(DEFAULT_PF_NET.headB);
+    const separatelySolvedNet = { ...net };
+    let leafEvals = 0;
+    const countingNet = {
+      ...net,
+      get headW() {
+        leafEvals += 1;
+        return net.headW;
+      },
+    };
+    const [open, call] = [{ type: "raise", to: 250 }, { type: "call" }];
+    const root = mk(0, 0, ["As", "Ad"], []);
+    assertProbDist(refinePreflopProbs(root.state, root.legal, countingNet));
+    const oneSolve = leafEvals;
+    assert.ok(oneSolve > 0);
+
+    const vsJam = mk(0, 0, ["As", "Ad"], [open, { type: "raise", to: 20000 }]);
+    assert.deepStrictEqual(
+      refinePreflopProbs(vsJam.state, vsJam.legal, countingNet),
+      refinePreflopProbs(vsJam.state, vsJam.legal, separatelySolvedNet),
     );
-    assert.deepStrictEqual(p72, p72Fresh);
+    const threeBetLine = [open, { type: "raise", to: 750 }, call];
+    for (const line of [[open, call], [call, call], threeBetLine]) {
+      assert.deepStrictEqual(
+        estimateHuPreflopLeafRanges(flopStateAfter(line), countingNet),
+        estimateHuPreflopLeafRanges(flopStateAfter(line), separatelySolvedNet),
+      );
+    }
+    assert.strictEqual(leafEvals, oneSolve);
+
+    const offTree = flopStateAfter([{ type: "raise", to: 220 }, call]);
+    assert.ok(estimateHuPreflopLeafRanges(offTree, countingNet));
+    assert.ok(leafEvals > oneSolve);
+  });
+
+  it("converges far enough 200 BB deep for the small blind to raise instead of over-limping", () => {
+    const { state, legal } = mk(0, 0, ["As", "Ad"], []);
+    const totals = [0, 0, 0];
+    for (const a of ALL_CARD_IDS) {
+      for (const b of ALL_CARD_IDS.filter((card) => card > a)) {
+        state.hole[0] = [a, b];
+        const probs = assertProbDist(refinePreflopProbs(state, legal));
+        for (const i of totals.keys()) totals[i] += atF32(probs, i) / 1326;
+      }
+    }
+    const [fold = 0, limp = 1] = totals;
+    assert.ok(
+      fold > 0.04 && limp < 0.15,
+      `SB fold/limp/open ${totals.join("/")}`,
+    );
   });
 
   it("solves multi-action HU preflop lines including off-tree raises, limps, iso-raises, and all-in jams", () => {
@@ -123,7 +197,7 @@ describe("Node Deep CFR heads-up preflop search", () => {
     assert.ok(atF32(pBbOpen, 0) < 0.01);
 
     // BB facing limp with AA iso-raises at high frequency.
-    const bbVsLimp = mk(0, 1, ["As", "Ad"], [{ type: "call" }]);
+    const bbVsLimp = mk(0, 1, ["As", "Ad"], [{ type: "call" }], HU_20BB);
     const pBbLimp = assertProbDist(
       refinePreflopProbs(bbVsLimp.state, bbVsLimp.legal),
     );
@@ -135,6 +209,7 @@ describe("Node Deep CFR heads-up preflop search", () => {
       0,
       ["As", "Ad"],
       [{ type: "call" }, { type: "raise", to: 450 }],
+      HU_20BB,
     );
     const pSbIso = assertProbDist(
       refinePreflopProbs(sbVsIso.state, sbVsIso.legal),
@@ -157,24 +232,6 @@ describe("Node Deep CFR heads-up preflop search", () => {
 
   it("handles zero-reach off-equilibrium hands via regret fallback and falls back to blueprint on unsupported states", () => {
     // Synthetic net where SB always loses at showdown -> SB folds 100% at root (zero reach to 3-bet nodes).
-    const headB = new Float32Array(DEFAULT_PF_NET.headB.length);
-    headB.fill(100, 0, 169);
-    headB.fill(-100, 169, 338);
-    const sbLosesNet = {
-      ...DEFAULT_PF_NET,
-      ctxW: new Float32Array(DEFAULT_PF_NET.ctxW.length),
-      ctxB: new Float32Array(DEFAULT_PF_NET.ctxB.length),
-      rangeW: new Float32Array(DEFAULT_PF_NET.rangeW.length),
-      fc2W: new Float32Array(DEFAULT_PF_NET.fc2W.length),
-      fc2B: new Float32Array(DEFAULT_PF_NET.fc2B.length),
-      fc3W: new Float32Array(DEFAULT_PF_NET.fc3W.length),
-      fc3B: new Float32Array(DEFAULT_PF_NET.fc3B.length),
-      headW: new Float32Array(DEFAULT_PF_NET.headW.length),
-      headB,
-      h0: new Float32Array(DEFAULT_PF_NET.hiddenDim),
-      hMid: new Float32Array(DEFAULT_PF_NET.hiddenDim),
-      h1: new Float32Array(DEFAULT_PF_NET.hiddenDim),
-    };
     // Facing BB 200 BB jam: SB reach is 0 (stratSum=0) while BB reach > 0 -> falls back to positive regrets (100% fold).
     const sbVsJam = mk(
       0,
@@ -206,20 +263,12 @@ describe("Node Deep CFR heads-up preflop search", () => {
       undefined,
     );
 
-    // Real net: SB holding 72o facing BB 3-bet folds at high frequency.
-    const sb72Vs3bet = mk(
-      0,
-      0,
-      ["7c", "2d"],
-      [
-        { type: "raise", to: 250 },
-        { type: "raise", to: 1000 },
-      ],
+    // Real net: SB holding 72o folds to a 200 BB jam at high frequency.
+    sbVsJam.state.hole[0] = [parseCard("2d"), parseCard("7c")];
+    const p72VsJam = assertProbDist(
+      refinePreflopProbs(sbVsJam.state, sbVsJam.legal),
     );
-    const p72Vs3bet = assertProbDist(
-      refinePreflopProbs(sb72Vs3bet.state, sb72Vs3bet.legal),
-    );
-    assert.ok(atF32(p72Vs3bet, 0) > 0.5);
+    assert.ok(atF32(p72VsJam, 0) > 0.5);
 
     const sbAA = mk(0, 0, ["As", "Ad"], []);
     const sixMax = mk(
@@ -268,20 +317,12 @@ describe("Node Deep CFR heads-up preflop search", () => {
   });
 
   it("5-bets aces instead of flatting a 4-bet 200 BB deep", () => {
-    const { state } = reconstructStateFromRequest({
-      id: 409,
-      button: 0,
-      stacks: HU,
-      seat: 1,
-      hole: ["As", "Ad"],
-      board: ["Kh", "9s", "4d"],
-      actions: [
-        { type: "raise", to: 250 },
-        { type: "raise", to: 1000 },
-        { type: "raise", to: 2400 },
-        { type: "call" },
-      ],
-    });
+    const state = flopStateAfter([
+      { type: "raise", to: 250 },
+      { type: "raise", to: 750 },
+      { type: "raise", to: 2250 },
+      { type: "call" },
+    ]);
     const flatRange = estimateHuPreflopLeafRanges(state)?.[0];
     assert.ok(flatRange);
     assert.ok(atF32(flatRange, pfCls("As", "Ad")) < 0.1);
@@ -412,44 +453,18 @@ describe("Node Deep CFR heads-up preflop search", () => {
     );
 
     // Zero-reach and zero-regret fallback paths on synthetic sbLosesNet still produce valid floored ranges.
-    const headB = new Float32Array(DEFAULT_PF_NET.headB.length);
-    headB.fill(100, 0, 169);
-    headB.fill(-100, 169, 338);
-    const sbLosesNet = {
-      ...DEFAULT_PF_NET,
-      ctxW: new Float32Array(DEFAULT_PF_NET.ctxW.length),
-      ctxB: new Float32Array(DEFAULT_PF_NET.ctxB.length),
-      rangeW: new Float32Array(DEFAULT_PF_NET.rangeW.length),
-      fc2W: new Float32Array(DEFAULT_PF_NET.fc2W.length),
-      fc2B: new Float32Array(DEFAULT_PF_NET.fc2B.length),
-      fc3W: new Float32Array(DEFAULT_PF_NET.fc3W.length),
-      fc3B: new Float32Array(DEFAULT_PF_NET.fc3B.length),
-      headW: new Float32Array(DEFAULT_PF_NET.headW.length),
-      headB,
-      h0: new Float32Array(DEFAULT_PF_NET.hiddenDim),
-      hMid: new Float32Array(DEFAULT_PF_NET.hiddenDim),
-      h1: new Float32Array(DEFAULT_PF_NET.hiddenDim),
-    };
-    const threeBetFlop = reconstructStateFromRequest({
-      id: 413,
-      button: 0,
-      stacks: HU,
-      seat: 1,
-      hole: ["As", "Ad"],
-      board: ["Kh", "9s", "4d"],
-      actions: [
-        { type: "raise", to: 250 },
-        { type: "raise", to: 1000 },
-        { type: "call" },
-      ],
-    }).state;
+    const threeBetFlop = flopStateAfter([
+      { type: "raise", to: 250 },
+      { type: "raise", to: 1000 },
+      { type: "call" },
+    ]);
     const synthRanges = estimateHuPreflopLeafRanges(threeBetFlop, sbLosesNet);
     assert.ok(
       synthRanges !== undefined &&
         atF32(synthRanges[0], aa) > 0 &&
         atF32(synthRanges[1], aa) > 0,
     );
-    // Near-all-in 9.96 BB 3-bet (deduplicated with 10 BB shove) keeps BB reach > 0 while SB reach = 0 -> exercises regrets fallback.
+    // Near-all-in 9 BB 3-bet joins the 10 BB shove as an extra size and keeps BB reach > 0 while SB reach = 0 -> exercises regrets fallback.
     const nearJamFlop = reconstructStateFromRequest({
       id: 415,
       button: 0,
@@ -459,7 +474,7 @@ describe("Node Deep CFR heads-up preflop search", () => {
       board: ["Kh", "9s", "4d"],
       actions: [
         { type: "raise", to: 250 },
-        { type: "raise", to: 996 },
+        { type: "raise", to: 900 },
         { type: "call" },
       ],
     }).state;

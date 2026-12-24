@@ -98,13 +98,16 @@ const SHARED_CARD_CLASSES = Array.from({ length: PF_CLASSES }, (_, i) => {
 
 /** @param {Float32Array} out @param {Float32Array} src */
 export function matvecDisjoint(out, src) {
+  // Direct typed-array reads keep this hot loop off V8's signed 32-bit coverage counter.
   let total = 0;
   for (let j = 0; j < PF_CLASSES; j += 1) total += atF32(src, j);
   for (let i = 0; i < PF_CLASSES; i += 1) {
     const { classes, blocked } = at(SHARED_CARD_CLASSES, i);
     let sum = total;
     for (let k = 0; k < classes.length; k += 1) {
-      sum -= atF32(blocked, k) * atF32(src, atU8(classes, k));
+      sum -=
+        /** @type {number} */ (blocked[k]) *
+        /** @type {number} */ (src[/** @type {number} */ (classes[k])]);
     }
     out[i] = sum;
   }
