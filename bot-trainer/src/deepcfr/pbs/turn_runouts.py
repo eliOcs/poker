@@ -21,6 +21,7 @@ from .river_tree import (
 from .street_play import (
     Learned,
     Reaches,
+    Tables,
     average_strategies,
     end_stakes,
     eval_strategy,
@@ -35,6 +36,16 @@ ALL_IN_SPR = 1e-5  # a smaller stack is only the rounding error of an all-in
 
 # Group of rivers, both players' reaches in them, player -> the player's river CFVs
 PlayRivers = Callable[[int, Reaches, int], torch.Tensor]
+
+
+@dataclass(frozen=True, slots=True)
+class JointSolution:
+    """Equilibrium strategies for one HU spot, solved together with every card still to come."""
+
+    tree: RiverTree  # of the street to play
+    strategies: Tables  # decision node -> [1, A, combos]
+    ev_p0: float  # player 0's average win in pots, where 0 is half of the pot
+    exploitability: float  # average pot fraction a perfect opponent wins across all streets
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,6 +78,20 @@ class RunoutsLearned:
     rivers: list[Learned]
 
 
+def pots_and_sprs(tree: RiverTree, sprs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Pot, in root pots, and SPR [leaves, B] where the street ends with both players still in."""
+    pots = 2.0 * torch.stack([end_stakes(tree.nodes[n]) for n in tree.showdown_ids])
+    return pots, (sprs + 0.5 - 0.5 * pots) / pots
+
+
+def split_leaves(tree: RiverTree, leaf_sprs: torch.Tensor) -> tuple[torch.Tensor, torch.Tensor]:
+    """Masks [leaves, B] of the lines that end all-in, and of those with chips left to bet."""
+    can_happen = reachable_spots(tree)
+    happens = torch.stack([can_happen[n] for n in tree.showdown_ids])
+    chips_left = leaf_sprs > ALL_IN_SPR
+    return happens & ~chips_left, happens & chips_left
+
+
 def _all_in_equity(river_ranks: torch.Tensor, turn_combos: torch.Tensor) -> torch.Tensor:
     """Average over the rivers of +1 where the row's combo wins and -1 where it loses."""
     # Combos holding the river card have no rank, and NaN keeps them out of every comparison.
@@ -80,6 +105,11 @@ def _all_in_equity(river_ranks: torch.Tensor, turn_combos: torch.Tensor) -> torc
     return wins * disjoint / RIVER_CHANCE_DENOM
 
 
+def _final_boards(board4: np.ndarray) -> np.ndarray:
+    rivers = np.setdiff1d(np.arange(NUM_CARDS), board4)
+    return np.column_stack([np.tile(board4, (TURN_LIVE_CARDS, 1)), rivers])
+
+
 def deal_runouts(
     turn: RiverTree,
     board4: np.ndarray,
@@ -90,31 +120,25 @@ def deal_runouts(
 ) -> TurnRunouts:
     """Prepare the rivers after the turn tree of one spot with this SPR [1]."""
     dev = spr.device
-    pots = 2.0 * torch.stack([end_stakes(turn.nodes[n]) for n in turn.showdown_ids])
-    river_sprs = ((spr + 0.5 - 0.5 * pots) / pots)[:, 0]
-    can_happen = reachable_spots(turn)
-    happens = torch.stack([can_happen[n][0] for n in turn.showdown_ids])
-    chips_left = river_sprs > ALL_IN_SPR
-    played = (happens & chips_left).nonzero()[:, 0]
+    pots, river_sprs = pots_and_sprs(turn, spr)
+    all_in, played = (mask[:, 0].nonzero()[:, 0] for mask in split_leaves(turn, river_sprs))
     if len(played) == 0:
         raise ValueError(f"The players have no chips left to bet: SPR {float(spr)}")
 
-    river_cards = np.setdiff1d(np.arange(NUM_CARDS), board4)
-    finals = np.column_stack([np.tile(board4, (TURN_LIVE_CARDS, 1)), river_cards])
-    index = build_river_board_index(finals, device=dev)
+    index = build_river_board_index(_final_boards(board4), device=dev)
     combos = torch.as_tensor(TURN_TO_RIVER_IDX, device=dev).gather(1, index.sorted_to_orig)
 
     betting = partial(
         build_river_tree, bet_fractions=bet_fractions, raise_fractions=raise_fractions
     )
     rivers = []
-    for lines in group_by_legal_play(betting(river_sprs[played])):
-        tree = betting(river_sprs[played[lines]].repeat_interleave(TURN_LIVE_CARDS))
+    for lines in group_by_legal_play(betting(river_sprs[played, 0])):
+        tree = betting(river_sprs[played[lines], 0].repeat_interleave(TURN_LIVE_CARDS))
         rivers.append(_Rivers(lines, drop_illegal_actions(tree)))
     return TurnRunouts(
         turn,
         pots,
-        (happens & ~chips_left).nonzero()[:, 0],
+        all_in,
         played,
         _all_in_equity(index.win_end, combos),
         index,

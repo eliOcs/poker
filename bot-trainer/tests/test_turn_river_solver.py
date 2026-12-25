@@ -42,7 +42,7 @@ def test_polar_range_bluffs_both_streets_at_the_theoretical_rate() -> None:
     polar, catcher = _range({_NUTS: 1.0, _AIR: 2.0}), _range({_BLUFF_CATCHER: 1.0})
     sol = solve_turn_river(_BOARD, 4.0, polar, catcher, iters=80, bet_fractions=(1.0,))
 
-    check, bet_pot = sol.turn_strategies[0][0, :2]
+    check, bet_pot = sol.strategies[0][0, :2]
     assert float(bet_pot[_NUTS]) > 0.95
     assert float(bet_pot[_AIR]) == pytest.approx(5 / 8, abs=0.05)
     assert float(check[_AIR]) == pytest.approx(3 / 8, abs=0.05)
@@ -55,9 +55,9 @@ def test_turn_play_scores_near_zero_at_equilibrium_and_badly_when_it_folds_to_ev
     r0, r1 = (torch.from_numpy(rng.random(TURN_COMBOS)) for _ in range(2))
     spot = (_BOARD, 1.0, r0, r1)
     sol = solve_turn_river(*spot, iters=60, bet_fractions=(1.0,))
-    assert turn_play_exploitability(*spot, sol.tree, sol.turn_strategies) < 0.01
+    assert turn_play_exploitability(*spot, sol.tree, sol.strategies) < 0.01
 
-    overfolds = dict(sol.turn_strategies)
+    overfolds = dict(sol.strategies)
     for node, strategy in overfolds.items():
         if sol.tree.nodes[node].children[0] in sol.tree.fold_ids:
             overfolds[node] = torch.zeros_like(strategy)

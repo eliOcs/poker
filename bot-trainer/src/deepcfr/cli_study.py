@@ -10,7 +10,7 @@ import numpy as np
 import torch
 
 from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_int
-from deepcfr.cli_solve_turn import register_solve_turn
+from deepcfr.cli_solve import register_solve_turn
 from deepcfr.pbs import (
     ALL_IN_SPR,
     FLOP_TO_TURN_IDX,

@@ -100,7 +100,7 @@ def _cmd_solve_turn(args: argparse.Namespace) -> None:
     )
     node, actions = _follow_line(sol.tree, args)
     reaches = [
-        propagate_reaches(sol.tree, sol.turn_strategies, (r / r.sum())[None], p)
+        propagate_reaches(sol.tree, sol.strategies, (r / r.sum())[None], p)
         for p, r in enumerate(ranges)
     ]
     player = sol.tree.nodes[node].actor
@@ -118,7 +118,7 @@ def _cmd_solve_turn(args: argparse.Namespace) -> None:
     labels = [
         format_card(a) + format_card(b) if args.each_suit else hand_class(a, b) for a, b in combos
     ]
-    strategy = sol.turn_strategies[node][0, [a for a, _ in actions.values()]]
+    strategy = sol.strategies[node][0, [a for a, _ in actions.values()]]
     _print_strategy(list(actions), strategy.cpu().numpy(), dealt(node).cpu().numpy(), labels)
 
 

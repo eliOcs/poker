@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import numpy as np
 import torch
 
@@ -12,6 +10,7 @@ from .river_tree import RiverTree, build_river_tree
 from .street_play import Reaches, Tables, average_strategies, learn_street, propagate_reaches
 from .turn_features import TURN_COMBOS, turn_valid_opp_mass
 from .turn_runouts import (
+    JointSolution,
     deal_runouts,
     eval_rivers,
     eval_runouts,
@@ -20,16 +19,6 @@ from .turn_runouts import (
     turn_leaf_values,
 )
 from .turn_solver import best_response_gain
-
-
-@dataclass(frozen=True, slots=True)
-class TurnRiverSolution:
-    """Equilibrium turn strategies for one HU spot, solved together with all 48 rivers."""
-
-    tree: RiverTree
-    turn_strategies: Tables  # node -> [1, A, 1128]
-    ev_p0: float  # player 0's average win in pots, where 0 is half of the pot
-    exploitability: float  # average pot fraction a perfect opponent wins across both streets
 
 
 @torch.no_grad()
@@ -42,7 +31,7 @@ def solve_turn_river(
     iters: int = 250,
     bet_fractions: tuple[float, ...] = (0.5, 1.0),
     raise_fractions: tuple[float, ...] = (1.0,),
-) -> TurnRiverSolution:
+) -> JointSolution:
     """Solve one HU turn spot and its rivers with DCFR+, for ranges [1128] on the reaches' device."""
     if board4.shape != (4,) or reach_p0.shape != (TURN_COMBOS,) or reach_p1.shape != (TURN_COMBOS,):
         raise ValueError(f"Expected a 4-card board and ranges of length {TURN_COMBOS}")
@@ -68,7 +57,7 @@ def solve_turn_river(
         for p, r in enumerate((r0, r1))
     )
     strategies = average_strategies(turn, learned.turn)
-    return TurnRiverSolution(turn, strategies, ev_p0, 0.5 * exploited / dealt_mass)
+    return JointSolution(turn, strategies, ev_p0, 0.5 * exploited / dealt_mass)
 
 
 def _assumed_range(reach: torch.Tensor) -> torch.Tensor:

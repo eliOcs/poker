@@ -84,11 +84,10 @@ from .turn_features import (
 )
 from .turn_oracle import TurnEndSolution, generate_turn_pbs_dataset, solve_turn_end_pbs
 from .turn_river_solver import (
-    TurnRiverSolution,
     solve_turn_river,
     turn_play_exploitability,
 )
-from .turn_runouts import ALL_IN_SPR
+from .turn_runouts import ALL_IN_SPR, JointSolution
 from .turn_solver import TurnSolveResult, solve_turn_pbs, turn_exploitability
 
 __all__ = [
@@ -112,6 +111,7 @@ __all__ = [
     "ContinuousSizingSolveResult",
     "FlopEndSolution",
     "FlopSolveResult",
+    "JointSolution",
     "OnPolicyBatch",
     "PreflopCFVNet",
     "PreflopCFVTrainResult",
@@ -124,7 +124,6 @@ __all__ = [
     "RiverSolveResult",
     "RiverTree",
     "TurnEndSolution",
-    "TurnRiverSolution",
     "TurnSolveResult",
     "build_preflop_tree",
     "build_river_board_index",
