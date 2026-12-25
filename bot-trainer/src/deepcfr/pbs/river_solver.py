@@ -40,7 +40,13 @@ class RiverSolveResult:
 
 
 def river_ends(tree: RiverTree, index: RiverBoardIndex) -> EndValues:
-    """Exact fold and showdown values for reaches in the index's sorted order."""
+    """Exact fold and showdown values for reaches in the index's sorted order.
+
+    The tree's batch may repeat the index's boards, once for each line leading to them.
+    """
+
+    def by_board(x: torch.Tensor) -> torch.Tensor:
+        return x.reshape(-1, index.batch_size, *x.shape[2:])
 
     def values(r0: list[torch.Tensor], r1: list[torch.Tensor], player: int) -> Tables:
         opp_reaches = r1 if player == 0 else r0
@@ -54,8 +60,8 @@ def river_ends(tree: RiverTree, index: RiverBoardIndex) -> EndValues:
         )
         sd_opp = torch.stack([opp_reaches[nid] for nid in tree.showdown_ids], dim=0)
         sd_st = torch.stack([end_stakes(tree.nodes[nid]) for nid in tree.showdown_ids], dim=0)
-        folds = eval_fold_cfv(index, fold_opp, fold_st)
-        showdowns = eval_showdown_cfv(index, sd_opp, sd_st)
+        folds = eval_fold_cfv(index, by_board(fold_opp), by_board(fold_st)).view_as(fold_opp)
+        showdowns = eval_showdown_cfv(index, by_board(sd_opp), by_board(sd_st)).view_as(sd_opp)
         return dict(zip((*tree.fold_ids, *tree.showdown_ids), (*folds, *showdowns), strict=True))
 
     return values

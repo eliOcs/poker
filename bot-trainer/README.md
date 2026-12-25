@@ -118,8 +118,8 @@ turn, and the joint solves play their own:
 | Search with the v4 network (live)                   |     4.46 ± 0.61 |        – |
 | Search with a per-hand network                      |     4.40 ± 0.70 |    0.3 s |
 | Same, trained with more weight on rarely held hands |     3.95 ± 0.58 |    0.3 s |
-| Turn and river solved together, 64 iterations       |     5.11 ± 1.26 |    3.6 s |
-| Turn and river solved together, 250 iterations      | **0.64 ± 0.21** |     11 s |
+| Turn and river solved together, 64 iterations       |     5.11 ± 1.26 |    1.6 s |
+| Turn and river solved together, 250 iterations      | **0.64 ± 0.21** |      6 s |
 
 - **Network accuracy is not strength.** The per-hand turn network has half the
   error of v4 (3.0% of the pot against 6.0%), yet its play is as easy to exploit.
@@ -142,7 +142,7 @@ turn, and the joint solves play their own:
 - **More data helps more than a bigger network.** Error fell from 3.5% to 2.7%
   between 1,500 and 6,200 samples. Going from 128 to 192 hidden units changed
   nothing on the turn, and little on the flop.
-- **The joint solve is too slow for live play.** We estimate 45 seconds of CPU
+- **The joint solve is too slow for live play.** We estimate 25 seconds of CPU
   time per decision in Node. It can check play and label training data.
 - **Not tested yet:** flop play, finer bet sizes, and the Node search itself.
 
