@@ -154,7 +154,13 @@ turn, and the joint solves play their own:
   nothing on the turn, and little on the flop.
 - **The joint solve is too slow for live play.** We estimate 25 seconds of CPU
   time per decision in Node. It can check play and label training data.
-- **Not tested yet:** flop play, finer bet sizes, and the Node search itself.
+- **The flop loses the most.** With solved turns and rivers after it, v4's flop
+  play lost 4.8% of the pot on 10 held-out flops with one bet size, and flop play
+  from the joint solve 0.4% when scored the same way (4.4 ± 1.3 better, and
+  better on every flop). With half-pot and pot bets and pot-sized raises, on 5 of
+  those flops, v4 lost 7.1% and the joint solve 1.0%.
+- **Not tested yet:** the Node search itself. The flop figures come from a
+  prototype that no command repeats yet.
 
 ### Blueprint
 
