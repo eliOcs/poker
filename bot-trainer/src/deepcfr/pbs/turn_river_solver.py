@@ -33,6 +33,8 @@ from .turn_features import (
 from .turn_oracle import RIVER_CHANCE_DENOM
 from .turn_solver import best_response_gain, dcfr_street_update, eval_street_strategy
 
+ALL_IN_SPR = 1e-5  # a smaller stack is only the rounding error of an all-in
+
 _Tables = dict[int, torch.Tensor]  # decision node -> [B, A, combos]
 _Reaches = tuple[torch.Tensor, torch.Tensor]
 _PlayRivers = Callable[[_Reaches, int], torch.Tensor]  # both reaches, player -> river CFVs
@@ -95,7 +97,9 @@ def _split_leaves(
     leaf_stakes = [turn.nodes[n].stakes for n in turn.showdown_ids]
     pots = 2.0 * torch.cat([s for s in leaf_stakes if s is not None])
     river_sprs = (spr + 0.5 - 0.5 * pots) / pots
-    chips_left = river_sprs > 1e-5
+    chips_left = river_sprs > ALL_IN_SPR
+    if not chips_left.any():
+        raise ValueError(f"The players have no chips left to bet: SPR {spr}")
     all_in = _deal_rivers(board4, (~chips_left).nonzero()[:, 0], pots)
     played = _deal_rivers(board4, chips_left.nonzero()[:, 0], pots)
     return all_in, played, river_sprs[chips_left].repeat_interleave(TURN_LIVE_CARDS)

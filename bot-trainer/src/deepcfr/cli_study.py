@@ -12,6 +12,7 @@ import torch
 from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_int
 from deepcfr.cli_solve_turn import register_solve_turn
 from deepcfr.pbs import (
+    ALL_IN_SPR,
     FLOP_TO_TURN_IDX,
     load_turn_cfv_bin,
     solve_turn_pbs,
@@ -27,7 +28,7 @@ def _deal_turns(
     data = dict(np.load(flop_spots))
     rng = np.random.default_rng(seed)
     turns = []
-    for i in rng.permutation(np.flatnonzero(data["spr"] > 0)):
+    for i in rng.permutation(np.flatnonzero(data["spr"] > ALL_IN_SPR)):
         flop = data["boards"][i]
         card = int(rng.integers(len(FLOP_TO_TURN_IDX)))
         r0, r1 = (torch.from_numpy(data[k][i][FLOP_TO_TURN_IDX[card]]) for k in ("r0", "r1"))

@@ -84,6 +84,7 @@ from .turn_features import (
 )
 from .turn_oracle import TurnEndSolution, generate_turn_pbs_dataset, solve_turn_end_pbs
 from .turn_river_solver import (
+    ALL_IN_SPR,
     TurnRiverSolution,
     solve_turn_river,
     turn_play_exploitability,
@@ -91,6 +92,7 @@ from .turn_river_solver import (
 from .turn_solver import TurnSolveResult, solve_turn_pbs, turn_exploitability
 
 __all__ = [
+    "ALL_IN_SPR",
     "FLOP_CLUSTERS",
     "FLOP_COMBOS",
     "FLOP_CTX_DIM",

@@ -72,6 +72,8 @@ def test_rejects_spots_it_cannot_solve() -> None:
     for no_deal in (torch.zeros(TURN_COMBOS), r):
         with pytest.raises(ValueError, match="dealt together"):
             solve_turn_river(_BOARD, 1.0, r, no_deal)
+    with pytest.raises(ValueError, match="no chips left to bet"):
+        solve_turn_river(_BOARD, 1e-8, r, _range({_AIR: 1.0}))
 
 
 def test_turn_river_verify_cli(capsys: pytest.CaptureFixture[str]) -> None:
@@ -87,10 +89,12 @@ def test_turn_play_verify_cli_compares_networks_on_the_same_turns(
 ) -> None:
     net = export_turn_cfv_bin(CompactTurnCFVNet(hidden_dim=8), tmp_path / "turn.bin")
     spots = generate_flop_pbs_dataset(tmp_path / "flop.npz", net, num_samples=6, iters=1, seed=4)
-    # Only two spots leave both players a hand on the turn, so the others must be passed over.
+    # Only two spots can be played: in the others a player has no hand, or is all-in but for the
+    # rounding error of the stack.
     data = dict(np.load(spots))
-    data["r0"][2:] = 0.0
-    np.savez(spots, **{**data, "spr": np.full_like(data["spr"], 5.0)})
+    data["r0"][2:4] = 0.0
+    data["spr"][:4], data["spr"][4:] = 5.0, 1e-8
+    np.savez(spots, **data)
     cmd = f"turn-play-verify --turn-net {net} {tmp_path}/copy.bin --flop-spots {spots}"
     (tmp_path / "copy.bin").write_bytes(net.read_bytes())
     fast = "--iters 1 --river-iters 1 --joint-iters 1 --device cpu --batch"
