@@ -88,21 +88,31 @@ rules matter:
   cluster. Above 0 adds a per-hand term with card-removal features. Node reads
   both.
 
-## Solving turns for study
+## Solving spots for study
 
-`solve_turn_river` solves one heads-up turn spot together with all 48 rivers. It
-uses no network: each river keeps its own strategy and improves it on every
-iteration. It is far too slow for live play, but its answers can be trusted as
-far as their reported exploitability, which counts mistakes on both streets.
-`turn-river-verify` reports that figure for random spots.
-
-`solve-turn` answers a question about one spot: which hands bet, call or fold,
-and how far the answer is from perfect. `--after` moves to a later decision:
+`solve-turn` and `solve-flop` answer a question about one heads-up spot: which
+hands bet, call or fold, and how far the answer is from perfect. `--after` moves
+to a later decision:
 
 ```bash
 .venv/bin/deepcfr solve-turn --board Qd8s2dQc --pot 10 --stack 40 \
   --oop "22+, A2s+, KTs+, ATo+" --ip "TT+:0.8, A9s+, KQ" --after check bet50
+.venv/bin/deepcfr solve-flop --board Qd8s2d --pot 5.5 --stack 97.5 \
+  --oop "22+, A2s+, KTs+, ATo+" --ip "TT+:0.8, A9s+, KQ" --after check
 ```
+
+Both solve the spot together with every card still to come. They use no network:
+each later turn and river keeps its own strategy and improves it on every
+iteration. They are far too slow for live play, but their answers can be trusted
+as far as the reported exploitability, which counts mistakes on every street.
+`turn-river-verify` reports that figure for random turns.
+
+That figure only covers opponents who use the bet sizes in the solve. A flop has
+49 turns with 48 rivers each, so by default `solve-flop` offers one bet size and
+all-in. A single-raised 100 BB pot between wide ranges then takes 5 GB of GPU
+memory and under four minutes on an RTX 3060 Ti, and ends about 0.6% of the
+pot from perfect. More sizes cost far more: half-pot and pot bets with pot-sized
+raises need 11 GB at a stack-to-pot ratio of 5 and 36 GB at 20.
 
 ## What we have learned
 

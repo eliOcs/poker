@@ -1,4 +1,5 @@
 import pytest
+import torch
 
 from deepcfr.cli import main as cli_main
 
@@ -63,9 +64,9 @@ def test_solve_turn_refuses_lines_that_end_the_turn_or_never_happen(
 @pytest.mark.parametrize(
     ("option", "value", "message"),
     [
-        ("--board", "Qd8s2d", "four different cards"),
-        ("--board", "QdQd2d3d", "four different cards"),
-        ("--board", "Zd8s2d3d", "four different cards"),
+        ("--board", "Qd8s2d", "4 different cards"),
+        ("--board", "QdQd2d3d", "4 different cards"),
+        ("--board", "Zd8s2d3d", "4 different cards"),
         ("--oop", "AK:2", "between 0 and 1"),
     ],
 )
@@ -75,3 +76,41 @@ def test_solve_turn_explains_unreadable_input(
     with pytest.raises(SystemExit):
         cli_main([*_SPOT, option, value])
     assert message in capsys.readouterr().err
+
+
+_FLOP = [
+    "solve-flop",
+    "--board",
+    "Qd8s2d",
+    "--pot",
+    "10",
+    "--stack",
+    "10",
+    "--bets",
+    "--device",
+    "cpu",
+    "--iters",
+    "1",
+]
+
+
+def test_solve_flop_prints_how_each_hand_answers_a_line(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    cli_main([*_FLOP, "--oop", "QQ, 54s", "--ip", "88, AK", "--after", "check"])
+    out = capsys.readouterr().out
+    assert "In position after check (happens" in out
+    rows = _rows(out)
+    assert rows["hand"] == ["share", "check", "all-in"]
+    assert rows.keys() == {"hand", "all", "88", "AKs", "AKo"}
+
+
+def test_solving_suggests_fewer_sizes_when_the_gpu_is_too_small(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def too_big(*_args: object, **_kwargs: object) -> None:
+        raise torch.OutOfMemoryError
+
+    monkeypatch.setattr(torch, "zeros", too_big)
+    with pytest.raises(SystemExit, match="fewer --bets or --raises"):
+        cli_main(_SPOT)
