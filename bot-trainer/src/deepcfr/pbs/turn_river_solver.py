@@ -39,12 +39,12 @@ def solve_turn_river(
     dealt_mass = float((r0 * turn_valid_opp_mass(r1)).sum())
     if not dealt_mass > 0.0:
         raise ValueError("The ranges need two hands that can be dealt together")
-    spr_t = torch.tensor([spr], device=r0.device)
+    sprs = torch.tensor([spr], device=r0.device)
     turn = build_river_tree(
-        spr_t, bet_fractions=bet_fractions, raise_fractions=raise_fractions, max_raises=2
+        sprs, bet_fractions=bet_fractions, raise_fractions=raise_fractions, max_raises=2
     )
     runouts = deal_runouts(
-        turn, board4, spr_t, bet_fractions=bet_fractions, raise_fractions=raise_fractions
+        turn, board4[None], sprs, bet_fractions=bet_fractions, raise_fractions=raise_fractions
     )
     learned = start_runouts(runouts)
     for t in range(1, iters + 1):
@@ -85,8 +85,10 @@ def turn_play_exploitability(
     ranges of only a few hands score badly even at equilibrium.
     """
     r0, r1 = ((r / r.sum()).float()[None] for r in (reach_p0, reach_p1))
-    spr_t = torch.tensor([spr], device=r0.device)
-    runouts = deal_runouts(turn, board4, spr_t, bet_fractions=(0.5, 1.0), raise_fractions=(1.0,))
+    sprs = torch.tensor([spr], device=r0.device)
+    runouts = deal_runouts(
+        turn, board4[None], sprs, bet_fractions=(0.5, 1.0), raise_fractions=(1.0,)
+    )
     rivers = start_runouts(runouts).rivers
     leaf0, leaf1 = (
         torch.stack([nodes[n] for n in turn.showdown_ids])
@@ -96,7 +98,7 @@ def turn_play_exploitability(
     def solve(n: int, reaches: Reaches, player: int) -> torch.Tensor:
         group = runouts.rivers[n]
         ranges = (_assumed_range(reaches[0]), _assumed_range(reaches[1]))
-        ends = river_ends(group.tree, runouts.index)
+        ends = river_ends(group.tree, group.index)
         for t in range(1, river_iters + 1):
             for p in (0, 1):
                 learn_street(group.tree, ends, rivers[n], ranges, p, t)

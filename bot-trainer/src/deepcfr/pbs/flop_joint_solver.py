@@ -33,8 +33,8 @@ from .turn_runouts import (
 )
 from .turn_solver import street_ends
 
-# Both players' reaches on one turn after one line, player -> the player's turn CFVs
-_PlayTurn = Callable[[Reaches, int], torch.Tensor]
+# Both players' reaches on every turn after every line, player -> the player's turn CFVs
+_PlayTurns = Callable[[Reaches, int], torch.Tensor]
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,7 +47,7 @@ class _Flop:
     played: torch.Tensor  # leaves with a turn to play
     turn_combos: torch.Tensor  # [49, 1128] flop combo of each turn combo
     equity: torch.Tensor  # [1176, 1176] all-in wins less losses of a combo against another
-    turns: list[TurnRunouts]  # every turn card after the first played line, then after the next
+    runouts: TurnRunouts
 
 
 def _deal_flop(
@@ -69,25 +69,22 @@ def _deal_flop(
         raise ValueError(f"The players have no chips left to bet: SPR {float(spr)}")
     turn_cards = np.setdiff1d(np.arange(NUM_CARDS), board3)
     boards4 = np.column_stack([np.tile(board3, (len(turn_cards), 1)), turn_cards])
-    turns = [
-        deal_runouts(
-            betting(turn_spr),
-            board4,
-            turn_spr,
-            bet_fractions=bet_fractions,
-            raise_fractions=raise_fractions,
-        )
-        for turn_spr in turn_sprs[played]
-        for board4 in boards4
-    ]
+    sprs = turn_sprs[played, 0]
+    runouts = deal_runouts(
+        betting(sprs.repeat_interleave(len(boards4))),
+        boards4,
+        sprs,
+        bet_fractions=bet_fractions,
+        raise_fractions=raise_fractions,
+    )
     turn_combos = torch.as_tensor(FLOP_TO_TURN_IDX, device=spr.device)
     equity = torch.zeros((FLOP_COMBOS, FLOP_COMBOS), device=spr.device)
-    for combos, turn in zip(turn_combos, turns, strict=False):
-        equity[combos[:, None], combos[None]] += turn.equity / TURN_CHANCE_DENOM
-    return _Flop(tree, pots, all_in, played, turn_combos, equity, turns)
+    for combos, turn_equity in zip(turn_combos, runouts.equity, strict=True):
+        equity[combos[:, None], combos[None]] += turn_equity / TURN_CHANCE_DENOM
+    return _Flop(tree, pots, all_in, played, turn_combos, equity, runouts)
 
 
-def _flop_ends(flop: _Flop, play_turns: list[_PlayTurn]) -> EndValues:
+def _flop_ends(flop: _Flop, play_turns: _PlayTurns) -> EndValues:
     """Exact equity where the flop ends all-in, and the average of its turns' CFVs elsewhere."""
 
     def leaf_values(r0: torch.Tensor, r1: torch.Tensor, player: int) -> torch.Tensor:
@@ -97,9 +94,7 @@ def _flop_ends(flop: _Flop, play_turns: list[_PlayTurn]) -> EndValues:
         dealt0, dealt1 = (
             r[flop.played, 0][:, flop.turn_combos].reshape(-1, TURN_COMBOS) for r in (r0, r1)
         )
-        cfvs = torch.cat(
-            [play((dealt0[[n]], dealt1[[n]]), player) for n, play in enumerate(play_turns)]
-        ).reshape(len(flop.played), -1)
+        cfvs = play_turns((dealt0, dealt1), player).reshape(len(flop.played), -1)
         totals = cfvs.new_zeros((len(cfvs), FLOP_COMBOS))
         totals.index_add_(1, flop.turn_combos.flatten(), cfvs)
         out[flop.played, 0] = flop.pots[flop.played] * totals / TURN_CHANCE_DENOM
@@ -127,18 +122,17 @@ def solve_flop_turn_river(
     if not dealt_mass > 0.0:
         raise ValueError("The ranges need two hands that can be dealt together")
     flop = _deal_flop(board3, torch.tensor([spr], device=r0.device), bet_fractions, raise_fractions)
-    learned = start_learning(flop.tree, FLOP_COMBOS)
-    turns = [(turn, start_runouts(turn)) for turn in flop.turns]
+    learned, runouts = start_learning(flop.tree, FLOP_COMBOS), start_runouts(flop.runouts)
     for t in range(1, iters + 1):
-        ends = _flop_ends(flop, [partial(learn_runouts, *turn, iteration=t) for turn in turns])
+        ends = _flop_ends(flop, partial(learn_runouts, flop.runouts, runouts, iteration=t))
         for player in (0, 1):
             learn_street(flop.tree, ends, learned, (r0, r1), player, t)
 
     strategies = average_strategies(flop.tree, learned)
 
     def win(player: int, *, best_response: bool) -> float:
-        play_turns = [partial(eval_runouts, *turn, best_response=best_response) for turn in turns]
-        play = (flop.tree, _flop_ends(flop, play_turns), strategies, (r0, r1))
+        turns = partial(eval_runouts, flop.runouts, runouts, best_response=best_response)
+        play = (flop.tree, _flop_ends(flop, turns), strategies, (r0, r1))
         cfvs = eval_strategy(*play, player, best_response=best_response)
         return float(((r0, r1)[player] * cfvs).sum()) / dealt_mass
 

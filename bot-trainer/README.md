@@ -110,7 +110,7 @@ as far as the reported exploitability, which counts mistakes on every street.
 That figure only covers opponents who use the bet sizes in the solve. A flop has
 49 turns with 48 rivers each, so by default `solve-flop` offers one bet size and
 all-in. A single-raised 100 BB pot between wide ranges then takes 5 GB of GPU
-memory and under four minutes on an RTX 3060 Ti, and ends about 0.6% of the
+memory and two and a half minutes on an RTX 3060 Ti, and ends about 0.6% of the
 pot from perfect. More sizes cost far more: half-pot and pot bets with pot-sized
 raises need 11 GB at a stack-to-pot ratio of 5 and 36 GB at 20.
 
