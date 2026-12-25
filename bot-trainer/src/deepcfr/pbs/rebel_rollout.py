@@ -17,8 +17,8 @@ from .preflop_oracle import (
     preflop_valid_opp_mass,
 )
 from .preflop_solver import PREFLOP_DISJOINT_MATRIX, solve_preflop_pbs
-from .river_solver import propagate_reaches
 from .river_tree import RiverTree
+from .street_play import propagate_reaches
 from .turn_cfv_net import CompactTurnCFVNet
 from .turn_features import NUM_CARDS, turn_valid_opp_mass
 from .turn_solver import solve_turn_pbs

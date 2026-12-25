@@ -9,8 +9,16 @@ from typing import Protocol
 import numpy as np
 import torch
 
-from .river_solver import propagate_reaches, regret_match
-from .river_tree import RiverNode, RiverTree, build_river_tree
+from .river_tree import RiverTree, build_river_tree
+from .street_play import (
+    EndValues,
+    Tables,
+    average_strategies,
+    end_stakes,
+    eval_strategy,
+    learn_street,
+    start_learning,
+)
 from .turn_cfv_net import CompactTurnCFVNet
 from .turn_features import (
     TURN_CLUSTERS,
@@ -43,16 +51,6 @@ class TurnSolveResult:
     combo_feats: torch.Tensor  # [B, 1128, 14]
 
 
-def _legal(node: RiverNode) -> torch.Tensor:
-    assert node.legal is not None
-    return node.legal
-
-
-def _stakes(node: RiverNode) -> torch.Tensor:
-    assert node.stakes is not None
-    return node.stakes
-
-
 def _valid_opp_mass(opp: torch.Tensor) -> torch.Tensor:
     live_cards = math.isqrt(2 * opp.shape[-1]) + 1
     cc, ti, tj = street_pair_tables(live_cards, opp.device)
@@ -82,7 +80,7 @@ def _net_leaf_values(
     combo_feats: torch.Tensor,
 ) -> LeafValues:
     t_sd, bsz, n_combos = len(tree.showdown_ids), tree.batch_size, int(clusters.shape[1])
-    sd_st = torch.stack([_stakes(tree.nodes[nid]) for nid in tree.showdown_ids], dim=0)
+    sd_st = torch.stack([end_stakes(tree.nodes[nid]) for nid in tree.showdown_ids], dim=0)
     leaf_pot = 2.0 * sd_st
     leaf_spr = (spr[None, :] - (sd_st - 0.5)).clamp_min(0.0) / leaf_pot
     bf_exp = board_feats[None].expand(t_sd, -1, -1)
@@ -101,33 +99,24 @@ def _net_leaf_values(
     return leaf_values
 
 
-@torch.no_grad()
-def _eval_turn_terminals(
-    tree: RiverTree,
-    leaf_values: LeafValues,
-    r0_nodes: list[torch.Tensor],
-    r1_nodes: list[torch.Tensor],
-    player: int,
-) -> dict[int, torch.Tensor]:
-    vals: dict[int, torch.Tensor] = {}
-    opp_nodes = r1_nodes if player == 0 else r0_nodes
-    fold_opp = torch.stack([opp_nodes[nid] for nid in tree.fold_ids], dim=0)
-    fold_st = torch.stack([_stakes(tree.nodes[nid]) for nid in tree.fold_ids], dim=0)
-    signs = torch.tensor(
-        [1.0 if tree.nodes[nid].actor == player else -1.0 for nid in tree.fold_ids],
-        dtype=fold_opp.dtype,
-        device=fold_opp.device,
-    )[:, None]
-    fold_vals = (signs * fold_st)[:, :, None] * _valid_opp_mass(fold_opp)
-    for i, nid in enumerate(tree.fold_ids):
-        vals[nid] = fold_vals[i]
+def street_ends(tree: RiverTree, leaf_values: LeafValues) -> EndValues:
+    """Exact fold values, and `leaf_values` where the street ends with both players still in."""
 
-    r0_sd = torch.stack([r0_nodes[nid] for nid in tree.showdown_ids], dim=0)
-    r1_sd = torch.stack([r1_nodes[nid] for nid in tree.showdown_ids], dim=0)
-    sd_vals = leaf_values(r0_sd, r1_sd, player)
-    for i, nid in enumerate(tree.showdown_ids):
-        vals[nid] = sd_vals[i]
-    return vals
+    def values(r0: list[torch.Tensor], r1: list[torch.Tensor], player: int) -> Tables:
+        opp_nodes = r1 if player == 0 else r0
+        fold_opp = torch.stack([opp_nodes[nid] for nid in tree.fold_ids], dim=0)
+        fold_st = torch.stack([end_stakes(tree.nodes[nid]) for nid in tree.fold_ids], dim=0)
+        signs = torch.tensor(
+            [1.0 if tree.nodes[nid].actor == player else -1.0 for nid in tree.fold_ids],
+            dtype=fold_opp.dtype,
+            device=fold_opp.device,
+        )[:, None]
+        folds = (signs * fold_st)[:, :, None] * _valid_opp_mass(fold_opp)
+        r0_sd, r1_sd = (torch.stack([r[nid] for nid in tree.showdown_ids]) for r in (r0, r1))
+        leaves = leaf_values(r0_sd, r1_sd, player)
+        return dict(zip((*tree.fold_ids, *tree.showdown_ids), (*folds, *leaves), strict=True))
+
+    return values
 
 
 def eval_leaf_cfvs(
@@ -160,66 +149,6 @@ def eval_leaf_cfvs(
     return v0 * vo1, v1 * vo0
 
 
-def eval_street_strategy(
-    tree: RiverTree,
-    leaf_values: LeafValues,
-    strategies: dict[int, torch.Tensor],
-    r0_root: torch.Tensor,
-    r1_root: torch.Tensor,
-    player: int,
-    *,
-    best_response: bool = False,
-) -> torch.Tensor:
-    r0_nodes = propagate_reaches(tree, strategies, r0_root, 0)
-    r1_nodes = propagate_reaches(tree, strategies, r1_root, 1)
-    vals = _eval_turn_terminals(tree, leaf_values, r0_nodes, r1_nodes, player)
-    for nid in reversed(tree.decision_ids):
-        node = tree.nodes[nid]
-        child_stack = torch.stack([vals[cid] for cid in node.children], dim=1)
-        if node.actor != player:
-            vals[nid] = child_stack.sum(dim=1)
-        elif best_response:
-            vals[nid] = (
-                child_stack.masked_fill(~_legal(node)[:, :, None], float("-inf")).max(dim=1).values
-            )
-        else:
-            vals[nid] = (strategies[nid] * child_stack).sum(dim=1)
-    return vals[0]
-
-
-def dcfr_street_update(
-    tree: RiverTree,
-    leaf_values: LeafValues,
-    regrets: dict[int, torch.Tensor],
-    strat_sums: dict[int, torch.Tensor],
-    cur_strats: dict[int, torch.Tensor],
-    roots: tuple[torch.Tensor, torch.Tensor],
-    player: int,
-    iter_idx: int,
-) -> None:
-    r0_nodes = propagate_reaches(tree, cur_strats, roots[0], 0)
-    r1_nodes = propagate_reaches(tree, cur_strats, roots[1], 1)
-    my_nodes = r0_nodes if player == 0 else r1_nodes
-    vals = _eval_turn_terminals(tree, leaf_values, r0_nodes, r1_nodes, player)
-    pos_disc = (iter_idx**1.5) / (iter_idx**1.5 + 1.0)
-    strat_w = float(iter_idx * iter_idx)
-    for nid in reversed(tree.decision_ids):
-        node = tree.nodes[nid]
-        child_stack = torch.stack([vals[cid] for cid in node.children], dim=1)
-        if node.actor != player:
-            vals[nid] = child_stack.sum(dim=1)
-            continue
-        strat = cur_strats[nid]
-        node_val = (strat * child_stack).sum(dim=1)
-        vals[nid] = node_val
-        legal = _legal(node)
-        regrets[nid] = (
-            regrets[nid] * pos_disc + (child_stack - node_val[:, None, :]) * legal[:, :, None]
-        ).clamp_min(0.0)
-        strat_sums[nid] = strat_sums[nid] + (strat_w * my_nodes[nid][:, None, :] * strat)
-        cur_strats[nid] = regret_match(regrets[nid], legal)
-
-
 def solve_street_pbs(
     board_feats: torch.Tensor,
     clusters: torch.Tensor,
@@ -237,7 +166,7 @@ def solve_street_pbs(
 ) -> TurnSolveResult:
     """Solve a batch of HU postflop street PBSs backed by a zero-sum CFV net."""
     dev = device if device is not None else spr.device
-    bsz, n_combos = int(clusters.shape[0]), int(clusters.shape[1])
+    n_combos = int(clusters.shape[1])
     net = leaf_net.to(dev).eval()
     bf_t = board_feats.to(dev, dtype=torch.float32)
     cl_t = clusters.to(dev, dtype=torch.long)
@@ -258,23 +187,15 @@ def solve_street_pbs(
     r0_s, r1_s = r0_raw / s0, r1_raw / s1
     roots = (r0_s, r1_s)
 
-    regrets = {
-        nid: torch.zeros((bsz, len(tree.nodes[nid].children), n_combos), device=dev)
-        for nid in tree.decision_ids
-    }
-    strat_sums = {nid: torch.zeros_like(t) for nid, t in regrets.items()}
-    cur_strats = {
-        nid: regret_match(regrets[nid], _legal(tree.nodes[nid])) for nid in tree.decision_ids
-    }
+    ends = street_ends(tree, leaf)
+    learned = start_learning(tree, n_combos)
     for t in range(1, iters + 1):
-        dcfr_street_update(tree, leaf, regrets, strat_sums, cur_strats, roots, 0, t)
-        dcfr_street_update(tree, leaf, regrets, strat_sums, cur_strats, roots, 1, t)
+        for player in (0, 1):
+            learn_street(tree, ends, learned, roots, player, t)
 
-    avg_strats = {
-        nid: regret_match(strat_sums[nid], _legal(tree.nodes[nid])) for nid in tree.decision_ids
-    }
-    cfv0 = eval_street_strategy(tree, leaf, avg_strats, r0_s, r1_s, 0) * s1
-    cfv1 = eval_street_strategy(tree, leaf, avg_strats, r0_s, r1_s, 1) * s0
+    avg_strats = average_strategies(tree, learned)
+    cfv0 = eval_strategy(tree, ends, avg_strats, roots, 0) * s1
+    cfv1 = eval_strategy(tree, ends, avg_strats, roots, 1) * s0
     valid_mass = (r0_raw * _valid_opp_mass(r1_raw)).sum(dim=1)
     return TurnSolveResult(
         cfv0, cfv1, avg_strats[0], avg_strats, valid_mass, tree, bf_t, cl_t, cf_t
@@ -309,8 +230,8 @@ def best_response_gain(
     r1: torch.Tensor,
 ) -> torch.Tensor:
     """Average pot fraction a best responder wins from the strategies, given the leaf values."""
-    br0 = eval_street_strategy(tree, leaf_values, strategies, r0, r1, 0, best_response=True)
-    br1 = eval_street_strategy(tree, leaf_values, strategies, r0, r1, 1, best_response=True)
+    play = (tree, street_ends(tree, leaf_values), strategies, (r0, r1))
+    br0, br1 = (eval_strategy(*play, player, best_response=True) for player in (0, 1))
     norm_mass = (r0 * _valid_opp_mass(r1)).sum(dim=1).clamp_min(1e-30)
     return 0.5 * ((r0 * br0).sum(dim=1) + (r1 * br1).sum(dim=1)) / norm_mass
 

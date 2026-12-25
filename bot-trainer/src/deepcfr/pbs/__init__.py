@@ -54,7 +54,6 @@ from .rebel import ReBeLConfig, ReBeLRoundMetrics, merge_npz_datasets, run_rebel
 from .rebel_rollout import OnPolicyBatch, collect_on_policy_pbs
 from .river_solver import (
     RiverSolveResult,
-    propagate_reaches,
     river_exploitability,
     solve_river_pbs,
 )
@@ -66,6 +65,7 @@ from .river_terminals import (
     eval_showdown_cfv,
 )
 from .river_tree import RiverNode, RiverTree, build_river_tree
+from .street_play import propagate_reaches
 from .turn_cfv_net import (
     CFVTrainResult,
     CompactTurnCFVNet,

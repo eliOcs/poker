@@ -9,13 +9,7 @@ from functools import partial
 import numpy as np
 import torch
 
-from .river_solver import (
-    dcfr_river_update,
-    eval_river_strategy,
-    propagate_reaches,
-    regret_match,
-    solve_river_pbs,
-)
+from .river_solver import river_ends, solve_river_pbs
 from .river_terminals import (
     RIVER_COMBOS,
     RiverBoardIndex,
@@ -23,6 +17,15 @@ from .river_terminals import (
     eval_showdown_cfv,
 )
 from .river_tree import RiverTree, build_river_tree
+from .street_play import (
+    Reaches,
+    Tables,
+    average_strategies,
+    eval_strategy,
+    learn_street,
+    propagate_reaches,
+    start_learning,
+)
 from .turn_features import (
     NUM_CARDS,
     TURN_COMBOS,
@@ -31,13 +34,11 @@ from .turn_features import (
     turn_valid_opp_mass,
 )
 from .turn_oracle import RIVER_CHANCE_DENOM
-from .turn_solver import best_response_gain, dcfr_street_update, eval_street_strategy
+from .turn_solver import best_response_gain, street_ends
 
 ALL_IN_SPR = 1e-5  # a smaller stack is only the rounding error of an all-in
 
-_Tables = dict[int, torch.Tensor]  # decision node -> [B, A, combos]
-_Reaches = tuple[torch.Tensor, torch.Tensor]
-_PlayRivers = Callable[[_Reaches, int], torch.Tensor]  # both reaches, player -> river CFVs
+_PlayRivers = Callable[[Reaches, int], torch.Tensor]  # both reaches, player -> river CFVs
 
 
 @dataclass(frozen=True, slots=True)
@@ -45,18 +46,9 @@ class TurnRiverSolution:
     """Equilibrium turn strategies for one HU spot, solved together with all 48 rivers."""
 
     tree: RiverTree
-    turn_strategies: _Tables  # node -> [1, A, 1128]
+    turn_strategies: Tables  # node -> [1, A, 1128]
     ev_p0: float  # player 0's average win in pots, where 0 is half of the pot
     exploitability: float  # average pot fraction a perfect opponent wins across both streets
-
-
-@dataclass(frozen=True, slots=True)
-class _Learned:
-    """DCFR+ state for every decision of a batched tree."""
-
-    regrets: _Tables
-    sums: _Tables
-    current: _Tables
 
 
 @dataclass(frozen=True, slots=True)
@@ -67,18 +59,6 @@ class _Rivers:
     pots: torch.Tensor  # [L, 1] in turn pots
     index: RiverBoardIndex
     turn_combos: torch.Tensor  # [48, 1081] turn combo of each river combo
-
-
-def _fresh(tree: RiverTree, combos: int) -> _Learned:
-    legal = {n: mask for n in tree.decision_ids if (mask := tree.nodes[n].legal) is not None}
-    zeros = {n: torch.zeros((*m.shape, combos), device=m.device) for n, m in legal.items()}
-    current = {n: regret_match(zeros[n], m) for n, m in legal.items()}
-    return _Learned(dict(zeros), dict(zeros), current)
-
-
-def _average(tree: RiverTree, learned: _Learned) -> _Tables:
-    nodes = {n: tree.nodes[n].legal for n in tree.decision_ids}
-    return {n: regret_match(learned.sums[n], m) for n, m in nodes.items() if m is not None}
 
 
 def _deal_rivers(board4: np.ndarray, leaves: torch.Tensor, leaf_pots: torch.Tensor) -> _Rivers:
@@ -167,28 +147,30 @@ def solve_turn_river(
         bet_fractions=bet_fractions,
         raise_fractions=raise_fractions,
     )
-    learned, rivers_learned = _fresh(turn, TURN_COMBOS), _fresh(river, RIVER_COMBOS)
+    river_values = river_ends(river, played.index)
+    learned, rivers_learned = (
+        start_learning(turn, TURN_COMBOS),
+        start_learning(river, RIVER_COMBOS),
+    )
 
-    def learn(iteration: int, reaches: _Reaches, player: int) -> torch.Tensor:
-        state = (rivers_learned.regrets, rivers_learned.sums, rivers_learned.current)
-        return dcfr_river_update(river, played.index, *state, reaches, player, iteration)
+    def learn(iteration: int, reaches: Reaches, player: int) -> torch.Tensor:
+        return learn_street(river, river_values, rivers_learned, reaches, player, iteration)
 
     for t in range(1, iters + 1):
-        leaf = partial(_leaf_values, all_in, played, partial(learn, t))
+        turn_values = street_ends(turn, partial(_leaf_values, all_in, played, partial(learn, t)))
         for player in (0, 1):
-            state = (learned.regrets, learned.sums, learned.current)
-            dcfr_street_update(turn, leaf, *state, (r0, r1), player, t)
+            learn_street(turn, turn_values, learned, (r0, r1), player, t)
 
-    strategies, river_strategies = _average(turn, learned), _average(river, rivers_learned)
+    strategies = average_strategies(turn, learned)
+    river_strategies = average_strategies(river, rivers_learned)
 
-    def follow(best_response: bool, reaches: _Reaches, player: int) -> torch.Tensor:
-        opp = reaches[1 - player]
-        args = (river, played.index, river_strategies, opp, player)
-        return eval_river_strategy(*args, best_response=best_response)
+    def follow(best_response: bool, reaches: Reaches, player: int) -> torch.Tensor:
+        play = (river, river_values, river_strategies, reaches)
+        return eval_strategy(*play, player, best_response=best_response)
 
     average_play = partial(_leaf_values, all_in, played, partial(follow, False))
     best_play = partial(_leaf_values, all_in, played, partial(follow, True))
-    cfv0 = eval_street_strategy(turn, average_play, strategies, r0, r1, 0)
+    cfv0 = eval_strategy(turn, street_ends(turn, average_play), strategies, (r0, r1), 0)
     gain = best_response_gain(turn, best_play, strategies, r0, r1)
     return TurnRiverSolution(turn, strategies, float((r0 * cfv0).sum()) / dealt_mass, float(gain))
 
@@ -200,7 +182,7 @@ def turn_play_exploitability(
     reach_p0: torch.Tensor,
     reach_p1: torch.Tensor,
     turn: RiverTree,
-    strategies: _Tables,
+    strategies: Tables,
     *,
     river_iters: int = 192,
 ) -> float:
@@ -230,9 +212,10 @@ def turn_play_exploitability(
         board_index=played.index,
     )
 
-    def exploit_rivers(reaches: _Reaches, player: int) -> torch.Tensor:
-        args = (solved.tree, played.index, solved.avg_strategies, reaches[1 - player], player)
-        return eval_river_strategy(*args, best_response=True)
+    def exploit_rivers(reaches: Reaches, player: int) -> torch.Tensor:
+        ends = river_ends(solved.tree, played.index)
+        play = (solved.tree, ends, solved.avg_strategies, reaches)
+        return eval_strategy(*play, player, best_response=True)
 
     best_play = partial(_leaf_values, all_in, played, exploit_rivers)
     return float(best_response_gain(turn, best_play, strategies, r0, r1))
