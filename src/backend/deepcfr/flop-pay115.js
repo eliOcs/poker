@@ -14,6 +14,12 @@ import { FLOP_COMBOS, RIVER_COMBOS } from "./river-ranges.js";
 import { dispatchTwoWayTerminal, evalTwoWayFold } from "./river-terminals.js";
 import { RIVER_PLAYERS_HU } from "./river-tree.js";
 import {
+  applyPreSummedCv,
+  buildStratifiedBatches,
+  buildStreetRunoutCv,
+  prepareBatchDeltaCv,
+} from "./turn-river-cv.js";
+import {
   RIVER_CHANCE_DENOM,
   TURN_LIVE_CARDS,
   showdownOneRiver,
@@ -30,7 +36,7 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
  */
 
-const SAMPLED_TURNS = 7;
+const SAMPLED_TURNS = 5;
 const INNER_ITERS = 4;
 const FLOP_BOARD_SCALE = TURN_LIVE_CARDS / RIVERS_PER_TURN / RIVER_CHANCE_DENOM;
 
@@ -174,24 +180,25 @@ function evalTurnLeaf(leaf, t, reaches, player, idx, scale, out) {
   }
 }
 
-/** @param {ThreeCardBoard} board3 @param {ComboPairs} combos @returns {DcfrOptions} */
-export function flopPay115Options(board3, combos) {
+/** @param {ThreeCardBoard} board3 @param {readonly [Float32Array, Float32Array]} roots @param {ComboPairs} combos @returns {DcfrOptions} */
+export function flopPay115Options(board3, roots, combos) {
   const idx = buildFlopRunoutIndex(board3);
-  const nBatches = FLOP_LIVE_CARDS / SAMPLED_TURNS;
-  const batches = Array.from({ length: nBatches }, (_, b) =>
-    Int32Array.from({ length: SAMPLED_TURNS }, (__, s) =>
-      atI32(idx.turnOrder, s * nBatches + b),
-    ),
-  );
+  const cv = buildStreetRunoutCv(idx, roots, combos, {
+    nUnits: FLOP_LIVE_CARDS,
+    boardsPerUnit: RIVERS_PER_TURN,
+    unitChanceDenom: TURN_CHANCE_DENOM,
+    boardScale: FLOP_BOARD_SCALE,
+  });
+  const batches = buildStratifiedBatches(idx.turnOrder, SAMPLED_TURNS);
   /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, BucketTreeState | undefined>} */
   const leafByNode = new Map();
   let sampled = at(batches, 0);
-  const scaleBase =
-    ((FLOP_LIVE_CARDS / SAMPLED_TURNS) * FLOP_BOARD_SCALE) / TURN_CHANCE_DENOM;
+  prepareBatchDeltaCv(cv, sampled);
 
   /** @type {TwoWayShowdownEvaluator} */
   const evalShowdown = (out, reaches, player, cMin, node) => {
-    const oppR = reaches[player === 0 ? 1 : 0];
+    const opp = player === 0 ? 1 : 0;
+    const oppR = reaches[opp];
     let oppTot = 0;
     for (let i = 0; i < FLOP_COMBOS; i += 1) oppTot += atF32(oppR, i);
     if (oppTot <= 1e-18) {
@@ -206,15 +213,19 @@ export function flopPay115Options(board3, combos) {
       );
     }
     const leaf = leafByNode.get(node);
+    const pot = 1 + 2 * cMin;
     evalTwoWayFold(out, oppR, 0.5, combos);
-    const scale = (1 + 2 * cMin) * scaleBase;
-    for (let i = 0; i < SAMPLED_TURNS; i += 1) {
+    const scale =
+      (pot * (FLOP_LIVE_CARDS / sampled.length) * FLOP_BOARD_SCALE) /
+      TURN_CHANCE_DENOM;
+    for (let i = 0; i < sampled.length; i += 1) {
       const t = atI32(sampled, i);
       if (leaf) evalTurnLeaf(leaf, t, reaches, player, idx, scale, out);
       else
         for (let s = 0; s < RIVERS_PER_TURN; s += 1)
           showdownOneRiver(t * RIVERS_PER_TURN + s, oppR, idx, scale, out);
     }
+    applyPreSummedCv(out, oppR, opp, pot, cv);
   };
 
   return {
@@ -222,7 +233,8 @@ export function flopPay115Options(board3, combos) {
     warmup: 16,
     players: RIVER_PLAYERS_HU,
     onIter: (t) => {
-      sampled = at(batches, (t - 1) % nBatches);
+      sampled = at(batches, (t - 1) % batches.length);
+      prepareBatchDeltaCv(cv, sampled);
     },
     evalLeaf: (node, reaches, player, out) => {
       dispatchTwoWayTerminal(out, node, reaches, player, combos, evalShowdown);

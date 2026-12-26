@@ -105,7 +105,7 @@ export function refineFlopProbs(state, legal, huPreflopRanges) {
     board.comboEmb,
   );
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
-  const opts = flopPay115Options(board3, combos);
+  const opts = flopPay115Options(board3, reaches, combos);
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 
@@ -128,7 +128,7 @@ export function estimateHuFlopLeafRanges(state, pfRanges) {
     return {
       combos,
       reaches,
-      opts: flopPay115Options(board3, combos),
+      opts: flopPay115Options(board3, reaches, combos),
     };
   });
 }

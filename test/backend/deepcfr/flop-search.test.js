@@ -1,6 +1,19 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { atF32 } from "../../../src/backend/deepcfr/at.js";
 import { ALL_CARD_IDS, parseCard } from "../../../src/backend/deepcfr/cards.js";
+import {
+  FLOP_LIVE_CARDS,
+  RIVERS_PER_TURN,
+  TURN_CHANCE_DENOM,
+  buildFlopRunoutIndex,
+} from "../../../src/backend/deepcfr/flop-runout-index.js";
+import { evalTwoWayFold } from "../../../src/backend/deepcfr/river-terminals.js";
+import {
+  RIVER_CHANCE_DENOM,
+  TURN_LIVE_CARDS,
+  showdownOneRiver,
+} from "../../../src/backend/deepcfr/turn-river-index.js";
 import {
   buildFlopBoardClusters,
   buildFlopCombos,
@@ -180,7 +193,7 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
     r0[combos.heroIdx] = r0[pairIdx(combos, "4c", "5d")] = 0.4;
     r0[aaIdx] = 0.2;
     r1[aaIdx] = 1;
-    const opts = flopPay115Options(board3, combos);
+    const opts = flopPay115Options(board3, [r0, r1], combos);
     const sd = (/** @type {number} */ c, /** @type {number} */ rem) =>
       /** @type {const} */ ({
         kind: "showdown",
@@ -188,13 +201,8 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
         contribs: [c, c],
         effRemRatio: rem,
       });
-    let quadsSum = 0;
-    for (let t = 1; t <= 7; t += 1) {
-      opts.onIter?.(t);
-      opts.evalLeaf(sd(1, 0), [r0, r1], 0, out);
-      quadsSum += out[combos.heroIdx] ?? 0;
-    }
-    assert.ok(Math.abs(quadsSum / 7 - 2.0) < 0.05);
+    opts.evalLeaf(sd(1, 0), [r0, r1], 0, out);
+    assert.ok(Math.abs((out[combos.heroIdx] ?? 0) - 2.0) < 0.05);
     opts.evalLeaf(sd(1, 0), [r0, new Float32Array(FLOP_COMBOS)], 0, out);
     assert.ok(out.every((v) => v === 0));
     const played = sd(0, 2);
@@ -206,10 +214,59 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       stratSum: new Float32Array(FLOP_COMBOS),
       isTarget: true,
     };
-    runSubgameDcfr(dec, [r0, r1], FLOP_COMBOS, { ...opts, iters: 7 });
+    runSubgameDcfr(dec, [r0, r1], FLOP_COMBOS, { ...opts, iters: 9 });
     opts.evalLeaf(played, [r0, r1], 0, out);
     assert.ok((out[combos.heroIdx] ?? 0) > 1.15);
     opts.evalLeaf(played, [new Float32Array(FLOP_COMBOS), r1], 0, out);
     assert.ok(Number.isFinite(out[combos.heroIdx] ?? NaN));
+  });
+
+  it("reproduces exact 196-board flop all-in values when averaging all 49 equal-weight CV batches", () => {
+    const board3 = flop("2c 2d 2h");
+    const combos = buildFlopCombos(board3, [parseCard("2s"), parseCard("Ks")]);
+    const r0 = new Float32Array(FLOP_COMBOS);
+    r0[combos.heroIdx] = 1;
+    const mixR1 = new Float32Array(FLOP_COMBOS);
+    const leafR1 = new Float32Array(FLOP_COMBOS);
+    for (let i = 0; i < 40; i += 1) {
+      mixR1[i * 25] = 1 / 40;
+      leafR1[i * 25] = (i % 5 === 0 ? 3 : 0.5) / 40;
+    }
+    const mixOpts = flopPay115Options(board3, [r0, mixR1], combos);
+    const allIn = /** @type {const} */ ({
+      kind: "showdown",
+      arity: 2,
+      contribs: [1, 1],
+      effRemRatio: 0,
+    });
+    const avgOut = new Float32Array(FLOP_COMBOS);
+    const iterOut = new Float32Array(FLOP_COMBOS);
+    for (let t = 1; t <= FLOP_LIVE_CARDS; t += 1) {
+      mixOpts.onIter?.(t);
+      mixOpts.evalLeaf(allIn, [r0, leafR1], 0, iterOut);
+      for (let i = 0; i < FLOP_COMBOS; i += 1) {
+        avgOut[i] = atF32(avgOut, i) + atF32(iterOut, i) / FLOP_LIVE_CARDS;
+      }
+    }
+    const exactOut = new Float32Array(FLOP_COMBOS);
+    const idx = buildFlopRunoutIndex(board3);
+    evalTwoWayFold(exactOut, leafR1, 0.5, combos);
+    const exactScale =
+      (3 * (TURN_LIVE_CARDS / RIVERS_PER_TURN)) /
+      (TURN_CHANCE_DENOM * RIVER_CHANCE_DENOM);
+    for (let bid = 0; bid < FLOP_LIVE_CARDS * RIVERS_PER_TURN; bid += 1) {
+      showdownOneRiver(bid, leafR1, idx, exactScale, exactOut);
+    }
+    let maxErr = 0;
+    for (let i = 0; i < FLOP_COMBOS; i += 1) {
+      maxErr = Math.max(
+        maxErr,
+        Math.abs(atF32(avgOut, i) - atF32(exactOut, i)),
+      );
+    }
+    assert.ok(
+      maxErr < 1e-4,
+      `49-batch CV average drifted from exact by ${maxErr}`,
+    );
   });
 });
