@@ -159,8 +159,48 @@ turn, and the joint solves play their own:
   from the joint solve 0.4% when scored the same way (4.4 ± 1.3 better, and
   better on every flop). With half-pot and pot bets and pot-sized raises, on 5 of
   those flops, v4 lost 7.1% and the joint solve 1.0%.
-- **Not tested yet:** the Node search itself. The flop figures come from a
-  prototype that no command repeats yet.
+
+### Copying solved play
+
+A joint solve is too slow to run during a hand, so we trained networks to give
+its strategy in one pass. Losses are in % of the pot, to a perfect opponent, on
+spots no training step saw, with one bet size plus all-in on the flop:
+
+| Test      | Search with v4 | Copying network | Network better by |
+| --------- | -------------: | --------------: | ----------------: |
+| 120 turns |           4.75 |        **3.29** |       1.45 ± 0.38 |
+| 20 flops  |           4.87 |        **3.31** |       1.56 ± 1.09 |
+
+- **Copying beats searching with value networks**, but is still far from the
+  solves it copies. On the turn the gain comes from deep stacks: 2.9% of the pot
+  from 15 pots behind upwards, and only 0.4% below.
+- **Cheap labels replace some solved flops.** First copying v4's own fast search
+  on 9,591 flops takes under two minutes of labelling. On 15 validation flops,
+  where v4 lost 6.2%:
+
+  | Solved flops | Copying only them | After copying the search |
+  | -----------: | ----------------: | -----------------------: |
+  |            0 |                 – |                      5.9 |
+  |          135 |               5.8 |                      4.5 |
+  |          270 |               4.6 |                      4.5 |
+
+- **More solved flops may not help.** Both columns stop near 4.5%, where the
+  solves score 1.5%, and doubling the flops in the second one gained 0.0 ± 0.6.
+  The networks fit their training flops far better than new ones, so the next
+  idea is to let a search start from their play and correct it for the flop at
+  hand.
+- **Ten flops are too few to compare networks.** The network without the first
+  stage tied v4 on 10 test flops (-0.2 ± 2.2), yet beat it by 1.6 ± 0.9 on the
+  15 validation flops.
+- **Choose networks by their loss to a perfect opponent**, on validation spots.
+  The loss estimated in training is too low, because its opponent does not adapt,
+  and it promised gains from the first stage and from more flops that were not
+  there.
+- **Not ready for live play.** These networks know fewer bet sizes than the live
+  bot uses, and do not run in Node.
+
+The live Node search itself has not been scored. The flop figures and the copying
+networks come from prototypes that no command repeats yet.
 
 ### Blueprint
 
