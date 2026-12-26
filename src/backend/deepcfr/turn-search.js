@@ -13,7 +13,7 @@ import {
   identifyTurnSubgame,
 } from "./river-tree.js";
 import { DEFAULT_TURN_NET, buildTurnBoardClusters } from "./turn-cfv-net.js";
-import { withExactTurnAllIn } from "./turn-river-index.js";
+import { withTurnRiverAllIn } from "./turn-river-cv.js";
 import { at } from "./at.js";
 
 /**
@@ -74,7 +74,7 @@ export function refineTurnProbs(state, legal, huPreflopRanges, huFlopLeaf) {
   );
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
   const baseOpts = cfvDcfrOptions({ combos, ...board }, DEFAULT_TURN_NET);
-  const opts = withExactTurnAllIn(board4, combos, baseOpts);
+  const opts = withTurnRiverAllIn(board4, reaches, combos, baseOpts);
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 
@@ -90,11 +90,13 @@ export function estimateHuTurnLeafRanges(state, flop) {
     const board4 = [b0, b1, b2, b3];
     const combos = buildTurnCombos(board4, [0, 1]);
     const board = buildTurnBoardClusters(board4, combos);
+    const reaches = projectStreetLeafRanges(flop.combos, flop.ranges, combos);
     return {
       combos,
-      reaches: projectStreetLeafRanges(flop.combos, flop.ranges, combos),
-      opts: withExactTurnAllIn(
+      reaches,
+      opts: withTurnRiverAllIn(
         board4,
+        reaches,
         combos,
         cfvDcfrOptions({ combos, ...board }, DEFAULT_TURN_NET),
       ),

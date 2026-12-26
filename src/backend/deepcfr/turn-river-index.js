@@ -1,12 +1,9 @@
 import { ALL_CARD_IDS, evaluateHand5to7 } from "./cards.js";
 import { RIVER_COMBOS } from "./river-ranges.js";
-import { evalTwoWayFold } from "./river-terminals.js";
 import { at, atF32, atI32, atU8 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
- * @typedef {import("./river-search.js").DcfrOptions} DcfrOptions
- * @typedef {import("./river-terminals.js").ComboPairs} ComboPairs
  * @typedef {readonly [CardId, CardId, CardId, CardId]} FourCardBoard
  * @typedef {{
  *   sortedTurnIdx: Int32Array[],
@@ -15,13 +12,13 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  *   grpStart: Int32Array[],
  *   grpEnd: Int32Array[],
  *   nGrps: Int32Array,
+ *   riverOrder: Int32Array,
  * }} TurnRiverIndex
  */
 
 export const TURN_LIVE_CARDS = 48;
 export const RIVER_CHANCE_DENOM = 44;
 const BOARD_CACHE_CAP = 16;
-const MIN_LEAF_SPR = 1e-5;
 
 /** @type {Array<{ key: string, idx: TurnRiverIndex } | undefined>} */
 const BOARD_INDEX_CACHE = Array.from({ length: BOARD_CACHE_CAP });
@@ -126,6 +123,24 @@ function groupSortedRiver() {
   };
 }
 
+/** @param {FourCardBoard} board4 @param {readonly CardId[]} live */
+function buildStratifiedRiverOrder(board4, live) {
+  const suitCnt = new Int32Array(4);
+  for (let i = 0; i < 4; i += 1) {
+    const su = at(board4, i) & 3;
+    suitCnt[su] = atI32(suitCnt, su) + 1;
+  }
+  const order = Array.from({ length: TURN_LIVE_CARDS }, (_, r) => r);
+  order.sort((a, b) => {
+    const ca = at(live, a);
+    const cb = at(live, b);
+    const fa = Number(atI32(suitCnt, ca & 3) >= 2);
+    const fb = Number(atI32(suitCnt, cb & 3) >= 2);
+    return fa !== fb ? fb - fa : (ca >> 2) - (cb >> 2);
+  });
+  return new Int32Array(order);
+}
+
 /** @param {FourCardBoard} board4 @returns {TurnRiverIndex} */
 export function buildTurnRiverIndex(board4) {
   const key = boardCacheKey(board4);
@@ -165,7 +180,15 @@ export function buildTurnRiverIndex(board4) {
     nGrps[r] = grouped.nGrps;
   }
 
-  const idx = { sortedTurnIdx, lc0, lc1, grpStart, grpEnd, nGrps };
+  const idx = {
+    sortedTurnIdx,
+    lc0,
+    lc1,
+    grpStart,
+    grpEnd,
+    nGrps,
+    riverOrder: buildStratifiedRiverOrder(board4, live),
+  };
   BOARD_INDEX_CACHE[boardCacheCursor] = { key, idx };
   boardCacheCursor = (boardCacheCursor + 1) % BOARD_CACHE_CAP;
   return idx;
@@ -245,29 +268,4 @@ export function showdownOneRiver(r, oppTurn, idx, scale, outTurn) {
       prefix += grpTot;
     }
   }
-}
-
-/** @param {FourCardBoard} board4 @param {ComboPairs} combos @param {DcfrOptions} base @returns {DcfrOptions} */
-export function withExactTurnAllIn(board4, combos, base) {
-  const idx = buildTurnRiverIndex(board4);
-  return {
-    ...base,
-    evalLeaf: (node, reaches, player, out) => {
-      if (
-        node.kind === "showdown" &&
-        node.arity === 2 &&
-        node.effRemRatio <= MIN_LEAF_SPR
-      ) {
-        const oppR = reaches[player === 0 ? 1 : 0];
-        const pot = 1 + 2 * Math.min(node.contribs[0], node.contribs[1]);
-        evalTwoWayFold(out, oppR, 0.5, combos);
-        const scale = pot / RIVER_CHANCE_DENOM;
-        for (let r = 0; r < TURN_LIVE_CARDS; r += 1) {
-          showdownOneRiver(r, oppR, idx, scale, out);
-        }
-        return;
-      }
-      base.evalLeaf(node, reaches, player, out);
-    },
-  };
 }

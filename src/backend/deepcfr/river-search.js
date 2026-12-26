@@ -30,7 +30,7 @@ import { at, atCard, atF32 } from "./at.js";
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[], heroIdx: number }} SubgameCombos
  * @typedef {(node: FoldNode | ShowdownNode, reaches: RiverReaches, player: RiverPlayer, outEv: Float32Array) => void} LeafEvaluator
- * @typedef {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator }} DcfrOptions
+ * @typedef {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator, onIter?: (iter: number) => void }} DcfrOptions
  */
 
 const DCFR_ITERS_HU = 128;
@@ -355,6 +355,7 @@ export function refineRiverProbs(state, legal, huPreflopRanges, huTurnLeaf) {
 export function runSubgameDcfr(root, reaches, comboCount, opts) {
   activeCombos = comboCount;
   for (let t = 1; t <= opts.iters; t += 1) {
+    if (opts.onIter) opts.onIter(t);
     const t15 = Math.pow(t, 1.5);
     const posDisc = t15 / (t15 + 1);
     const stratW = t > opts.warmup ? t * t * t : 0;

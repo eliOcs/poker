@@ -14,7 +14,14 @@ import {
   refineTurnProbs,
 } from "../../../src/backend/deepcfr/turn-search.js";
 import { buildFlopCombos } from "../../../src/backend/deepcfr/flop-search.js";
-import { withExactTurnAllIn } from "../../../src/backend/deepcfr/turn-river-index.js";
+import {
+  RIVER_CHANCE_DENOM,
+  TURN_LIVE_CARDS,
+  buildTurnRiverIndex,
+  showdownOneRiver,
+} from "../../../src/backend/deepcfr/turn-river-index.js";
+import { evalTwoWayFold } from "../../../src/backend/deepcfr/river-terminals.js";
+import { withTurnRiverAllIn } from "../../../src/backend/deepcfr/turn-river-cv.js";
 
 describe("Node Deep CFR heads-up turn subgame search", () => {
   it("handles multi-raise off-tree flop histories without leaking hidden river cards on wet boards", () => {
@@ -222,8 +229,11 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     ]).heroIdx;
     const r0 = new Float32Array(TURN_COMBOS);
     const r1 = new Float32Array(TURN_COMBOS);
+    r0[combos.heroIdx] = 0.4;
+    r0[airIdx] = 0.4;
+    r0[aaIdx] = 0.2;
     r1[aaIdx] = 1;
-    const opts = withExactTurnAllIn(board4, combos, {
+    const opts = withTurnRiverAllIn(board4, [r0, r1], combos, {
       iters: 1,
       warmup: 0,
       players: [0, 1],
@@ -243,6 +253,38 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     assert.ok(Math.abs(out[airIdx] - -1.0) < 1e-4);
     opts.evalLeaf(allInLeaf, [r0, new Float32Array(TURN_COMBOS)], 0, out);
     assert.ok(out.every((v) => v === 0));
+
+    // Mixed opponent range with shifted leaf weights: averaging all 8 stratified batches reproduces exact 48-river values
+    const mixR1 = new Float32Array(TURN_COMBOS);
+    const leafR1 = new Float32Array(TURN_COMBOS);
+    for (let i = 0; i < 40; i += 1) {
+      mixR1[i * 25] = 1 / 40;
+      leafR1[i * 25] = (i % 5 === 0 ? 3 : 0.5) / 40;
+    }
+    const mixOpts = withTurnRiverAllIn(board4, [r0, mixR1], combos, {
+      iters: 8,
+      warmup: 0,
+      players: [0, 1],
+      evalLeaf: () => {},
+    });
+    const avgOut = new Float32Array(TURN_COMBOS);
+    const iterOut = new Float32Array(TURN_COMBOS);
+    for (let t = 1; t <= 8; t += 1) {
+      mixOpts.onIter?.(t);
+      mixOpts.evalLeaf(allInLeaf, [r0, leafR1], 0, iterOut);
+      for (let i = 0; i < TURN_COMBOS; i += 1) avgOut[i] += iterOut[i] / 8;
+    }
+    const exactOut = new Float32Array(TURN_COMBOS);
+    const idx = buildTurnRiverIndex(board4);
+    evalTwoWayFold(exactOut, leafR1, 0.5, combos);
+    for (let r = 0; r < TURN_LIVE_CARDS; r += 1) {
+      showdownOneRiver(r, leafR1, idx, 3 / RIVER_CHANCE_DENOM, exactOut);
+    }
+    let maxErr = 0;
+    for (let i = 0; i < TURN_COMBOS; i += 1) {
+      maxErr = Math.max(maxErr, Math.abs(avgOut[i] - exactOut[i]));
+    }
+    assert.ok(maxErr < 1e-4, `8-batch average drifted from exact by ${maxErr}`);
 
     // Completed turn range inference uses the same exact all-in evaluator and produces valid river entry ranges
     const c = { type: "call" };

@@ -52,8 +52,9 @@ production model storage and deployment live in
   - **Turn search** runs on heads-up turn decisions, injecting an optimized
     continuous bet size when checked to, evaluating river continuation leaves
     with a zero-sum-exact counterfactual value network (`turn-cfv-net.bin`),
-    and evaluating all-in leaves with exact 48-river physical showdowns
-    (`turn-river-index.js`).
+    and evaluating all-in leaves with stratified 6-river physical showdowns
+    stabilized by a 4-bin exact-checkdown control variate
+    (`turn-river-index.js`, `turn-river-cv.js`).
   - **Flop search** runs on heads-up flop decisions, injecting an optimized
     continuous bet size when checked to and evaluating turn+river continuation
     and all-in leaves with a zero-sum-exact counterfactual value network
