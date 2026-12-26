@@ -23,6 +23,7 @@ from .flop_features import (
 )
 from .flop_joint_solver import solve_flop_turn_river
 from .flop_oracle import FlopEndSolution, generate_flop_pbs_dataset, solve_flop_end_pbs
+from .flop_pay115_solver import solve_flop_pay115
 from .flop_solver import FlopSolveResult, flop_exploitability, solve_flop_pbs
 from .preflop_cfv_net import (
     PreflopCFVNet,
@@ -161,6 +162,7 @@ __all__ = [
     "run_rebel_self_play",
     "sample_preflop_range",
     "solve_flop_end_pbs",
+    "solve_flop_pay115",
     "solve_flop_pbs",
     "solve_flop_turn_river",
     "solve_preflop_end_pbs",

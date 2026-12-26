@@ -112,7 +112,11 @@ That figure only covers opponents who use the bet sizes in the solve. A flop has
 all-in. A single-raised 100 BB pot between wide ranges then takes 5 GB of GPU
 memory and two and a half minutes on an RTX 3060 Ti, and ends about 0.6% of the
 pot from perfect. More sizes cost far more: half-pot and pot bets with pot-sized
-raises need 11 GB at a stack-to-pot ratio of 5 and 36 GB at 20.
+raises need 11 GB at a stack-to-pot ratio of 5 and 36 GB at 20. Passing `--fast`
+replaces full 1,081-combo river trees with exact 48-river checkdowns plus
+32-bucket river betting premiums (`solve-flop --fast` solves a 100 BB wide-range
+flop in ~10 seconds and 1.4 GB VRAM, about 1% of the pot from exact 3-street
+equilibrium).
 
 ## What we have learned
 
