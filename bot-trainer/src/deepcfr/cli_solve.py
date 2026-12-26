@@ -19,6 +19,7 @@ from deepcfr.pbs import (
     flop_valid_opp_mass,
     propagate_reaches,
     solve_flop_turn_river,
+    solve_turn_pay115,
     solve_turn_river,
     turn_valid_opp_mass,
 )
@@ -95,7 +96,10 @@ def _print_strategy(
 
 
 def _solve(args: argparse.Namespace, ranges: list[torch.Tensor]) -> JointSolution:
-    solve = solve_flop_turn_river if len(args.board) == 3 else solve_turn_river
+    if len(args.board) == 3:
+        solve = solve_flop_turn_river
+    else:
+        solve = solve_turn_pay115 if getattr(args, "fast", False) else solve_turn_river
     try:
         return solve(
             args.board,
@@ -173,5 +177,10 @@ def register_solve_commands(
     """Register the commands that solve a spot to study."""
     turn = add_parser("solve-turn", help="Solve one HU turn with its rivers and print the strategy")
     _add_spot_arguments(turn, "Qd8s2dQc", [0.5, 1.0], [1.0], default_dev)
+    turn.add_argument(
+        "--fast",
+        action="store_true",
+        help="Use K-bucket pay115 river continuations (lower memory, fast solve)",
+    )
     flop = add_parser("solve-flop", help="Solve one HU flop with its turns and rivers (minutes)")
     _add_spot_arguments(flop, "Qd8s2d", [0.75], [], default_dev)

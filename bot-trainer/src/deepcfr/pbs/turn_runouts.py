@@ -97,7 +97,7 @@ def split_leaves(tree: RiverTree, leaf_sprs: torch.Tensor) -> tuple[torch.Tensor
     return happens & ~chips_left, happens & chips_left
 
 
-def _all_in_equity(river_ranks: torch.Tensor, turn_combos: torch.Tensor) -> torch.Tensor:
+def all_in_equity(river_ranks: torch.Tensor, turn_combos: torch.Tensor) -> torch.Tensor:
     """Average over one turn's rivers of +1 where the row's combo wins and -1 where it loses."""
     # Combos holding the river card have no rank, and NaN keeps them out of every comparison.
     ranks = torch.full((TURN_LIVE_CARDS, TURN_COMBOS), torch.nan, device=turn_combos.device)
@@ -123,7 +123,7 @@ def _deal_rivers(
     river_combos = torch.as_tensor(TURN_TO_RIVER_IDX, device=dev).repeat(len(boards4), 1)
     combos = river_combos.gather(1, index.sorted_to_orig)
     ranks = index.win_end.view(len(boards4), TURN_LIVE_CARDS, -1)
-    equity = torch.stack([*map(_all_in_equity, ranks, combos.view_as(ranks))])
+    equity = torch.stack([*map(all_in_equity, ranks, combos.view_as(ranks))])
     turn_of_final = torch.arange(len(boards4), device=dev).repeat_interleave(TURN_LIVE_CARDS)
     return index, (turn_of_final[:, None] * TURN_COMBOS + combos).flatten(), equity
 

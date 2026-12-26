@@ -53,6 +53,7 @@ from .preflop_solver import (
 )
 from .rebel import ReBeLConfig, ReBeLRoundMetrics, merge_npz_datasets, run_rebel_self_play
 from .rebel_rollout import OnPolicyBatch, collect_on_policy_pbs
+from .river_pay115 import solve_turn_pay115
 from .river_solver import (
     RiverSolveResult,
     river_exploitability,
@@ -166,6 +167,7 @@ __all__ = [
     "solve_preflop_pbs",
     "solve_river_pbs",
     "solve_turn_end_pbs",
+    "solve_turn_pay115",
     "solve_turn_pbs",
     "solve_turn_river",
     "solve_with_continuous_sizing",
