@@ -1,7 +1,8 @@
 import { fileURLToPath } from "node:url";
 import { ALL_CARD_IDS } from "./cards.js";
-import { cfvDcfrOptions, solveCompletedStreet } from "./cfv-search.js";
+import { solveCompletedStreetWith } from "./cfv-search.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
+import { flopPay115Options } from "./flop-pay115.js";
 import { popcount5, summarizeBoard } from "./river-range-features.js";
 import { FLOP_COMBOS, estimateFlopEntryRanges } from "./river-ranges.js";
 import { solveSubgameDcfrPolicy } from "./river-search.js";
@@ -104,22 +105,30 @@ export function refineFlopProbs(state, legal, huPreflopRanges) {
     board.comboEmb,
   );
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
-  const opts = cfvDcfrOptions({ combos, ...board }, FLOP_NET);
+  const opts = flopPay115Options(board3, combos);
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
+
+const FLOP_LEAF_CACHE_KEY = {};
 
 /** @param {NLHEState} state @param {readonly [Float32Array, Float32Array]} [pfRanges] @returns {StreetLeafRanges | undefined} */
 export function estimateHuFlopLeafRanges(state, pfRanges) {
   const info = computeHuCompletedStreetInfo(state, 1);
   if (!pfRanges || !info) return undefined;
-  return solveCompletedStreet(state, info, FLOP_NET, () => {
+  return solveCompletedStreetWith(state, info, FLOP_LEAF_CACHE_KEY, () => {
     /** @type {ThreeCardBoard} */
     const board3 = [state.board[0], state.board[1], state.board[2]];
     const combos = buildFlopCombos(board3, [0, 1]);
+    const reaches = estimateFlopEntryRanges(
+      state,
+      combos,
+      info.seats,
+      pfRanges,
+    );
     return {
       combos,
-      reaches: estimateFlopEntryRanges(state, combos, info.seats, pfRanges),
-      ...buildFlopBoardClusters(board3, combos),
+      reaches,
+      opts: flopPay115Options(board3, combos),
     };
   });
 }

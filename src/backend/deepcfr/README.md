@@ -57,16 +57,20 @@ production model storage and deployment live in
     (`turn-river-pay115.js`, `turn-river-index.js`, `turn-river-cv.js`). All-in
     leaves use the same stratified showdowns and control variate without river
     betting.
-  - **Flop search** runs on heads-up flop decisions, injecting an optimized
-    continuous bet size when checked to and evaluating turn+river continuation
-    and all-in leaves with a zero-sum-exact counterfactual value network
-    (`flop-cfv-net.bin`).
-  - **Turn and flop value networks** come in two binary versions, detected on
-    load. Version 1 values hands by strength/draw cluster. Version 2 adds a
-    per-combo term for the hand's own features and the share of the opponent's
-    range it blocks, so hands in one cluster can differ. Bet sizing and solving
-    always share the same leaf values. `bot-trainer` and Node check their
-    version 2 values against one fixture (`combo-cfv-parity.json`).
+  - **Flop search** runs on heads-up flop decisions (and completed-flop range
+    inference), injecting an optimized continuous bet size when checked to
+    (scored by `flop-cfv-net.bin`) and evaluating turn continuation and all-in
+    leaves with a stratified 196-board (49 turns × 4 rivers) index and
+    co-adapted 16-bucket turn betting-premium DCFR+ on top of physical
+    showdowns (`flop-pay115.js`, `flop-runout-index.js`). All-in leaves use the
+    same stratified showdowns without turn betting.
+  - **Turn and flop value networks** (`turn-cfv-net.bin`, `flop-cfv-net.bin`)
+    score continuous bet-size candidates when checked to and come in two binary
+    versions, detected on load. Version 1 values hands by strength/draw
+    cluster. Version 2 adds a per-combo term for the hand's own features and
+    the share of the opponent's range it blocks, so hands in one cluster can
+    differ. `bot-trainer` and Node check their version 2 values against one
+    fixture (`combo-cfv-parity.json`).
   - **Observed off-tree bet sizes** on every postflop street replace the nearest
     default size when close to it, and otherwise join the tree as an extra
     size. Keeping two near-identical sizes would split the bettor's range

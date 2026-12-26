@@ -6,6 +6,8 @@ import {
   buildFlopCombos,
   refineFlopProbs,
 } from "../../../src/backend/deepcfr/flop-search.js";
+import { flopPay115Options } from "../../../src/backend/deepcfr/flop-pay115.js";
+import { runSubgameDcfr } from "../../../src/backend/deepcfr/river-search.js";
 import {
   decideRequest,
   loadPolicyModel,
@@ -164,5 +166,50 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });
     }
+  });
+
+  it("evaluates flop all-in and played leaves with co-adapted turn pay115 premiums", () => {
+    const board3 = flop("2c 2d 2h");
+    const combos = buildFlopCombos(board3, [parseCard("2s"), parseCard("Ks")]);
+    const aaIdx = pairIdx(combos, "Ah", "Ac");
+    const [r0, r1, out] = Array.from(
+      { length: 3 },
+      () => new Float32Array(FLOP_COMBOS),
+    );
+    assert.ok(r0 && r1 && out);
+    r0[combos.heroIdx] = r0[pairIdx(combos, "4c", "5d")] = 0.4;
+    r0[aaIdx] = 0.2;
+    r1[aaIdx] = 1;
+    const opts = flopPay115Options(board3, combos);
+    const sd = (/** @type {number} */ c, /** @type {number} */ rem) =>
+      /** @type {const} */ ({
+        kind: "showdown",
+        arity: 2,
+        contribs: [c, c],
+        effRemRatio: rem,
+      });
+    let quadsSum = 0;
+    for (let t = 1; t <= 7; t += 1) {
+      opts.onIter?.(t);
+      opts.evalLeaf(sd(1, 0), [r0, r1], 0, out);
+      quadsSum += out[combos.heroIdx] ?? 0;
+    }
+    assert.ok(Math.abs(quadsSum / 7 - 2.0) < 0.05);
+    opts.evalLeaf(sd(1, 0), [r0, new Float32Array(FLOP_COMBOS)], 0, out);
+    assert.ok(out.every((v) => v === 0));
+    const played = sd(0, 2);
+    const dec = {
+      kind: /** @type {const} */ ("decision"),
+      player: /** @type {const} */ (0),
+      children: [played],
+      regrets: new Float32Array(FLOP_COMBOS),
+      stratSum: new Float32Array(FLOP_COMBOS),
+      isTarget: true,
+    };
+    runSubgameDcfr(dec, [r0, r1], FLOP_COMBOS, { ...opts, iters: 7 });
+    opts.evalLeaf(played, [r0, r1], 0, out);
+    assert.ok((out[combos.heroIdx] ?? 0) > 1.15);
+    opts.evalLeaf(played, [new Float32Array(FLOP_COMBOS), r1], 0, out);
+    assert.ok(Number.isFinite(out[combos.heroIdx] ?? NaN));
   });
 });

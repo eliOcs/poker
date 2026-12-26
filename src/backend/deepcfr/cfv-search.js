@@ -15,7 +15,7 @@ import { evalTurnCfvLeaf, precomputeLeafCtx } from "./turn-cfv-net.js";
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./turn-cfv-net.js").StreetComboPairs} StreetComboPairs
  * @typedef {import("./turn-cfv-net.js").TurnCfvNet} TurnCfvNet
- * @typedef {{ combos: StreetComboPairs, reaches: [Float32Array, Float32Array], boardFeats: Float32Array, clusters: Uint8Array, comboEmb: Float32Array }} StreetEntry
+ * @typedef {{ combos: StreetComboPairs, boardFeats: Float32Array, clusters: Uint8Array, comboEmb: Float32Array }} StreetBoardInputs
  * @typedef {{ key: string, leaf: StreetLeafRanges }} StreetLeafCacheEntry
  */
 
@@ -25,7 +25,7 @@ const CFV_DCFR_WARMUP = 16;
 /** @type {WeakMap<object, { ring: Array<StreetLeafCacheEntry | undefined>, cursor: number }>} */
 const STREET_LEAF_CACHE = new WeakMap();
 
-/** @param {Omit<StreetEntry, "reaches">} entry @param {TurnCfvNet} net @returns {DcfrOptions} */
+/** @param {StreetBoardInputs} entry @param {TurnCfvNet} net @returns {DcfrOptions} */
 export function cfvDcfrOptions(entry, net) {
   const { combos, boardFeats, clusters, comboEmb } = entry;
   /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
@@ -88,16 +88,4 @@ export function solveCompletedStreetWith(state, info, cacheKey, buildSolve) {
     storeRingCache(STREET_LEAF_CACHE, cacheKey, cached);
   }
   return cached.leaf;
-}
-
-/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {TurnCfvNet} net @param {() => StreetEntry} buildEntry @returns {StreetLeafRanges} */
-export function solveCompletedStreet(state, info, net, buildEntry) {
-  return solveCompletedStreetWith(state, info, net, () => {
-    const entry = buildEntry();
-    return {
-      combos: entry.combos,
-      reaches: entry.reaches,
-      opts: cfvDcfrOptions(entry, net),
-    };
-  });
 }

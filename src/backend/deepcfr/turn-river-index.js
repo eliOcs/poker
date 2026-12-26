@@ -100,7 +100,7 @@ function evaluateSingleRiver(board4, live, r) {
 }
 
 /** @param {Int32Array} rawScore @param {Int32Array} sortOrder @param {Int32Array} winEnd @param {Int32Array} loseStart */
-function groupSortedBoard(rawScore, sortOrder, winEnd, loseStart) {
+export function groupSortedBoard(rawScore, sortOrder, winEnd, loseStart) {
   /** @type {number[]} */
   const gs = [];
   /** @type {number[]} */
