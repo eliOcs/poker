@@ -1,3 +1,8 @@
+import {
+  BUCKET_K as K,
+  createBucketTree,
+  traverseBucketTree,
+} from "./bucket-tree.js";
 import { RIVER_COMBOS, TURN_COMBOS } from "./river-ranges.js";
 import { dispatchTwoWayTerminal, evalTwoWayFold } from "./river-terminals.js";
 import { RIVER_PLAYERS_HU } from "./river-tree.js";
@@ -11,28 +16,22 @@ import {
 import {
   RIVER_CHANCE_DENOM,
   TURN_LIVE_CARDS,
-  buildCompactRiverTree,
   buildTurnRiverIndex,
   showdownOneRiver,
 } from "./turn-river-index.js";
 import { at, atF32, atI32, atU8 } from "./at.js";
 
 /**
+ * @typedef {import("./bucket-tree.js").BucketTreeState} BucketTreeState
  * @typedef {import("./river-search.js").DcfrOptions} DcfrOptions
  * @typedef {import("./river-terminals.js").ComboPairs} ComboPairs
  * @typedef {import("./river-terminals.js").TwoWayShowdownEvaluator} TwoWayShowdownEvaluator
  * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
- * @typedef {import("./turn-river-index.js").CompactRiverNode} CompactRiverNode
- * @typedef {import("./turn-river-index.js").CompactRiverTree} CompactRiverTree
  * @typedef {import("./turn-river-index.js").FourCardBoard} FourCardBoard
  * @typedef {import("./turn-river-index.js").TurnRiverIndex} TurnRiverIndex
- * @typedef {{ tree: CompactRiverTree, regrets: Float32Array, ticks: Int32Array, xOpp: Float32Array[], strat: Array<Float32Array | undefined>, u: Float32Array[] }} Pay115LeafState
  */
 
-const K = 16;
 const INNER_ITERS = 6;
-const FLT_MIN = 1.17549435e-38;
-const PRE_K = new Float32Array(K + 1);
 const PREMIUM = new Float32Array(K);
 const U_AVG = new Float32Array(K);
 /** @type {readonly [Float32Array, Float32Array]} */
@@ -54,24 +53,6 @@ const VALID_K = [new Uint8Array(K), new Uint8Array(K)];
 const IDX_K = [new Int32Array(K), new Int32Array(K)];
 /** @type {readonly [Float32Array, Float32Array]} */
 const FRAC_K = [new Float32Array(K), new Float32Array(K)];
-
-/** @param {number} spr @returns {Pay115LeafState} */
-function createPay115Leaf(spr) {
-  const tree = buildCompactRiverTree(spr);
-  const n = tree.nodes.length;
-  return {
-    tree,
-    regrets: new Float32Array(TURN_LIVE_CARDS * tree.totalRows * K),
-    ticks: new Int32Array(TURN_LIVE_CARDS * 2),
-    xOpp: Array.from({ length: n }, () => new Float32Array(K)),
-    strat: tree.nodes.map((nd) =>
-      nd.kind === "decision"
-        ? new Float32Array(nd.children.length * K)
-        : undefined,
-    ),
-    u: Array.from({ length: n }, () => new Float32Array(K)),
-  };
-}
 
 /** @param {readonly [Float32Array, Float32Array]} reaches @param {Int32Array} sti @returns {readonly [number, number]} */
 function gatherRiver(reaches, sti) {
@@ -148,117 +129,20 @@ function buildCutoffs(seat, oppMass, we, ls) {
   locateCutoffs(seat, oppMass);
 }
 
-/** @param {Float32Array} regrets @param {number} off @param {number} numAct @param {Float32Array} out */
-function regretMatchBuckets(regrets, off, numAct, out) {
-  const unif = 1 / numAct;
-  for (let k = 0; k < K; k += 1) {
-    let sum = 0;
-    for (let a = 0; a < numAct; a += 1) {
-      const rv = atF32(regrets, off + a * K + k);
-      if (rv > 0) sum += rv;
-    }
-    const inv = sum > FLT_MIN ? 1 / sum : 0;
-    for (let a = 0; a < numAct; a += 1) {
-      const rv = atF32(regrets, off + a * K + k);
-      out[a * K + k] = inv > 0 ? (rv > 0 ? rv * inv : 0) : unif;
-    }
-  }
+/** @param {BucketTreeState} leaf @param {number} r @param {0 | 1} pSeat */
+function traverseRiverSeat(leaf, r, pSeat) {
+  return traverseBucketTree(
+    leaf,
+    r,
+    pSeat,
+    VALID_K[pSeat],
+    HIST[pSeat === 0 ? 1 : 0],
+    IDX_K[pSeat],
+    FRAC_K[pSeat],
+  );
 }
 
-/** @param {Float32Array[]} xOpp @param {CompactRiverNode} nd @param {Float32Array} xi @param {Float32Array} s @param {boolean} own */
-function propagateReach(xOpp, nd, xi, s, own) {
-  for (let a = 0; a < nd.children.length; a += 1) {
-    const xc = at(xOpp, at(nd.children, a));
-    if (own) xc.set(xi);
-    else
-      for (let k = 0; k < K; k += 1) xc[k] = atF32(xi, k) * atF32(s, a * K + k);
-  }
-}
-
-/** @param {Float32Array} dst @param {Float32Array} xi @param {number} stake @param {Int32Array} ik @param {Float32Array} fk */
-function evalShowdownK(dst, xi, stake, ik, fk) {
-  let acc = 0;
-  for (let k = 0; k < K; k += 1) PRE_K[k + 1] = acc += atF32(xi, k);
-  const pot2 = 2 * stake;
-  const stTot = stake * acc;
-  for (let k = 0; k < K; k += 1) {
-    const j = atI32(ik, k);
-    dst[k] = pot2 * (atF32(PRE_K, j) + atF32(fk, k) * atF32(xi, j)) - stTot;
-  }
-}
-
-/** @param {Pay115LeafState} leaf @param {number} rBase @param {0 | 1} pSeat */
-function forwardBuckets(leaf, rBase, pSeat) {
-  const { nodes, rowOff } = leaf.tree;
-  const ik = IDX_K[pSeat];
-  const fk = FRAC_K[pSeat];
-  at(leaf.xOpp, 0).set(HIST[pSeat === 0 ? 1 : 0]);
-  for (let nid = 0; nid < nodes.length; nid += 1) {
-    const nd = at(nodes, nid);
-    const xi = at(leaf.xOpp, nid);
-    if (nd.kind === "decision") {
-      const s = /** @type {Float32Array} */ (at(leaf.strat, nid));
-      const off = rBase + atI32(rowOff, nid) * K;
-      regretMatchBuckets(leaf.regrets, off, nd.children.length, s);
-      propagateReach(leaf.xOpp, nd, xi, s, nd.actor === pSeat);
-    } else if (nd.kind === "showdown") {
-      evalShowdownK(at(leaf.u, nid), xi, nd.stake, ik, fk);
-    } else {
-      let tot = 0;
-      for (let k = 0; k < K; k += 1) tot += atF32(xi, k);
-      at(leaf.u, nid).fill((nd.actor === pSeat ? nd.stake : -nd.stake) * tot);
-    }
-  }
-}
-
-/** @param {Pay115LeafState} leaf @param {CompactRiverNode} nd @param {number} nid @param {number} off @param {number} dp @param {number} dn @param {Uint8Array} vk */
-function updateOwnNode(leaf, nd, nid, off, dp, dn, vk) {
-  const un = at(leaf.u, nid);
-  const s = /** @type {Float32Array} */ (at(leaf.strat, nid));
-  for (let a = 0; a < nd.children.length; a += 1) {
-    const uc = at(leaf.u, at(nd.children, a));
-    for (let k = 0; k < K; k += 1)
-      un[k] = atF32(un, k) + atF32(s, a * K + k) * atF32(uc, k);
-  }
-  for (let a = 0; a < nd.children.length; a += 1) {
-    const uc = at(leaf.u, at(nd.children, a));
-    for (let k = 0; k < K; k += 1) {
-      if (atU8(vk, k) === 0) continue;
-      const prev = atF32(leaf.regrets, off + a * K + k);
-      const disc = prev > 0 ? dp : dn;
-      leaf.regrets[off + a * K + k] = prev * disc + atF32(uc, k) - atF32(un, k);
-    }
-  }
-}
-
-/** @param {Pay115LeafState} leaf @param {number} rBase @param {number} r @param {0 | 1} pSeat */
-function traverseBuckets(leaf, rBase, r, pSeat) {
-  const tick = atI32(leaf.ticks, r * 2 + pSeat) + 1;
-  leaf.ticks[r * 2 + pSeat] = tick;
-  const t15 = tick * Math.sqrt(tick);
-  const tb = Math.pow(tick, 0.25);
-  const dp = t15 / (t15 + 1);
-  const dn = tb / (tb + 1);
-  forwardBuckets(leaf, rBase, pSeat);
-  const { nodes, rowOff } = leaf.tree;
-  const vk = VALID_K[pSeat];
-  for (let nid = nodes.length - 1; nid >= 0; nid -= 1) {
-    const nd = at(nodes, nid);
-    if (nd.kind !== "decision") continue;
-    const un = at(leaf.u, nid).fill(0);
-    if (nd.actor === pSeat) {
-      updateOwnNode(leaf, nd, nid, rBase + atI32(rowOff, nid) * K, dp, dn, vk);
-    } else {
-      for (const cid of nd.children) {
-        const uc = at(leaf.u, cid);
-        for (let k = 0; k < K; k += 1) un[k] = atF32(un, k) + atF32(uc, k);
-      }
-    }
-  }
-  return at(leaf.u, 0);
-}
-
-/** @param {Pay115LeafState} leaf @param {number} r @param {readonly [Float32Array, Float32Array]} reaches @param {0 | 1} player @param {TurnRiverIndex} idx @param {number} scale @param {Float32Array} out */
+/** @param {BucketTreeState} leaf @param {number} r @param {readonly [Float32Array, Float32Array]} reaches @param {0 | 1} player @param {TurnRiverIndex} idx @param {number} scale @param {Float32Array} out */
 function evalOneRiverLeaf(leaf, r, reaches, player, idx, scale, out) {
   const mass = gatherRiver(reaches, at(idx.sortedTurnIdx, r));
   /** @type {0 | 1} */
@@ -271,20 +155,21 @@ function evalOneRiverLeaf(leaf, r, reaches, player, idx, scale, out) {
   assignSeatBuckets(1, mass, we, ls);
   buildCutoffs(0, mass[1], we, ls);
   buildCutoffs(1, mass[0], we, ls);
-  const rBase = r * leaf.tree.totalRows * K;
   if (mass[player] > 1e-18) {
     U_AVG.fill(0);
     let wSum = 0;
     for (let m = 1; m <= INNER_ITERS; m += 1) {
-      traverseBuckets(leaf, rBase, r, opp);
-      const uMe = traverseBuckets(leaf, rBase, r, player);
+      traverseRiverSeat(leaf, r, opp);
+      const uMe = traverseRiverSeat(leaf, r, player);
       wSum += m;
-      for (let k = 0; k < K; k += 1)
+      for (let k = 0; k < K; k += 1) {
         U_AVG[k] = atF32(U_AVG, k) + m * atF32(uMe, k);
+      }
     }
     for (let k = 0; k < K; k += 1) U_AVG[k] = atF32(U_AVG, k) / wSum;
   } else {
-    U_AVG.set(traverseBuckets(leaf, rBase, r, player));
+    const uMe = traverseRiverSeat(leaf, r, player);
+    for (let k = 0; k < K; k += 1) U_AVG[k] = atF32(uMe, k);
   }
   const cutMe = CUT[player];
   for (let k = 0; k < K; k += 1) {
@@ -299,7 +184,7 @@ export function turnRiverPay115Options(board4, roots, combos) {
   const idx = buildTurnRiverIndex(board4);
   const cv = buildTurnRiverCv(idx, roots, combos);
   const batches = buildStratifiedBatches(idx.riverOrder);
-  /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Pay115LeafState | undefined>} */
+  /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, BucketTreeState | undefined>} */
   const leafByNode = new Map();
   let sampled = at(batches, 0);
   prepareBatchDeltaCv(cv, sampled);
@@ -317,7 +202,10 @@ export function turnRiverPay115Options(board4, roots, combos) {
     }
     if (!leafByNode.has(node)) {
       const spr = node.effRemRatio / (1 + 2 * cMin);
-      leafByNode.set(node, spr > 1e-5 ? createPay115Leaf(spr) : undefined);
+      leafByNode.set(
+        node,
+        spr > 1e-5 ? createBucketTree(spr, TURN_LIVE_CARDS) : undefined,
+      );
     }
     const leaf = leafByNode.get(node);
     const pot = 1 + 2 * cMin;

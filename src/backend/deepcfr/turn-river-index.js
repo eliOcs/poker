@@ -16,12 +16,7 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  *   nGrps: Int32Array,
  *   riverOrder: Int32Array,
  * }} TurnRiverIndex
- * @typedef {{ kind: "decision" | "fold" | "showdown", actor: -1 | 0 | 1, stake: number, children: number[] }} CompactRiverNode
- * @typedef {{ nodes: CompactRiverNode[], rowOff: Int32Array, totalRows: number }} CompactRiverTree
  */
-
-const RIVER_BETS = [0.5, 1.0];
-const RIVER_RAISES = [1.0];
 
 export const TURN_LIVE_CARDS = 48;
 export const RIVER_CHANCE_DENOM = 44;
@@ -292,74 +287,4 @@ export function showdownOneRiver(r, oppTurn, idx, scale, outTurn, prem, meB) {
       prefix += grpTot;
     }
   }
-}
-
-/** @param {number} spr @param {number} baseC @param {number} pot @param {readonly number[]} fracs */
-function collectTargets(spr, baseC, pot, fracs) {
-  const maxExtra = spr - baseC;
-  /** @type {number[]} */
-  const targets = [];
-  for (const f of fracs) {
-    if (f * pot < 0.85 * maxExtra) targets.push(baseC + f * pot);
-  }
-  targets.push(spr);
-  return targets;
-}
-
-/** @param {number} spr @param {number} c0 @param {number} c1 @param {number} myC @param {number} oppC @param {number} nRaises @param {boolean} facedBet */
-function nextTargets(spr, c0, c1, myC, oppC, nRaises, facedBet) {
-  if (!facedBet) return collectTargets(spr, myC, 1 + c0 + c1, RIVER_BETS);
-  return oppC < spr - 1e-6 && nRaises < 2
-    ? collectTargets(spr, oppC, 1 + 2 * oppC, RIVER_RAISES)
-    : [];
-}
-
-/** @param {number} spr @returns {CompactRiverTree} */
-export function buildCompactRiverTree(spr) {
-  /** @type {CompactRiverNode[]} */
-  const nodes = [];
-  /** @param {CompactRiverNode} n */
-  const push = (n) => nodes.push(n) - 1;
-  /** @param {number} stake */
-  const sd = (stake) =>
-    push({ kind: "showdown", actor: -1, stake, children: [] });
-  /** @param {0 | 1} actor @param {number} c0 @param {number} c1 @param {number} nRaises @param {boolean} facedBet @param {boolean} actedOnce @returns {number} */
-  function build(actor, c0, c1, nRaises, facedBet, actedOnce) {
-    const id = push({ kind: "decision", actor, stake: 0, children: [] });
-    /** @type {0 | 1} */
-    const opp = actor === 0 ? 1 : 0;
-    const myC = actor === 0 ? c0 : c1;
-    const oppC = actor === 0 ? c1 : c0;
-    const kids = facedBet
-      ? [
-          push({ kind: "fold", actor: opp, stake: 0.5 + myC, children: [] }),
-          sd(0.5 + oppC),
-        ]
-      : [actedOnce ? sd(0.5 + c0) : build(opp, c0, c1, nRaises, false, true)];
-    for (const nc of nextTargets(spr, c0, c1, myC, oppC, nRaises, facedBet)) {
-      kids.push(
-        build(
-          opp,
-          actor === 0 ? nc : c0,
-          actor === 1 ? nc : c1,
-          nRaises + 1,
-          true,
-          true,
-        ),
-      );
-    }
-    at(nodes, id).children = kids;
-    return id;
-  }
-  build(0, 0, 0, 0, false, false);
-  const rowOff = new Int32Array(nodes.length);
-  let totalRows = 0;
-  for (let i = 0; i < nodes.length; i += 1) {
-    const nd = at(nodes, i);
-    if (nd.kind === "decision") {
-      rowOff[i] = totalRows;
-      totalRows += nd.children.length;
-    }
-  }
-  return { nodes, rowOff, totalRows };
 }
