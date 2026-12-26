@@ -154,6 +154,25 @@ export function createBucketTree(spr, numBoards) {
   };
 }
 
+/** @param {Float32Array} meH @param {Float32Array} oppP @param {Float32Array} ckArr @param {Uint8Array} vk @param {Int32Array} ik @param {Float32Array} fk @param {number} oppMass */
+export function locateBucketCutoffs(meH, oppP, ckArr, vk, ik, fk, oppMass) {
+  let j = 0;
+  let lower = 0;
+  const step = oppMass / BUCKET_K;
+  for (let k = 0; k < BUCKET_K; k += 1) {
+    const mh = atF32(meH, k);
+    const ck = mh > 1e-20 ? atF32(ckArr, k) / mh : (k + 0.5) * step;
+    vk[k] = mh > 1e-20 ? 1 : 0;
+    ckArr[k] = ck;
+    while (j + 1 < BUCKET_K && lower + atF32(oppP, j) <= ck) {
+      lower += atF32(oppP, j++);
+    }
+    ik[k] = j;
+    const pj = atF32(oppP, j);
+    fk[k] = pj > 0 ? Math.min(1, Math.max(0, (ck - lower) / pj)) : 0;
+  }
+}
+
 /** @param {Float32Array} uBuf @param {number} uOff @param {Float32Array} xBuf @param {number} xOff @param {number} stake @param {Int32Array} ik @param {Float32Array} fk */
 function evalShowdownKFlat(uBuf, uOff, xBuf, xOff, stake, ik, fk) {
   let acc = 0;

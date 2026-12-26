@@ -6,7 +6,7 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {readonly [CardId, CardId, CardId, CardId]} FourCardBoard
  * @typedef {{
- *   sortedTurnIdx: Int32Array[],
+ *   sortedIdx: Int32Array[],
  *   lc0: Uint8Array[],
  *   lc1: Uint8Array[],
  *   winEnd: Int32Array[],
@@ -14,8 +14,8 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  *   grpStart: Int32Array[],
  *   grpEnd: Int32Array[],
  *   nGrps: Int32Array,
- *   riverOrder: Int32Array,
- * }} TurnRiverIndex
+ * }} BoardShowdownIndex
+ * @typedef {BoardShowdownIndex & { riverOrder: Int32Array }} TurnRiverIndex
  */
 
 export const TURN_LIVE_CARDS = 48;
@@ -26,9 +26,9 @@ const BOARD_CACHE_CAP = 16;
 const BOARD_INDEX_CACHE = Array.from({ length: BOARD_CACHE_CAP });
 let boardCacheCursor = 0;
 
-const SW_CARD_ALL = new Float32Array(TURN_LIVE_CARDS);
-const SW_CARD_PREF = new Float32Array(TURN_LIVE_CARDS);
-const SW_CARD_GRP = new Float32Array(TURN_LIVE_CARDS);
+const SW_CARD_ALL = new Float32Array(ALL_CARD_IDS.length);
+const SW_CARD_PREF = new Float32Array(ALL_CARD_IDS.length);
+const SW_CARD_GRP = new Float32Array(ALL_CARD_IDS.length);
 const SW_OPPV = new Float32Array(RIVER_COMBOS);
 const RAW_SCORE = new Int32Array(RIVER_COMBOS);
 const RAW_TURN = new Int32Array(RIVER_COMBOS);
@@ -99,19 +99,19 @@ function evaluateSingleRiver(board4, live, r) {
   SORT_ORDER.sort((i, j) => atI32(RAW_SCORE, i) - atI32(RAW_SCORE, j));
 }
 
-/** @param {Int32Array} winEnd @param {Int32Array} loseStart */
-function groupSortedRiver(winEnd, loseStart) {
+/** @param {Int32Array} rawScore @param {Int32Array} sortOrder @param {Int32Array} winEnd @param {Int32Array} loseStart */
+function groupSortedBoard(rawScore, sortOrder, winEnd, loseStart) {
   /** @type {number[]} */
   const gs = [];
   /** @type {number[]} */
   const ge = [];
   let g = 0;
   while (g < RIVER_COMBOS) {
-    const sc = atI32(RAW_SCORE, atI32(SORT_ORDER, g));
+    const sc = atI32(rawScore, atI32(sortOrder, g));
     let end = g + 1;
     while (
       end < RIVER_COMBOS &&
-      atI32(RAW_SCORE, atI32(SORT_ORDER, end)) === sc
+      atI32(rawScore, atI32(sortOrder, end)) === sc
     ) {
       end += 1;
     }
@@ -156,7 +156,7 @@ export function buildTurnRiverIndex(board4) {
   }
   const live = collectLiveCards(board4);
   /** @type {Int32Array[]} */
-  const sortedTurnIdx = [];
+  const sortedIdx = [];
   /** @type {Uint8Array[]} */
   const lc0 = [];
   /** @type {Uint8Array[]} */
@@ -184,8 +184,8 @@ export function buildTurnRiverIndex(board4) {
       ca[i] = atU8(RAW_A, o);
       cb[i] = atU8(RAW_B, o);
     }
-    const grouped = groupSortedRiver(we, ls);
-    sortedTurnIdx.push(sti);
+    const grouped = groupSortedBoard(RAW_SCORE, SORT_ORDER, we, ls);
+    sortedIdx.push(sti);
     lc0.push(ca);
     lc1.push(cb);
     winEnd.push(we);
@@ -196,7 +196,7 @@ export function buildTurnRiverIndex(board4) {
   }
 
   const idx = {
-    sortedTurnIdx,
+    sortedIdx,
     lc0,
     lc1,
     winEnd,
@@ -240,15 +240,15 @@ function flushGroupCards(ca, cb, start, end) {
   }
 }
 
-/** @param {number} r @param {Float32Array} oppTurn @param {TurnRiverIndex} idx @param {number} scale @param {Float32Array} outTurn @param {Float32Array} [prem] @param {Uint8Array} [meB] */
-export function showdownOneRiver(r, oppTurn, idx, scale, outTurn, prem, meB) {
-  const sti = at(idx.sortedTurnIdx, r);
+/** @param {number} r @param {Float32Array} oppReach @param {BoardShowdownIndex} idx @param {number} scale @param {Float32Array} out @param {Float32Array} [prem] @param {Uint8Array} [meB] */
+export function showdownOneRiver(r, oppReach, idx, scale, out, prem, meB) {
+  const sti = at(idx.sortedIdx, r);
   const ca = at(idx.lc0, r);
   const cb = at(idx.lc1, r);
   SW_CARD_ALL.fill(0);
   let oppMass = 0;
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
-    const ov = atF32(oppTurn, atI32(sti, i));
+    const ov = atF32(oppReach, atI32(sti, i));
     SW_OPPV[i] = ov;
     if (ov === 0) continue;
     oppMass += ov;
@@ -279,8 +279,7 @@ export function showdownOneRiver(r, oppTurn, idx, scale, outTurn, prem, meB) {
       const tie = grpTot - atF32(SW_CARD_GRP, a) - atF32(SW_CARD_GRP, b) + ri;
       const ti = atI32(sti, i);
       const pv = prem && meB ? scale * atF32(prem, atU8(meB, i)) * valid : 0;
-      outTurn[ti] =
-        atF32(outTurn, ti) + halfScale * (2 * win + tie - valid) + pv;
+      out[ti] = atF32(out, ti) + halfScale * (2 * win + tie - valid) + pv;
     }
     if (grpTot !== 0) {
       flushGroupCards(ca, cb, start, end);

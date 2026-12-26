@@ -1,6 +1,7 @@
 import {
   BUCKET_K as K,
   createBucketTree,
+  locateBucketCutoffs,
   traverseBucketTree,
 } from "./bucket-tree.js";
 import { RIVER_COMBOS, TURN_COMBOS } from "./river-ranges.js";
@@ -91,28 +92,6 @@ function assignSeatBuckets(seat, mass, we, ls) {
   }
 }
 
-/** @param {0 | 1} seat @param {number} oppMass */
-function locateCutoffs(seat, oppMass) {
-  const ckArr = CUT[seat];
-  const meH = HIST[seat];
-  const oppP = HIST[seat === 0 ? 1 : 0];
-  const vk = VALID_K[seat];
-  const ik = IDX_K[seat];
-  const fk = FRAC_K[seat];
-  let j = 0;
-  let lower = 0;
-  for (let k = 0; k < K; k += 1) {
-    const mh = atF32(meH, k);
-    const ck = mh > 1e-20 ? atF32(ckArr, k) / mh : ((k + 0.5) * oppMass) / K;
-    vk[k] = mh > 1e-20 ? 1 : 0;
-    ckArr[k] = ck;
-    while (j + 1 < K && lower + atF32(oppP, j) <= ck) lower += atF32(oppP, j++);
-    ik[k] = j;
-    const pj = atF32(oppP, j);
-    fk[k] = pj > 0 ? Math.min(1, Math.max(0, (ck - lower) / pj)) : 0;
-  }
-}
-
 /** @param {0 | 1} seat @param {number} oppMass @param {Int32Array} we @param {Int32Array} ls */
 function buildCutoffs(seat, oppMass, we, ls) {
   const meV = VAL[seat];
@@ -126,7 +105,15 @@ function buildCutoffs(seat, oppMass, we, ls) {
     const eq = 0.5 * (atF32(oppP, atI32(we, i)) + atF32(oppP, atI32(ls, i)));
     ckArr[b] = atF32(ckArr, b) + mv * eq;
   }
-  locateCutoffs(seat, oppMass);
+  locateBucketCutoffs(
+    HIST[seat],
+    HIST[seat === 0 ? 1 : 0],
+    ckArr,
+    VALID_K[seat],
+    IDX_K[seat],
+    FRAC_K[seat],
+    oppMass,
+  );
 }
 
 /** @param {BucketTreeState} leaf @param {number} r @param {0 | 1} pSeat */
@@ -144,7 +131,7 @@ function traverseRiverSeat(leaf, r, pSeat) {
 
 /** @param {BucketTreeState} leaf @param {number} r @param {readonly [Float32Array, Float32Array]} reaches @param {0 | 1} player @param {TurnRiverIndex} idx @param {number} scale @param {Float32Array} out */
 function evalOneRiverLeaf(leaf, r, reaches, player, idx, scale, out) {
-  const mass = gatherRiver(reaches, at(idx.sortedTurnIdx, r));
+  const mass = gatherRiver(reaches, at(idx.sortedIdx, r));
   /** @type {0 | 1} */
   const opp = player === 0 ? 1 : 0;
   const oppMass = mass[opp];
