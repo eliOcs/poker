@@ -12,15 +12,15 @@ from deepcfr.games.preflop_equity import PREFLOP_EQUITY_HU
 
 from .flop_cfv_net import load_flop_cfv_bin
 from .flop_features import (
-    FLOP_CLUSTERS,
     FLOP_COMBOS,
     FLOP_LIVE_CARDS,
-    extract_flop_board_features,
+    extract_flop_combo_features,
     flop_valid_opp_mass,
 )
 from .flop_solver import solve_flop_pbs
 from .turn_cfv_net import CompactTurnCFVNet
 from .turn_features import NUM_CARDS, encode_spr_features
+from .turn_solver import eval_leaf_cfvs
 
 PREFLOP_LIVE_CARDS = NUM_CARDS
 PREFLOP_COMBOS = PREFLOP_LIVE_CARDS * (PREFLOP_LIVE_CARDS - 1) // 2  # 1326
@@ -106,6 +106,7 @@ def pf_to_flop_indices(boards3: np.ndarray) -> np.ndarray:
     return out
 
 
+@torch.no_grad()
 def _eval_preflop_all_in_flops(
     boards3: np.ndarray,
     r0_f: torch.Tensor,
@@ -114,27 +115,16 @@ def _eval_preflop_all_in_flops(
     dev: torch.device,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     k_flops = boards3.shape[0]
-    feats = [extract_flop_board_features(boards3[k]) for k in range(k_flops)]
+    feats = [extract_flop_combo_features(boards3[k]) for k in range(k_flops)]
     bf = np.stack([f[0] for f in feats], axis=0)
     cl = torch.from_numpy(np.stack([f[1] for f in feats], axis=0)).to(dev, dtype=torch.long)
     ctx = torch.from_numpy(
         np.concatenate([bf, np.broadcast_to(encode_spr_features(0.0), (k_flops, 4))], axis=1)
     ).to(dev, dtype=torch.float32)
-    vo1, vo0 = flop_valid_opp_mass(r1_f), flop_valid_opp_mass(r0_f)
-    s0, s1 = r0_f.sum(dim=1, keepdim=True), r1_f.sum(dim=1, keepdim=True)
-    uni = torch.full_like(r0_f, 1.0 / FLOP_COMBOS)
-    m0 = torch.zeros((k_flops, FLOP_CLUSTERS), dtype=torch.float32, device=dev)
-    m1, cw0, cw1 = torch.zeros_like(m0), torch.zeros_like(m0), torch.zeros_like(m0)
-    m0.scatter_add_(1, cl, torch.where(s0 > 1e-30, r0_f / s0.clamp_min(1e-30), uni))
-    m1.scatter_add_(1, cl, torch.where(s1 > 1e-30, r1_f / s1.clamp_min(1e-30), uni))
-    cw0.scatter_add_(1, cl, r0_f * vo1)
-    cw1.scatter_add_(1, cl, r1_f * vo0)
-    use_cw = cw0.sum(dim=1, keepdim=True) > 1e-12 * s0 * s1
-    with torch.no_grad():
-        v0, v1 = flop_leaf_net.to(dev).eval()(
-            ctx, m0, m1, torch.where(use_cw, cw0, m0), torch.where(use_cw, cw1, m1)
-        )
-    return v0.gather(1, cl) * vo1, v1.gather(1, cl) * vo0
+    net = flop_leaf_net.to(dev).eval()
+    cf = torch.from_numpy(np.stack([f[2] for f in feats], axis=0)).to(dev)
+    emb = net.encode_board_combos(cf, ctx[:, :8]) if net.emb_dim > 0 else None
+    return eval_leaf_cfvs(net, ctx, r0_f, r1_f, cl, emb)
 
 
 def _ratio_class_ev(

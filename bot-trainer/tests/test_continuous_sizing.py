@@ -34,9 +34,9 @@ def _overbet_friendly_net() -> CompactTurnCFVNet:
     return net
 
 
-def _polarized_edge_net() -> CompactTurnCFVNet:
+def _polarized_edge_net(emb_dim: int = 0) -> CompactTurnCFVNet:
     """Deterministic net where p0 has +0.35 on upper half of clusters and -0.10 on lower half."""
-    net = CompactTurnCFVNet(hidden_dim=16).eval()
+    net = CompactTurnCFVNet(hidden_dim=16, emb_dim=emb_dim).eval()
     with torch.no_grad():
         for p in net.parameters():
             p.zero_()
@@ -44,6 +44,8 @@ def _polarized_edge_net() -> CompactTurnCFVNet:
         net.head.bias[32:64].fill_(0.35)
         net.head.bias[64:96].fill_(0.10)
         net.head.bias[96:128].fill_(-0.35)
+        if emb_dim > 0:  # p0 gains by blocking the strongest tier
+            net.head_w.bias[emb_dim + 1] = 2.0
     return net
 
 
@@ -111,10 +113,11 @@ def test_continuous_bet_autograd_gradient_and_optimum() -> None:
     assert ev_1 == pytest.approx(0.40, abs=0.03)
 
 
+@pytest.mark.parametrize("emb_dim", [0, 4])
 def test_solve_with_continuous_sizing_flop_turn_and_cli(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], emb_dim: int
 ) -> None:
-    net = _polarized_edge_net()
+    net = _polarized_edge_net(emb_dim)
     b3 = np.array([2, 19, 37], dtype=np.int32)
     b4 = np.array([2, 19, 37, 48], dtype=np.int32)
     r_f = torch.full((FLOP_COMBOS,), 1.0 / FLOP_COMBOS)
@@ -135,6 +138,14 @@ def test_solve_with_continuous_sizing_flop_turn_and_cli(
 
     with pytest.raises(ValueError, match="Expected 3-card flop or 4-card turn"):
         solve_with_continuous_sizing(np.array([0, 1]), 4.0, r_f, r_f, net)
+
+    # Both the subgame solves and the bet-size search value leaves with the per-combo head.
+    v1 = solve_with_continuous_sizing(
+        b4, 6.0, r_t, r_t, _polarized_edge_net(), base_bet_fractions=(0.25,), iters=24, opt_steps=15
+    )
+    same_cfv = torch.allclose(sol_t.base_result.cfv_p0, v1.base_result.cfv_p0, atol=1e-5)
+    assert same_cfv == (emb_dim == 0)
+    assert (abs(sol_t.optimal_bet_frac - v1.optimal_bet_frac) < 1e-4) == (emb_dim == 0)
 
     # CLI verification on both flop and turn nets
     f_bin = export_flop_cfv_bin(net, tmp_path / "f.bin")

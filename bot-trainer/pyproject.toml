@@ -143,6 +143,8 @@ exhaustive = true
 layers = [
     "cli",
     "cli_train | cli_pbs | cli_rnad",
+    "cli_study",
+    "cli_solve",
     "cli_args | equilibrium",
     "refine",
     "arena | offtree_eval",
@@ -168,10 +170,13 @@ layers = [
     "preflop_solver",
     "preflop_cfv_net",
     "preflop_oracle",
-    "continuous_sizing | flop_cfv_net | flop_oracle | flop_solver",
+    "flop_joint_solver",
+    "continuous_sizing | flop_cfv_net | flop_oracle | flop_solver | turn_river_solver",
+    "turn_runouts",
     "turn_solver | flop_features",
     "turn_cfv_net | turn_oracle",
     "river_solver | turn_features",
+    "street_play",
     "river_terminals | river_tree",
 ]
 
@@ -181,7 +186,7 @@ type = "layers"
 containers = ["deepcfr.games"]
 exhaustive = true
 layers = [
-    "nlhe6max | preflop_equity",
+    "hand_range | nlhe6max | preflop_equity",
     "nlhe6max_state",
     "abstraction | cards | leduc",
 ]

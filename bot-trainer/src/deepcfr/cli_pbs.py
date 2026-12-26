@@ -11,6 +11,7 @@ import numpy as np
 import torch
 
 from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_float, positive_int
+from deepcfr.cli_study import register_study_subcommands
 from deepcfr.pbs import (
     FLOP_COMBOS,
     RIVER_COMBOS,
@@ -31,10 +32,11 @@ from deepcfr.pbs import (
     solve_preflop_pbs,
     solve_river_pbs,
     solve_turn_pbs,
+    solve_turn_river,
     solve_with_continuous_sizing,
-    train_flop_cfv_models,
+    train_flop_cfv_model,
     train_preflop_cfv_model,
-    train_turn_cfv_models,
+    train_turn_cfv_model,
     turn_exploitability,
 )
 
@@ -81,22 +83,18 @@ def _cmd_generate_turn_pbs(args: argparse.Namespace) -> None:
 
 
 def _cmd_train_turn_cfv(args: argparse.Namespace) -> None:
-    res = train_turn_cfv_models(
+    res = train_turn_cfv_model(
         args.dataset,
         args.out_dir,
         epochs=args.epochs,
         batch_size=args.batch_size,
         lr=args.lr,
         compact_hidden=args.compact_hidden,
-        full_hidden=args.full_hidden,
+        emb_dim=args.emb_dim,
         seed=args.seed,
         device=args.device,
     )
-    print(
-        f"Trained Turn CFV nets | compact_val_mae={res.compact_val_mae_pot * 100:.2f}% pot "
-        f"({res.compact_bin_path}) | full_val_mae={res.full_val_mae_pot * 100:.2f}% pot "
-        f"({res.full_ckpt_path})"
-    )
+    print(f"Trained Turn CFV net | val_mae={res.val_mae_pot * 100:.2f}% pot ({res.bin_path})")
 
 
 def _cmd_turn_verify(args: argparse.Namespace) -> None:
@@ -124,6 +122,26 @@ def _cmd_turn_verify(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_turn_river_verify(args: argparse.Namespace) -> None:
+    rng = np.random.default_rng(args.seed)
+    expl: list[float] = []
+    t0 = time.perf_counter()
+    for _ in range(args.batch):
+        board = np.sort(rng.choice(52, 4, replace=False)).astype(np.int32)
+        spr = float(np.exp(rng.uniform(np.log(0.25), np.log(15.0))))
+        r0, r1 = (
+            torch.from_numpy(rng.dirichlet(np.ones(TURN_COMBOS))).to(args.device, torch.float32)
+            for _ in range(2)
+        )
+        expl.append(solve_turn_river(board, spr, r0, r1, iters=args.iters).exploitability)
+    dt = time.perf_counter() - t0
+    print(
+        f"[Turn+river] spots={args.batch} iters={args.iters} device={args.device} "
+        f"time={dt / args.batch:.1f}s/spot | "
+        f"expl mean={np.mean(expl) * 100:.4f}% max={max(expl) * 100:.4f}% pot"
+    )
+
+
 def _cmd_generate_flop_pbs(args: argparse.Namespace) -> None:
     t0 = time.perf_counter()
     path = generate_flop_pbs_dataset(
@@ -145,22 +163,18 @@ def _cmd_generate_flop_pbs(args: argparse.Namespace) -> None:
 
 
 def _cmd_train_flop_cfv(args: argparse.Namespace) -> None:
-    res = train_flop_cfv_models(
+    res = train_flop_cfv_model(
         args.dataset,
         args.out_dir,
         epochs=args.epochs,
         batch_size=args.batch_size,
         lr=args.lr,
         compact_hidden=args.compact_hidden,
-        full_hidden=args.full_hidden,
+        emb_dim=args.emb_dim,
         seed=args.seed,
         device=args.device,
     )
-    print(
-        f"Trained Flop CFV nets | compact_val_mae={res.compact_val_mae_pot * 100:.2f}% pot "
-        f"({res.compact_bin_path}) | full_val_mae={res.full_val_mae_pot * 100:.2f}% pot "
-        f"({res.full_ckpt_path})"
-    )
+    print(f"Trained Flop CFV net | val_mae={res.val_mae_pot * 100:.2f}% pot ({res.bin_path})")
 
 
 def _cmd_flop_verify(args: argparse.Namespace) -> None:
@@ -274,6 +288,7 @@ def _cmd_rebel_train(args: argparse.Namespace) -> None:
         args.compact_hidden,
         args.preflop_hidden,
         args.seed,
+        args.emb_dim,
     )
     nets = (args.turn_net, args.flop_net, args.preflop_net)
     base = (args.base_turn_ds, args.base_flop_ds, args.base_preflop_ds)
@@ -333,16 +348,14 @@ def register_pbs_subcommands(
     p_gt.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_gt.set_defaults(func=_cmd_generate_turn_pbs)
 
-    p_tc = add_parser(
-        "train-turn-cfv", help="Train compact (Node .bin) and full (GPU) Turn-End CFV nets"
-    )
+    p_tc = add_parser("train-turn-cfv", help="Train Turn-End CFV net (.bin)")
     p_tc.add_argument("--dataset", type=Path, required=True)
     p_tc.add_argument("--out-dir", type=Path, required=True)
     p_tc.add_argument("--epochs", type=positive_int, default=40)
     p_tc.add_argument("--batch-size", type=positive_int, default=128)
     p_tc.add_argument("--lr", type=positive_float, default=2e-3)
     p_tc.add_argument("--compact-hidden", type=positive_int, default=96)
-    p_tc.add_argument("--full-hidden", type=positive_int, default=256)
+    p_tc.add_argument("--emb-dim", type=non_negative_int, default=0)
     p_tc.add_argument("--seed", type=non_negative_int, default=42)
     p_tc.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_tc.set_defaults(func=_cmd_train_turn_cfv)
@@ -354,6 +367,15 @@ def register_pbs_subcommands(
     p_tv.add_argument("--seed", type=non_negative_int, default=42)
     p_tv.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_tv.set_defaults(func=_cmd_turn_verify)
+
+    p_tr = add_parser(
+        "turn-river-verify", help="Solve HU turns jointly with all rivers; report exploitability"
+    )
+    p_tr.add_argument("--batch", type=positive_int, default=4)
+    p_tr.add_argument("--iters", type=positive_int, default=250)
+    p_tr.add_argument("--seed", type=non_negative_int, default=42)
+    p_tr.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p_tr.set_defaults(func=_cmd_turn_river_verify)
 
     p_gf = add_parser("generate-flop-pbs", help="Generate 49-turn Flop-End PBS training dataset")
     p_gf.add_argument("--out", type=Path, required=True)
@@ -367,16 +389,14 @@ def register_pbs_subcommands(
     p_gf.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_gf.set_defaults(func=_cmd_generate_flop_pbs)
 
-    p_fc = add_parser(
-        "train-flop-cfv", help="Train compact (Node .bin) and full (GPU) Flop-End CFV nets"
-    )
+    p_fc = add_parser("train-flop-cfv", help="Train Flop-End CFV net (.bin)")
     p_fc.add_argument("--dataset", type=Path, required=True)
     p_fc.add_argument("--out-dir", type=Path, required=True)
     p_fc.add_argument("--epochs", type=positive_int, default=50)
     p_fc.add_argument("--batch-size", type=positive_int, default=128)
     p_fc.add_argument("--lr", type=positive_float, default=2e-3)
     p_fc.add_argument("--compact-hidden", type=positive_int, default=96)
-    p_fc.add_argument("--full-hidden", type=positive_int, default=256)
+    p_fc.add_argument("--emb-dim", type=non_negative_int, default=0)
     p_fc.add_argument("--seed", type=non_negative_int, default=42)
     p_fc.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_fc.set_defaults(func=_cmd_train_flop_cfv)
@@ -446,6 +466,7 @@ def register_pbs_subcommands(
     p_rb.add_argument("--iters", type=positive_int, default=64)
     p_rb.add_argument("--epochs", type=positive_int, default=60)
     p_rb.add_argument("--compact-hidden", type=positive_int, default=96)
+    p_rb.add_argument("--emb-dim", type=non_negative_int, default=0)
     p_rb.add_argument("--preflop-hidden", type=positive_int, default=128)
     p_rb.add_argument("--seed", type=non_negative_int, default=42)
     p_rb.add_argument("--device", type=parse_torch_device, default=default_dev)
@@ -462,3 +483,5 @@ def register_pbs_subcommands(
     p_cs.add_argument("--seed", type=non_negative_int, default=42)
     p_cs.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_cs.set_defaults(func=_cmd_continuous_sizing_verify)
+
+    register_study_subcommands(add_parser, default_dev)

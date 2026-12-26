@@ -5,7 +5,7 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from .flop_features import FLOP_COMBOS, FLOP_LIVE_CARDS, extract_flop_board_features
+from .flop_features import FLOP_COMBOS, extract_flop_combo_features
 from .turn_cfv_net import CompactTurnCFVNet
 from .turn_solver import TurnSolveResult, solve_street_pbs, street_exploitability
 
@@ -37,9 +37,10 @@ def solve_flop_pbs(
     if reach_p0.shape != (bsz, FLOP_COMBOS) or reach_p1.shape != (bsz, FLOP_COMBOS):
         raise ValueError(f"Expected reach tensors of shape ({bsz}, {FLOP_COMBOS})")
 
-    feats_list = [extract_flop_board_features(arr[b]) for b in range(bsz)]
+    feats_list = [extract_flop_combo_features(arr[b]) for b in range(bsz)]
     bf_t = torch.from_numpy(np.stack([f[0] for f in feats_list], axis=0))
     cl_t = torch.from_numpy(np.stack([f[1] for f in feats_list], axis=0))
+    cf_t = torch.from_numpy(np.stack([f[2] for f in feats_list], axis=0))
     return solve_street_pbs(
         bf_t,
         cl_t,
@@ -47,7 +48,7 @@ def solve_flop_pbs(
         reach_p0,
         reach_p1,
         leaf_net,
-        live_cards=FLOP_LIVE_CARDS,
+        combo_feats=cf_t,
         iters=iters,
         bet_fractions=bet_fractions,
         raise_fractions=raise_fractions,
@@ -64,6 +65,4 @@ def flop_exploitability(
     leaf_net: CompactTurnCFVNet,
 ) -> torch.Tensor:
     """Compute depth-limited Nash exploitability (in pot fractions) for each flop PBS."""
-    return street_exploitability(
-        result, spr, reach_p0, reach_p1, leaf_net, live_cards=FLOP_LIVE_CARDS
-    )
+    return street_exploitability(result, spr, reach_p0, reach_p1, leaf_net)

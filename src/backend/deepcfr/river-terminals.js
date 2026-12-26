@@ -266,7 +266,7 @@ export function evalRiverTerminal(outEv, node, reaches, traverser, combos) {
 }
 
 /** @param {Float32Array} out @param {Float32Array} rOpp @param {number} val @param {ComboPairs} combos */
-function evalTwoWayFold(out, rOpp, val, combos) {
+export function evalTwoWayFold(out, rOpp, val, combos) {
   if (computeValidOnly(rOpp, combos, OPP_U) === 0) {
     out.fill(0, 0, combos.count);
     return;

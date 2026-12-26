@@ -256,7 +256,7 @@ export function flushDrawSuit(bSuits, a, b) {
  * @param {CardId} a
  * @param {CardId} b
  */
-function flushDrawFeature(bSuits, a, b) {
+export function flushDrawFeature(bSuits, a, b) {
   const fdSuit = flushDrawSuit(bSuits, a, b);
   if (fdSuit === undefined) return 0;
   const isNut =
@@ -287,7 +287,7 @@ export function straightDrawHits(rankMask, score) {
  * @param {number} r1
  * @param {number} handScore
  */
-function straightDrawFeature(bRmask, r0, r1, handScore) {
+export function straightDrawFeature(bRmask, r0, r1, handScore) {
   const hits = straightDrawHits(bRmask | (1 << r0) | (1 << r1), handScore);
   if (hits >= 2) return 1;
   return hits === 1 ? 0.5 : 0;

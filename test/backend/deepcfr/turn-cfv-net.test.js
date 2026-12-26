@@ -14,6 +14,12 @@ import {
   precomputeLeafCtx,
 } from "../../../src/backend/deepcfr/turn-cfv-net.js";
 import { buildTurnCombos } from "../../../src/backend/deepcfr/turn-search.js";
+import { cfvDcfrOptions } from "../../../src/backend/deepcfr/cfv-search.js";
+import {
+  buildFlopBoardClusters,
+  buildFlopCombos,
+} from "../../../src/backend/deepcfr/flop-search.js";
+import { comboNetBytes, loadComboNet } from "./combo-cfv-net.js";
 
 /** @typedef {import("../../../src/backend/deepcfr/cards.js").CardId} CardId */
 
@@ -162,5 +168,83 @@ describe("Node Turn-End CFV neural leaf evaluator", () => {
     oneNuts[nuts] = 1;
     assert.ok(atF32(ev0, nuts) / exactJointMass(oneNuts, rCap, combos) > 1.15);
     assert.ok(atF32(ev0, pairIndex(combos, "7d", "6c")) > 0);
+  });
+
+  /** @param {number} step @param {number} mod @param {number} count */
+  const range = (step, mod, count) =>
+    Float32Array.from({ length: count }, (_, i) => ((i * step) % mod) / mod);
+  const turnNet = loadComboNet("TCFV");
+  const flopNet = loadComboNet("FCFV");
+  const [b0, b1, b2] = board("7h 7d 5h 5d");
+  const flopCombos = buildFlopCombos([b0, b1, b2], [0, 1]);
+  const turnCombos = buildTurnCombos(board("Ah 8h 3h 2c"), [0, 1]);
+  const spots = {
+    turn: {
+      net: turnNet,
+      combos: turnCombos,
+      ...buildTurnBoardClusters(board("Ah 8h 3h 2c"), turnCombos, turnNet),
+    },
+    flop: {
+      net: flopNet,
+      combos: flopCombos,
+      ...buildFlopBoardClusters([b0, b1, b2], flopCombos, flopNet),
+    },
+  };
+  /** @param {(typeof spots)["turn" | "flop"]} spot @param {readonly [Float32Array, Float32Array]} reaches @param {0 | 1} p */
+  const evalSpot = (spot, reaches, p) => {
+    const out = new Float32Array(spot.combos.count);
+    /** @type {import("../../../src/backend/deepcfr/river-tree.js").ShowdownNode} */
+    const node = {
+      kind: "showdown",
+      arity: 2,
+      contribs: [0.5, 0.5],
+      effRemRatio: 4,
+    };
+    cfvDcfrOptions(spot, spot.net).evalLeaf(node, reaches, p, out);
+    return out;
+  };
+
+  it("matches the per-combo values Python computes for the same v2 nets", () => {
+    /** @type {{ combos: number[], turn: number[][], flop: number[][] }} */
+    const parity = JSON.parse(
+      fs.readFileSync(
+        new URL("combo-cfv-parity.json", import.meta.url),
+        "utf8",
+      ),
+    );
+    for (const street of /** @type {const} */ (["turn", "flop"])) {
+      const spot = spots[street];
+      const n = spot.combos.count;
+      const [r0, r1] = [range(37, 101, n), range(53, 97, n)];
+      const none = new Float32Array(n);
+      const values = [
+        evalSpot(spot, [r0, r1], 0),
+        evalSpot(spot, [r0, r1], 1),
+        evalSpot(spot, [none, r1], 0),
+        evalSpot(spot, [r0, none], 1),
+      ].map((ev) => parity.combos.map((i) => atF32(ev, i)));
+      values.flat().forEach((v, i) => {
+        const want = parity[street].flat()[i] ?? NaN;
+        assert.ok(Math.abs(v - want) < 1e-3, `${street} ${i}: ${v} vs ${want}`);
+      });
+    }
+  });
+
+  it("keeps blocked-out per-combo leaves at zero and rejects malformed v2 nets", () => {
+    const one = new Float32Array(TURN_COMBOS);
+    one[0] = 1;
+    assert.strictEqual(evalSpot(spots.turn, [one, one], 0)[0], 0);
+
+    const good = comboNetBytes("TCFV");
+    const noEmb = Buffer.from(good);
+    noEmb.writeUInt32LE(0, 12);
+    for (const [bytes, re] of /** @type {const} */ ([
+      [good.subarray(0, 16), /header/],
+      [noEmb, /combo head/],
+      [good.subarray(0, -4), /size/],
+      [comboNetBytes("FCFV"), /header/],
+    ])) {
+      assert.throws(() => loadComboNet("TCFV", bytes), re);
+    }
   });
 });

@@ -28,7 +28,9 @@ production model storage and deployment live in
   blueprint only on zero reach) instead of answering from the blueprint
   (`source: "blueprint"`). Search strategies skip the blueprint's tail pruning,
   because their low-probability actions are equilibrium mixing, not softmax
-  noise:
+  noise. Turn and flop solves stop at the end of the street, so they only
+  approximate equilibrium; see
+  [what limits them](../../../bot-trainer/README.md#search-and-value-networks):
   - **Entry range estimation** in two-player hands propagates solved DCFR+
     ranges across Preflop -> Flop -> Turn -> River: each completed street is
     re-solved with its observed bet sizes, and Bayes' rule on the solved
@@ -39,8 +41,11 @@ production model storage and deployment live in
   - **Preflop search** runs on heads-up preflop decisions across the 169
     canonical hand classes, evaluating postflop continuation leaves with a
     zero-sum-exact counterfactual value network (`preflop-cfv-net.bin`),
-    snapping observed off-tree raises onto the tree, and caching solved tables
-    in a bounded ring buffer.
+    and caching solves in bounded ring buffers. One solve of the default tree
+    per stack depth answers every decision and flop entry whose actions it
+    contains. Any other line gets its own solve with the observed sizes, so
+    default sizes should match the legal actions where that keeps the tree
+    small.
   - **River search** runs on heads-up and three-way river decisions when all
     entrants enter with chips behind. It solves the exact river subgame with
     DCFR+ (exact heads-up; first-order opponent card removal three-way).
@@ -54,6 +59,12 @@ production model storage and deployment live in
     continuous bet size when checked to and evaluating turn+river continuation
     and all-in leaves with a zero-sum-exact counterfactual value network
     (`flop-cfv-net.bin`).
+  - **Turn and flop value networks** come in two binary versions, detected on
+    load. Version 1 values hands by strength/draw cluster. Version 2 adds a
+    per-combo term for the hand's own features and the share of the opponent's
+    range it blocks, so hands in one cluster can differ. Bet sizing and solving
+    always share the same leaf values. `bot-trainer` and Node check their
+    version 2 values against one fixture (`combo-cfv-parity.json`).
   - **Observed off-tree bet sizes** on every postflop street replace the nearest
     default size when close to it, and otherwise join the tree as an extra
     size. Keeping two near-identical sizes would split the bettor's range

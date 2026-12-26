@@ -8,13 +8,13 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from .flop_cfv_net import load_flop_cfv_bin, train_flop_cfv_models
+from .flop_cfv_net import load_flop_cfv_bin, train_flop_cfv_model
 from .flop_oracle import solve_flop_end_pbs
 from .preflop_cfv_net import load_preflop_cfv_bin, train_preflop_cfv_model
 from .preflop_oracle import solve_preflop_end_pbs
 from .preflop_solver import preflop_exploitability, solve_preflop_pbs
 from .rebel_rollout import PostflopPBS, collect_on_policy_pbs
-from .turn_cfv_net import CompactTurnCFVNet, load_turn_cfv_bin, train_turn_cfv_models
+from .turn_cfv_net import CompactTurnCFVNet, load_turn_cfv_bin, train_turn_cfv_model
 from .turn_oracle import save_pbs_dataset_npz, solve_turn_end_pbs
 
 
@@ -31,6 +31,7 @@ class ReBeLConfig:
     compact_hidden: int = 96
     preflop_hidden: int = 128
     seed: int = 42
+    emb_dim: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -123,21 +124,20 @@ def _retrain_postflop(
     )
     if int(np.load(ds)["spr"].shape[0]) < 4:
         return ds, cur_net, 0.0, loader(cur_net).to(dev).eval()
-    h = cfg.compact_hidden
-    res = (train_turn_cfv_models if turn_net is None else train_flop_cfv_models)(
+    res = (train_turn_cfv_model if turn_net is None else train_flop_cfv_model)(
         ds,
         rdir / f"{street}_net",
         epochs=cfg.train_epochs,
-        compact_hidden=h,
-        full_hidden=h,
+        compact_hidden=cfg.compact_hidden,
+        emb_dim=cfg.emb_dim,
         seed=seed,
         device=dev,
     )
     return (
         ds,
-        res.compact_bin_path,
-        res.compact_val_mae_pot,
-        loader(res.compact_bin_path).to(dev).eval(),
+        res.bin_path,
+        res.val_mae_pot,
+        loader(res.bin_path).to(dev).eval(),
     )
 
 

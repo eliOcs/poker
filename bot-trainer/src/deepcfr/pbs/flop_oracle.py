@@ -17,10 +17,8 @@ from .flop_features import (
 from .turn_cfv_net import CompactTurnCFVNet, load_turn_cfv_bin
 from .turn_features import (
     NUM_CARDS,
-    TURN_CLUSTERS,
     encode_spr_features,
-    extract_turn_board_features,
-    turn_valid_opp_mass,
+    extract_turn_combo_features,
 )
 from .turn_oracle import (
     TurnEndSolution,
@@ -28,12 +26,13 @@ from .turn_oracle import (
     sample_diverse_range,
     save_pbs_dataset_npz,
 )
-from .turn_solver import solve_turn_pbs
+from .turn_solver import eval_leaf_cfvs, solve_turn_pbs
 
 TURN_CHANCE_DENOM = 45.0  # Unseen turn cards after board3 + hero(2) + villain(2)
 FlopEndSolution = TurnEndSolution
 
 
+@torch.no_grad()
 def _eval_flop_all_in_turns(
     boards4: np.ndarray,
     r0_t: torch.Tensor,
@@ -42,26 +41,15 @@ def _eval_flop_all_in_turns(
     dev: torch.device,
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Evaluate all 49 turn boards at spr=0 (all-in checkdown) via CompactTurnCFVNet."""
-    feats = [extract_turn_board_features(boards4[b]) for b in range(FLOP_LIVE_CARDS)]
+    feats = [extract_turn_combo_features(boards4[b]) for b in range(FLOP_LIVE_CARDS)]
     bf = np.stack([f[0] for f in feats], axis=0)
     cl = torch.from_numpy(np.stack([f[1] for f in feats], axis=0)).to(dev, dtype=torch.long)
     spr0 = np.broadcast_to(encode_spr_features(0.0), (FLOP_LIVE_CARDS, 4))
     ctx = torch.from_numpy(np.concatenate([bf, spr0], axis=1)).to(dev, dtype=torch.float32)
-    vo1, vo0 = turn_valid_opp_mass(r1_t), turn_valid_opp_mass(r0_t)
-    s0, s1 = r0_t.sum(dim=1, keepdim=True), r1_t.sum(dim=1, keepdim=True)
-    uni = torch.full_like(r0_t, 1.0 / r0_t.shape[1])
-    m0 = torch.zeros((FLOP_LIVE_CARDS, TURN_CLUSTERS), dtype=torch.float32, device=dev)
-    m1, cw0, cw1 = torch.zeros_like(m0), torch.zeros_like(m0), torch.zeros_like(m0)
-    m0.scatter_add_(1, cl, torch.where(s0 > 1e-30, r0_t / s0.clamp_min(1e-30), uni))
-    m1.scatter_add_(1, cl, torch.where(s1 > 1e-30, r1_t / s1.clamp_min(1e-30), uni))
-    cw0.scatter_add_(1, cl, r0_t * vo1)
-    cw1.scatter_add_(1, cl, r1_t * vo0)
-    use_cw = cw0.sum(dim=1, keepdim=True) > 1e-12 * s0 * s1
-    with torch.no_grad():
-        v0, v1 = turn_leaf_net.to(dev).eval()(
-            ctx, m0, m1, torch.where(use_cw, cw0, m0), torch.where(use_cw, cw1, m1)
-        )
-    return v0.gather(1, cl) * vo1, v1.gather(1, cl) * vo0
+    net = turn_leaf_net.to(dev).eval()
+    cf = torch.from_numpy(np.stack([f[2] for f in feats], axis=0)).to(dev)
+    emb = net.encode_board_combos(cf, ctx[:, :8]) if net.emb_dim > 0 else None
+    return eval_leaf_cfvs(net, ctx, r0_t, r1_t, cl, emb)
 
 
 def solve_flop_end_pbs(

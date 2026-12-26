@@ -59,22 +59,20 @@ export function refineTurnProbs(state, legal, huPreflopRanges, huFlopLeaf) {
   const reaches = huFlopLeaf
     ? projectStreetLeafRanges(huFlopLeaf.combos, huFlopLeaf.ranges, combos)
     : estimateTurnEntryRanges(state, combos, info.seats, huPreflopRanges);
-  const { boardFeats, clusters } = buildTurnBoardClusters(board4, combos);
+  const board = buildTurnBoardClusters(board4, combos);
   const sl = injectContinuousBet(
     state,
     info,
     legal,
     reaches,
-    boardFeats,
-    clusters,
+    board.boardFeats,
+    board.clusters,
     combos,
     DEFAULT_TURN_NET,
+    board.comboEmb,
   );
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
-  const opts = cfvDcfrOptions(
-    { combos, boardFeats, clusters },
-    DEFAULT_TURN_NET,
-  );
+  const opts = cfvDcfrOptions({ combos, ...board }, DEFAULT_TURN_NET);
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 

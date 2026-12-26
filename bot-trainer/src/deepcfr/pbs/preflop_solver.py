@@ -15,8 +15,8 @@ from .preflop_oracle import (
     PREFLOP_COMBOS,
     preflop_valid_opp_mass,
 )
-from .river_solver import propagate_reaches, regret_match
 from .river_tree import NEAR_ALL_IN_FRAC, RiverNode, RiverTree
+from .street_play import propagate_reaches, regret_match
 
 _UNI_CLASS_PROBS = (PREFLOP_CLASS_COUNTS / float(PREFLOP_COMBOS)).astype(np.float32)
 

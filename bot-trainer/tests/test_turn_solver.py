@@ -31,9 +31,10 @@ def test_solve_turn_pbs_validation() -> None:
         solve_turn_pbs(b4, spr, r[:, :10], r, net, iters=2)
 
 
-def test_turn_solver_zero_sum_convergence_and_scale_invariance() -> None:
+@pytest.mark.parametrize("emb_dim", [0, 16])
+def test_turn_solver_zero_sum_convergence_and_scale_invariance(emb_dim: int) -> None:
     torch.manual_seed(11)
-    net = CompactTurnCFVNet(hidden_dim=16).eval()
+    net = CompactTurnCFVNet(hidden_dim=16, emb_dim=emb_dim).eval()
     rng = np.random.default_rng(19)
     boards = torch.tensor([[0, 13, 27, 42], [4, 18, 33, 50]], dtype=torch.int32)
     spr = torch.tensor([0.6, 5.0], dtype=torch.float32)

@@ -18,11 +18,12 @@ from deepcfr.pbs import (
 )
 
 
+@pytest.mark.parametrize("emb_dim", [0, 16])
 def test_solve_flop_pbs_validation_convergence_and_cli(
-    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], emb_dim: int
 ) -> None:
     torch.manual_seed(7)
-    net = CompactTurnCFVNet(hidden_dim=16).eval()
+    net = CompactTurnCFVNet(hidden_dim=16, emb_dim=emb_dim).eval()
     b3 = np.array([[0, 14, 48], [5, 19, 37]], dtype=np.int32)
     spr = torch.tensor([1.0, 8.0], dtype=torch.float32)
     rng = np.random.default_rng(23)

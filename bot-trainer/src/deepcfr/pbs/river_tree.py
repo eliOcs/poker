@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Literal
 
 import torch
@@ -148,4 +148,51 @@ def build_river_tree(
         tuple(b.showdown_ids),
         int(spr_f.shape[0]),
         spr_f.device,
+    )
+
+
+def reachable_spots(tree: RiverTree) -> dict[int, torch.Tensor]:
+    """For every node, the spots of the batch [B] where legal play can lead to it."""
+    reachable = {0: torch.ones(tree.batch_size, dtype=torch.bool, device=tree.device)}
+    for nid in tree.decision_ids:
+        node = tree.nodes[nid]
+        assert node.legal is not None
+        for a, child in enumerate(node.children):
+            reachable[child] = reachable[nid] & node.legal[:, a]
+    return reachable
+
+
+def group_by_legal_play(tree: RiverTree) -> list[torch.Tensor]:
+    """Batch positions of the spots, grouped by which nodes legal play can lead to."""
+    reachable = torch.stack(list(reachable_spots(tree).values()))
+    _, groups = reachable.unique(dim=1, return_inverse=True)
+    return [(groups == g).nonzero()[:, 0] for g in range(int(groups.max()) + 1)]
+
+
+def drop_illegal_actions(tree: RiverTree) -> RiverTree:
+    """The tree without illegal actions, for a batch where legal play leads to the same nodes."""
+    nodes: list[RiverNode] = []
+
+    def copy(nid: int) -> int:
+        node, new_id = tree.nodes[nid], len(nodes)
+        nodes.append(node)
+        if node.legal is not None:
+            legal = node.legal[0]
+            kept = [c for c, ok in zip(node.children, legal.tolist(), strict=True) if ok]
+            children = tuple(copy(c) for c in kept)
+            nodes[new_id] = replace(node, children=children, legal=node.legal[:, legal])
+        return new_id
+
+    copy(0)
+    ids = {
+        kind: tuple(n for n, node in enumerate(nodes) if node.kind == kind)
+        for kind in ("decision", "fold", "showdown")
+    }
+    return RiverTree(
+        tuple(nodes),
+        ids["decision"],
+        ids["fold"],
+        ids["showdown"],
+        tree.batch_size,
+        tree.device,
     )

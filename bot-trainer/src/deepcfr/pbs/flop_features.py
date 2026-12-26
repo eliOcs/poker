@@ -9,8 +9,8 @@ from .turn_features import (
     NUM_CARDS,
     TURN_CLUSTERS,
     TURN_CTX_DIM,
-    bucket_street_combos,
     count_board_straight_connect,
+    extract_street_combo_features,
 )
 
 FLOP_LIVE_CARDS = 49
@@ -42,6 +42,11 @@ _FLOP_CARD_COMBOS = np.stack(
 
 def extract_flop_board_features(board3: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     """Compute 8 board texture features and 64-cluster IDs for all 1,176 flop combos."""
+    return extract_flop_combo_features(board3)[:2]
+
+
+def extract_flop_combo_features(board3: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Compute board texture [8], cluster IDs [1176] and static combo features [1176, 14]."""
     b3 = np.asarray(board3, dtype=np.int32).reshape(-1)
     if b3.shape[0] != 3 or int(b3.min()) < 0 or int(b3.max()) >= NUM_CARDS:
         raise ValueError(f"Expected 3 valid card IDs in 0..51, got {b3.tolist()}")
@@ -68,8 +73,10 @@ def extract_flop_board_features(board3: np.ndarray) -> tuple[np.ndarray, np.ndar
         ],
         dtype=np.float32,
     )
-    clusters = bucket_street_combos(b3, live, _FLOP_I, _FLOP_J, suit_cnt, b_rmask)
-    return board_feats, clusters
+    clusters, combo_feats = extract_street_combo_features(
+        b3, live, _FLOP_I, _FLOP_J, suit_cnt, b_rmask
+    )
+    return board_feats, clusters, combo_feats
 
 
 def flop_valid_opp_mass(reach_opp: torch.Tensor) -> torch.Tensor:

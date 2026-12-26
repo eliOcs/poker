@@ -18,13 +18,17 @@ from deepcfr.pbs import (
     export_flop_cfv_bin,
     export_preflop_cfv_bin,
     export_turn_cfv_bin,
+    load_flop_cfv_bin,
     merge_npz_datasets,
     run_rebel_self_play,
 )
 from deepcfr.pbs.rebel import _retrain_postflop
 
 
-def test_rebel_self_play_round_and_cli(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("emb_dim", [0, 16])
+def test_rebel_self_play_round_and_cli(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], emb_dim: int
+) -> None:
     a, b, m = tmp_path / "a.npz", tmp_path / "b.npz", tmp_path / "m.npz"
     np.savez(a, x=np.ones((2, 3), dtype=np.float32))
     np.savez(b, x=np.zeros((3, 3), dtype=np.float32))
@@ -59,7 +63,7 @@ def test_rebel_self_play_round_and_cli(tmp_path: Path, capsys: pytest.CaptureFix
     cmd = (
         f"rebel-train --out-dir {out_dir} --turn-net {t_bin} --flop-net {f_bin} "
         f"--preflop-net {p_bin} --rounds 2 --episodes 12 --pf-flops 2 --iters 4 "
-        f"--epochs 2 --compact-hidden 16 --preflop-hidden 16 --seed 5 --device cpu"
+        f"--epochs 2 --compact-hidden 16 --preflop-hidden 16 --emb-dim {emb_dim} --seed 5 --device cpu"
     )
     cli_main(cmd.split())
     stdout = capsys.readouterr().out
@@ -70,6 +74,7 @@ def test_rebel_self_play_round_and_cli(tmp_path: Path, capsys: pytest.CaptureFix
         "preflop_net/preflop-cfv-net.bin",
     ):
         assert (out_dir / "round_2" / rel).exists()
+    assert load_flop_cfv_bin(out_dir / "round_2/flop_net/flop-cfv-net.bin").emb_dim == emb_dim
     merged = np.load(out_dir / "round_2" / "preflop_merged.npz")
     assert merged["v0"].shape == (24, PREFLOP_CLASSES)
     zs = (merged["w0"] * merged["v0"]).sum(axis=1) + (merged["w1"] * merged["v1"]).sum(axis=1)

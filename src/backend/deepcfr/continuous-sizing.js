@@ -1,6 +1,8 @@
+import { evalTwoWayFold } from "./river-terminals.js";
 import { minRaiseToAmount, roundHalfEven, seatStack } from "./state.js";
 import {
   TURN_CLUSTERS,
+  evalTurnCfvLeaf,
   linearLayer,
   precomputeLeafCtx,
 } from "./turn-cfv-net.js";
@@ -8,6 +10,7 @@ import { at, atF32, atU8 } from "./at.js";
 
 /**
  * @typedef {import("../poker/types.js").Cents} Cents
+ * @typedef {import("./river-terminals.js").TwoReaches} TwoReaches
  * @typedef {import("./river-tree.js").FlopSubgameInfo} FlopSubgameInfo
  * @typedef {import("./river-tree.js").TurnSubgameInfo} TurnSubgameInfo
  * @typedef {import("./state.js").LegalAction} LegalAction
@@ -15,6 +18,7 @@ import { at, atF32, atU8 } from "./at.js";
  * @typedef {import("./state.js").RaiseActionId} RaiseActionId
  * @typedef {import("./turn-cfv-net.js").StreetComboPairs} StreetComboPairs
  * @typedef {import("./turn-cfv-net.js").TurnCfvNet} TurnCfvNet
+ * @typedef {{ boardFeats: Float32Array, clusters: Uint8Array, comboEmb: Float32Array }} BoardInputs
  */
 
 const RANGE_DIM = 2 * TURN_CLUSTERS;
@@ -116,15 +120,45 @@ function scoreCandidateBet(b, effSpr, heroPlayer, boardFeats, net) {
   return ev;
 }
 
-/** @param {number} minB @param {number} maxB @param {number} effSpr @param {0 | 1} heroPlayer @param {Float32Array} boardFeats @param {TurnCfvNet} net */
-function optimizeContinuousBetFrac(
-  minB,
-  maxB,
-  effSpr,
-  heroPlayer,
-  boardFeats,
-  net,
-) {
+/** @param {TwoReaches} reaches @param {number} effSpr @param {0 | 1} heroPlayer @param {BoardInputs} board @param {StreetComboPairs} combos @param {TurnCfvNet} net */
+function comboBetScorer(reaches, effSpr, heroPlayer, board, combos, net) {
+  const { boardFeats, clusters, comboEmb } = board;
+  const vilPlayer = heroPlayer === 0 ? 1 : 0;
+  const [rHero, rVil] = [reaches[heroPlayer], reaches[vilPlayer]];
+  const heroMass = new Float32Array(combos.count);
+  // A fold worth one pot pays each combo the hero mass it can face.
+  evalTwoWayFold(heroMass, rHero, 1, combos);
+  const rCall = new Float32Array(combos.count);
+  const ev = new Float32Array(combos.count);
+  /** @type {TwoReaches} */
+  const called = heroPlayer === 0 ? [rHero, rCall] : [rCall, rHero];
+  return (/** @type {number} */ b) => {
+    const leafSpr = Math.max(effSpr - b, 0) / (1 + 2 * b);
+    const ctx = precomputeLeafCtx(boardFeats, leafSpr, net);
+    /** @param {TwoReaches} r @param {0 | 1} p */
+    const evalLeaf = (r, p) => {
+      evalTurnCfvLeaf(ev, r, p, b, ctx, clusters, combos, net, comboEmb);
+    };
+    evalLeaf(reaches, vilPlayer);
+    let total = 0;
+    for (let i = 0; i < combos.count; i += 1) {
+      const mass = atF32(heroMass, i);
+      const callEv = mass > 0 ? atF32(ev, i) / mass : 0;
+      const pCall = 1 / (1 + Math.exp(-callEv / DEFENSE_TEMP));
+      const reach = atF32(rVil, i);
+      rCall[i] = reach * pCall;
+      total += reach * (1 - pCall) * mass;
+    }
+    evalLeaf(called, heroPlayer);
+    for (let i = 0; i < combos.count; i += 1) {
+      total += atF32(rHero, i) * atF32(ev, i);
+    }
+    return total;
+  };
+}
+
+/** @param {number} minB @param {number} maxB @param {(b: number) => number} score */
+function optimizeContinuousBetFrac(minB, maxB, score) {
   const grid = Array.from(
     { length: COARSE_POINTS },
     (_, j) => minB * Math.pow(maxB / minB, j / (COARSE_POINTS - 1)),
@@ -132,13 +166,7 @@ function optimizeContinuousBetFrac(
   let bestIdx = 0;
   let bestEv = -Infinity;
   for (let j = 0; j < COARSE_POINTS; j += 1) {
-    const ev = scoreCandidateBet(
-      at(grid, j),
-      effSpr,
-      heroPlayer,
-      boardFeats,
-      net,
-    );
+    const ev = score(at(grid, j));
     if (ev > bestEv) {
       bestEv = ev;
       bestIdx = j;
@@ -148,27 +176,27 @@ function optimizeContinuousBetFrac(
   let hi = at(grid, Math.min(COARSE_POINTS - 1, bestIdx + 1));
   let x1 = hi - PHI * (hi - lo);
   let x2 = lo + PHI * (hi - lo);
-  let f1 = scoreCandidateBet(x1, effSpr, heroPlayer, boardFeats, net);
-  let f2 = scoreCandidateBet(x2, effSpr, heroPlayer, boardFeats, net);
+  let f1 = score(x1);
+  let f2 = score(x2);
   for (let s = 0; s < GOLDEN_STEPS; s += 1) {
     if (f1 > f2) {
       hi = x2;
       x2 = x1;
       f2 = f1;
       x1 = hi - PHI * (hi - lo);
-      f1 = scoreCandidateBet(x1, effSpr, heroPlayer, boardFeats, net);
+      f1 = score(x1);
     } else {
       lo = x1;
       x1 = x2;
       f1 = f2;
       x2 = lo + PHI * (hi - lo);
-      f2 = scoreCandidateBet(x2, effSpr, heroPlayer, boardFeats, net);
+      f2 = score(x2);
     }
   }
   return 0.5 * (lo + hi);
 }
 
-/** @param {NLHEState} state @param {FlopSubgameInfo | TurnSubgameInfo} info @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} reaches @param {Float32Array} boardFeats @param {Uint8Array} clusters @param {StreetComboPairs} combos @param {TurnCfvNet} net @returns {LegalAction[]} */
+/** @param {NLHEState} state @param {FlopSubgameInfo | TurnSubgameInfo} info @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} reaches @param {Float32Array} boardFeats @param {Uint8Array} clusters @param {StreetComboPairs} combos @param {TurnCfvNet} net @param {Float32Array} comboEmb @returns {LegalAction[]} */
 export function injectContinuousBet(
   state,
   info,
@@ -178,6 +206,7 @@ export function injectContinuousBet(
   clusters,
   combos,
   net,
+  comboEmb,
 ) {
   const seatBet = state.streetBets[info.actingSeat];
   if (state.currentBet > seatBet) return legal;
@@ -205,14 +234,13 @@ export function injectContinuousBet(
   }
   const effSpr = Math.min(info.stacks0[0], info.stacks0[1]) / info.pot0;
   const heroPlayer = info.seats[0] === info.actingSeat ? 0 : 1;
-  const bStar = optimizeContinuousBetFrac(
-    minB,
-    maxB,
-    effSpr,
-    heroPlayer,
-    boardFeats,
-    net,
-  );
+  const board = { boardFeats, clusters, comboEmb };
+  const score =
+    net.embDim > 0
+      ? comboBetScorer(reaches, effSpr, heroPlayer, board, combos, net)
+      : (/** @type {number} */ b) =>
+          scoreCandidateBet(b, effSpr, heroPlayer, boardFeats, net);
+  const bStar = optimizeContinuousBetFrac(minB, maxB, score);
   const raiseTo = /** @type {Cents} */ (
     Math.min(
       nearAllIn - 1,
