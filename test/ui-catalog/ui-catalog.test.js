@@ -283,6 +283,10 @@ function buildBotRangeFixture() {
   };
 }
 
+async function movePointerOffRangeGrid(page) {
+  await page.mouse.move(0, 0);
+}
+
 async function prepareBotRangeModalTestCase(testCase, page, component) {
   if (testCase !== "game-bots-opponent-range-modal") return;
   await page.route("**/api/learn/bots/test123/seats/2/range", (route) =>
@@ -291,6 +295,7 @@ async function prepareBotRangeModalTestCase(testCase, page, component) {
   await component
     .getByRole("button", { name: "Inspect Chip's expected range" })
     .click();
+  await movePointerOffRangeGrid(page);
   const hand = component
     .locator(".learn-opponent-range")
     .getByRole("button", { name: /^87s:/ });
