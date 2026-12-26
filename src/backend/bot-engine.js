@@ -25,8 +25,8 @@ import * as logger from "./logger.js";
  * @property {() => void} close
  */
 
-/** A lookup takes milliseconds; an engine this slow is stuck. */
-const REQUEST_TIMEOUT_MS = 5000;
+/** Live subgame search takes up to a few seconds; an engine this slow is stuck. */
+const REQUEST_TIMEOUT_MS = 15_000;
 const FIRST_RESTART_DELAY_MS = 1000;
 const MAX_RESTART_DELAY_MS = 60_000;
 const probability = z.number().min(0);

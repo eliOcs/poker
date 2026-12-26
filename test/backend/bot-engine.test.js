@@ -169,8 +169,14 @@ describe("bot engine", () => {
     await waitFor(() => engine.isReady());
     t.mock.timers.enable({ apis: ["setTimeout"] });
 
-    const stuck = engine.decide(REQUEST);
-    t.mock.timers.tick(5000);
+    let settled = false;
+    const stuck = engine.decide(REQUEST).finally(() => {
+      settled = true;
+    });
+    t.mock.timers.tick(14_999);
+    await Promise.resolve();
+    assert.strictEqual(settled, false);
+    t.mock.timers.tick(1);
     await assert.rejects(stuck, /timed out/);
     t.mock.timers.reset();
     await waitFor(
