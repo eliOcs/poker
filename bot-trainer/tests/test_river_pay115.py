@@ -29,7 +29,7 @@ def _range(weights: dict[str, float]) -> torch.Tensor:
 
 
 def test_turn_pay115_matches_theoretical_polar_share() -> None:
-    polar, catcher = _range({"2sKs": 1.0, "4c5d": 3.0}).to(_DEV), _range({"AhAc": 1.0}).to(_DEV)
+    polar, catcher = _range({"2sKs": 1.0, "4c5d": 3.0}), _range({"AhAc": 1.0})
     opts = {"k_buckets": 16, "bet_fractions": (0.5,), "raise_fractions": ()}
     sol = solve_turn_pay115(_BOARD, 1.0, polar, catcher, iters=120, kr=24, **opts)
     assert sol.ev_p0 == pytest.approx(2 / 5 - 1 / 2, abs=0.015)
