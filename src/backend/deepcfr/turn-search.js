@@ -1,5 +1,5 @@
 import { ALL_CARD_IDS } from "./cards.js";
-import { cfvDcfrOptions, solveCompletedStreetWith } from "./cfv-search.js";
+import { solveCompletedStreetWith } from "./cfv-search.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
 import {
   TURN_COMBOS,
@@ -13,7 +13,7 @@ import {
   identifyTurnSubgame,
 } from "./river-tree.js";
 import { DEFAULT_TURN_NET, buildTurnBoardClusters } from "./turn-cfv-net.js";
-import { withTurnRiverAllIn } from "./turn-river-cv.js";
+import { turnRiverPay115Options } from "./turn-river-pay115.js";
 import { at } from "./at.js";
 
 /**
@@ -73,8 +73,7 @@ export function refineTurnProbs(state, legal, huPreflopRanges, huFlopLeaf) {
     board.comboEmb,
   );
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
-  const baseOpts = cfvDcfrOptions({ combos, ...board }, DEFAULT_TURN_NET);
-  const opts = withTurnRiverAllIn(board4, reaches, combos, baseOpts);
+  const opts = turnRiverPay115Options(board4, reaches, combos);
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 
@@ -89,17 +88,11 @@ export function estimateHuTurnLeafRanges(state, flop) {
     /** @type {FourCardBoard} */
     const board4 = [b0, b1, b2, b3];
     const combos = buildTurnCombos(board4, [0, 1]);
-    const board = buildTurnBoardClusters(board4, combos);
     const reaches = projectStreetLeafRanges(flop.combos, flop.ranges, combos);
     return {
       combos,
       reaches,
-      opts: withTurnRiverAllIn(
-        board4,
-        reaches,
-        combos,
-        cfvDcfrOptions({ combos, ...board }, DEFAULT_TURN_NET),
-      ),
+      opts: turnRiverPay115Options(board4, reaches, combos),
     };
   });
 }

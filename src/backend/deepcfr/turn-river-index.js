@@ -9,12 +9,19 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  *   sortedTurnIdx: Int32Array[],
  *   lc0: Uint8Array[],
  *   lc1: Uint8Array[],
+ *   winEnd: Int32Array[],
+ *   loseStart: Int32Array[],
  *   grpStart: Int32Array[],
  *   grpEnd: Int32Array[],
  *   nGrps: Int32Array,
  *   riverOrder: Int32Array,
  * }} TurnRiverIndex
+ * @typedef {{ kind: "decision" | "fold" | "showdown", actor: -1 | 0 | 1, stake: number, children: number[] }} CompactRiverNode
+ * @typedef {{ nodes: CompactRiverNode[], rowOff: Int32Array, totalRows: number }} CompactRiverTree
  */
+
+const RIVER_BETS = [0.5, 1.0];
+const RIVER_RAISES = [1.0];
 
 export const TURN_LIVE_CARDS = 48;
 export const RIVER_CHANCE_DENOM = 44;
@@ -97,7 +104,8 @@ function evaluateSingleRiver(board4, live, r) {
   SORT_ORDER.sort((i, j) => atI32(RAW_SCORE, i) - atI32(RAW_SCORE, j));
 }
 
-function groupSortedRiver() {
+/** @param {Int32Array} winEnd @param {Int32Array} loseStart */
+function groupSortedRiver(winEnd, loseStart) {
   /** @type {number[]} */
   const gs = [];
   /** @type {number[]} */
@@ -114,6 +122,10 @@ function groupSortedRiver() {
     }
     gs.push(g);
     ge.push(end);
+    for (let i = g; i < end; i += 1) {
+      winEnd[i] = g;
+      loseStart[i] = end;
+    }
     g = end;
   }
   return {
@@ -155,6 +167,10 @@ export function buildTurnRiverIndex(board4) {
   /** @type {Uint8Array[]} */
   const lc1 = [];
   /** @type {Int32Array[]} */
+  const winEnd = [];
+  /** @type {Int32Array[]} */
+  const loseStart = [];
+  /** @type {Int32Array[]} */
   const grpStart = [];
   /** @type {Int32Array[]} */
   const grpEnd = [];
@@ -165,16 +181,20 @@ export function buildTurnRiverIndex(board4) {
     const sti = new Int32Array(RIVER_COMBOS);
     const ca = new Uint8Array(RIVER_COMBOS);
     const cb = new Uint8Array(RIVER_COMBOS);
+    const we = new Int32Array(RIVER_COMBOS);
+    const ls = new Int32Array(RIVER_COMBOS);
     for (let i = 0; i < RIVER_COMBOS; i += 1) {
       const o = atI32(SORT_ORDER, i);
       sti[i] = atI32(RAW_TURN, o);
       ca[i] = atU8(RAW_A, o);
       cb[i] = atU8(RAW_B, o);
     }
-    const grouped = groupSortedRiver();
+    const grouped = groupSortedRiver(we, ls);
     sortedTurnIdx.push(sti);
     lc0.push(ca);
     lc1.push(cb);
+    winEnd.push(we);
+    loseStart.push(ls);
     grpStart.push(grouped.grpStart);
     grpEnd.push(grouped.grpEnd);
     nGrps[r] = grouped.nGrps;
@@ -184,6 +204,8 @@ export function buildTurnRiverIndex(board4) {
     sortedTurnIdx,
     lc0,
     lc1,
+    winEnd,
+    loseStart,
     grpStart,
     grpEnd,
     nGrps,
@@ -223,8 +245,8 @@ function flushGroupCards(ca, cb, start, end) {
   }
 }
 
-/** @param {number} r @param {Float32Array} oppTurn @param {TurnRiverIndex} idx @param {number} scale @param {Float32Array} outTurn */
-export function showdownOneRiver(r, oppTurn, idx, scale, outTurn) {
+/** @param {number} r @param {Float32Array} oppTurn @param {TurnRiverIndex} idx @param {number} scale @param {Float32Array} outTurn @param {Float32Array} [prem] @param {Uint8Array} [meB] */
+export function showdownOneRiver(r, oppTurn, idx, scale, outTurn, prem, meB) {
   const sti = at(idx.sortedTurnIdx, r);
   const ca = at(idx.lc0, r);
   const cb = at(idx.lc1, r);
@@ -261,11 +283,83 @@ export function showdownOneRiver(r, oppTurn, idx, scale, outTurn) {
       const win = prefix - atF32(SW_CARD_PREF, a) - atF32(SW_CARD_PREF, b);
       const tie = grpTot - atF32(SW_CARD_GRP, a) - atF32(SW_CARD_GRP, b) + ri;
       const ti = atI32(sti, i);
-      outTurn[ti] = atF32(outTurn, ti) + halfScale * (2 * win + tie - valid);
+      const pv = prem && meB ? scale * atF32(prem, atU8(meB, i)) * valid : 0;
+      outTurn[ti] =
+        atF32(outTurn, ti) + halfScale * (2 * win + tie - valid) + pv;
     }
     if (grpTot !== 0) {
       flushGroupCards(ca, cb, start, end);
       prefix += grpTot;
     }
   }
+}
+
+/** @param {number} spr @param {number} baseC @param {number} pot @param {readonly number[]} fracs */
+function collectTargets(spr, baseC, pot, fracs) {
+  const maxExtra = spr - baseC;
+  /** @type {number[]} */
+  const targets = [];
+  for (const f of fracs) {
+    if (f * pot < 0.85 * maxExtra) targets.push(baseC + f * pot);
+  }
+  targets.push(spr);
+  return targets;
+}
+
+/** @param {number} spr @param {number} c0 @param {number} c1 @param {number} myC @param {number} oppC @param {number} nRaises @param {boolean} facedBet */
+function nextTargets(spr, c0, c1, myC, oppC, nRaises, facedBet) {
+  if (!facedBet) return collectTargets(spr, myC, 1 + c0 + c1, RIVER_BETS);
+  return oppC < spr - 1e-6 && nRaises < 2
+    ? collectTargets(spr, oppC, 1 + 2 * oppC, RIVER_RAISES)
+    : [];
+}
+
+/** @param {number} spr @returns {CompactRiverTree} */
+export function buildCompactRiverTree(spr) {
+  /** @type {CompactRiverNode[]} */
+  const nodes = [];
+  /** @param {CompactRiverNode} n */
+  const push = (n) => nodes.push(n) - 1;
+  /** @param {number} stake */
+  const sd = (stake) =>
+    push({ kind: "showdown", actor: -1, stake, children: [] });
+  /** @param {0 | 1} actor @param {number} c0 @param {number} c1 @param {number} nRaises @param {boolean} facedBet @param {boolean} actedOnce @returns {number} */
+  function build(actor, c0, c1, nRaises, facedBet, actedOnce) {
+    const id = push({ kind: "decision", actor, stake: 0, children: [] });
+    /** @type {0 | 1} */
+    const opp = actor === 0 ? 1 : 0;
+    const myC = actor === 0 ? c0 : c1;
+    const oppC = actor === 0 ? c1 : c0;
+    const kids = facedBet
+      ? [
+          push({ kind: "fold", actor: opp, stake: 0.5 + myC, children: [] }),
+          sd(0.5 + oppC),
+        ]
+      : [actedOnce ? sd(0.5 + c0) : build(opp, c0, c1, nRaises, false, true)];
+    for (const nc of nextTargets(spr, c0, c1, myC, oppC, nRaises, facedBet)) {
+      kids.push(
+        build(
+          opp,
+          actor === 0 ? nc : c0,
+          actor === 1 ? nc : c1,
+          nRaises + 1,
+          true,
+          true,
+        ),
+      );
+    }
+    at(nodes, id).children = kids;
+    return id;
+  }
+  build(0, 0, 0, 0, false, false);
+  const rowOff = new Int32Array(nodes.length);
+  let totalRows = 0;
+  for (let i = 0; i < nodes.length; i += 1) {
+    const nd = at(nodes, i);
+    if (nd.kind === "decision") {
+      rowOff[i] = totalRows;
+      totalRows += nd.children.length;
+    }
+  }
+  return { nodes, rowOff, totalRows };
 }

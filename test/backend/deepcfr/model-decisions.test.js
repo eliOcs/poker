@@ -437,7 +437,8 @@ describe("Node Deep CFR inference engine", () => {
       nuts.strategy.some((a) => a.type === "fold"),
       false,
     );
-    const raiseP = nuts.strategy
+    const unblockingSf = decideRequest(model, { ...req, hole: ["9s", "8s"] });
+    const raiseP = unblockingSf.strategy
       .filter((a) => a.type === "raise")
       .reduce((s, a) => s + a.p, 0);
     assert.ok(raiseP > 0.5);

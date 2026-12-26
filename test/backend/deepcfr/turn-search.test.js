@@ -21,7 +21,8 @@ import {
   showdownOneRiver,
 } from "../../../src/backend/deepcfr/turn-river-index.js";
 import { evalTwoWayFold } from "../../../src/backend/deepcfr/river-terminals.js";
-import { withTurnRiverAllIn } from "../../../src/backend/deepcfr/turn-river-cv.js";
+import { runSubgameDcfr } from "../../../src/backend/deepcfr/river-search.js";
+import { turnRiverPay115Options } from "../../../src/backend/deepcfr/turn-river-pay115.js";
 
 describe("Node Deep CFR heads-up turn subgame search", () => {
   it("handles multi-raise off-tree flop histories without leaking hidden river cards on wet boards", () => {
@@ -233,12 +234,7 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     r0[airIdx] = 0.4;
     r0[aaIdx] = 0.2;
     r1[aaIdx] = 1;
-    const opts = withTurnRiverAllIn(board4, [r0, r1], combos, {
-      iters: 1,
-      warmup: 0,
-      players: [0, 1],
-      evalLeaf: () => {},
-    });
+    const opts = turnRiverPay115Options(board4, [r0, r1], combos);
     /** @type {import("../../../src/backend/deepcfr/river-tree.js").ShowdownNode} */
     const allInLeaf = {
       kind: "showdown",
@@ -254,6 +250,32 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     opts.evalLeaf(allInLeaf, [r0, new Float32Array(TURN_COMBOS)], 0, out);
     assert.ok(out.every((v) => v === 0));
 
+    // Played leaf with chips behind adds positive river betting premium for quads over checkdown (1.0)
+    /** @type {import("../../../src/backend/deepcfr/river-tree.js").ShowdownNode} */
+    const playedLeaf = {
+      kind: "showdown",
+      arity: 2,
+      contribs: [0, 0],
+      effRemRatio: 1,
+    };
+    /** @type {import("../../../src/backend/deepcfr/river-tree.js").DecisionNode} */
+    const root = {
+      kind: "decision",
+      player: 0,
+      children: [playedLeaf],
+      regrets: new Float32Array(TURN_COMBOS),
+      stratSum: new Float32Array(TURN_COMBOS),
+      isTarget: true,
+    };
+    runSubgameDcfr(root, [r0, r1], TURN_COMBOS, { ...opts, iters: 8 });
+    opts.evalLeaf(playedLeaf, [r0, r1], 0, out);
+    assert.ok(
+      out[combos.heroIdx] > 1.15,
+      `expected quads river betting premium above checkdown 1.0, got ${out[combos.heroIdx]}`,
+    );
+    opts.evalLeaf(playedLeaf, [new Float32Array(TURN_COMBOS), r1], 0, out);
+    assert.ok(Number.isFinite(out[combos.heroIdx]));
+
     // Mixed opponent range with shifted leaf weights: averaging all 8 stratified batches reproduces exact 48-river values
     const mixR1 = new Float32Array(TURN_COMBOS);
     const leafR1 = new Float32Array(TURN_COMBOS);
@@ -261,12 +283,7 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
       mixR1[i * 25] = 1 / 40;
       leafR1[i * 25] = (i % 5 === 0 ? 3 : 0.5) / 40;
     }
-    const mixOpts = withTurnRiverAllIn(board4, [r0, mixR1], combos, {
-      iters: 8,
-      warmup: 0,
-      players: [0, 1],
-      evalLeaf: () => {},
-    });
+    const mixOpts = turnRiverPay115Options(board4, [r0, mixR1], combos);
     const avgOut = new Float32Array(TURN_COMBOS);
     const iterOut = new Float32Array(TURN_COMBOS);
     for (let t = 1; t <= 8; t += 1) {

@@ -3,15 +3,12 @@ import { evalTwoWayFold } from "./river-terminals.js";
 import {
   RIVER_CHANCE_DENOM,
   TURN_LIVE_CARDS,
-  buildTurnRiverIndex,
   showdownOneRiver,
 } from "./turn-river-index.js";
 import { at, atF32, atI32, atU8 } from "./at.js";
 
 /**
- * @typedef {import("./river-search.js").DcfrOptions} DcfrOptions
  * @typedef {import("./river-terminals.js").ComboPairs} ComboPairs
- * @typedef {import("./turn-river-index.js").FourCardBoard} FourCardBoard
  * @typedef {import("./turn-river-index.js").TurnRiverIndex} TurnRiverIndex
  * @typedef {{
  *   binOf: readonly [Uint8Array, Uint8Array],
@@ -21,16 +18,15 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  * }} TurnRiverCv
  */
 
-const SAMPLED_RIVERS = 6;
+export const SAMPLED_RIVERS = 6;
 const CV_BINS = 4;
-const MIN_LEAF_SPR = 1e-5;
 
 const CV_TMP_EV = new Float32Array(TURN_COMBOS);
 const CV_TMP_MASS = new Float32Array(TURN_COMBOS);
 const CV_BASIS_VEC = new Float32Array(TURN_COMBOS);
 
 /** @param {Int32Array} riverOrder */
-function buildStratifiedBatches(riverOrder) {
+export function buildStratifiedBatches(riverOrder) {
   const nBatches = TURN_LIVE_CARDS / SAMPLED_RIVERS;
   const batches = Array.from(
     { length: nBatches },
@@ -72,7 +68,7 @@ function assignEquityBins(rq, rOther, idx, combos, bins) {
 }
 
 /** @param {TurnRiverIndex} idx @param {readonly [Float32Array, Float32Array]} roots @param {ComboPairs} combos @returns {TurnRiverCv} */
-function buildTurnRiverCv(idx, roots, combos) {
+export function buildTurnRiverCv(idx, roots, combos) {
   /** @type {[Uint8Array, Uint8Array]} */
   const binOf = [new Uint8Array(TURN_COMBOS), new Uint8Array(TURN_COMBOS)];
   /** @type {[Float32Array[][], Float32Array[][]]} */
@@ -133,7 +129,7 @@ function buildTurnRiverCv(idx, roots, combos) {
 }
 
 /** @param {TurnRiverCv} cv @param {Int32Array} sampled */
-function prepareBatchDeltaCv(cv, sampled) {
+export function prepareBatchDeltaCv(cv, sampled) {
   const kr = sampled.length;
   const sScale = TURN_LIVE_CARDS / kr / RIVER_CHANCE_DENOM;
   for (let q = 0; q < 2; q += 1) {
@@ -155,7 +151,7 @@ function prepareBatchDeltaCv(cv, sampled) {
 }
 
 /** @param {Float32Array} out @param {Float32Array} oppReach @param {0 | 1} oppSeat @param {number} pot @param {TurnRiverCv} cv */
-function applyPreSummedCv(out, oppReach, oppSeat, pot, cv) {
+export function applyPreSummedCv(out, oppReach, oppSeat, pot, cv) {
   const bins = at(cv.binOf, oppSeat);
   let w0 = 0;
   let w1 = 0;
@@ -187,41 +183,4 @@ function applyPreSummedCv(out, oppReach, oppSeat, pot, cv) {
       s2 * atF32(d2, i) +
       s3 * atF32(d3, i);
   }
-}
-
-/** @param {FourCardBoard} board4 @param {readonly [Float32Array, Float32Array]} roots @param {ComboPairs} combos @param {DcfrOptions} base @returns {DcfrOptions} */
-export function withTurnRiverAllIn(board4, roots, combos, base) {
-  const idx = buildTurnRiverIndex(board4);
-  const cv = buildTurnRiverCv(idx, roots, combos);
-  const batches = buildStratifiedBatches(idx.riverOrder);
-  let sampled = at(batches, 0);
-  prepareBatchDeltaCv(cv, sampled);
-  const scaleBase = TURN_LIVE_CARDS / SAMPLED_RIVERS / RIVER_CHANCE_DENOM;
-
-  return {
-    ...base,
-    onIter: (t) => {
-      sampled = at(batches, (t - 1) % batches.length);
-      prepareBatchDeltaCv(cv, sampled);
-    },
-    evalLeaf: (node, reaches, player, out) => {
-      if (
-        node.kind === "showdown" &&
-        node.arity === 2 &&
-        node.effRemRatio <= MIN_LEAF_SPR
-      ) {
-        const opp = player === 0 ? 1 : 0;
-        const oppR = reaches[opp];
-        const pot = 1 + 2 * Math.min(node.contribs[0], node.contribs[1]);
-        evalTwoWayFold(out, oppR, 0.5, combos);
-        const scale = pot * scaleBase;
-        for (let s = 0; s < SAMPLED_RIVERS; s += 1) {
-          showdownOneRiver(atI32(sampled, s), oppR, idx, scale, out);
-        }
-        applyPreSummedCv(out, oppR, opp, pot, cv);
-        return;
-      }
-      base.evalLeaf(node, reaches, player, out);
-    },
-  };
 }
