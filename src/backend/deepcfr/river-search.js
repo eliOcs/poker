@@ -30,7 +30,8 @@ import { at, atCard, atF32 } from "./at.js";
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[], heroIdx: number }} SubgameCombos
  * @typedef {(node: FoldNode | ShowdownNode, reaches: RiverReaches, player: RiverPlayer, outEv: Float32Array) => void} LeafEvaluator
- * @typedef {{ iters: number, warmup: number, players: readonly RiverPlayer[], evalLeaf: LeafEvaluator, onIter?: (iter: number) => void }} DcfrOptions
+ * @typedef {(node: FoldNode | ShowdownNode, reaches: [Float32Array, Float32Array], out0: Float32Array, out1: Float32Array) => void} DualLeafEvaluator
+ * @typedef {{ iters: number, warmup: number, players: readonly RiverPlayer[], onIter?: (iter: number) => void } & ({ evalLeaf: LeafEvaluator, evalBoth?: undefined } | { evalBoth: DualLeafEvaluator, evalLeaf?: undefined })} DcfrOptions
  */
 
 const DCFR_ITERS_HU = 128;
@@ -57,8 +58,12 @@ const STRAT_BUFS = Array.from(
 const CHILD_EV_BUFS = Array.from({ length: MAX_CFR_DEPTH }, () =>
   Array.from({ length: MAX_NODE_ACTIONS }, () => new Float32Array(FLOP_COMBOS)),
 );
+const CHILD_EV_BUFS1 = Array.from({ length: MAX_CFR_DEPTH }, () =>
+  Array.from({ length: MAX_NODE_ACTIONS }, () => new Float32Array(FLOP_COMBOS)),
+);
 const REGRET_SUM = new Float32Array(FLOP_COMBOS);
 const ROOT_EV = new Float32Array(FLOP_COMBOS);
+const ROOT_EV1 = new Float32Array(FLOP_COMBOS);
 /** @type {number} */
 let activeCombos = RIVER_COMBOS;
 
@@ -171,6 +176,7 @@ function updateTraverserRegrets(
 /**
  * @typedef {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]} RiverReaches
  * @typedef {{ reaches: RiverReaches, traverser: RiverPlayer, posDisc: number, stratW: number, evalLeaf: LeafEvaluator }} TraverseCtx
+ * @typedef {{ reaches: [Float32Array, Float32Array], posDisc: number, stratW: number, evalBoth: DualLeafEvaluator }} DualTraverseCtx
  */
 
 /**
@@ -271,6 +277,50 @@ function dcfrTraverse(node, ctx, depth, outEv) {
   );
 }
 
+/** @param {RiverNode} node @param {DualTraverseCtx} ctx @param {number} depth @param {Float32Array} out0 @param {Float32Array} out1 */
+function dcfrTraverseBoth(node, ctx, depth, out0, out1) {
+  if (node.kind !== "decision") {
+    ctx.evalBoth(node, ctx.reaches, out0, out1);
+    return;
+  }
+  const strat = at(STRAT_BUFS, depth);
+  const nextR = at(REACH_BUFS, depth);
+  const actor = node.player;
+  const actorR = reachAt(ctx.reaches, actor);
+  const childEvs0 = at(CHILD_EV_BUFS, depth);
+  const childEvs1 = at(CHILD_EV_BUFS1, depth);
+  regretMatchInto(node.regrets, node.children.length, strat);
+  for (let a = 0; a < node.children.length; a += 1) {
+    scaleReach(nextR, actorR, strat, a * activeCombos);
+    withReplacedReach(ctx.reaches, actor, nextR, () => {
+      dcfrTraverseBoth(
+        at(node.children, a),
+        ctx,
+        depth + 1,
+        at(childEvs0, a),
+        at(childEvs1, a),
+      );
+    });
+  }
+  const [ownEvs, oppEvs, ownOut, oppOut] =
+    actor === 0
+      ? [childEvs0, childEvs1, out0, out1]
+      : [childEvs1, childEvs0, out1, out0];
+  updateTraverserRegrets(
+    node,
+    actorR,
+    strat,
+    ownEvs,
+    ctx.posDisc,
+    ctx.stratW,
+    ownOut,
+  );
+  oppOut.fill(0, 0, activeCombos);
+  for (let a = 0; a < node.children.length; a += 1) {
+    addInPlace(oppOut, at(oppEvs, a));
+  }
+}
+
 /**
  * @param {SubgameCombos} combos
  * @param {Float32Array} oppReach
@@ -359,6 +409,16 @@ export function runSubgameDcfr(root, reaches, comboCount, opts) {
     const t15 = Math.pow(t, 1.5);
     const posDisc = t15 / (t15 + 1);
     const stratW = t > opts.warmup ? t * t * t : 0;
+    if (opts.evalBoth) {
+      const ctx = {
+        reaches: /** @type {[Float32Array, Float32Array]} */ (reaches),
+        posDisc,
+        stratW,
+        evalBoth: opts.evalBoth,
+      };
+      dcfrTraverseBoth(root, ctx, 0, ROOT_EV, ROOT_EV1);
+      continue;
+    }
     for (const traverser of opts.players) {
       const ctx = {
         reaches,

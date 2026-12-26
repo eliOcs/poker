@@ -5,8 +5,16 @@ import {
   refineRiverProbs,
   solveSubgameDcfrPolicy,
 } from "../../../src/backend/deepcfr/river-search.js";
-import { RIVER_PLAYERS_HU } from "../../../src/backend/deepcfr/river-tree.js";
-import { buildRiverCombos } from "../../../src/backend/deepcfr/river-ranges.js";
+import {
+  RIVER_PLAYERS_HU,
+  buildRiverSubgameTree,
+  identifyRiverSubgame,
+} from "../../../src/backend/deepcfr/river-tree.js";
+import {
+  buildRiverCombos,
+  estimateRiverEntryRanges,
+} from "../../../src/backend/deepcfr/river-ranges.js";
+import { evalRiverTerminal } from "../../../src/backend/deepcfr/river-terminals.js";
 import { parseCard } from "../../../src/backend/deepcfr/cards.js";
 import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 
@@ -262,5 +270,38 @@ describe("bot engine river search", () => {
       }),
       undefined,
     );
+  });
+
+  it("matches alternating DCFR equilibrium when evaluating both players simultaneously via evalBoth", () => {
+    const state = riverDecision(BUTTON, ROYAL_FLUSH, ROYAL_BOARD, [
+      ...HEADS_UP_CHECKED_TO_BUTTON,
+    ]);
+    const info = identifyRiverSubgame(state);
+    assert.ok(info);
+    const legal = computeLegalActions(state);
+    const combos = buildRiverCombos(state.board, state.hole[info.actingSeat]);
+    const reaches = estimateRiverEntryRanges(state, combos, info.seats);
+    const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
+    const sim = solveSubgameDcfrPolicy(
+      root,
+      targetNode,
+      reaches,
+      combos,
+      legal,
+      {
+        iters: 128,
+        warmup: 32,
+        players: RIVER_PLAYERS_HU,
+        evalBoth: (n, r, out0, out1) => {
+          evalRiverTerminal(out0, n, r, 0, combos);
+          evalRiverTerminal(out1, n, r, 1, combos);
+        },
+      },
+    );
+    assert.ok(sim);
+    const simBet = sim.legal
+      .filter((a) => a.kind === "raise")
+      .reduce((s, a) => s + (sim.probs[a.actionId] ?? 0), 0);
+    assert.ok(simBet > 0.9, `simultaneous royal flush bet share ${simBet}`);
   });
 });

@@ -1,7 +1,7 @@
 import { ALL_CARD_IDS, evaluateHand5to7 } from "./cards.js";
 import { RIVER_COMBOS } from "./river-ranges.js";
 import { TURN_LIVE_CARDS, groupSortedBoard } from "./turn-river-index.js";
-import { at, atI32, atU8 } from "./at.js";
+import { at, atF32, atI32, atU8 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -153,4 +153,174 @@ export function buildFlopRunoutIndex(board3) {
   FLOP_INDEX_CACHE[flopCacheCursor] = { key, idx };
   flopCacheCursor = (flopCacheCursor + 1) % FLOP_CACHE_CAP;
   return idx;
+}
+
+/** @template T @param {() => T} make @returns {readonly [T, T]} */
+const pair = (make) => [make(), make()];
+const SW_ALL = pair(() => new Float32Array(FLOP_LIVE_CARDS));
+const SW_PREF = pair(() => new Float32Array(FLOP_LIVE_CARDS));
+const SW_GRP = pair(() => new Float32Array(FLOP_LIVE_CARDS));
+const SW_OPPV = pair(() => new Float32Array(RIVER_COMBOS));
+/** @type {readonly [Float32Array | undefined, Float32Array | undefined]} */
+const NO_PREMS = [undefined, undefined];
+/** @type {readonly [Uint8Array | undefined, Uint8Array | undefined]} */
+const NO_BTS = [undefined, undefined];
+
+/** @param {Float32Array} arr @param {number} a @param {number} b @param {number} v */
+function addCardMass(arr, a, b, v) {
+  arr[a] = atF32(arr, a) + v;
+  arr[b] = atF32(arr, b) + v;
+}
+
+/** @param {Int32Array} sti @param {Uint8Array} ca @param {Uint8Array} cb @param {readonly [Float32Array, Float32Array]} reaches @returns {readonly [number, number]} */
+function accumulateBothRanges(sti, ca, cb, reaches) {
+  const [all0, all1] = SW_ALL;
+  const [opp0, opp1] = SW_OPPV;
+  all0.fill(0);
+  all1.fill(0);
+  let m0 = 0;
+  let m1 = 0;
+  for (let i = 0; i < RIVER_COMBOS; i += 1) {
+    const fi = atI32(sti, i);
+    const a = atU8(ca, i);
+    const b = atU8(cb, i);
+    const v0 = atF32(reaches[0], fi);
+    const v1 = atF32(reaches[1], fi);
+    opp0[i] = v0;
+    opp1[i] = v1;
+    if (v0 !== 0) {
+      m0 += v0;
+      addCardMass(all0, a, b, v0);
+    }
+    if (v1 !== 0) {
+      m1 += v1;
+      addCardMass(all1, a, b, v1);
+    }
+  }
+  return [m0, m1];
+}
+
+/** @param {Uint8Array} ca @param {Uint8Array} cb @param {number} start @param {number} end @returns {readonly [number, number]} */
+function sumBothGroupMass(ca, cb, start, end) {
+  const [grp0, grp1] = SW_GRP;
+  const [opp0, opp1] = SW_OPPV;
+  let gt0 = 0;
+  let gt1 = 0;
+  for (let i = start; i < end; i += 1) {
+    const a = atU8(ca, i);
+    const b = atU8(cb, i);
+    const v0 = atF32(opp0, i);
+    const v1 = atF32(opp1, i);
+    if (v0 !== 0) {
+      gt0 += v0;
+      addCardMass(grp0, a, b, v0);
+    }
+    if (v1 !== 0) {
+      gt1 += v1;
+      addCardMass(grp1, a, b, v1);
+    }
+  }
+  return [gt0, gt1];
+}
+
+/** @param {Uint8Array} ca @param {Uint8Array} cb @param {number} start @param {number} end */
+function flushBothGroupMass(ca, cb, start, end) {
+  const [pref0, pref1] = SW_PREF;
+  const [grp0, grp1] = SW_GRP;
+  const [opp0, opp1] = SW_OPPV;
+  for (let i = start; i < end; i += 1) {
+    const a = atU8(ca, i);
+    const b = atU8(cb, i);
+    const v0 = atF32(opp0, i);
+    const v1 = atF32(opp1, i);
+    if (v0 !== 0) {
+      addCardMass(pref0, a, b, v0);
+      grp0[a] = grp0[b] = 0;
+    }
+    if (v1 !== 0) {
+      addCardMass(pref1, a, b, v1);
+      grp1[a] = grp1[b] = 0;
+    }
+  }
+}
+
+/** @typedef {{ sti: Int32Array, ca: Uint8Array, cb: Uint8Array, scale: number, prems: readonly [Float32Array | undefined, Float32Array | undefined], bts: readonly [Uint8Array | undefined, Uint8Array | undefined] }} GroupScoreCtx */
+
+/** @param {GroupScoreCtx} ctx @param {0 | 1} opp @param {number} start @param {number} end @param {number} oppMass @param {number} oppPrefSum @param {number} oppGrpSum @param {Float32Array} out */
+function scoreSeatInGroup(
+  ctx,
+  opp,
+  start,
+  end,
+  oppMass,
+  oppPrefSum,
+  oppGrpSum,
+  out,
+) {
+  const seat = opp === 0 ? 1 : 0;
+  const prem = ctx.prems[seat];
+  const bt = ctx.bts[seat];
+  const oppAll = SW_ALL[opp];
+  const oppPref = SW_PREF[opp];
+  const oppGrp = SW_GRP[opp];
+  const oppV = SW_OPPV[opp];
+  const halfScale = 0.5 * ctx.scale;
+  for (let i = start; i < end; i += 1) {
+    const a = atU8(ctx.ca, i);
+    const b = atU8(ctx.cb, i);
+    const fi = atI32(ctx.sti, i);
+    const v = atF32(oppV, i);
+    const valid = oppMass - atF32(oppAll, a) - atF32(oppAll, b) + v;
+    const win = oppPrefSum - atF32(oppPref, a) - atF32(oppPref, b);
+    const tie = oppGrpSum - atF32(oppGrp, a) - atF32(oppGrp, b) + v;
+    const p = prem && bt ? ctx.scale * atF32(prem, atU8(bt, fi)) * valid : 0;
+    out[fi] = atF32(out, fi) + halfScale * (2 * win + tie - valid) + p;
+  }
+}
+
+/** @param {number} bid @param {readonly [Float32Array, Float32Array]} reaches @param {FlopRunoutIndex} idx @param {number} scale @param {Float32Array} out0 @param {Float32Array} out1 @param {readonly [Float32Array, Float32Array]} [prems] @param {readonly [Uint8Array, Uint8Array]} [bts] */
+export function showdownOneFlopBoardBoth(
+  bid,
+  reaches,
+  idx,
+  scale,
+  out0,
+  out1,
+  prems,
+  bts,
+) {
+  const sti = at(idx.sortedIdx, bid);
+  const ca = at(idx.lc0, bid);
+  const cb = at(idx.lc1, bid);
+  const [m0, m1] = accumulateBothRanges(sti, ca, cb, reaches);
+  if (m0 <= 1e-18 && m1 <= 1e-18) return;
+  const gs = at(idx.grpStart, bid);
+  const ge = at(idx.grpEnd, bid);
+  const ng = atI32(idx.nGrps, bid);
+  const ctx = {
+    sti,
+    ca,
+    cb,
+    scale,
+    prems: prems ?? NO_PREMS,
+    bts: bts ?? NO_BTS,
+  };
+  SW_PREF[0].fill(0);
+  SW_GRP[0].fill(0);
+  SW_PREF[1].fill(0);
+  SW_GRP[1].fill(0);
+  let pref0 = 0;
+  let pref1 = 0;
+  for (let g = 0; g < ng; g += 1) {
+    const start = atI32(gs, g);
+    const end = atI32(ge, g);
+    const [gt0, gt1] = sumBothGroupMass(ca, cb, start, end);
+    if (m1 > 1e-18) scoreSeatInGroup(ctx, 1, start, end, m1, pref1, gt1, out0);
+    if (m0 > 1e-18) scoreSeatInGroup(ctx, 0, start, end, m0, pref0, gt0, out1);
+    if (gt0 !== 0 || gt1 !== 0) {
+      flushBothGroupMass(ca, cb, start, end);
+      pref0 += gt0;
+      pref1 += gt1;
+    }
+  }
 }

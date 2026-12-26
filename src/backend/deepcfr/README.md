@@ -60,12 +60,12 @@ production model storage and deployment live in
   - **Flop search** runs on heads-up flop decisions (and completed-flop range
     inference), injecting an optimized continuous bet size when checked to
     (scored by `flop-cfv-net.bin`) and evaluating turn+river continuation and
-    all-in leaves with a stratified 196-board (49 turns × 4 rivers) index,
-    4-bin exact-checkdown control variate, and zero-clairvoyance factored
-    2-street (Turn → sparse bucket transition → River) 16-bucket
-    betting-premium DCFR+ on top of physical showdowns (`flop-pay115.js`,
+    all-in leaves simultaneously for both players with a stratified 196-board
+    (49 turns × 4 rivers) index, 4-bin exact-checkdown control variate, and
+    zero-clairvoyance factored 2-street (Turn → sparse bucket transition →
+    River) 16-bucket betting-premium DCFR+ (`flop-pay115.js`,
     `flop-runout-index.js`, `bucket-tree.js`, `turn-river-cv.js`). All-in
-    leaves use the same stratified showdowns and control variate without
+    leaves use the same fused dual-seat showdowns and control variate without
     postflop betting.
   - **Turn and flop value networks** (`turn-cfv-net.bin`, `flop-cfv-net.bin`)
     score continuous bet-size candidates when checked to and come in two binary

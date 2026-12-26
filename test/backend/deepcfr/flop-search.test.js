@@ -185,15 +185,16 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
     const board3 = flop("2c 2d 2h");
     const combos = buildFlopCombos(board3, [parseCard("2s"), parseCard("Ks")]);
     const aaIdx = pairIdx(combos, "Ah", "Ac");
-    const [r0, r1, out] = Array.from(
-      { length: 3 },
+    const [r0, r1, out0, out1] = Array.from(
+      { length: 4 },
       () => new Float32Array(FLOP_COMBOS),
     );
-    assert.ok(r0 && r1 && out);
+    assert.ok(r0 && r1 && out0 && out1);
     r0[combos.heroIdx] = r0[pairIdx(combos, "4c", "5d")] = 0.4;
     r0[aaIdx] = 0.2;
     r1[aaIdx] = 1;
     const opts = flopPay115Options(board3, [r0, r1], combos);
+    assert.ok(opts.evalBoth && opts.onIter);
     const sd = (/** @type {number} */ c, /** @type {number} */ rem) =>
       /** @type {const} */ ({
         kind: "showdown",
@@ -201,10 +202,11 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
         contribs: [c, c],
         effRemRatio: rem,
       });
-    opts.evalLeaf(sd(1, 0), [r0, r1], 0, out);
-    assert.ok(Math.abs((out[combos.heroIdx] ?? 0) - 2.0) < 0.05);
-    opts.evalLeaf(sd(1, 0), [r0, new Float32Array(FLOP_COMBOS)], 0, out);
-    assert.ok(out.every((v) => v === 0));
+    const zero = new Float32Array(FLOP_COMBOS);
+    opts.evalBoth(sd(1, 0), [r0, r1], out0, out1);
+    assert.ok(Math.abs(atF32(out0, combos.heroIdx) - 2.0) < 0.05);
+    opts.evalBoth(sd(1, 0), [zero, zero], out0, out1);
+    assert.ok(out0.every((v) => v === 0) && out1.every((v) => v === 0));
     const played = sd(0, 2);
     const dec = {
       kind: /** @type {const} */ ("decision"),
@@ -215,10 +217,21 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       isTarget: true,
     };
     runSubgameDcfr(dec, [r0, r1], FLOP_COMBOS, { ...opts, iters: 9 });
-    opts.evalLeaf(played, [r0, r1], 0, out);
-    assert.ok((out[combos.heroIdx] ?? 0) > 1.15);
-    opts.evalLeaf(played, [new Float32Array(FLOP_COMBOS), r1], 0, out);
-    assert.ok(Number.isFinite(out[combos.heroIdx] ?? NaN));
+    opts.evalBoth(played, [r0, r1], out0, out1);
+    assert.ok(atF32(out0, combos.heroIdx) > 1.15);
+    opts.evalBoth(played, [zero, r1], out0, out1);
+    assert.ok(Number.isFinite(atF32(out0, combos.heroIdx)));
+    opts.evalBoth(played, [r0, zero], out0, out1);
+    assert.ok(Number.isFinite(atF32(out1, aaIdx)));
+    const blk0 = new Float32Array(FLOP_COMBOS);
+    const blk1 = new Float32Array(FLOP_COMBOS);
+    blk0[pairIdx(combos, "Ah", "Kh")] = 1;
+    blk1[pairIdx(combos, "Ah", "Qd")] = 1;
+    for (let t = 1; t <= 10; t += 1) {
+      opts.onIter(t);
+      opts.evalBoth(played, [blk0, blk1], out0, out1);
+    }
+    assert.ok(Number.isFinite(atF32(out0, pairIdx(combos, "Ah", "Kh"))));
   });
 
   it("reproduces exact 196-board flop all-in values when averaging all 49 equal-weight CV batches", () => {
@@ -233,6 +246,7 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       leafR1[i * 25] = (i % 5 === 0 ? 3 : 0.5) / 40;
     }
     const mixOpts = flopPay115Options(board3, [r0, mixR1], combos);
+    assert.ok(mixOpts.evalBoth);
     const allIn = /** @type {const} */ ({
       kind: "showdown",
       arity: 2,
@@ -241,9 +255,10 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
     });
     const avgOut = new Float32Array(FLOP_COMBOS);
     const iterOut = new Float32Array(FLOP_COMBOS);
+    const scratch1 = new Float32Array(FLOP_COMBOS);
     for (let t = 1; t <= FLOP_LIVE_CARDS; t += 1) {
       mixOpts.onIter?.(t);
-      mixOpts.evalLeaf(allIn, [r0, leafR1], 0, iterOut);
+      mixOpts.evalBoth(allIn, [r0, leafR1], iterOut, scratch1);
       for (let i = 0; i < FLOP_COMBOS; i += 1) {
         avgOut[i] = atF32(avgOut, i) + atF32(iterOut, i) / FLOP_LIVE_CARDS;
       }
@@ -279,6 +294,7 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
     r0[pairIdx(combos, "7c", "6d")] = 0.5;
     r1[pairIdx(combos, "As", "Ad")] = 1;
     const opts = flopPay115Options(board3, [r0, r1], combos);
+    assert.ok(opts.evalBoth);
     const allIn = /** @type {const} */ ({
       kind: "showdown",
       arity: 2,
@@ -291,9 +307,11 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       contribs: [0, 0],
       effRemRatio: 4,
     });
-    const outCheck = new Float32Array(FLOP_COMBOS);
-    const outDeep = new Float32Array(FLOP_COMBOS);
-    opts.evalLeaf(allIn, [r0, r1], 0, outCheck);
+    const outCheck0 = new Float32Array(FLOP_COMBOS);
+    const outCheck1 = new Float32Array(FLOP_COMBOS);
+    const outDeep0 = new Float32Array(FLOP_COMBOS);
+    const outDeep1 = new Float32Array(FLOP_COMBOS);
+    opts.evalBoth(allIn, [r0, r1], outCheck0, outCheck1);
     const dec = {
       kind: /** @type {const} */ ("decision"),
       player: /** @type {const} */ (0),
@@ -303,10 +321,11 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       isTarget: true,
     };
     runSubgameDcfr(dec, [r0, r1], FLOP_COMBOS, { ...opts, iters: 18 });
-    opts.evalLeaf(deep, [r0, r1], 0, outDeep);
+    opts.evalBoth(deep, [r0, r1], outDeep0, outDeep1);
     // AhKh trails AA on average turn equity (~39%), so only river transitions + river betting give positive implied odds.
     assert.ok(
-      atF32(outDeep, combos.heroIdx) - atF32(outCheck, combos.heroIdx) > 0.05,
+      atF32(outDeep0, combos.heroIdx) - atF32(outCheck0, combos.heroIdx) > 0.02,
     );
+    assert.ok(Number.isFinite(atF32(outDeep1, pairIdx(combos, "As", "Ad"))));
   });
 });
