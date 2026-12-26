@@ -4,7 +4,7 @@ import {
   createBucketTree,
   evalShowdownKFlat,
   locateBucketCutoffs,
-  traverseBucketTree,
+  traverseBucketTreeBoth,
 } from "./bucket-tree.js";
 import {
   FLOP_LIVE_CARDS,
@@ -36,7 +36,7 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  */
 
 const SAMPLED_TURNS = 5;
-const INNER_ITERS = 4;
+const INNER_ITERS = 8;
 const MID_BANDS = 5;
 const FLOP_LEAF_BETS = [0.75];
 /** @type {readonly number[]} */
@@ -51,9 +51,12 @@ const pair = (make) => [make(), make()];
 /** @template T @param {() => T} make @returns {readonly [T[], T[]]} */
 const pairRiv = (make) =>
   pair(() => Array.from({ length: RIVERS_PER_TURN }, make));
+/** @template T @param {() => T} make @returns {Array<readonly [T, T]>} */
+const rivPair = (make) =>
+  Array.from({ length: RIVERS_PER_TURN }, () => pair(make));
 
-const X_RIV = new Float32Array(K);
-const U_RIV = new Float32Array(K);
+const X_RIV_BOTH = pair(() => new Float32Array(K));
+const U_RIV_BOTH = pair(() => new Float32Array(K));
 const CD_TURN = pair(() => new Float32Array(K));
 const U_AVG = pair(() => new Float32Array(K));
 const PREMIUM = pair(() => new Float32Array(K));
@@ -72,9 +75,9 @@ const HAND_MEAN = new Float32Array(FLOP_COMBOS);
 const HAND_VAR = new Float32Array(FLOP_COMBOS);
 const H_RIV = pairRiv(() => new Float32Array(K));
 const CUT_RIV = pairRiv(() => new Float32Array(K));
-const IDX_RIV = pairRiv(() => new Int32Array(K));
-const FRAC_RIV = pairRiv(() => new Float32Array(K));
-const VALID_RIV = pairRiv(() => new Uint8Array(K));
+const IDX_RIV = rivPair(() => new Int32Array(K));
+const FRAC_RIV = rivPair(() => new Float32Array(K));
+const VALID_RIV = rivPair(() => new Uint8Array(K));
 const PMAT = pairRiv(() => new Float32Array(K * K));
 const P_LO = pairRiv(() => new Uint8Array(K));
 const P_HI = pairRiv(() => new Uint8Array(K));
@@ -83,41 +86,33 @@ const V_RIV = pairRiv(() => new Float32Array(RIVER_COMBOS));
 
 /** @param {number} turnSpr @returns {FlopPay115Leaf} */
 function createFlopPay115Leaf(turnSpr) {
-  const turn = createBucketTree(
-    turnSpr,
-    FLOP_LIVE_CARDS,
-    FLOP_LEAF_BETS,
-    NO_RAISES,
-    1,
-  );
+  /** @param {number} s @param {number} n */
+  const mk = (s, n) => createBucketTree(s, n, FLOP_LEAF_BETS, NO_RAISES, 1);
+  const turn = mk(turnSpr, FLOP_LIVE_CARDS);
   const nBoards = FLOP_LIVE_CARDS * RIVERS_PER_TURN;
   const rivers = Array.from({ length: turn.tree.nNodes }, (_, nid) =>
     atU8(turn.tree.kind, nid) === KIND_SD && atF32(turn.tree.remSpr, nid) > 1e-5
-      ? createBucketTree(
-          atF32(turn.tree.remSpr, nid),
-          nBoards,
-          FLOP_LEAF_BETS,
-          NO_RAISES,
-          1,
-        )
+      ? mk(atF32(turn.tree.remSpr, nid), nBoards)
       : undefined,
   );
   return { turn, rivers };
 }
 
-/** @param {Float32Array} xSrc @param {number} xOff @param {0 | 1} opp @param {number} s */
-function projectOppToRiver(xSrc, xOff, opp, s) {
+/** @param {Float32Array} dst @param {Float32Array} xSrc @param {number} xOff @param {0 | 1} opp @param {number} s */
+function projectOppToRiverInto(dst, xSrc, xOff, opp, s) {
   const pOpp = at(PMAT[opp], s);
   const oLo = at(P_LO[opp], s);
   const oHi = at(P_HI[opp], s);
-  X_RIV.fill(0);
+  dst.fill(0);
   for (let kt = 0; kt < K; kt += 1) {
-    const xk = atF32(xSrc, xOff + kt);
+    const xk = /** @type {number} */ (xSrc[xOff + kt]);
     if (xk === 0) continue;
     const row = kt * K;
-    const hi = atU8(oHi, kt);
-    for (let kr = atU8(oLo, kt); kr <= hi; kr += 1) {
-      X_RIV[kr] = atF32(X_RIV, kr) + xk * atF32(pOpp, row + kr);
+    const hi = /** @type {number} */ (oHi[kt]);
+    for (let kr = /** @type {number} */ (oLo[kt]); kr <= hi; kr += 1) {
+      dst[kr] =
+        /** @type {number} */ (dst[kr]) +
+        xk * /** @type {number} */ (pOpp[row + kr]);
     }
   }
 }
@@ -129,55 +124,15 @@ function pullBackRiverValue(dst, dOff, uRiv, seat, s, scale) {
   const mHi = at(P_HI[seat], s);
   for (let kt = 0; kt < K; kt += 1) {
     const row = kt * K;
-    const hi = atU8(mHi, kt);
+    const hi = /** @type {number} */ (mHi[kt]);
     let acc = 0;
-    for (let kr = atU8(mLo, kt); kr <= hi; kr += 1) {
-      acc += atF32(pMe, row + kr) * atF32(uRiv, kr);
+    for (let kr = /** @type {number} */ (mLo[kt]); kr <= hi; kr += 1) {
+      acc +=
+        /** @type {number} */ (pMe[row + kr]) *
+        /** @type {number} */ (uRiv[kr]);
     }
-    dst[dOff + kt] = atF32(dst, dOff + kt) + scale * acc;
+    dst[dOff + kt] = /** @type {number} */ (dst[dOff + kt]) + scale * acc;
   }
-}
-
-/** @param {FlopPay115Leaf} leaf @param {number} t @param {0 | 1} pSeat */
-function traverseTurnBuckets(leaf, t, pSeat) {
-  /** @type {0 | 1} */
-  const opp = pSeat === 0 ? 1 : 0;
-  const invRpt = 1 / RIVERS_PER_TURN;
-  return traverseBucketTree(
-    leaf.turn,
-    t,
-    pSeat,
-    at(VALID_TURN, pSeat),
-    at(H_TURN, opp),
-    at(IDX_RIV[pSeat], 0),
-    at(FRAC_RIV[pSeat], 0),
-    (nid, nOff) => {
-      for (let k = 0; k < K; k += 1) leaf.turn.uBuf[nOff + k] = 0;
-      let turnSum = 0;
-      for (let kt = 0; kt < K; kt += 1)
-        turnSum += atF32(leaf.turn.xBuf, nOff + kt);
-      if (turnSum <= 1e-18) return;
-      const riv = at(leaf.rivers, nid);
-      const sc = atF32(leaf.turn.tree.pot, nid) * invRpt;
-      for (let s = 0; s < RIVERS_PER_TURN; s += 1) {
-        projectOppToRiver(leaf.turn.xBuf, nOff, opp, s);
-        const ik = at(IDX_RIV[pSeat], s);
-        const fk = at(FRAC_RIV[pSeat], s);
-        const uRiv = riv
-          ? traverseBucketTree(
-              riv,
-              t * RIVERS_PER_TURN + s,
-              pSeat,
-              at(VALID_RIV[pSeat], s),
-              X_RIV,
-              ik,
-              fk,
-            )
-          : (evalShowdownKFlat(U_RIV, 0, X_RIV, 0, 0.5, ik, fk), U_RIV);
-        pullBackRiverValue(leaf.turn.uBuf, nOff, uRiv, pSeat, s, sc);
-      }
-    },
-  );
 }
 
 /** @param {number} bid @param {number} s @param {Float32Array} r0 @param {Float32Array} r1 @param {FlopRunoutIndex} idx */
@@ -192,9 +147,9 @@ function gatherOneRiver(bid, s, r0, r1, idx) {
   let m0 = 0;
   let m1 = 0;
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
-    const fi = atI32(sti, i);
-    const a0 = atF32(r0, fi);
-    const a1 = atF32(r1, fi);
+    const fi = /** @type {number} */ (sti[i]);
+    const a0 = /** @type {number} */ (r0[fi]);
+    const a1 = /** @type {number} */ (r1[fi]);
     v0[i] = a0;
     v1[i] = a1;
     p0[i + 1] = m0 += a0;
@@ -213,39 +168,46 @@ function gatherOneRiver(bid, s, r0, r1, idx) {
   const invM1 = m1 > 1e-20 ? 1 / m1 : 0;
   const invM0 = m0 > 1e-20 ? 1 / m0 : 0;
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
-    const fi = atI32(sti, i);
-    const raw0 = 0.5 * (atF32(p1, atI32(we, i)) + atF32(p1, atI32(ls, i)));
-    const raw1 = 0.5 * (atF32(p0, atI32(we, i)) + atF32(p0, atI32(ls, i)));
+    const fi = /** @type {number} */ (sti[i]);
+    const wIdx = /** @type {number} */ (we[i]);
+    const lIdx = /** @type {number} */ (ls[i]);
+    const raw0 =
+      0.5 * /** @type {number} */ (p1[wIdx]) +
+      0.5 * /** @type {number} */ (p1[lIdx]);
+    const raw1 =
+      0.5 * /** @type {number} */ (p0[wIdx]) +
+      0.5 * /** @type {number} */ (p0[lIdx]);
     const e0 = invM1 > 0 ? raw0 * invM1 : raw1 * invM0;
     const e1 = invM0 > 0 ? raw1 * invM0 : raw0 * invM1;
-    es0[fi] = atF32(es0, fi) + e0;
-    es1[fi] = atF32(es1, fi) + e1;
-    eq20[fi] = atF32(eq20, fi) + e0 * e0;
-    eq21[fi] = atF32(eq21, fi) + e1 * e1;
-    EQ_CNT[fi] = atU8(EQ_CNT, fi) + 1;
+    es0[fi] = /** @type {number} */ (es0[fi]) + e0;
+    es1[fi] = /** @type {number} */ (es1[fi]) + e1;
+    eq20[fi] = /** @type {number} */ (eq20[fi]) + e0 * e0;
+    eq21[fi] = /** @type {number} */ (eq21[fi]) + e1 * e1;
+    EQ_CNT[fi] = /** @type {number} */ (EQ_CNT[fi]) + 1;
     const k0 = Math.min(K - 1, (e0 * K) | 0);
     const k1 = Math.min(K - 1, (e1 * K) | 0);
     b0[i] = k0;
     b1[i] = k1;
-    const vi0 = atF32(v0, i);
-    const vi1 = atF32(v1, i);
-    h0[k0] = atF32(h0, k0) + vi0;
-    h1[k1] = atF32(h1, k1) + vi1;
-    c0[k0] = atF32(c0, k0) + vi0 * raw0;
-    c1[k1] = atF32(c1, k1) + vi1 * raw1;
+    const vi0 = /** @type {number} */ (v0[i]);
+    const vi1 = /** @type {number} */ (v1[i]);
+    h0[k0] = /** @type {number} */ (h0[k0]) + vi0;
+    h1[k1] = /** @type {number} */ (h1[k1]) + vi1;
+    c0[k0] = /** @type {number} */ (c0[k0]) + vi0 * raw0;
+    c1[k1] = /** @type {number} */ (c1[k1]) + vi1 * raw1;
   }
   const hR = [h0, h1];
   const cR = [c0, c1];
   const mOpp = [m1, m0];
+  const [vS, iS, fS] = [at(VALID_RIV, s), at(IDX_RIV, s), at(FRAC_RIV, s)];
   for (const seat of /** @type {const} */ ([0, 1])) {
     const opp = seat === 0 ? 1 : 0;
     locateBucketCutoffs(
       at(hR, seat),
       at(hR, opp),
       at(cR, seat),
-      at(VALID_RIV[seat], s),
-      at(IDX_RIV[seat], s),
-      at(FRAC_RIV[seat], s),
+      vS[seat],
+      iS[seat],
+      fS[seat],
       at(mOpp, seat),
     );
   }
@@ -360,6 +322,71 @@ function addScaledK(dst, src, w) {
   for (let k = 0; k < K; k += 1) dst[k] = atF32(dst, k) + w * atF32(src, k);
 }
 
+/** @param {FlopPay115Leaf} leaf @param {number} t */
+function traverseTurnBucketsBoth(leaf, t) {
+  const invRpt = 1 / RIVERS_PER_TURN;
+  const oppRoots = /** @type {const} */ ([H_TURN[1], H_TURN[0]]);
+  traverseBucketTreeBoth(
+    leaf.turn,
+    t,
+    VALID_TURN,
+    oppRoots,
+    at(IDX_RIV, 0),
+    at(FRAC_RIV, 0),
+    (nid, nOff) => {
+      let turnSum = 0;
+      for (let k = 0; k < K; k += 1) {
+        leaf.turn.uBuf[nOff + k] = 0;
+        leaf.turn.uBuf1[nOff + k] = 0;
+        turnSum +=
+          atF32(leaf.turn.xBuf, nOff + k) + atF32(leaf.turn.xBuf1, nOff + k);
+      }
+      if (turnSum <= 1e-18) return;
+      const riv = at(leaf.rivers, nid);
+      const sc = atF32(leaf.turn.tree.pot, nid) * invRpt;
+      for (let s = 0; s < RIVERS_PER_TURN; s += 1) {
+        projectOppToRiverInto(X_RIV_BOTH[0], leaf.turn.xBuf, nOff, 1, s);
+        projectOppToRiverInto(X_RIV_BOTH[1], leaf.turn.xBuf1, nOff, 0, s);
+        const iks = at(IDX_RIV, s);
+        const fks = at(FRAC_RIV, s);
+        if (riv) {
+          traverseBucketTreeBoth(
+            riv,
+            t * RIVERS_PER_TURN + s,
+            at(VALID_RIV, s),
+            X_RIV_BOTH,
+            iks,
+            fks,
+          );
+          pullBackRiverValue(leaf.turn.uBuf, nOff, riv.uBuf, 0, s, sc);
+          pullBackRiverValue(leaf.turn.uBuf1, nOff, riv.uBuf1, 1, s, sc);
+        } else {
+          evalShowdownKFlat(
+            U_RIV_BOTH[0],
+            0,
+            X_RIV_BOTH[0],
+            0,
+            0.5,
+            iks[0],
+            fks[0],
+          );
+          evalShowdownKFlat(
+            U_RIV_BOTH[1],
+            0,
+            X_RIV_BOTH[1],
+            0,
+            0.5,
+            iks[1],
+            fks[1],
+          );
+          pullBackRiverValue(leaf.turn.uBuf, nOff, U_RIV_BOTH[0], 0, s, sc);
+          pullBackRiverValue(leaf.turn.uBuf1, nOff, U_RIV_BOTH[1], 1, s, sc);
+        }
+      }
+    },
+  );
+}
+
 /** @param {FlopPay115Leaf} leaf @param {number} t @param {readonly [number, number]} mTurn */
 function solveInnerTurnBoth(leaf, t, mTurn) {
   U_AVG[0].fill(0);
@@ -367,8 +394,9 @@ function solveInnerTurnBoth(leaf, t, mTurn) {
   if (mTurn[0] > 1e-18 && mTurn[1] > 1e-18) {
     let wSum = 0;
     for (let m = 1; m <= INNER_ITERS; m += 1) {
-      addScaledK(U_AVG[0], traverseTurnBuckets(leaf, t, 0), m);
-      addScaledK(U_AVG[1], traverseTurnBuckets(leaf, t, 1), m);
+      traverseTurnBucketsBoth(leaf, t);
+      addScaledK(U_AVG[0], leaf.turn.uBuf, m);
+      addScaledK(U_AVG[1], leaf.turn.uBuf1, m);
       wSum += m;
     }
     const invW = 1 / wSum;
@@ -378,10 +406,9 @@ function solveInnerTurnBoth(leaf, t, mTurn) {
     }
     return;
   }
-  if (mTurn[1] > 1e-18)
-    U_AVG[0].set(traverseTurnBuckets(leaf, t, 0).subarray(0, K));
-  if (mTurn[0] > 1e-18)
-    U_AVG[1].set(traverseTurnBuckets(leaf, t, 1).subarray(0, K));
+  traverseTurnBucketsBoth(leaf, t);
+  if (mTurn[1] > 1e-18) U_AVG[0].set(leaf.turn.uBuf.subarray(0, K));
+  if (mTurn[0] > 1e-18) U_AVG[1].set(leaf.turn.uBuf1.subarray(0, K));
 }
 
 /** @param {readonly [number, number]} mTurn */
@@ -392,11 +419,11 @@ function computeCheckdownTurn(mTurn) {
     const cd = CD_TURN[seat].fill(0);
     if (mTurn[opp] <= 1e-18) continue;
     for (let s = 0; s < RIVERS_PER_TURN; s += 1) {
-      projectOppToRiver(H_TURN[opp], 0, opp, s);
-      const ik = at(IDX_RIV[seat], s);
-      const fk = at(FRAC_RIV[seat], s);
-      evalShowdownKFlat(U_RIV, 0, X_RIV, 0, 0.5, ik, fk);
-      pullBackRiverValue(cd, 0, U_RIV, seat, s, invRpt);
+      projectOppToRiverInto(X_RIV_BOTH[0], H_TURN[opp], 0, opp, s);
+      const ik = at(IDX_RIV, s)[seat];
+      const fk = at(FRAC_RIV, s)[seat];
+      evalShowdownKFlat(U_RIV_BOTH[0], 0, X_RIV_BOTH[0], 0, 0.5, ik, fk);
+      pullBackRiverValue(cd, 0, U_RIV_BOTH[0], seat, s, invRpt);
     }
   }
 }
@@ -439,17 +466,9 @@ function evalTurnBoth(leaf, t, reaches, idx, scale, out0, out1) {
   solveInnerTurnBoth(leaf, t, mTurn);
   finalizeTurnPremiums(mTurn);
   const base = t * RIVERS_PER_TURN;
+  const sd = showdownOneFlopBoardBoth;
   for (let s = 0; s < RIVERS_PER_TURN; s += 1) {
-    showdownOneFlopBoardBoth(
-      base + s,
-      reaches,
-      idx,
-      scale,
-      out0,
-      out1,
-      PREMIUM,
-      BT_FLOP,
-    );
+    sd(base + s, reaches, idx, scale, out0, out1, PREMIUM, BT_FLOP);
   }
 }
 
@@ -502,19 +521,14 @@ export function flopPay115Options(board3, roots, combos) {
     const scale =
       (pot * (FLOP_LIVE_CARDS / sampled.length) * FLOP_BOARD_SCALE) /
       TURN_CHANCE_DENOM;
+    const sd = showdownOneFlopBoardBoth;
     for (let i = 0; i < sampled.length; i += 1) {
       const t = atI32(sampled, i);
       if (leaf) evalTurnBoth(leaf, t, reaches, idx, scale, out0, out1);
       else {
+        const base = t * RIVERS_PER_TURN;
         for (let s = 0; s < RIVERS_PER_TURN; s += 1) {
-          showdownOneFlopBoardBoth(
-            t * RIVERS_PER_TURN + s,
-            reaches,
-            idx,
-            scale,
-            out0,
-            out1,
-          );
+          sd(base + s, reaches, idx, scale, out0, out1);
         }
       }
     }
@@ -523,8 +537,8 @@ export function flopPay115Options(board3, roots, combos) {
   };
 
   return {
-    iters: 48,
-    warmup: 12,
+    iters: 80,
+    warmup: 16,
     players: RIVER_PLAYERS_HU,
     onIter: (t) => {
       sampled = at(batches, (t - 1) % batches.length);
@@ -534,18 +548,9 @@ export function flopPay115Options(board3, roots, combos) {
       const twoNode = /** @type {Extract<typeof node, { arity: 2 }>} */ (node);
       if (twoNode.kind === "fold") {
         const [c0, c1] = twoNode.contribs;
-        evalTwoWayFold(
-          out0,
-          reaches[1],
-          twoNode.winner === 0 ? 1 + c1 : -c0,
-          combos,
-        );
-        evalTwoWayFold(
-          out1,
-          reaches[0],
-          twoNode.winner === 1 ? 1 + c0 : -c1,
-          combos,
-        );
+        const w = twoNode.winner;
+        evalTwoWayFold(out0, reaches[1], w === 0 ? 1 + c1 : -c0, combos);
+        evalTwoWayFold(out1, reaches[0], w === 1 ? 1 + c0 : -c1, combos);
         return;
       }
       evalShowdownBoth(twoNode, reaches, out0, out1);

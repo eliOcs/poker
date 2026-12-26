@@ -1,4 +1,4 @@
-import { at, atF32, atI32, atU8 } from "./at.js";
+import { at, atF32, atI32 } from "./at.js";
 
 /**
  * @typedef {{
@@ -19,7 +19,9 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  *   regs: Float32Array,
  *   ticks: Int32Array,
  *   xBuf: Float32Array,
+ *   xBuf1: Float32Array,
  *   uBuf: Float32Array,
+ *   uBuf1: Float32Array,
  *   sBuf: Float32Array,
  * }} BucketTreeState
  */
@@ -208,7 +210,9 @@ export function createBucketTree(
     regs: new Float32Array(numBoards * tree.totalRows * BUCKET_K),
     ticks: new Int32Array(numBoards * 2),
     xBuf: new Float32Array(tree.nNodes * BUCKET_K),
+    xBuf1: new Float32Array(tree.nNodes * BUCKET_K),
     uBuf: new Float32Array(tree.nNodes * BUCKET_K),
+    uBuf1: new Float32Array(tree.nNodes * BUCKET_K),
     sBuf: new Float32Array(tree.totalRows * BUCKET_K),
   };
 }
@@ -235,15 +239,27 @@ export function locateBucketCutoffs(meH, oppP, ckArr, vk, ik, fk, oppMass) {
 export function evalShowdownKFlat(uBuf, uOff, xBuf, xOff, stake, ik, fk) {
   let acc = 0;
   for (let k = 0; k < BUCKET_K; k += 1) {
-    PRE_K[k + 1] = acc += atF32(xBuf, xOff + k);
+    PRE_K[k + 1] = acc += /** @type {number} */ (xBuf[xOff + k]);
   }
   const pot2 = 2 * stake;
   const stTot = stake * acc;
   for (let k = 0; k < BUCKET_K; k += 1) {
-    const j = atI32(ik, k);
-    uBuf[uOff + k] =
-      pot2 * (atF32(PRE_K, j) + atF32(fk, k) * atF32(xBuf, xOff + j)) - stTot;
+    const j = /** @type {number} */ (ik[k]);
+    const pre = /** @type {number} */ (PRE_K[j]);
+    const frac = /** @type {number} */ (fk[k]);
+    const xj = /** @type {number} */ (xBuf[xOff + j]);
+    uBuf[uOff + k] = pot2 * (pre + frac * xj) - stTot;
   }
+}
+
+/** @param {Float32Array} uBuf @param {number} nOff @param {Float32Array} xBuf @param {number} signedStake */
+function evalFoldKFlat(uBuf, nOff, xBuf, signedStake) {
+  let tot = 0;
+  for (let k = 0; k < BUCKET_K; k += 1) {
+    tot += /** @type {number} */ (xBuf[nOff + k]);
+  }
+  const val = signedStake * tot;
+  for (let k = 0; k < BUCKET_K; k += 1) uBuf[nOff + k] = val;
 }
 
 /** @param {Float32Array} regs @param {number} regOff @param {number} numAct @param {Float32Array} sBuf @param {number} sBase */
@@ -252,12 +268,12 @@ function regretMatchFlat(regs, regOff, numAct, sBuf, sBase) {
   for (let k = 0; k < BUCKET_K; k += 1) {
     let sum = 0;
     for (let a = 0; a < numAct; a += 1) {
-      const rv = atF32(regs, regOff + a * BUCKET_K + k);
+      const rv = /** @type {number} */ (regs[regOff + a * BUCKET_K + k]);
       if (rv > 0) sum += rv;
     }
     const inv = sum > FLT_MIN ? 1 / sum : 0;
     for (let a = 0; a < numAct; a += 1) {
-      const rv = atF32(regs, regOff + a * BUCKET_K + k);
+      const rv = /** @type {number} */ (regs[regOff + a * BUCKET_K + k]);
       sBuf[sBase + a * BUCKET_K + k] = inv > 0 ? (rv > 0 ? rv * inv : 0) : unif;
     }
   }
@@ -266,27 +282,27 @@ function regretMatchFlat(regs, regOff, numAct, sBuf, sBase) {
 /** @param {Float32Array} xBuf @param {number} nOff @param {Float32Array} sBuf @param {number} sBase @param {Int32Array} kids @param {number} co @param {number} numAct @param {boolean} own */
 function propagateReachFlat(xBuf, nOff, sBuf, sBase, kids, co, numAct, own) {
   for (let a = 0; a < numAct; a += 1) {
-    const dst = atI32(kids, co + a) * BUCKET_K;
+    const dst = /** @type {number} */ (kids[co + a]) * BUCKET_K;
     const aOff = sBase + a * BUCKET_K;
     for (let k = 0; k < BUCKET_K; k += 1) {
-      xBuf[dst + k] = own
-        ? atF32(xBuf, nOff + k)
-        : atF32(xBuf, nOff + k) * atF32(sBuf, aOff + k);
+      const x = /** @type {number} */ (xBuf[nOff + k]);
+      xBuf[dst + k] = own ? x : x * /** @type {number} */ (sBuf[aOff + k]);
     }
   }
 }
 
-/** @param {BucketTreeState} st @param {number} base @param {0 | 1} pSeat @param {Float32Array} oppRoot @param {Int32Array} ik @param {Float32Array} fk @param {((nid: number, nOff: number) => void) | undefined} onSd */
-function forwardBucketTree(st, base, pSeat, oppRoot, ik, fk, onSd) {
+/** @param {BucketTreeState} st @param {number} base @param {0 | 1} pSeat @param {Float32Array} oppRoot @param {Int32Array} ik @param {Float32Array} fk */
+function forwardBucketTree(st, base, pSeat, oppRoot, ik, fk) {
   const { nNodes, kind, actor, stake, childOff, childCnt, children, rowOff } =
     st.tree;
-  for (let k = 0; k < BUCKET_K; k += 1) st.xBuf[k] = atF32(oppRoot, k);
+  for (let k = 0; k < BUCKET_K; k += 1)
+    st.xBuf[k] = /** @type {number} */ (oppRoot[k]);
   for (let nid = 0; nid < nNodes; nid += 1) {
-    const kd = atU8(kind, nid);
+    const kd = /** @type {number} */ (kind[nid]);
     const nOff = nid * BUCKET_K;
     if (kd === KIND_DEC) {
-      const sBase = atI32(rowOff, nid) * BUCKET_K;
-      const numAct = atU8(childCnt, nid);
+      const sBase = /** @type {number} */ (rowOff[nid]) * BUCKET_K;
+      const numAct = /** @type {number} */ (childCnt[nid]);
       regretMatchFlat(st.regs, base + sBase, numAct, st.sBuf, sBase);
       propagateReachFlat(
         st.xBuf,
@@ -294,74 +310,127 @@ function forwardBucketTree(st, base, pSeat, oppRoot, ik, fk, onSd) {
         st.sBuf,
         sBase,
         children,
-        atI32(childOff, nid),
+        /** @type {number} */ (childOff[nid]),
         numAct,
         actor[nid] === pSeat,
       );
     } else if (kd === KIND_SD) {
-      if (onSd) onSd(nid, nOff);
-      else
-        evalShowdownKFlat(
-          st.uBuf,
-          nOff,
-          st.xBuf,
-          nOff,
-          atF32(stake, nid),
-          ik,
-          fk,
-        );
+      evalShowdownKFlat(
+        st.uBuf,
+        nOff,
+        st.xBuf,
+        nOff,
+        /** @type {number} */ (stake[nid]),
+        ik,
+        fk,
+      );
     } else {
-      let tot = 0;
-      for (let k = 0; k < BUCKET_K; k += 1) tot += atF32(st.xBuf, nOff + k);
-      const val =
-        (actor[nid] === pSeat ? atF32(stake, nid) : -atF32(stake, nid)) * tot;
-      for (let k = 0; k < BUCKET_K; k += 1) st.uBuf[nOff + k] = val;
+      const stk = /** @type {number} */ (stake[nid]);
+      evalFoldKFlat(st.uBuf, nOff, st.xBuf, actor[nid] === pSeat ? stk : -stk);
     }
   }
 }
 
-/** @param {BucketTreeState} st @param {number} nid @param {number} base @param {number} dp @param {number} dn @param {Uint8Array} vk */
-function updateOwnFlatNode(st, nid, base, dp, dn, vk) {
+/** @param {BucketTreeState} st @param {number} base @param {readonly [Float32Array, Float32Array]} oppRoots @param {readonly [Int32Array, Int32Array]} iks @param {readonly [Float32Array, Float32Array]} fks @param {((nid: number, nOff: number) => void) | undefined} onSd */
+function forwardBucketTreeBoth(st, base, oppRoots, iks, fks, onSd) {
+  const { nNodes, kind, actor, stake, childOff, childCnt, children, rowOff } =
+    st.tree;
+  const [opp0, opp1] = oppRoots;
+  for (let k = 0; k < BUCKET_K; k += 1) {
+    st.xBuf[k] = /** @type {number} */ (opp0[k]);
+    st.xBuf1[k] = /** @type {number} */ (opp1[k]);
+  }
+  for (let nid = 0; nid < nNodes; nid += 1) {
+    const kd = /** @type {number} */ (kind[nid]);
+    const nOff = nid * BUCKET_K;
+    if (kd === KIND_DEC) {
+      const sBase = /** @type {number} */ (rowOff[nid]) * BUCKET_K;
+      const numAct = /** @type {number} */ (childCnt[nid]);
+      const co = /** @type {number} */ (childOff[nid]);
+      const act = actor[nid];
+      regretMatchFlat(st.regs, base + sBase, numAct, st.sBuf, sBase);
+      propagateReachFlat(
+        st.xBuf,
+        nOff,
+        st.sBuf,
+        sBase,
+        children,
+        co,
+        numAct,
+        act === 0,
+      );
+      propagateReachFlat(
+        st.xBuf1,
+        nOff,
+        st.sBuf,
+        sBase,
+        children,
+        co,
+        numAct,
+        act === 1,
+      );
+    } else if (kd === KIND_SD) {
+      if (onSd) onSd(nid, nOff);
+      else {
+        const stk = /** @type {number} */ (stake[nid]);
+        evalShowdownKFlat(st.uBuf, nOff, st.xBuf, nOff, stk, iks[0], fks[0]);
+        evalShowdownKFlat(st.uBuf1, nOff, st.xBuf1, nOff, stk, iks[1], fks[1]);
+      }
+    } else {
+      const stk = /** @type {number} */ (stake[nid]);
+      const act = actor[nid];
+      evalFoldKFlat(st.uBuf, nOff, st.xBuf, act === 0 ? stk : -stk);
+      evalFoldKFlat(st.uBuf1, nOff, st.xBuf1, act === 1 ? stk : -stk);
+    }
+  }
+}
+
+/** @param {BucketTreeState} st @param {Float32Array} uBuf @param {number} nid @param {number} base @param {number} dp @param {number} dn @param {Uint8Array} vk */
+function updateOwnFlatNode(st, uBuf, nid, base, dp, dn, vk) {
   const { childOff, childCnt, children, rowOff } = st.tree;
-  const numAct = atU8(childCnt, nid);
-  const co = atI32(childOff, nid);
+  const numAct = /** @type {number} */ (childCnt[nid]);
+  const co = /** @type {number} */ (childOff[nid]);
   const nOff = nid * BUCKET_K;
-  const sBase = atI32(rowOff, nid) * BUCKET_K;
+  const sBase = /** @type {number} */ (rowOff[nid]) * BUCKET_K;
   const regOff = base + sBase;
   for (let a = 0; a < numAct; a += 1) {
-    const cOff = atI32(children, co + a) * BUCKET_K;
+    const cOff = /** @type {number} */ (children[co + a]) * BUCKET_K;
     const aOff = sBase + a * BUCKET_K;
     for (let k = 0; k < BUCKET_K; k += 1) {
-      st.uBuf[nOff + k] =
-        atF32(st.uBuf, nOff + k) +
-        atF32(st.sBuf, aOff + k) * atF32(st.uBuf, cOff + k);
+      uBuf[nOff + k] =
+        /** @type {number} */ (uBuf[nOff + k]) +
+        /** @type {number} */ (st.sBuf[aOff + k]) *
+          /** @type {number} */ (uBuf[cOff + k]);
     }
   }
   for (let a = 0; a < numAct; a += 1) {
-    const cOff = atI32(children, co + a) * BUCKET_K;
+    const cOff = /** @type {number} */ (children[co + a]) * BUCKET_K;
     const rOff = regOff + a * BUCKET_K;
     for (let k = 0; k < BUCKET_K; k += 1) {
-      if (atU8(vk, k) === 0) continue;
-      const prev = atF32(st.regs, rOff + k);
+      if (vk[k] === 0) continue;
+      const prev = /** @type {number} */ (st.regs[rOff + k]);
       st.regs[rOff + k] =
         prev * (prev > 0 ? dp : dn) +
-        atF32(st.uBuf, cOff + k) -
-        atF32(st.uBuf, nOff + k);
+        /** @type {number} */ (uBuf[cOff + k]) -
+        /** @type {number} */ (uBuf[nOff + k]);
     }
   }
 }
 
-/** @param {BucketTreeState} st @param {number} boardIdx @param {0 | 1} pSeat @param {Uint8Array} vk @param {Float32Array} oppRoot @param {Int32Array} ik @param {Float32Array} fk @param {(nid: number, nOff: number) => void} [onSd] */
-export function traverseBucketTree(
-  st,
-  boardIdx,
-  pSeat,
-  vk,
-  oppRoot,
-  ik,
-  fk,
-  onSd,
-) {
+/** @param {Float32Array} uBuf @param {number} nOff @param {Int32Array} children @param {number} co @param {number} numAct */
+function addChildValuesFlat(uBuf, nOff, children, co, numAct) {
+  for (let a = 0; a < numAct; a += 1) {
+    const cOff = /** @type {number} */ (children[co + a]) * BUCKET_K;
+    for (let k = 0; k < BUCKET_K; k += 1) {
+      uBuf[nOff + k] =
+        /** @type {number} */ (uBuf[nOff + k]) +
+        /** @type {number} */ (uBuf[cOff + k]);
+    }
+  }
+}
+
+/** @param {BucketTreeState} st @param {number} boardIdx @param {0 | 1} pSeat @param {Uint8Array} vk @param {Float32Array} oppRoot @param {Int32Array} ik @param {Float32Array} fk */
+export function traverseBucketTree(st, boardIdx, pSeat, vk, oppRoot, ik, fk) {
   const { nNodes, kind, actor, childOff, childCnt, children } = st.tree;
   const tickIdx = boardIdx * 2 + pSeat;
   const tick = atI32(st.ticks, tickIdx) + 1;
@@ -369,24 +438,63 @@ export function traverseBucketTree(
   const dp = /** @type {number} */ (DP_LUT[tick]);
   const dn = /** @type {number} */ (DN_LUT[tick]);
   const base = boardIdx * st.tree.totalRows * BUCKET_K;
-  forwardBucketTree(st, base, pSeat, oppRoot, ik, fk, onSd);
+  forwardBucketTree(st, base, pSeat, oppRoot, ik, fk);
   for (let nid = nNodes - 1; nid >= 0; nid -= 1) {
-    if (atU8(kind, nid) !== KIND_DEC) continue;
+    if (kind[nid] !== KIND_DEC) continue;
     const nOff = nid * BUCKET_K;
     for (let k = 0; k < BUCKET_K; k += 1) st.uBuf[nOff + k] = 0;
     if (actor[nid] === pSeat) {
-      updateOwnFlatNode(st, nid, base, dp, dn, vk);
+      updateOwnFlatNode(st, st.uBuf, nid, base, dp, dn, vk);
     } else {
-      const numAct = atU8(childCnt, nid);
-      const co = atI32(childOff, nid);
-      for (let a = 0; a < numAct; a += 1) {
-        const cOff = atI32(children, co + a) * BUCKET_K;
-        for (let k = 0; k < BUCKET_K; k += 1) {
-          st.uBuf[nOff + k] =
-            atF32(st.uBuf, nOff + k) + atF32(st.uBuf, cOff + k);
-        }
-      }
+      addChildValuesFlat(
+        st.uBuf,
+        nOff,
+        children,
+        /** @type {number} */ (childOff[nid]),
+        /** @type {number} */ (childCnt[nid]),
+      );
     }
   }
   return st.uBuf;
+}
+
+/** @param {BucketTreeState} st @param {number} boardIdx @param {readonly [Uint8Array, Uint8Array]} vks @param {readonly [Float32Array, Float32Array]} oppRoots @param {readonly [Int32Array, Int32Array]} iks @param {readonly [Float32Array, Float32Array]} fks @param {(nid: number, nOff: number) => void} [onSd] */
+export function traverseBucketTreeBoth(
+  st,
+  boardIdx,
+  vks,
+  oppRoots,
+  iks,
+  fks,
+  onSd,
+) {
+  const { nNodes, kind, actor, childOff, childCnt, children } = st.tree;
+  const t0Idx = boardIdx * 2;
+  const t0 = /** @type {number} */ (st.ticks[t0Idx]) + 1;
+  const t1 = /** @type {number} */ (st.ticks[t0Idx + 1]) + 1;
+  st.ticks[t0Idx] = t0;
+  st.ticks[t0Idx + 1] = t1;
+  const dp0 = /** @type {number} */ (DP_LUT[t0]);
+  const dn0 = /** @type {number} */ (DN_LUT[t0]);
+  const dp1 = /** @type {number} */ (DP_LUT[t1]);
+  const dn1 = /** @type {number} */ (DN_LUT[t1]);
+  const base = boardIdx * st.tree.totalRows * BUCKET_K;
+  forwardBucketTreeBoth(st, base, oppRoots, iks, fks, onSd);
+  for (let nid = nNodes - 1; nid >= 0; nid -= 1) {
+    if (kind[nid] !== KIND_DEC) continue;
+    const nOff = nid * BUCKET_K;
+    for (let k = 0; k < BUCKET_K; k += 1) {
+      st.uBuf[nOff + k] = 0;
+      st.uBuf1[nOff + k] = 0;
+    }
+    const co = /** @type {number} */ (childOff[nid]);
+    const numAct = /** @type {number} */ (childCnt[nid]);
+    if (actor[nid] === 0) {
+      updateOwnFlatNode(st, st.uBuf, nid, base, dp0, dn0, vks[0]);
+      addChildValuesFlat(st.uBuf1, nOff, children, co, numAct);
+    } else {
+      updateOwnFlatNode(st, st.uBuf1, nid, base, dp1, dn1, vks[1]);
+      addChildValuesFlat(st.uBuf, nOff, children, co, numAct);
+    }
+  }
 }
