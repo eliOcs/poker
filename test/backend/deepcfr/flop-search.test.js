@@ -269,4 +269,44 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       `49-batch CV average drifted from exact by ${maxErr}`,
     );
   });
+
+  it("captures river implied odds for a turn underdog draw via turn-to-river bucket transitions", () => {
+    const board3 = flop("Qh 8h 3c");
+    const combos = buildFlopCombos(board3, [parseCard("Ah"), parseCard("Kh")]);
+    const r0 = new Float32Array(FLOP_COMBOS);
+    const r1 = new Float32Array(FLOP_COMBOS);
+    r0[combos.heroIdx] = 0.5;
+    r0[pairIdx(combos, "7c", "6d")] = 0.5;
+    r1[pairIdx(combos, "As", "Ad")] = 1;
+    const opts = flopPay115Options(board3, [r0, r1], combos);
+    const allIn = /** @type {const} */ ({
+      kind: "showdown",
+      arity: 2,
+      contribs: [0, 0],
+      effRemRatio: 0,
+    });
+    const deep = /** @type {const} */ ({
+      kind: "showdown",
+      arity: 2,
+      contribs: [0, 0],
+      effRemRatio: 4,
+    });
+    const outCheck = new Float32Array(FLOP_COMBOS);
+    const outDeep = new Float32Array(FLOP_COMBOS);
+    opts.evalLeaf(allIn, [r0, r1], 0, outCheck);
+    const dec = {
+      kind: /** @type {const} */ ("decision"),
+      player: /** @type {const} */ (0),
+      children: [deep],
+      regrets: new Float32Array(FLOP_COMBOS),
+      stratSum: new Float32Array(FLOP_COMBOS),
+      isTarget: true,
+    };
+    runSubgameDcfr(dec, [r0, r1], FLOP_COMBOS, { ...opts, iters: 18 });
+    opts.evalLeaf(deep, [r0, r1], 0, outDeep);
+    // AhKh trails AA on average turn equity (~39%), so only river transitions + river betting give positive implied odds.
+    assert.ok(
+      atF32(outDeep, combos.heroIdx) - atF32(outCheck, combos.heroIdx) > 0.05,
+    );
+  });
 });
