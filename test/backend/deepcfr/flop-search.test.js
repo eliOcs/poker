@@ -328,4 +328,54 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
     );
     assert.ok(Number.isFinite(atF32(outDeep1, pairIdx(combos, "As", "Ad"))));
   });
+
+  it("separates equal-equity flush draws from made pairs by river variance in hybrid turn buckets", () => {
+    const board3 = flop("Qh 8h 3c");
+    const combos = buildFlopCombos(board3, [parseCard("Jh"), parseCard("Th")]);
+    const drawIdx = combos.heroIdx;
+    const madeIdx = pairIdx(combos, "9s", "9d");
+    const r0 = new Float32Array(FLOP_COMBOS);
+    const r1 = new Float32Array(FLOP_COMBOS);
+    r0[drawIdx] = 0.5;
+    r0[madeIdx] = 0.5;
+    r1[pairIdx(combos, "As", "Ad")] = 0.5;
+    r1[pairIdx(combos, "4c", "4d")] = 0.5;
+    const opts = flopPay115Options(board3, [r0, r1], combos);
+    assert.ok(opts.evalBoth && opts.onIter);
+    const allIn = /** @type {const} */ ({
+      kind: "showdown",
+      arity: 2,
+      contribs: [0, 0],
+      effRemRatio: 0,
+    });
+    const deep = /** @type {const} */ ({
+      kind: "showdown",
+      arity: 2,
+      contribs: [0, 0],
+      effRemRatio: 4,
+    });
+    const dec = {
+      kind: /** @type {const} */ ("decision"),
+      player: /** @type {const} */ (0),
+      children: [deep],
+      regrets: new Float32Array(FLOP_COMBOS),
+      stratSum: new Float32Array(FLOP_COMBOS),
+      isTarget: true,
+    };
+    runSubgameDcfr(dec, [r0, r1], FLOP_COMBOS, { ...opts, iters: 49 });
+    const outCheck = new Float32Array(FLOP_COMBOS);
+    const outDeep = new Float32Array(FLOP_COMBOS);
+    const scratch1 = new Float32Array(FLOP_COMBOS);
+    opts.onIter(2);
+    opts.evalBoth(allIn, [r0, r1], outCheck, scratch1);
+    opts.evalBoth(deep, [r0, r1], outDeep, scratch1);
+    const drawGain = atF32(outDeep, drawIdx) - atF32(outCheck, drawIdx);
+    const madeGain = atF32(outDeep, madeIdx) - atF32(outCheck, madeIdx);
+    // JhTh and 99 share ~50% equity vs {AA, 44}, so splitting mid-band buckets by river variance widens draw vs made separation.
+    assert.ok(drawGain > 0.045, `draw gain ${drawGain}`);
+    assert.ok(
+      drawGain - madeGain > 0.315,
+      `hybrid draw-vs-made gap ${drawGain - madeGain}`,
+    );
+  });
 });

@@ -37,10 +37,14 @@ import { at, atF32, atI32, atU8 } from "./at.js";
 
 const SAMPLED_TURNS = 5;
 const INNER_ITERS = 4;
+const MID_BANDS = 5;
 const FLOP_LEAF_BETS = [0.75];
 /** @type {readonly number[]} */
 const NO_RAISES = [];
 const FLOP_BOARD_SCALE = TURN_LIVE_CARDS / RIVERS_PER_TURN / RIVER_CHANCE_DENOM;
+const HYBRID_FALLBACK_KR = new Uint8Array([
+  0, 2, 4, 4, 6, 6, 8, 8, 10, 10, 12, 12, 13, 14, 15, 15,
+]);
 
 /** @template T @param {() => T} make @returns {readonly [T, T]} */
 const pair = (make) => [make(), make()];
@@ -58,8 +62,14 @@ const H_TURN = pair(() => new Float32Array(K));
 const VALID_TURN = pair(() => new Uint8Array(K));
 const BT_FLOP = pair(() => new Uint8Array(FLOP_COMBOS));
 const EQ_SUM = pair(() => new Float32Array(FLOP_COMBOS));
+const EQ_SQ_SUM = pair(() => new Float32Array(FLOP_COMBOS));
 const EQ_CNT = new Uint8Array(FLOP_COMBOS);
 const V_TURN = pair(() => new Float32Array(FLOP_COMBOS));
+const MID_NUM = new Float32Array(MID_BANDS);
+const MID_DEN = new Float32Array(MID_BANDS);
+const MID_THR = new Float32Array(MID_BANDS);
+const HAND_MEAN = new Float32Array(FLOP_COMBOS);
+const HAND_VAR = new Float32Array(FLOP_COMBOS);
 const H_RIV = pairRiv(() => new Float32Array(K));
 const CUT_RIV = pairRiv(() => new Float32Array(K));
 const IDX_RIV = pairRiv(() => new Int32Array(K));
@@ -199,6 +209,7 @@ function gatherOneRiver(bid, s, r0, r1, idx) {
   const b0 = at(BR_RIV[0], s);
   const b1 = at(BR_RIV[1], s);
   const [es0, es1] = EQ_SUM;
+  const [eq20, eq21] = EQ_SQ_SUM;
   const invM1 = m1 > 1e-20 ? 1 / m1 : 0;
   const invM0 = m0 > 1e-20 ? 1 / m0 : 0;
   for (let i = 0; i < RIVER_COMBOS; i += 1) {
@@ -209,6 +220,8 @@ function gatherOneRiver(bid, s, r0, r1, idx) {
     const e1 = invM0 > 0 ? raw1 * invM0 : raw0 * invM1;
     es0[fi] = atF32(es0, fi) + e0;
     es1[fi] = atF32(es1, fi) + e1;
+    eq20[fi] = atF32(eq20, fi) + e0 * e0;
+    eq21[fi] = atF32(eq21, fi) + e1 * e1;
     EQ_CNT[fi] = atU8(EQ_CNT, fi) + 1;
     const k0 = Math.min(K - 1, (e0 * K) | 0);
     const k1 = Math.min(K - 1, (e1 * K) | 0);
@@ -238,17 +251,49 @@ function gatherOneRiver(bid, s, r0, r1, idx) {
   }
 }
 
-/** @param {0 | 1} seat */
-function buildSeatTurnBuckets(seat) {
-  const hT = H_TURN[seat].fill(0);
-  const bt = BT_FLOP[seat];
-  const vT = V_TURN[seat];
-  const es = EQ_SUM[seat];
-  let m = 0;
+/** @param {number} mu @param {number} vr */
+function hybridTurnBucket(mu, vr) {
+  if (mu < 0.2) return mu < 0.1 ? 0 : 1;
+  if (mu >= 0.8) return 12 + Math.min(3, ((mu - 0.8) * 20) | 0);
+  const mb = Math.min(MID_BANDS - 1, (((mu - 0.2) / 0.6) * MID_BANDS) | 0);
+  return 2 + mb * 2 + (vr > atF32(MID_THR, mb) ? 1 : 0);
+}
+
+/** @param {Float32Array} vT @param {Float32Array} es @param {Float32Array} eq2 */
+function computeMidThresholds(vT, es, eq2) {
+  MID_NUM.fill(0);
+  MID_DEN.fill(0);
   for (let fi = 0; fi < FLOP_COMBOS; fi += 1) {
     const cnt = atU8(EQ_CNT, fi);
     if (cnt === 0) continue;
-    const kt = Math.min(K - 1, ((atF32(es, fi) / cnt) * K) | 0);
+    const invC = 1 / cnt;
+    const mu = atF32(es, fi) * invC;
+    const vr = Math.max(0, atF32(eq2, fi) * invC - mu * mu);
+    HAND_MEAN[fi] = mu;
+    HAND_VAR[fi] = vr;
+    const w = atF32(vT, fi);
+    if (w > 0 && mu >= 0.2 && mu < 0.8) {
+      const mb = Math.min(MID_BANDS - 1, (((mu - 0.2) / 0.6) * MID_BANDS) | 0);
+      MID_NUM[mb] = atF32(MID_NUM, mb) + w * vr;
+      MID_DEN[mb] = atF32(MID_DEN, mb) + w;
+    }
+  }
+  for (let mb = 0; mb < MID_BANDS; mb += 1) {
+    const d = atF32(MID_DEN, mb);
+    MID_THR[mb] = d > 1e-20 ? atF32(MID_NUM, mb) / d : 0.02;
+  }
+}
+
+/** @param {0 | 1} seat */
+function buildSeatHybridBuckets(seat) {
+  const hT = H_TURN[seat].fill(0);
+  const bt = BT_FLOP[seat];
+  const vT = V_TURN[seat];
+  computeMidThresholds(vT, EQ_SUM[seat], EQ_SQ_SUM[seat]);
+  let m = 0;
+  for (let fi = 0; fi < FLOP_COMBOS; fi += 1) {
+    if (atU8(EQ_CNT, fi) === 0) continue;
+    const kt = hybridTurnBucket(atF32(HAND_MEAN, fi), atF32(HAND_VAR, fi));
     bt[fi] = kt;
     const a = atF32(vT, fi);
     hT[kt] = atF32(hT, kt) + a;
@@ -280,9 +325,10 @@ function normalizePmatRow(pm, loA, hiA, kt) {
     loA[kt] = lo;
     hiA[kt] = hi;
   } else {
-    pm[row + kt] = 1;
-    loA[kt] = kt;
-    hiA[kt] = kt;
+    const fb = atU8(HYBRID_FALLBACK_KR, kt);
+    pm[row + fb] = 1;
+    loA[kt] = fb;
+    hiA[kt] = fb;
   }
 }
 
@@ -379,13 +425,14 @@ function evalTurnBoth(leaf, t, reaches, idx, scale, out0, out1) {
   EQ_CNT.fill(0);
   for (const seat of /** @type {const} */ ([0, 1])) {
     EQ_SUM[seat].fill(0);
+    EQ_SQ_SUM[seat].fill(0);
     V_TURN[seat].fill(0);
   }
   for (let s = 0; s < RIVERS_PER_TURN; s += 1) {
     gatherOneRiver(t * RIVERS_PER_TURN + s, s, reaches[0], reaches[1], idx);
   }
   /** @type {readonly [number, number]} */
-  const mTurn = [buildSeatTurnBuckets(0), buildSeatTurnBuckets(1)];
+  const mTurn = [buildSeatHybridBuckets(0), buildSeatHybridBuckets(1)];
   if (mTurn[0] <= 1e-18 && mTurn[1] <= 1e-18) return;
   buildTransitionMatrices(t, idx);
   computeCheckdownTurn(mTurn);

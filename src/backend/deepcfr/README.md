@@ -63,10 +63,10 @@ production model storage and deployment live in
     all-in leaves simultaneously for both players with a stratified 196-board
     (49 turns × 4 rivers) index, 4-bin exact-checkdown control variate, and
     zero-clairvoyance factored 2-street (Turn → sparse bucket transition →
-    River) 16-bucket betting-premium DCFR+ (`flop-pay115.js`,
-    `flop-runout-index.js`, `bucket-tree.js`, `turn-river-cv.js`). All-in
-    leaves use the same fused dual-seat showdowns and control variate without
-    postflop betting.
+    River) 16-bucket betting-premium DCFR+ with hybrid made-vs-draw turn
+    bucketing (`flop-pay115.js`, `flop-runout-index.js`, `bucket-tree.js`,
+    `turn-river-cv.js`). All-in leaves use the same fused dual-seat showdowns
+    and control variate without postflop betting.
   - **Turn and flop value networks** (`turn-cfv-net.bin`, `flop-cfv-net.bin`)
     score continuous bet-size candidates when checked to and come in two binary
     versions, detected on load. Version 1 values hands by strength/draw
