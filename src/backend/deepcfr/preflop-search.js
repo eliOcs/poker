@@ -303,9 +303,10 @@ function encodePfAction(act) {
 }
 
 /**
+ * @template {object} K
  * @template {{ key: string }} T
- * @param {WeakMap<PreflopCfvNet, { ring: Array<T | undefined>, cursor: number }>} cache
- * @param {PreflopCfvNet} net
+ * @param {WeakMap<K, { ring: Array<T | undefined>, cursor: number }>} cache
+ * @param {K} net
  * @param {string} key
  * @returns {T | undefined}
  */
@@ -316,9 +317,10 @@ export function lookupRingCache(cache, net, key) {
 }
 
 /**
+ * @template {object} K
  * @template {{ key: string }} T
- * @param {WeakMap<PreflopCfvNet, { ring: Array<T | undefined>, cursor: number }>} cache
- * @param {PreflopCfvNet} net
+ * @param {WeakMap<K, { ring: Array<T | undefined>, cursor: number }>} cache
+ * @param {K} net
  * @param {T} entry
  */
 export function storeRingCache(cache, net, entry) {

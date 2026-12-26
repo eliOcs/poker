@@ -50,11 +50,10 @@ production model storage and deployment live in
     entrants enter with chips behind. It solves the exact river subgame with
     DCFR+ (exact heads-up; first-order opponent card removal three-way).
   - **Turn search** runs on heads-up turn decisions, injecting an optimized
-    continuous bet size when checked to and evaluating both river continuation
-    and all-in leaves with a zero-sum-exact counterfactual value network
-    (`turn-cfv-net.bin`). All-in leaves deliberately do not sample river
-    runouts: any gap between sampled runouts and the network's clustered values
-    is a fake edge that deep all-in pots magnify into over-jamming.
+    continuous bet size when checked to, evaluating river continuation leaves
+    with a zero-sum-exact counterfactual value network (`turn-cfv-net.bin`),
+    and evaluating all-in leaves with exact 48-river physical showdowns
+    (`turn-river-index.js`).
   - **Flop search** runs on heads-up flop decisions, injecting an optimized
     continuous bet size when checked to and evaluating turn+river continuation
     and all-in leaves with a zero-sum-exact counterfactual value network

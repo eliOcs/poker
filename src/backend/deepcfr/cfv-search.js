@@ -22,7 +22,7 @@ import { evalTurnCfvLeaf, precomputeLeafCtx } from "./turn-cfv-net.js";
 const CFV_DCFR_ITERS = 64;
 const CFV_DCFR_WARMUP = 16;
 
-/** @type {WeakMap<TurnCfvNet, { ring: Array<StreetLeafCacheEntry | undefined>, cursor: number }>} */
+/** @type {WeakMap<object, { ring: Array<StreetLeafCacheEntry | undefined>, cursor: number }>} */
 const STREET_LEAF_CACHE = new WeakMap();
 
 /** @param {Omit<StreetEntry, "reaches">} entry @param {TurnCfvNet} net @returns {DcfrOptions} */
@@ -75,18 +75,29 @@ function completedStreetKey(state, info) {
   return [info.pot0, info.stacks0, board, actions].join("|");
 }
 
-/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {TurnCfvNet} net @param {() => StreetEntry} buildEntry @returns {StreetLeafRanges} */
-export function solveCompletedStreet(state, info, net, buildEntry) {
+/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {object} cacheKey @param {() => { combos: StreetComboPairs, reaches: [Float32Array, Float32Array], opts: DcfrOptions }} buildSolve @returns {StreetLeafRanges} */
+export function solveCompletedStreetWith(state, info, cacheKey, buildSolve) {
   const key = completedStreetKey(state, info);
-  let cached = lookupRingCache(STREET_LEAF_CACHE, net, key);
+  let cached = lookupRingCache(STREET_LEAF_CACHE, cacheKey, key);
   if (!cached) {
-    const entry = buildEntry();
-    const { combos, reaches } = entry;
+    const { combos, reaches, opts } = buildSolve();
     const { root, pathSteps } = buildCompletedStreetTree(state, info);
-    runSubgameDcfr(root, reaches, combos.count, cfvDcfrOptions(entry, net));
+    runSubgameDcfr(root, reaches, combos.count, opts);
     const ranges = extractStreetLeafRanges(combos.count, reaches, pathSteps);
     cached = { key, leaf: { combos, ranges } };
-    storeRingCache(STREET_LEAF_CACHE, net, cached);
+    storeRingCache(STREET_LEAF_CACHE, cacheKey, cached);
   }
   return cached.leaf;
+}
+
+/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {TurnCfvNet} net @param {() => StreetEntry} buildEntry @returns {StreetLeafRanges} */
+export function solveCompletedStreet(state, info, net, buildEntry) {
+  return solveCompletedStreetWith(state, info, net, () => {
+    const entry = buildEntry();
+    return {
+      combos: entry.combos,
+      reaches: entry.reaches,
+      opts: cfvDcfrOptions(entry, net),
+    };
+  });
 }

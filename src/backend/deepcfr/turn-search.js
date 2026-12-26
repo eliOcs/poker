@@ -1,5 +1,5 @@
 import { ALL_CARD_IDS } from "./cards.js";
-import { cfvDcfrOptions, solveCompletedStreet } from "./cfv-search.js";
+import { cfvDcfrOptions, solveCompletedStreetWith } from "./cfv-search.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
 import {
   TURN_COMBOS,
@@ -13,6 +13,7 @@ import {
   identifyTurnSubgame,
 } from "./river-tree.js";
 import { DEFAULT_TURN_NET, buildTurnBoardClusters } from "./turn-cfv-net.js";
+import { withExactTurnAllIn } from "./turn-river-index.js";
 import { at } from "./at.js";
 
 /**
@@ -72,23 +73,31 @@ export function refineTurnProbs(state, legal, huPreflopRanges, huFlopLeaf) {
     board.comboEmb,
   );
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
-  const opts = cfvDcfrOptions({ combos, ...board }, DEFAULT_TURN_NET);
+  const baseOpts = cfvDcfrOptions({ combos, ...board }, DEFAULT_TURN_NET);
+  const opts = withExactTurnAllIn(board4, combos, baseOpts);
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
+
+const TURN_LEAF_CACHE_KEY = {};
 
 /** @param {NLHEState} state @param {StreetLeafRanges} [flop] @returns {StreetLeafRanges | undefined} */
 export function estimateHuTurnLeafRanges(state, flop) {
   const info = computeHuCompletedStreetInfo(state, 2);
   if (!flop || !info) return undefined;
-  return solveCompletedStreet(state, info, DEFAULT_TURN_NET, () => {
+  return solveCompletedStreetWith(state, info, TURN_LEAF_CACHE_KEY, () => {
     const [b0, b1, b2, b3] = state.board;
     /** @type {FourCardBoard} */
     const board4 = [b0, b1, b2, b3];
     const combos = buildTurnCombos(board4, [0, 1]);
+    const board = buildTurnBoardClusters(board4, combos);
     return {
       combos,
       reaches: projectStreetLeafRanges(flop.combos, flop.ranges, combos),
-      ...buildTurnBoardClusters(board4, combos),
+      opts: withExactTurnAllIn(
+        board4,
+        combos,
+        cfvDcfrOptions({ combos, ...board }, DEFAULT_TURN_NET),
+      ),
     };
   });
 }

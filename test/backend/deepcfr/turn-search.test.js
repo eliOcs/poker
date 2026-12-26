@@ -10,8 +10,11 @@ import {
 import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 import {
   buildTurnCombos,
+  estimateHuTurnLeafRanges,
   refineTurnProbs,
 } from "../../../src/backend/deepcfr/turn-search.js";
+import { buildFlopCombos } from "../../../src/backend/deepcfr/flop-search.js";
+import { withExactTurnAllIn } from "../../../src/backend/deepcfr/turn-river-index.js";
 
 describe("Node Deep CFR heads-up turn subgame search", () => {
   it("handles multi-raise off-tree flop histories without leaking hidden river cards on wet boards", () => {
@@ -198,5 +201,73 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
       checkOrNormalBetProb > 0.85,
       `should check or bet at most 1.5x pot (${checkOrNormalBetProb})`,
     );
+  });
+
+  it("evaluates turn all-in leaves with exact 48-river physical showdowns", () => {
+    /** @type {import("../../../src/backend/deepcfr/turn-search.js").FourCardBoard} */
+    const board4 = [
+      parseCard("2c"),
+      parseCard("2d"),
+      parseCard("2h"),
+      parseCard("7s"),
+    ];
+    const combos = buildTurnCombos(board4, [parseCard("2s"), parseCard("Ks")]);
+    const aaIdx = buildTurnCombos(board4, [
+      parseCard("Ah"),
+      parseCard("Ac"),
+    ]).heroIdx;
+    const airIdx = buildTurnCombos(board4, [
+      parseCard("4c"),
+      parseCard("5d"),
+    ]).heroIdx;
+    const r0 = new Float32Array(TURN_COMBOS);
+    const r1 = new Float32Array(TURN_COMBOS);
+    r1[aaIdx] = 1;
+    const opts = withExactTurnAllIn(board4, combos, {
+      iters: 1,
+      warmup: 0,
+      players: [0, 1],
+      evalLeaf: () => {},
+    });
+    /** @type {import("../../../src/backend/deepcfr/river-tree.js").ShowdownNode} */
+    const allInLeaf = {
+      kind: "showdown",
+      arity: 2,
+      contribs: [1, 1],
+      effRemRatio: 0,
+    };
+    const out = new Float32Array(TURN_COMBOS);
+    opts.evalLeaf(allInLeaf, [r0, r1], 0, out);
+    // Pot = 1 + 2*1 = 3: quads (2sKs) wins all 44 rivers -> 0.5 + 1.5 = 2.0; air loses all 44 -> 0.5 - 1.5 = -1.0
+    assert.ok(Math.abs(out[combos.heroIdx] - 2.0) < 1e-4);
+    assert.ok(Math.abs(out[airIdx] - -1.0) < 1e-4);
+    opts.evalLeaf(allInLeaf, [r0, new Float32Array(TURN_COMBOS)], 0, out);
+    assert.ok(out.every((v) => v === 0));
+
+    // Completed turn range inference uses the same exact all-in evaluator and produces valid river entry ranges
+    const c = { type: "call" };
+    const { state: riverState } = reconstructStateFromRequest({
+      id: 205,
+      button: 0,
+      stacks: [200, 200, 0, 0, 0, 0],
+      seat: 1,
+      hole: ["As", "Kd"],
+      board: ["2c", "2d", "2h", "7s", "9c"],
+      actions: [c, c, c, c, c, c],
+    });
+    const flopCombos = buildFlopCombos(
+      [board4[0], board4[1], board4[2]],
+      [0, 1],
+    );
+    const f0 = new Float32Array(flopCombos.count).fill(1 / flopCombos.count);
+    const f1 = new Float32Array(flopCombos.count).fill(1 / flopCombos.count);
+    const turnLeaf = estimateHuTurnLeafRanges(riverState, {
+      combos: flopCombos,
+      ranges: [f0, f1],
+    });
+    assert.ok(turnLeaf);
+    assert.strictEqual(turnLeaf.combos.count, TURN_COMBOS);
+    assert.ok(turnLeaf.ranges[0].some((v) => v > 0));
+    assert.ok(turnLeaf.ranges[1].some((v) => v > 0));
   });
 });
