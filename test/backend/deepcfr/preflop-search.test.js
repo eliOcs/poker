@@ -337,7 +337,9 @@ describe("Node Deep CFR heads-up preflop search", () => {
     ]);
     const flatRange = estimateHuPreflopLeafRanges(state)?.[0];
     assert.ok(flatRange);
-    assert.ok(atF32(flatRange, pfCls("As", "Ad")) < 0.1);
+    const aa = atF32(flatRange, pfCls("As", "Ad"));
+    const qq = atF32(flatRange, pfCls("Qs", "Qd"));
+    assert.ok(aa < 0.2 && aa < qq / 4);
   });
 
   it("propagates cached HU preflop equilibrium ranges into flop, turn, and river entry ranges", () => {

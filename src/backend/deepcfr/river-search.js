@@ -34,14 +34,14 @@ import { at, atCard, atF32 } from "./at.js";
  * @typedef {{ iters: number, warmup: number, players: readonly RiverPlayer[], onIter?: (iter: number) => void } & ({ evalLeaf: LeafEvaluator, evalBoth?: undefined } | { evalBoth: DualLeafEvaluator, evalLeaf?: undefined })} DcfrOptions
  */
 
-const DCFR_ITERS_HU = 128;
-const DCFR_WARMUP_HU = 32;
+const DCFR_ITERS_HU = 256;
+const DCFR_WARMUP_HU = 64;
 const DCFR_ITERS_MW = 32;
 const DCFR_WARMUP_MW = 8;
 const MAX_CFR_DEPTH = 24;
 const MAX_NODE_ACTIONS = 8;
 const MIN_VILLAIN_MASS = 1e-12;
-const STREET_RANGE_FLOOR = 1e-3;
+const RANGE_TREMBLING_EPS = 0.08;
 
 const REACH_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
@@ -68,6 +68,8 @@ const ROOT_EV1 = new Float32Array(FLOP_COMBOS);
 let activeCombos = RIVER_COMBOS;
 
 /**
+ * Direct typed-array reads in the inner DCFR vector loops keep them fast and
+ * off V8's signed 32-bit coverage counter at 256 river iterations.
  * @param {Float32Array} dst
  * @param {Float32Array} reach
  * @param {Float32Array} strat
@@ -75,7 +77,9 @@ let activeCombos = RIVER_COMBOS;
  */
 function scaleReach(dst, reach, strat, base) {
   for (let i = 0; i < activeCombos; i += 1) {
-    dst[i] = atF32(reach, i) * atF32(strat, base + i);
+    dst[i] =
+      /** @type {number} */ (reach[i]) *
+      /** @type {number} */ (strat[base + i]);
   }
 }
 
@@ -85,7 +89,7 @@ function scaleReach(dst, reach, strat, base) {
  */
 function addInPlace(dst, src) {
   for (let i = 0; i < activeCombos; i += 1) {
-    dst[i] = atF32(dst, i) + atF32(src, i);
+    dst[i] = /** @type {number} */ (dst[i]) + /** @type {number} */ (src[i]);
   }
 }
 
@@ -97,7 +101,10 @@ function addInPlace(dst, src) {
  */
 function addWeightedEv(dst, strat, base, childEv) {
   for (let i = 0; i < activeCombos; i += 1) {
-    dst[i] = atF32(dst, i) + atF32(strat, base + i) * atF32(childEv, i);
+    dst[i] =
+      /** @type {number} */ (dst[i]) +
+      /** @type {number} */ (strat[base + i]) *
+        /** @type {number} */ (childEv[i]);
   }
 }
 
@@ -111,16 +118,16 @@ function regretMatchInto(values, numActions, outStrat) {
   for (let a = 0; a < numActions; a += 1) {
     const base = a * activeCombos;
     for (let i = 0; i < activeCombos; i += 1) {
-      const r = atF32(values, base + i);
-      if (r > 0) REGRET_SUM[i] = atF32(REGRET_SUM, i) + r;
+      const r = /** @type {number} */ (values[base + i]);
+      if (r > 0) REGRET_SUM[i] = /** @type {number} */ (REGRET_SUM[i]) + r;
     }
   }
   const uniform = 1 / numActions;
   for (let a = 0; a < numActions; a += 1) {
     const base = a * activeCombos;
     for (let i = 0; i < activeCombos; i += 1) {
-      const sum = atF32(REGRET_SUM, i);
-      const r = atF32(values, base + i);
+      const sum = /** @type {number} */ (REGRET_SUM[i]);
+      const r = /** @type {number} */ (values[base + i]);
       outStrat[base + i] = sum > 0 ? (r > 0 ? r / sum : 0) : uniform;
     }
   }
@@ -155,8 +162,9 @@ function updateTraverserRegrets(
     const base = a * activeCombos;
     const ce = at(childEvs, a);
     for (let i = 0; i < activeCombos; i += 1) {
-      const next =
-        atF32(reg, base + i) * posDisc + (atF32(ce, i) - atF32(outEv, i));
+      const delta =
+        /** @type {number} */ (ce[i]) - /** @type {number} */ (outEv[i]);
+      const next = /** @type {number} */ (reg[base + i]) * posDisc + delta;
       reg[base + i] = next > 0 ? next : 0;
     }
   }
@@ -167,8 +175,10 @@ function updateTraverserRegrets(
     const base = a * activeCombos;
     for (let i = 0; i < activeCombos; i += 1) {
       ss[base + i] =
-        atF32(ss, base + i) +
-        stratW * atF32(myReach, i) * atF32(strat, base + i);
+        /** @type {number} */ (ss[base + i]) +
+        stratW *
+          /** @type {number} */ (myReach[i]) *
+          /** @type {number} */ (strat[base + i]);
     }
   }
 }
@@ -449,15 +459,23 @@ export function observedActionProb({ node, matchIdx }, stride, i) {
   );
 }
 
+/** @param {number} p @param {number} numActions */
+export function temperedActionWeight(p, numActions) {
+  return Math.sqrt(
+    (1 - RANGE_TREMBLING_EPS) * p + RANGE_TREMBLING_EPS / numActions,
+  );
+}
+
 /** @param {number} comboCount @param {readonly [Float32Array, Float32Array]} entryReaches @param {PathStep[]} pathSteps @returns {[Float32Array, Float32Array]} */
 export function extractStreetLeafRanges(comboCount, entryReaches, pathSteps) {
   /** @type {[Float32Array, Float32Array]} */
   const ranges = [entryReaches[0].slice(), entryReaches[1].slice()];
   for (const step of pathSteps) {
     const dst = at(ranges, step.node.player);
+    const numActions = step.node.children.length;
     for (let c = 0; c < comboCount; c += 1) {
       const p = observedActionProb(step, comboCount, c);
-      dst[c] = atF32(dst, c) * Math.max(STREET_RANGE_FLOOR, p);
+      dst[c] = atF32(dst, c) * temperedActionWeight(p, numActions);
     }
   }
   for (const range of ranges) normalizeRangeInPlace(range);

@@ -7,7 +7,11 @@ import {
   precomputePreflopCtx,
 } from "./preflop-cfv-net.js";
 import { PF_CLASS, RANGE_NUM_CARDS } from "./river-range-features.js";
-import { observedActionProb, runSubgameDcfr } from "./river-search.js";
+import {
+  observedActionProb,
+  runSubgameDcfr,
+  temperedActionWeight,
+} from "./river-search.js";
 import { RIVER_PLAYERS_HU } from "./river-tree.js";
 import { NUM_ACTIONS } from "./state.js";
 import { at, atF32, atU8 } from "./at.js";
@@ -35,7 +39,6 @@ const PF_MAX_UNRAISED_JAM_BB = 30;
 const PF_DCFR_ITERS = 256;
 const PF_DCFR_WARMUP = 64;
 const PF_CACHE_SIZE = 32;
-const PF_RANGE_FLOOR = 0.01;
 
 /** @type {WeakMap<PreflopCfvNet, { ring: Array<PfCacheEntry | undefined>, cursor: number }>} */
 const PF_CACHE = new WeakMap();
@@ -402,9 +405,10 @@ function extractLeafRanges(pathSteps) {
   const rSb = new Float32Array(PF_CLASSES).fill(1);
   for (const step of pathSteps) {
     const dst = step.node.player === 0 ? rBb : rSb;
+    const numActions = step.node.children.length;
     for (let c = 0; c < PF_CLASSES; c += 1) {
       const p = observedActionProb(step, PF_CLASSES, c);
-      dst[c] = atF32(dst, c) * Math.max(PF_RANGE_FLOOR, p);
+      dst[c] = atF32(dst, c) * temperedActionWeight(p, numActions);
     }
   }
   return [rBb, rSb];

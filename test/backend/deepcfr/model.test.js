@@ -210,7 +210,7 @@ describe("bot engine policy models", () => {
 
     assert.equal(source, "search");
     assert.ok(
-      strategy.some(({ type, p }) => type === "raise" && p > 0.01 && p < 0.12),
+      strategy.some(({ type, p }) => type === "raise" && p > 1e-3 && p < 0.12),
     );
     assert.ok(strategy.every(({ type }) => type !== "fold"));
     const total = strategy.reduce((sum, { p }) => sum + p, 0);

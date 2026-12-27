@@ -80,7 +80,13 @@ describe("bot engine nested heads-up ranges", () => {
       assert.ok(Math.abs(heuristic - nested) > 0.01);
     };
     check(TURN, turn.refineTurnProbs, TURN.flop);
-    check(RIVER, river.refineRiverProbs, TURN_LEAF);
+    const riverMix = deal(
+      "Kh 9s 4d 2c 7h",
+      [...FLOP_BET, to(777), C],
+      [20000, 15000],
+      "Jh Th",
+    );
+    check(riverMix, river.refineRiverProbs, TURN_LEAF);
   });
 
   it("reuses solves for any hole cards until 32 newer streets evict them", () => {
@@ -123,10 +129,17 @@ describe("bot engine nested heads-up ranges", () => {
       regrets: Float32Array.of(0, 3, 0, 0, 1, 0),
     };
     const steps = [{ node, matchIdx: 1 }];
+    const raw = Float32Array.from([0.75, 0.25, 0.5], (p) =>
+      river.temperedActionWeight(p, 2),
+    );
+    const sum = raw.reduce((a, b) => a + b, 0);
     assert.deepEqual(river.extractStreetLeafRanges(3, [ones, ones], steps), [
-      Float32Array.of(3 / 6, 1 / 6, 2 / 6),
+      Float32Array.from(raw, (w) => w / sum),
       Float32Array.of(1 / 3, 1 / 3, 1 / 3),
     ]);
+    assert.ok(
+      river.temperedActionWeight(0, 4) > 0.1 * river.temperedActionWeight(1, 4),
+    );
 
     const c0 = /** @type {const} */ ([0, 0, 0]);
     const prev = { count: 3, c0, c1: /** @type {const} */ ([1, 2, 3]) };
