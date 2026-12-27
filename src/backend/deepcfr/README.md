@@ -56,17 +56,13 @@ production model storage and deployment live in
     stratified 6-river sampling, and a 4-bin exact-checkdown control variate
     (`turn-river-pay115.js`, `turn-river-index.js`, `turn-river-cv.js`). All-in
     leaves use the same stratified showdowns and control variate without river
-    betting.
+    betting. Completed-turn range inference uses `turn-cfv-net.bin` (32 DCFR+
+    iterations) for fast, well-calibrated river entry ranges.
   - **Flop search** runs on heads-up flop decisions (and completed-flop range
-    inference), injecting an optimized continuous bet size when checked to
-    (scored by `flop-cfv-net.bin`) and evaluating turn+river continuation and
-    all-in leaves simultaneously for both players with a stratified 196-board
-    (49 turns × 4 rivers) index, 4-bin exact-checkdown control variate, and
-    zero-clairvoyance factored 2-street (Turn → sparse bucket transition →
-    River) 16-bucket betting-premium DCFR+ with hybrid made-vs-draw turn
-    bucketing (`flop-pay115.js`, `flop-runout-index.js`, `bucket-tree.js`,
-    `turn-river-cv.js`). All-in leaves use the same fused dual-seat showdowns
-    and control variate without postflop betting.
+    inference), injecting an optimized continuous bet size when checked to and
+    evaluating turn+river continuation leaves with the per-combo `flop-cfv-net.bin`
+    value network (64 DCFR+ iterations on live decisions, 32 on completed-flop
+    range inference).
   - **Turn and flop value networks** (`turn-cfv-net.bin`, `flop-cfv-net.bin`)
     score continuous bet-size candidates when checked to and come in two binary
     versions, detected on load. Version 1 values hands by strength/draw

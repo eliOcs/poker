@@ -56,7 +56,7 @@ describe("bot engine nested heads-up ranges", () => {
   it("weights ranges by the solved flop and turn strategies", () => {
     const checked = deal("Kh 9s 4d 2c", [...PREFLOP, C, C]).flop;
     const [raisedShare, checkedShare] = [RIVER.flop, checked].map(setShare);
-    assert.ok(raisedShare && checkedShare && raisedShare > 3 * checkedShare);
+    assert.ok(raisedShare && checkedShare && raisedShare > 2 * checkedShare);
     assert.equal(RIVER.flop?.combos.count, 1176);
     assert.equal(TURN_LEAF?.combos.count, 1128);
     for (const range of [...RIVER.flop.ranges, ...TURN_LEAF.ranges]) {

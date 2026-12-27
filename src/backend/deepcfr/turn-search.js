@@ -1,5 +1,10 @@
 import { ALL_CARD_IDS } from "./cards.js";
-import { solveCompletedStreetWith } from "./cfv-search.js";
+import {
+  LEAF_CFV_DCFR_ITERS,
+  LEAF_CFV_DCFR_WARMUP,
+  cfvDcfrOptions,
+  solveCompletedStreetWith,
+} from "./cfv-search.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
 import {
   TURN_COMBOS,
@@ -89,10 +94,16 @@ export function estimateHuTurnLeafRanges(state, flop) {
     const board4 = [b0, b1, b2, b3];
     const combos = buildTurnCombos(board4, [0, 1]);
     const reaches = projectStreetLeafRanges(flop.combos, flop.ranges, combos);
+    const board = buildTurnBoardClusters(board4, combos);
     return {
       combos,
       reaches,
-      opts: turnRiverPay115Options(board4, reaches, combos),
+      opts: cfvDcfrOptions(
+        { combos, ...board },
+        DEFAULT_TURN_NET,
+        LEAF_CFV_DCFR_ITERS,
+        LEAF_CFV_DCFR_WARMUP,
+      ),
     };
   });
 }

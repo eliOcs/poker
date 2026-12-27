@@ -19,16 +19,14 @@ import { at, atF32, atI32 } from "./at.js";
  *   regs: Float32Array,
  *   ticks: Int32Array,
  *   xBuf: Float32Array,
- *   xBuf1: Float32Array,
  *   uBuf: Float32Array,
- *   uBuf1: Float32Array,
  *   sBuf: Float32Array,
  * }} BucketTreeState
  */
 
 export const BUCKET_K = 16;
 const KIND_DEC = 0;
-export const KIND_SD = 1;
+const KIND_SD = 1;
 const KIND_FOLD = 2;
 const FLT_MIN = 1.17549435e-38;
 const RIVER_BETS = [0.5, 1.0];
@@ -215,9 +213,7 @@ export function createBucketTree(
     regs: new Float32Array(numBoards * tree.totalRows * BUCKET_K),
     ticks: new Int32Array(numBoards * 2),
     xBuf: new Float32Array(tree.nNodes * BUCKET_K),
-    xBuf1: new Float32Array(tree.nNodes * BUCKET_K),
     uBuf: new Float32Array(tree.nNodes * BUCKET_K),
-    uBuf1: new Float32Array(tree.nNodes * BUCKET_K),
     sBuf: new Float32Array(tree.totalRows * BUCKET_K),
   };
 }
@@ -241,7 +237,7 @@ export function locateBucketCutoffs(meH, oppP, ckArr, vk, ik, fk, oppMass) {
 }
 
 /** @param {Float32Array} uBuf @param {number} uOff @param {Float32Array} xBuf @param {number} xOff @param {number} stake @param {Int32Array} ik @param {Float32Array} fk */
-export function evalShowdownKFlat(uBuf, uOff, xBuf, xOff, stake, ik, fk) {
+function evalShowdownKFlat(uBuf, uOff, xBuf, xOff, stake, ik, fk) {
   let acc = 0;
   for (let k = 0; k < BUCKET_K; k += 1) {
     PRE_K[k + 1] = acc += /** @type {number} */ (xBuf[xOff + k]);
@@ -336,60 +332,6 @@ function forwardBucketTree(st, base, pSeat, oppRoot, ik, fk) {
   }
 }
 
-/** @param {BucketTreeState} st @param {number} base @param {readonly [Float32Array, Float32Array]} oppRoots @param {readonly [Int32Array, Int32Array]} iks @param {readonly [Float32Array, Float32Array]} fks @param {((nid: number, nOff: number) => void) | undefined} onSd */
-function forwardBucketTreeBoth(st, base, oppRoots, iks, fks, onSd) {
-  const { nNodes, kind, actor, stake, childOff, childCnt, children, rowOff } =
-    st.tree;
-  const [opp0, opp1] = oppRoots;
-  for (let k = 0; k < BUCKET_K; k += 1) {
-    st.xBuf[k] = /** @type {number} */ (opp0[k]);
-    st.xBuf1[k] = /** @type {number} */ (opp1[k]);
-  }
-  for (let nid = 0; nid < nNodes; nid += 1) {
-    const kd = /** @type {number} */ (kind[nid]);
-    const nOff = nid * BUCKET_K;
-    if (kd === KIND_DEC) {
-      const sBase = /** @type {number} */ (rowOff[nid]) * BUCKET_K;
-      const numAct = /** @type {number} */ (childCnt[nid]);
-      const co = /** @type {number} */ (childOff[nid]);
-      const act = actor[nid];
-      regretMatchFlat(st.regs, base + sBase, numAct, st.sBuf, sBase);
-      propagateReachFlat(
-        st.xBuf,
-        nOff,
-        st.sBuf,
-        sBase,
-        children,
-        co,
-        numAct,
-        act === 0,
-      );
-      propagateReachFlat(
-        st.xBuf1,
-        nOff,
-        st.sBuf,
-        sBase,
-        children,
-        co,
-        numAct,
-        act === 1,
-      );
-    } else if (kd === KIND_SD) {
-      if (onSd) onSd(nid, nOff);
-      else {
-        const stk = /** @type {number} */ (stake[nid]);
-        evalShowdownKFlat(st.uBuf, nOff, st.xBuf, nOff, stk, iks[0], fks[0]);
-        evalShowdownKFlat(st.uBuf1, nOff, st.xBuf1, nOff, stk, iks[1], fks[1]);
-      }
-    } else {
-      const stk = /** @type {number} */ (stake[nid]);
-      const act = actor[nid];
-      evalFoldKFlat(st.uBuf, nOff, st.xBuf, act === 0 ? stk : -stk);
-      evalFoldKFlat(st.uBuf1, nOff, st.xBuf1, act === 1 ? stk : -stk);
-    }
-  }
-}
-
 /** @param {BucketTreeState} st @param {Float32Array} uBuf @param {number} nid @param {number} base @param {number} dp @param {number} dn @param {Uint8Array} vk */
 function updateOwnFlatNode(st, uBuf, nid, base, dp, dn, vk) {
   const { childOff, childCnt, children, rowOff } = st.tree;
@@ -461,45 +403,4 @@ export function traverseBucketTree(st, boardIdx, pSeat, vk, oppRoot, ik, fk) {
     }
   }
   return st.uBuf;
-}
-
-/** @param {BucketTreeState} st @param {number} boardIdx @param {readonly [Uint8Array, Uint8Array]} vks @param {readonly [Float32Array, Float32Array]} oppRoots @param {readonly [Int32Array, Int32Array]} iks @param {readonly [Float32Array, Float32Array]} fks @param {(nid: number, nOff: number) => void} [onSd] */
-export function traverseBucketTreeBoth(
-  st,
-  boardIdx,
-  vks,
-  oppRoots,
-  iks,
-  fks,
-  onSd,
-) {
-  const { nNodes, kind, actor, childOff, childCnt, children } = st.tree;
-  const t0Idx = boardIdx * 2;
-  const t0 = /** @type {number} */ (st.ticks[t0Idx]) + 1;
-  const t1 = /** @type {number} */ (st.ticks[t0Idx + 1]) + 1;
-  st.ticks[t0Idx] = t0;
-  st.ticks[t0Idx + 1] = t1;
-  const dp0 = /** @type {number} */ (DP_LUT[t0]);
-  const dn0 = /** @type {number} */ (DN_LUT[t0]);
-  const dp1 = /** @type {number} */ (DP_LUT[t1]);
-  const dn1 = /** @type {number} */ (DN_LUT[t1]);
-  const base = boardIdx * st.tree.totalRows * BUCKET_K;
-  forwardBucketTreeBoth(st, base, oppRoots, iks, fks, onSd);
-  for (let nid = nNodes - 1; nid >= 0; nid -= 1) {
-    if (kind[nid] !== KIND_DEC) continue;
-    const nOff = nid * BUCKET_K;
-    for (let k = 0; k < BUCKET_K; k += 1) {
-      st.uBuf[nOff + k] = 0;
-      st.uBuf1[nOff + k] = 0;
-    }
-    const co = /** @type {number} */ (childOff[nid]);
-    const numAct = /** @type {number} */ (childCnt[nid]);
-    if (actor[nid] === 0) {
-      updateOwnFlatNode(st, st.uBuf, nid, base, dp0, dn0, vks[0]);
-      addChildValuesFlat(st.uBuf1, nOff, children, co, numAct);
-    } else {
-      updateOwnFlatNode(st, st.uBuf1, nid, base, dp1, dn1, vks[1]);
-      addChildValuesFlat(st.uBuf, nOff, children, co, numAct);
-    }
-  }
 }

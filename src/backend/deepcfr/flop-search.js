@@ -1,8 +1,12 @@
 import { fileURLToPath } from "node:url";
 import { ALL_CARD_IDS } from "./cards.js";
-import { solveCompletedStreetWith } from "./cfv-search.js";
+import {
+  LEAF_CFV_DCFR_ITERS,
+  LEAF_CFV_DCFR_WARMUP,
+  cfvDcfrOptions,
+  solveCompletedStreetWith,
+} from "./cfv-search.js";
 import { injectContinuousBet } from "./continuous-sizing.js";
-import { flopPay115Options } from "./flop-pay115.js";
 import { popcount5, summarizeBoard } from "./river-range-features.js";
 import { FLOP_COMBOS, estimateFlopEntryRanges } from "./river-ranges.js";
 import { solveSubgameDcfrPolicy } from "./river-search.js";
@@ -105,7 +109,7 @@ export function refineFlopProbs(state, legal, huPreflopRanges) {
     board.comboEmb,
   );
   const { root, targetNode } = buildRiverSubgameTree(state, info, sl);
-  const opts = flopPay115Options(board3, reaches, combos);
+  const opts = cfvDcfrOptions({ combos, ...board }, FLOP_NET);
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 
@@ -125,10 +129,16 @@ export function estimateHuFlopLeafRanges(state, pfRanges) {
       info.seats,
       pfRanges,
     );
+    const board = buildFlopBoardClusters(board3, combos);
     return {
       combos,
       reaches,
-      opts: flopPay115Options(board3, reaches, combos),
+      opts: cfvDcfrOptions(
+        { combos, ...board },
+        FLOP_NET,
+        LEAF_CFV_DCFR_ITERS,
+        LEAF_CFV_DCFR_WARMUP,
+      ),
     };
   });
 }

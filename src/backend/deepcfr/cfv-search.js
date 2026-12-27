@@ -21,12 +21,19 @@ import { evalTurnCfvLeaf, precomputeLeafCtx } from "./turn-cfv-net.js";
 
 const CFV_DCFR_ITERS = 64;
 const CFV_DCFR_WARMUP = 16;
+export const LEAF_CFV_DCFR_ITERS = 32;
+export const LEAF_CFV_DCFR_WARMUP = 8;
 
 /** @type {WeakMap<object, { ring: Array<StreetLeafCacheEntry | undefined>, cursor: number }>} */
 const STREET_LEAF_CACHE = new WeakMap();
 
-/** @param {StreetBoardInputs} entry @param {TurnCfvNet} net @returns {DcfrOptions} */
-export function cfvDcfrOptions(entry, net) {
+/** @param {StreetBoardInputs} entry @param {TurnCfvNet} net @param {number} [iters] @param {number} [warmup] @returns {DcfrOptions} */
+export function cfvDcfrOptions(
+  entry,
+  net,
+  iters = CFV_DCFR_ITERS,
+  warmup = CFV_DCFR_WARMUP,
+) {
   const { combos, boardFeats, clusters, comboEmb } = entry;
   /** @type {Map<Extract<ShowdownNode, { arity: 2 }>, Float32Array>} */
   const ctxByNode = new Map();
@@ -51,8 +58,8 @@ export function cfvDcfrOptions(entry, net) {
     );
   };
   return {
-    iters: CFV_DCFR_ITERS,
-    warmup: CFV_DCFR_WARMUP,
+    iters,
+    warmup,
     players: RIVER_PLAYERS_HU,
     evalLeaf: (node, reaches, player, out) => {
       dispatchTwoWayTerminal(out, node, reaches, player, combos, evalShowdown);

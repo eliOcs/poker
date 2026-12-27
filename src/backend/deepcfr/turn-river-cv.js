@@ -28,13 +28,12 @@ const CV_TMP_EV = new Float32Array(FLOP_COMBOS);
 const CV_TMP_MASS = new Float32Array(FLOP_COMBOS);
 const CV_BASIS_VEC = new Float32Array(FLOP_COMBOS);
 
-/** @param {Int32Array} order @param {number} [batchSize] */
-export function buildStratifiedBatches(order, batchSize = SAMPLED_RIVERS) {
+/** @param {Int32Array} order */
+export function buildStratifiedBatches(order) {
   const n = order.length;
-  const stride = Math.ceil(n / batchSize);
-  const nBatches = n % batchSize === 0 ? n / batchSize : n;
-  return Array.from({ length: nBatches }, (_, b) =>
-    Int32Array.from({ length: batchSize }, (__, s) =>
+  const stride = n / SAMPLED_RIVERS;
+  return Array.from({ length: stride }, (_, b) =>
+    Int32Array.from({ length: SAMPLED_RIVERS }, (__, s) =>
       atI32(order, (b + s * stride) % n),
     ),
   );
@@ -70,7 +69,7 @@ function assignEquityBins(rq, rOther, idx, combos, nBoards, evScale, bins) {
 }
 
 /** @param {BoardShowdownIndex} idx @param {readonly [Float32Array, Float32Array]} roots @param {ComboPairs} combos @param {{ nUnits: number, boardsPerUnit: number, unitChanceDenom: number, boardScale: number }} spec @returns {StreetRunoutCv} */
-export function buildStreetRunoutCv(idx, roots, combos, spec) {
+function buildStreetRunoutCv(idx, roots, combos, spec) {
   const count = combos.count;
   const { nUnits, boardsPerUnit, unitChanceDenom, boardScale } = spec;
   /** @type {[Uint8Array, Uint8Array]} */
