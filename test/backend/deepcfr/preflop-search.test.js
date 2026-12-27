@@ -158,7 +158,19 @@ describe("Node Deep CFR heads-up preflop search", () => {
       refinePreflopProbs(vsJam.state, vsJam.legal, separatelySolvedNet),
     );
     const threeBetLine = [open, { type: "raise", to: 750 }, call];
-    for (const line of [[open, call], [call, call], threeBetLine]) {
+    const fiveBetLine = [
+      open,
+      { type: "raise", to: 750 },
+      { type: "raise", to: 2250 },
+      { type: "raise", to: 6750 },
+      call,
+    ];
+    for (const line of [
+      [open, call],
+      [call, call],
+      threeBetLine,
+      fiveBetLine,
+    ]) {
       assert.deepStrictEqual(
         estimateHuPreflopLeafRanges(flopStateAfter(line), countingNet),
         estimateHuPreflopLeafRanges(flopStateAfter(line), separatelySolvedNet),

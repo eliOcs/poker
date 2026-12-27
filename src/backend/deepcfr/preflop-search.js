@@ -117,8 +117,7 @@ function defaultPfActions(cur, st) {
   const cOpp = cur.actor === 0 ? cur.c1 : cur.c0;
   if (cur.raises >= PF_MAX_RAISES || cOpp >= st) return out;
   const target = defaultRaiseToBb(cur, cOpp);
-  if (cur.raises < PF_MAX_RAISES - 1 && target < NEAR_ALL_IN * st)
-    out.push({ kind: "raise", toBb: target });
+  if (target < NEAR_ALL_IN * st) out.push({ kind: "raise", toBb: target });
   if (cur.raises > 0 || st <= PF_MAX_UNRAISED_JAM_BB) pushRaise(out, st, st);
   return out;
 }
