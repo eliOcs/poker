@@ -159,9 +159,12 @@ function evalOneRiverLeaf(leaf, r, reaches, player, idx, scale, out) {
     for (let k = 0; k < K; k += 1) U_AVG[k] = atF32(uMe, k);
   }
   const cutMe = CUT[player];
+  const vkMe = VALID_K[player];
   for (let k = 0; k < K; k += 1) {
     PREMIUM[k] =
-      (atF32(U_AVG, k) - (atF32(cutMe, k) - 0.5 * oppMass)) / oppMass;
+      atU8(vkMe, k) !== 0
+        ? (atF32(U_AVG, k) - (atF32(cutMe, k) - 0.5 * oppMass)) / oppMass
+        : 0;
   }
   showdownOneRiver(r, reaches[opp], idx, scale, out, PREMIUM, BKT[player]);
 }

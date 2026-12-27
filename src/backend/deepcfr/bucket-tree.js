@@ -33,6 +33,7 @@ const KIND_FOLD = 2;
 const FLT_MIN = 1.17549435e-38;
 const RIVER_BETS = [0.5, 1.0];
 const RIVER_RAISES = [1.0];
+const DEFAULT_MAX_OVERBET = 3;
 const MAX_TICKS = 4096;
 
 const DP_LUT = new Float64Array(MAX_TICKS);
@@ -46,19 +47,20 @@ for (let t = 1; t < MAX_TICKS; t += 1) {
 
 const PRE_K = new Float32Array(BUCKET_K + 1);
 
-/** @param {number} spr @param {number} baseC @param {number} pot @param {readonly number[]} fracs */
-function collectTargets(spr, baseC, pot, fracs) {
-  const maxExtra = spr - baseC;
+/** @param {number} spr @param {number} baseC @param {number} pot @param {readonly number[]} fracs @param {number} maxOverbet */
+function collectTargets(spr, baseC, pot, fracs, maxOverbet) {
+  const cap = Math.min(spr, baseC + maxOverbet * pot);
+  const maxExtra = cap - baseC;
   /** @type {number[]} */
   const targets = [];
   for (const f of fracs) {
     if (f * pot < 0.85 * maxExtra) targets.push(baseC + f * pot);
   }
-  targets.push(spr);
+  targets.push(cap);
   return targets;
 }
 
-/** @param {number} spr @param {number} c0 @param {number} c1 @param {number} myC @param {number} oppC @param {number} nRaises @param {boolean} facedBet @param {readonly number[]} bets @param {readonly number[]} raises @param {number} maxRaises */
+/** @param {number} spr @param {number} c0 @param {number} c1 @param {number} myC @param {number} oppC @param {number} nRaises @param {boolean} facedBet @param {readonly number[]} bets @param {readonly number[]} raises @param {number} maxRaises @param {number} maxOverbet */
 function nextTargets(
   spr,
   c0,
@@ -70,10 +72,11 @@ function nextTargets(
   bets,
   raises,
   maxRaises,
+  maxOverbet,
 ) {
-  if (!facedBet) return collectTargets(spr, myC, 1 + c0 + c1, bets);
+  if (!facedBet) return collectTargets(spr, myC, 1 + c0 + c1, bets, maxOverbet);
   return oppC < spr - 1e-6 && nRaises < maxRaises
-    ? collectTargets(spr, oppC, 1 + 2 * oppC, raises)
+    ? collectTargets(spr, oppC, 1 + 2 * oppC, raises, maxOverbet)
     : [];
 }
 
@@ -121,8 +124,8 @@ function flattenStreetNodes(nodes) {
   };
 }
 
-/** @param {number} spr @param {readonly number[]} bets @param {readonly number[]} raises @param {number} maxRaises @returns {FlatStreetTree} */
-function buildCompactStreetTree(spr, bets, raises, maxRaises) {
+/** @param {number} spr @param {readonly number[]} bets @param {readonly number[]} raises @param {number} maxRaises @param {number} maxOverbet @returns {FlatStreetTree} */
+function buildCompactStreetTree(spr, bets, raises, maxRaises, maxOverbet) {
   /** @type {Array<{ kind: number, actor: number, stake: number, pot: number, remSpr: number, children: number[] }>} */
   const nodes = [];
   /** @param {{ kind: number, actor: number, stake: number, pot: number, remSpr: number, children: number[] }} n */
@@ -177,6 +180,7 @@ function buildCompactStreetTree(spr, bets, raises, maxRaises) {
       bets,
       raises,
       maxRaises,
+      maxOverbet,
     )) {
       kids.push(
         build(
@@ -196,15 +200,16 @@ function buildCompactStreetTree(spr, bets, raises, maxRaises) {
   return flattenStreetNodes(nodes);
 }
 
-/** @param {number} spr @param {number} numBoards @param {readonly number[]} [bets] @param {readonly number[]} [raises] @param {number} [maxRaises] @returns {BucketTreeState} */
+/** @param {number} spr @param {number} numBoards @param {readonly number[]} [bets] @param {readonly number[]} [raises] @param {number} [maxRaises] @param {number} [maxOverbet] @returns {BucketTreeState} */
 export function createBucketTree(
   spr,
   numBoards,
   bets = RIVER_BETS,
   raises = RIVER_RAISES,
   maxRaises = 2,
+  maxOverbet = DEFAULT_MAX_OVERBET,
 ) {
-  const tree = buildCompactStreetTree(spr, bets, raises, maxRaises);
+  const tree = buildCompactStreetTree(spr, bets, raises, maxRaises, maxOverbet);
   return {
     tree,
     regs: new Float32Array(numBoards * tree.totalRows * BUCKET_K),

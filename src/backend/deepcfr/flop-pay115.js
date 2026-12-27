@@ -39,8 +39,7 @@ const SAMPLED_TURNS = 5;
 const INNER_ITERS = 8;
 const MID_BANDS = 5;
 const FLOP_LEAF_BETS = [0.75];
-/** @type {readonly number[]} */
-const NO_RAISES = [];
+const MAX_INNER_TURN_SPR = 10;
 const FLOP_BOARD_SCALE = TURN_LIVE_CARDS / RIVERS_PER_TURN / RIVER_CHANCE_DENOM;
 const HYBRID_FALLBACK_KR = new Uint8Array([
   0, 2, 4, 4, 6, 6, 8, 8, 10, 10, 12, 12, 13, 14, 15, 15,
@@ -87,8 +86,8 @@ const V_RIV = pairRiv(() => new Float32Array(RIVER_COMBOS));
 /** @param {number} turnSpr @returns {FlopPay115Leaf} */
 function createFlopPay115Leaf(turnSpr) {
   /** @param {number} s @param {number} n */
-  const mk = (s, n) => createBucketTree(s, n, FLOP_LEAF_BETS, NO_RAISES, 1);
-  const turn = mk(turnSpr, FLOP_LIVE_CARDS);
+  const mk = (s, n) => createBucketTree(s, n, FLOP_LEAF_BETS, [], 1, Infinity);
+  const turn = mk(Math.min(turnSpr, MAX_INNER_TURN_SPR), FLOP_LIVE_CARDS);
   const nBoards = FLOP_LIVE_CARDS * RIVERS_PER_TURN;
   const rivers = Array.from({ length: turn.tree.nNodes }, (_, nid) =>
     atU8(turn.tree.kind, nid) === KIND_SD && atF32(turn.tree.remSpr, nid) > 1e-5

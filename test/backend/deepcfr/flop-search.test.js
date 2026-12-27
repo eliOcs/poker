@@ -378,4 +378,34 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       `hybrid draw-vs-made gap ${drawGain - madeGain}`,
     );
   });
+
+  it("keeps deep 200 BB flop continuation leaves bounded instead of injecting 39.5x pot jam spikes", () => {
+    const board3 = flop("Ts 9d 3c");
+    const combos = buildFlopCombos(board3, [parseCard("Js"), parseCard("6s")]);
+    const r0 = new Float32Array(FLOP_COMBOS).fill(1 / FLOP_COMBOS);
+    const r1 = new Float32Array(FLOP_COMBOS).fill(1 / FLOP_COMBOS);
+    const opts = flopPay115Options(board3, [r0, r1], combos);
+    assert.ok(opts.evalBoth);
+    const deep = /** @type {const} */ ({
+      kind: "showdown",
+      arity: 2,
+      contribs: [0, 0],
+      effRemRatio: 39.5,
+    });
+    const out0 = new Float32Array(FLOP_COMBOS);
+    const out1 = new Float32Array(FLOP_COMBOS);
+    opts.evalBoth(deep, [r0, r1], out0, out1);
+    let maxAbs = 0;
+    for (let i = 0; i < FLOP_COMBOS; i += 1) {
+      maxAbs = Math.max(
+        maxAbs,
+        Math.abs(atF32(out0, i)),
+        Math.abs(atF32(out1, i)),
+      );
+    }
+    assert.ok(
+      maxAbs < 5,
+      `deep 39.5 SPR flop leaf should stay bounded without jam spikes (maxAbs=${maxAbs})`,
+    );
+  });
 });

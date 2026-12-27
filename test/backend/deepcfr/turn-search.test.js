@@ -22,6 +22,7 @@ import {
 } from "../../../src/backend/deepcfr/turn-river-index.js";
 import { evalTwoWayFold } from "../../../src/backend/deepcfr/river-terminals.js";
 import { runSubgameDcfr } from "../../../src/backend/deepcfr/river-search.js";
+import { createBucketTree } from "../../../src/backend/deepcfr/bucket-tree.js";
 import { turnRiverPay115Options } from "../../../src/backend/deepcfr/turn-river-pay115.js";
 
 describe("Node Deep CFR heads-up turn subgame search", () => {
@@ -328,5 +329,67 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     assert.strictEqual(turnLeaf.combos.count, TURN_COMBOS);
     assert.ok(turnLeaf.ranges[0].some((v) => v > 0));
     assert.ok(turnLeaf.ranges[1].some((v) => v > 0));
+  });
+
+  it("caps deep-SPR bucket-tree overbets at 3x pot and zeroes premiums for empty buckets", () => {
+    const deepTree = createBucketTree(39.5, 1).tree;
+    // Open bet caps at 3x pot (c=3, pot=7), raise caps at 3x pot (c=24, stake=24.5) instead of 39.5x open-jam (stake=40).
+    assert.ok(
+      Math.abs(Math.max(...deepTree.stake) - 24.5) < 1e-5,
+      `expected 3x-capped 2-raise max stake 24.5, got ${Math.max(...deepTree.stake)}`,
+    );
+    const shortTree = createBucketTree(2.0, 1).tree;
+    assert.ok(Math.abs(Math.max(...shortTree.stake) - 2.5) < 1e-5);
+
+    /** @type {import("../../../src/backend/deepcfr/turn-search.js").FourCardBoard} */
+    const board4 = [
+      parseCard("2c"),
+      parseCard("2d"),
+      parseCard("2h"),
+      parseCard("7s"),
+    ];
+    const combos = buildTurnCombos(board4, [parseCard("2s"), parseCard("Ks")]);
+    const midIdx = buildTurnCombos(board4, [
+      parseCard("Jh"),
+      parseCard("Jc"),
+    ]).heroIdx;
+    const aaIdx = buildTurnCombos(board4, [
+      parseCard("Ah"),
+      parseCard("Ac"),
+    ]).heroIdx;
+    const airIdx = buildTurnCombos(board4, [
+      parseCard("4c"),
+      parseCard("5d"),
+    ]).heroIdx;
+    const r0 = new Float32Array(TURN_COMBOS);
+    const r1 = new Float32Array(TURN_COMBOS);
+    // r0 only populates the top and bottom buckets; JJ sits in an empty middle bucket (zero reach).
+    r0[combos.heroIdx] = 0.5;
+    r0[airIdx] = 0.5;
+    r1[aaIdx] = 0.5;
+    r1[airIdx] = 0.5;
+    const opts = turnRiverPay115Options(board4, [r0, r1], combos);
+    /** @type {import("../../../src/backend/deepcfr/river-tree.js").ShowdownNode} */
+    const deepLeaf = {
+      kind: "showdown",
+      arity: 2,
+      contribs: [0, 0],
+      effRemRatio: 39.5,
+    };
+    /** @type {import("../../../src/backend/deepcfr/river-tree.js").ShowdownNode} */
+    const allInLeaf = {
+      kind: "showdown",
+      arity: 2,
+      contribs: [0, 0],
+      effRemRatio: 0,
+    };
+    const outDeep = new Float32Array(TURN_COMBOS);
+    const outCheck = new Float32Array(TURN_COMBOS);
+    opts.evalLeaf(deepLeaf, [r0, r1], 0, outDeep);
+    opts.evalLeaf(allInLeaf, [r0, r1], 0, outCheck);
+    assert.ok(
+      Math.abs((outDeep[midIdx] ?? 0) - (outCheck[midIdx] ?? 0)) < 1e-4,
+      `empty-bucket JJ should get exact checkdown value (${outDeep[midIdx]} vs ${outCheck[midIdx]})`,
+    );
   });
 });
