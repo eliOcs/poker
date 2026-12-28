@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { createMatrix } from "../../../src/backend/deepcfr/matrix.js";
 import { injectContinuousBet } from "../../../src/backend/deepcfr/continuous-sizing.js";
 import {
   buildFlopBoardClusters,
@@ -163,8 +164,14 @@ describe("Node live continuous bet-size injection", () => {
     const net = loadComboNet("TCFV");
     const clusterOnly = {
       ...net,
-      headWW: net.headWW.map(() => 0),
-      headWB: net.headWB.map(() => 0),
+      comboHead: {
+        weights: createMatrix(
+          new Float32Array(0),
+          net.comboHead.weights.rows,
+          net.comboHead.weights.cols,
+        ),
+        bias: net.comboHead.bias.map(() => 0),
+      },
     };
     const v1Net = { ...clusterOnly, embDim: 0 };
     for (const [seat, checks] of /** @type {const} */ ([

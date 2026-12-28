@@ -5,7 +5,8 @@ import {
   RANGE_NUM_CARDS,
   RANGE_PREFLOP_CLASSES,
 } from "./river-range-features.js";
-import { linearLayer, loadTurnCfvNet, valueRanges } from "./turn-cfv-net.js";
+import { applyLayer, createMatrix, multiply } from "./matrix.js";
+import { loadTurnCfvNet, valueRanges } from "./turn-cfv-net.js";
 import { at, atF32, atI32, atU8 } from "./at.js";
 
 /** @typedef {import("./turn-cfv-net.js").TurnCfvNet} PreflopCfvNet */
@@ -73,7 +74,7 @@ export function precomputePreflopCtx(spr, net = DEFAULT_PF_NET) {
     1 / (1 + s),
     Math.min(s, 100) / 100,
   );
-  linearLayer(out, net.ctxW, net.ctxB, ctx, net.hiddenDim, PF_CTX_DIM, false);
+  applyLayer(out, net.context, ctx);
   return out;
 }
 
@@ -87,30 +88,11 @@ const [M0_N, M1_N] = [
 const [CW0, CW1] = [new Float32Array(PF_CLASSES), new Float32Array(PF_CLASSES)];
 const RAW_OUT = new Float32Array(PF_RANGE_DIM);
 
-const SHARED_CARD_CLASSES = Array.from({ length: PF_CLASSES }, (_, i) => {
-  const row = PREFLOP_DISJOINT.subarray(i * PF_CLASSES, (i + 1) * PF_CLASSES);
-  const classes = Uint8Array.from(
-    [...row.keys()].filter((j) => atF32(row, j) < 1),
-  );
-  const blocked = Float32Array.from(classes, (j) => 1 - atF32(row, j));
-  return { classes, blocked };
-});
+const DISJOINT = createMatrix(PREFLOP_DISJOINT, PF_CLASSES, PF_CLASSES);
 
 /** @param {Float32Array} out @param {Float32Array} src */
 export function matvecDisjoint(out, src) {
-  // Direct typed-array reads keep this hot loop off V8's signed 32-bit coverage counter.
-  let total = 0;
-  for (let j = 0; j < PF_CLASSES; j += 1) total += atF32(src, j);
-  for (let i = 0; i < PF_CLASSES; i += 1) {
-    const { classes, blocked } = at(SHARED_CARD_CLASSES, i);
-    let sum = total;
-    for (let k = 0; k < classes.length; k += 1) {
-      sum -=
-        /** @type {number} */ (blocked[k]) *
-        /** @type {number} */ (src[/** @type {number} */ (classes[k])]);
-    }
-    out[i] = sum;
-  }
+  out.set(multiply(DISJOINT, src));
 }
 
 /** @param {Float32Array} out @param {Float32Array} src */

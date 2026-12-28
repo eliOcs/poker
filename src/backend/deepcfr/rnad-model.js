@@ -2,12 +2,13 @@ import { at, atF32 } from "./at.js";
 import { ABSENT_CARD } from "./cards.js";
 import { SEAT_FEAT_DIM, encodeSeats, encodeState } from "./features.js";
 import { NUM_ACTIONS, NUM_SEATS, seatAtOffset, seatsOf } from "./state.js";
-import { linearLayer } from "./turn-cfv-net.js";
+import { applyLayer, createMatrix } from "./matrix.js";
 
 /**
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {Extract<import("./state.js").HandPhase, { kind: "active" }>} ActivePhase
- * @typedef {{ weight: Float32Array, bias: Float32Array }} Weights
+ * @typedef {{ weight: Float32Array, bias: Float32Array }} Norm
+ * @typedef {import("./matrix.js").Layer} Layer
  * @typedef {ReturnType<typeof loadRnadModelFromBuffer>} RnadModel
  */
 
@@ -87,14 +88,19 @@ function createTensorReader(raw, entries, dataOffset) {
     check(values.every(Number.isFinite), `a non-finite weight in ${name}`);
     return values;
   };
-  /** @param {string} prefix @param {number} rows @param {number[]} cols */
-  const takeWeights = (prefix, rows, ...cols) => ({
-    weight: take(`${prefix}weight`, rows, ...cols),
+  /** @param {string} prefix @param {number} dim */
+  const takeNorm = (prefix, dim) => ({
+    weight: take(`${prefix}weight`, dim),
+    bias: take(`${prefix}bias`, dim),
+  });
+  /** @param {string} prefix @param {number} rows @param {number} cols */
+  const takeLayer = (prefix, rows, cols) => ({
+    weights: createMatrix(take(`${prefix}weight`, rows, cols), rows, cols),
     bias: take(`${prefix}bias`, rows),
   });
   const isExhausted = () =>
     offset === raw.byteLength && pending.next().done === true;
-  return { take, takeWeights, isExhausted };
+  return { take, takeNorm, takeLayer, isExhausted };
 }
 
 /** @param {Buffer} raw */
@@ -110,7 +116,7 @@ export function loadRnadModelFromBuffer(raw) {
   const { tensors } = header;
   check(Array.isArray(tensors), "no tensor table");
   const reader = createTensorReader(raw, tensors, dataOffset);
-  const { take, takeWeights } = reader;
+  const { take, takeNorm, takeLayer } = reader;
   // Properties are read in file order.
   const model = {
     kind: /** @type {const} */ ("rnad"),
@@ -123,47 +129,45 @@ export function loadRnadModelFromBuffer(raw) {
     rankEmb: take("card_branch.rank_emb.weight", 14, cardDim),
     suitEmb: take("card_branch.suit_emb.weight", 5, cardDim),
     cardEmb: take("card_branch.card_emb.weight", 53, cardDim),
-    cardFc1: takeWeights("card_branch.fc1.", cardOut, cardDim * 4),
-    cardFc2: takeWeights("card_branch.fc2.", cardOut, cardOut),
-    cardNorm: takeWeights("card_branch.norm.", cardOut),
-    stateProj: takeWeights("state_proj.", dModel, stateFeatDim + cardOut),
-    actionProj: takeWeights("action_proj.", dModel, actionTokenDim),
+    cardFc1: takeLayer("card_branch.fc1.", cardOut, cardDim * 4),
+    cardFc2: takeLayer("card_branch.fc2.", cardOut, cardOut),
+    cardNorm: takeNorm("card_branch.norm.", cardOut),
+    stateProj: takeLayer("state_proj.", dModel, stateFeatDim + cardOut),
+    actionProj: takeLayer("action_proj.", dModel, actionTokenDim),
     posEmb: take("pos_emb", 1, FORMAT.maxActionSeq + 1, dModel),
     layers: Array.from({ length: numLayers }, (_, i) => {
       const layer = `encoder.layers.${i}`;
       return {
-        norm1: takeWeights(`${layer}.norm1.`, dModel),
-        inProj: takeWeights(`${layer}.self_attn.in_proj_`, dModel * 3, dModel),
-        outProj: takeWeights(`${layer}.self_attn.out_proj.`, dModel, dModel),
-        norm2: takeWeights(`${layer}.norm2.`, dModel),
-        linear1: takeWeights(`${layer}.linear1.`, dModel * 2, dModel),
-        linear2: takeWeights(`${layer}.linear2.`, dModel, dModel * 2),
+        norm1: takeNorm(`${layer}.norm1.`, dModel),
+        inProj: takeLayer(`${layer}.self_attn.in_proj_`, dModel * 3, dModel),
+        outProj: takeLayer(`${layer}.self_attn.out_proj.`, dModel, dModel),
+        norm2: takeNorm(`${layer}.norm2.`, dModel),
+        linear1: takeLayer(`${layer}.linear1.`, dModel * 2, dModel),
+        linear2: takeLayer(`${layer}.linear2.`, dModel, dModel * 2),
       };
     }),
-    outNorm: takeWeights("out_norm.", dModel),
-    policyHead: takeWeights("policy_head.", NUM_ACTIONS, dModel),
+    outNorm: takeNorm("out_norm.", dModel),
+    policyHead: takeLayer("policy_head.", NUM_ACTIONS, dModel),
   };
-  takeWeights("value_head.", 1, dModel);
+  takeLayer("value_head.", 1, dModel);
   check(reader.isExhausted(), "trailing data");
   return model;
 }
 
-/** @param {Weights} layer @param {Float32Array} input @param {Float32Array} [residual] */
-function applyToRows({ weight, bias }, input, residual) {
-  const rows = bias.length;
-  const cols = weight.length / rows;
+/** @param {Layer} layer @param {Float32Array} input @param {Float32Array} [residual] */
+function applyToRows(layer, input, residual) {
+  const { rows, cols } = layer.weights;
   const count = input.length / cols;
   const out = new Float32Array(count * rows);
   for (let i = 0; i < count; i += 1) {
-    const row = input.subarray(i * cols);
-    const outRow = out.subarray(i * rows);
+    const row = input.subarray(i * cols, (i + 1) * cols);
     const skip = residual?.subarray(i * rows);
-    linearLayer(outRow, weight, bias, row, rows, cols, false, skip);
+    applyLayer(out.subarray(i * rows), layer, row, { skip });
   }
   return out;
 }
 
-/** @param {Weights} layer @param {Float32Array} input */
+/** @param {Norm} layer @param {Float32Array} input */
 function normalizeRows({ weight, bias }, input) {
   const dim = weight.length;
   const out = new Float32Array(input.length);
@@ -266,7 +270,7 @@ function softmax(scores) {
   return exps.map((x) => x / total);
 }
 
-/** @param {Weights} inProj @param {Float32Array} x @param {RnadModel} model */
+/** @param {Layer} inProj @param {Float32Array} x @param {RnadModel} model */
 function attend(inProj, x, { dModel, headDim }) {
   // Each row holds one token's query, key and value, dModel wide each.
   const qkv = applyToRows(inProj, x);

@@ -9,6 +9,12 @@ import {
   straightDrawFeature,
   summarizeBoard,
 } from "./river-range-features.js";
+import {
+  applyLayer,
+  createMatrix,
+  multiply,
+  replaceFirstRows,
+} from "./matrix.js";
 import { atCard, atF32, atI32, atU8 } from "./at.js";
 
 /**
@@ -16,10 +22,27 @@ import { atCard, atF32, atI32, atU8 } from "./at.js";
  * @typedef {import("./river-range-features.js").BoardSummary} BoardSummary
  * @typedef {import("./river-range-features.js").FlopOrTurnBoard} FlopOrTurnBoard
  * @typedef {import("./river-terminals.js").TwoReaches} TwoReaches
+ * @typedef {import("./matrix.js").Matrix} Matrix
+ * @typedef {import("./matrix.js").Layer} Layer
  * @typedef {readonly [CardId, CardId, CardId, CardId]} FourCardBoard
  * @typedef {{ clusters: Uint8Array, combos: StreetComboPairs, net: TurnCfvNet, comboEmb: Float32Array }} ComboLeafInputs
  * @typedef {{ count: 1128 | 1176, c0: readonly CardId[], c1: readonly CardId[] }} StreetComboPairs
- * @typedef {{ hiddenDim: number, ctxW: Float32Array, ctxB: Float32Array, rangeW: Float32Array, fc2W: Float32Array, fc2B: Float32Array, fc3W: Float32Array, fc3B: Float32Array, headW: Float32Array, headB: Float32Array, embDim: number, encHidden: number, headWW: Float32Array, headWB: Float32Array, cEnc1W: Float32Array, cEnc1B: Float32Array, cEnc2W: Float32Array, cEnc2B: Float32Array, h0: Float32Array, hMid: Float32Array, h1: Float32Array, comboW: Float32Array }} TurnCfvNet
+ * @typedef {object} TurnCfvNet
+ * @property {number} hiddenDim
+ * @property {Layer} context
+ * @property {Matrix} rangeW
+ * @property {Layer} fc2
+ * @property {Layer} fc3
+ * @property {Layer} head
+ * @property {number} embDim - Zero for networks without a combo head
+ * @property {Layer} comboHead
+ * @property {Layer} encoder1
+ * @property {Layer} encoder2
+ * @property {{ weights: Matrix, loaded: Float32Array | undefined }} embeddings
+ * @property {Float32Array} h0
+ * @property {Float32Array} hMid
+ * @property {Float32Array} h1
+ * @property {Float32Array} comboW
  */
 
 export const TURN_CLUSTERS = 64;
@@ -112,25 +135,26 @@ export function loadTurnCfvNet(
     off += n * 4;
     return arr;
   };
+  /** @param {number} rows @param {number} cols @returns {Layer} */
+  const takeLayer = (rows, cols) => ({
+    weights: createMatrix(take(rows * cols), rows, cols),
+    bias: take(rows),
+  });
   return {
     hiddenDim: h,
-    ctxW: take(h * ctxDim),
-    ctxB: take(h),
-    rangeW: take(h * rangeDim),
-    fc2W: take(h * h),
-    fc2B: take(h),
-    fc3W: take(h * h),
-    fc3B: take(h),
-    headW: take(rangeDim * h),
-    headB: take(rangeDim),
+    context: takeLayer(h, ctxDim),
+    rangeW: createMatrix(take(h * rangeDim), h, rangeDim),
+    fc2: takeLayer(h, h),
+    fc3: takeLayer(h, h),
+    head: takeLayer(rangeDim, h),
     embDim,
-    encHidden,
-    headWW: take(comboOut * h),
-    headWB: take(comboOut),
-    cEnc1W: take(encHidden * ENC_IN_DIM),
-    cEnc1B: take(encHidden),
-    cEnc2W: take(embDim * encHidden),
-    cEnc2B: take(embDim),
+    comboHead: takeLayer(comboOut, h),
+    encoder1: takeLayer(encHidden, ENC_IN_DIM),
+    encoder2: takeLayer(embDim, encHidden),
+    embeddings: {
+      weights: createMatrix(new Float32Array(0), FLOP_COMBOS, embDim),
+      loaded: undefined,
+    },
     h0: new Float32Array(h),
     hMid: new Float32Array(h),
     h1: new Float32Array(h),
@@ -144,33 +168,6 @@ export const DEFAULT_TURN_NET = loadTurnCfvNet(
   TURN_CTX_DIM,
   RANGE_IN_DIM,
 );
-
-/** @param {Float32Array} out @param {Float32Array} w @param {Float32Array} bias @param {Float32Array} inp @param {number} rows @param {number} cols @param {boolean} relu @param {Float32Array | undefined} [skip] */
-export function linearLayer(out, w, bias, inp, rows, cols, relu, skip) {
-  // Unrolled 4x with direct typed-array reads: keeps hot matvecs fast and avoids
-  // overflowing V8's signed 32-bit coverage counter at larger hidden dimensions.
-  const end4 = cols - (cols & 3);
-  for (let i = 0; i < rows; i += 1) {
-    let sum =
-      /** @type {number} */ (bias[i]) +
-      (skip ? /** @type {number} */ (skip[i]) : 0);
-    const row = i * cols;
-    let j = 0;
-    for (; j < end4; j += 4) {
-      const r = row + j;
-      sum +=
-        /** @type {number} */ (w[r]) * /** @type {number} */ (inp[j]) +
-        /** @type {number} */ (w[r + 1]) * /** @type {number} */ (inp[j + 1]) +
-        /** @type {number} */ (w[r + 2]) * /** @type {number} */ (inp[j + 2]) +
-        /** @type {number} */ (w[r + 3]) * /** @type {number} */ (inp[j + 3]);
-    }
-    for (; j < cols; j += 1) {
-      sum +=
-        /** @type {number} */ (w[row + j]) * /** @type {number} */ (inp[j]);
-    }
-    out[i] = relu && sum < 0 ? 0 : sum;
-  }
-}
 
 /** @param {FourCardBoard} board4 @param {BoardSummary} bs */
 function extractTurnBoardFeatures(board4, bs) {
@@ -233,19 +230,19 @@ function comboFeatures(a, b, hs, score, flushDraw, straightDraw, bs) {
 
 /** @param {Float32Array} comboFeats @param {Float32Array} boardFeats @param {TurnCfvNet} net */
 function precomputeBoardComboEmb(comboFeats, boardFeats, net) {
-  const { embDim, encHidden } = net;
+  const { embDim, encoder1, encoder2 } = net;
   const count = comboFeats.length / COMBO_FEAT_DIM;
   const emb = new Float32Array(count * embDim);
   if (embDim === 0) return emb;
   const inp = new Float32Array(ENC_IN_DIM);
-  const hid = new Float32Array(encHidden);
+  const hid = new Float32Array(encoder1.weights.rows);
   inp.set(boardFeats, COMBO_FEAT_DIM);
   for (let i = 0; i < count; i += 1) {
     const f = i * COMBO_FEAT_DIM;
     inp.set(comboFeats.subarray(f, f + COMBO_FEAT_DIM));
-    linearLayer(hid, net.cEnc1W, net.cEnc1B, inp, encHidden, ENC_IN_DIM, true);
+    applyLayer(hid, encoder1, inp, { relu: true });
     const out = emb.subarray(i * embDim, (i + 1) * embDim);
-    linearLayer(out, net.cEnc2W, net.cEnc2B, hid, embDim, encHidden, false);
+    applyLayer(out, encoder2, hid);
   }
   return emb;
 }
@@ -301,15 +298,7 @@ export function precomputeLeafCtx(boardFeats, leafSpr, net = DEFAULT_TURN_NET) {
   CTX_VEC[10] = 1 / (1 + leafSpr);
   CTX_VEC[11] = Math.min(leafSpr, 20) / 20;
   const out = new Float32Array(net.hiddenDim);
-  linearLayer(
-    out,
-    net.ctxW,
-    net.ctxB,
-    CTX_VEC,
-    net.hiddenDim,
-    TURN_CTX_DIM,
-    false,
-  );
+  applyLayer(out, net.context, CTX_VEC);
   return out;
 }
 
@@ -370,7 +359,7 @@ function computeBlockerWeights(r0, r1, tot0, tot1, clusters, combos) {
  * @param {Float32Array} raw @param {0 | 1} player @param {Float32Array} rOpp @param {number} totOpp @param {ComboLeafInputs} inputs
  */
 function fillComboRaw(raw, player, rOpp, totOpp, inputs) {
-  const { clusters, combos, net, comboEmb } = inputs;
+  const { clusters, combos, net } = inputs;
   const { embDim, comboW } = net;
   const wOff = player * (embDim + BLOCKER_DIM);
   const blkOff = wOff + embDim;
@@ -395,7 +384,10 @@ function fillComboRaw(raw, player, rOpp, totOpp, inputs) {
       atF32(rOpp, i) * atF32(TIER_W, cl >> 4);
   }
   const w = comboW.subarray(wOff, blkOff);
-  linearLayer(raw, comboEmb, raw, w, combos.count, embDim, false);
+  const values = multiply(net.embeddings.weights, w);
+  for (let i = 0; i < combos.count; i += 1) {
+    raw[i] = atF32(raw, i) + atF32(values, i);
+  }
 }
 
 /** @param {TwoReaches} reaches @param {[number, number]} tots @param {number} joint @param {StreetComboPairs} combos */
@@ -423,7 +415,7 @@ function evalComboLeaf(
   ctxProj,
   inputs,
 ) {
-  const { clusters, combos, net } = inputs;
+  const { clusters, combos, net, comboEmb } = inputs;
   /** @type {[Float32Array, Float32Array]} */
   const reaches = [huReaches[0], huReaches[1]];
   if (tots[player] === 0) {
@@ -433,8 +425,11 @@ function evalComboLeaf(
     tots[player] = accumulateSide(ANY_COMBO, cardSum, mass, clusters, combos);
   }
   valueRanges(RAW_OUT, net, M_BOTH, ctxProj);
-  const { headWW, headWB, h1, hiddenDim, comboW } = net;
-  linearLayer(comboW, headWW, headWB, h1, comboW.length, hiddenDim, false);
+  applyLayer(net.comboW, net.comboHead, net.h1);
+  if (net.embeddings.loaded !== comboEmb) {
+    replaceFirstRows(net.embeddings.weights, comboEmb);
+    net.embeddings.loaded = comboEmb;
+  }
   fillComboRaw(COMBO_RAW0, 0, reaches[1], tots[1], inputs);
   fillComboRaw(COMBO_RAW1, 1, reaches[0], tots[0], inputs);
   const delta = comboZeroSumShift(reaches, tots, joint, combos);
@@ -454,12 +449,12 @@ function evalComboLeaf(
  * @param {Float32Array} ctxProj
  */
 export function valueRanges(out, net, ranges, ctxProj) {
-  const h = net.hiddenDim;
-  const rangeDim = ranges.length;
-  linearLayer(net.h0, net.rangeW, ctxProj, ranges, h, rangeDim, true);
-  linearLayer(net.hMid, net.fc2W, net.fc2B, net.h0, h, h, true);
-  linearLayer(net.h1, net.fc3W, net.fc3B, net.hMid, h, h, true, net.h0);
-  linearLayer(out, net.headW, net.headB, net.h1, rangeDim, h, false);
+  const { h0, hMid, h1 } = net;
+  const rangeLayer = { weights: net.rangeW, bias: ctxProj };
+  applyLayer(h0, rangeLayer, ranges, { relu: true });
+  applyLayer(hMid, net.fc2, h0, { relu: true });
+  applyLayer(h1, net.fc3, hMid, { relu: true, skip: h0 });
+  applyLayer(out, net.head, h1);
 }
 
 /** @param {Float32Array} outEv @param {TwoReaches} huReaches @param {0 | 1} player @param {number} cMin @param {Float32Array} ctxProj @param {Uint8Array} clusters @param {StreetComboPairs} combos @param {TurnCfvNet} [net] @param {Float32Array} [comboEmb] */

@@ -30,6 +30,7 @@ import {
   estimateTurnEntryRanges,
 } from "../../../src/backend/deepcfr/river-ranges.js";
 import { buildTurnCombos } from "../../../src/backend/deepcfr/turn-search.js";
+import { createMatrix } from "../../../src/backend/deepcfr/matrix.js";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import {
   PF_CLASS,
@@ -67,15 +68,13 @@ function assertProbDist(probs) {
   return arr;
 }
 
-/**
- * Zero head weights leave only the head bias, so a few hidden units suffice.
- * @param {Float32Array} headB
- */
-const biasOnlyNet = (headB) => ({
+const { hiddenDim } = DEFAULT_PF_NET;
+const ZERO_WEIGHTS = createMatrix(new Float32Array(0), 338, hiddenDim);
+
+/** @param {Float32Array} bias */
+const biasOnlyNet = (bias) => ({
   ...DEFAULT_PF_NET,
-  hiddenDim: 4,
-  headW: new Float32Array(338 * 4),
-  headB,
+  head: { weights: ZERO_WEIGHTS, bias },
 });
 const sbLosesNet = biasOnlyNet(
   new Float32Array(338).fill(100, 0, 169).fill(-100, 169),
@@ -136,14 +135,14 @@ describe("Node Deep CFR heads-up preflop search", () => {
   });
 
   it("answers on-tree decisions and flop entries at a stack depth from one solve", () => {
-    const net = biasOnlyNet(DEFAULT_PF_NET.headB);
+    const net = biasOnlyNet(DEFAULT_PF_NET.head.bias);
     const separatelySolvedNet = { ...net };
     let leafEvals = 0;
     const countingNet = {
       ...net,
-      get headW() {
+      get head() {
         leafEvals += 1;
-        return net.headW;
+        return net.head;
       },
     };
     const [open, call] = [{ type: "raise", to: 250 }, { type: "call" }];
