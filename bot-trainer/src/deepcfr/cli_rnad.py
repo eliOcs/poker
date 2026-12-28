@@ -77,6 +77,7 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         min_stack_bb=args.min_stack_bb,
         max_stack_bb=args.max_stack_bb,
         tournament_share=args.tournament_share,
+        odd_seat_share=args.odd_seat_share,
         seed=args.seed,
         device=args.device,
         out_dir=args.out_dir,
@@ -253,6 +254,12 @@ def register_rnad_subcommands(
     t.add_argument("--resume", help="checkpoint to continue from for --rounds more rounds")
     t.add_argument(
         "--save-every", type=non_negative_int, default=0, help="rounds between saves to --out-dir"
+    )
+    t.add_argument(
+        "--odd-seat-share",
+        type=float,
+        default=0.0,
+        help="share in [0, 1] of hands where one seat plays a distorted style to learn against",
     )
     t.add_argument("--no-native", action="store_true", help="Collect rollouts in Python")
     t.set_defaults(func=_cmd_rnad_train)

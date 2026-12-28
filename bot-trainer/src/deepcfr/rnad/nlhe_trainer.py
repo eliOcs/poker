@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import math
 import pickle
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from dataclasses import dataclass, fields, replace
 from functools import partial
 from pathlib import Path
@@ -30,10 +30,10 @@ from deepcfr.train_state import atomic_torch_save
 
 from .engine import masked_log_softmax, neurd_policy_loss, vtrace_regularized_returns_batch
 from .input_layout import widen_saved_inputs
+from .odd_seats import OddSeats, sample_odd_seats
 from .transformer import (
     ActionSequenceTransformer,
     EncodedSequence,
-    collate_sequences,
     encode_action_sequences_batch,
 )
 
@@ -67,6 +67,7 @@ class NLHERNaDConfig:
     min_stack_bb: float = 20.0
     max_stack_bb: float = 200.0
     tournament_share: float = 0.0
+    odd_seat_share: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -121,30 +122,40 @@ def forward_float32(
     return logits.float(), values.float()
 
 
+def _explore(log_p: torch.Tensor, legal_mask: torch.Tensor, share: float) -> torch.Tensor:
+    """Mix a policy with uniform play over the legal actions; return its log-probs."""
+    if share == 0.0:
+        return log_p
+    uniform = legal_mask / legal_mask.sum(dim=-1, keepdim=True).clamp(min=1)
+    probs = (1.0 - share) * log_p.exp() + share * uniform
+    return torch.where(legal_mask, probs.clamp(min=1e-12).log(), log_p)
+
+
+@torch.no_grad()
 def _sample_policy(
     net: ActionSequenceTransformer,
     reg_net: ActionSequenceTransformer,
     rng: np.random.Generator,
     dev: torch.device,
-    *infosets_and_legal_mask: np.ndarray | torch.Tensor,
-    exploration_eps: float = 0.0,
+    exploration_eps: float,
+    odd_seats: OddSeats | None,
+    *views: np.ndarray,
 ) -> tuple[list[AbstractActionId], np.ndarray, np.ndarray, np.ndarray]:
     """Act; return the actions' log-probs under the behavior, target, and anchor policies."""
-    *batch, mask_t = (torch.as_tensor(col, device=dev) for col in infosets_and_legal_mask)
-    with torch.no_grad():
-        log_p = masked_log_softmax(forward_float32(net, batch, dev)[0], mask_t)
-        reg_lp = masked_log_softmax(forward_float32(reg_net, batch, dev)[0], mask_t)
-        probs = torch.where(mask_t, torch.exp(log_p), torch.zeros_like(log_p))
-        behav_lp = log_p
-        if exploration_eps > 0.0:
-            legal_f = mask_t.to(probs.dtype)
-            uniform = legal_f / legal_f.sum(dim=-1, keepdim=True).clamp(min=1.0)
-            probs = (1.0 - exploration_eps) * probs + exploration_eps * uniform
-            behav_lp = torch.where(mask_t, torch.log(probs.clamp(min=1e-12)), -1e9)
-        prob_np, *log_probs = (t.cpu().numpy() for t in (probs, behav_lp, log_p, reg_lp))
-    actions = sample_abstract_actions(prob_np, rng)
+    *columns, deciders = views
+    *infosets, mask = (torch.as_tensor(column, device=dev) for column in columns)
+    log_p = masked_log_softmax(forward_float32(net, infosets, dev)[0], mask)
+    reg_lp = masked_log_softmax(forward_float32(reg_net, infosets, dev)[0], mask)
+    behav_lp = _explore(log_p, mask, exploration_eps)
+    if odd_seats is not None:
+        is_odd = torch.as_tensor(odd_seats.decide(deciders), device=dev).unsqueeze(1)
+        odd_lp = odd_seats.distort(log_p, mask, infosets[0], deciders)
+        behav_lp = torch.where(is_odd, odd_lp, behav_lp)
+        # Opponents are paid the KL of a policy in training, and an odd seat has none.
+        reg_lp = torch.where(is_odd, log_p, reg_lp)
+    actions = sample_abstract_actions((behav_lp.exp() * mask).cpu().numpy(), rng)
     taken = np.arange(len(actions)), actions
-    behav_np, target_np, reg_np = (lp[taken] for lp in log_probs)
+    behav_np, target_np, reg_np = (lp.cpu().numpy()[taken] for lp in (behav_lp, log_p, reg_lp))
     return actions, behav_np, target_np, reg_np
 
 
@@ -157,32 +168,29 @@ def rewards_bb(state: NLHEState) -> np.ndarray:
     return chips / state.big_blind
 
 
-def collect_trajectories(
-    net: ActionSequenceTransformer,
-    reg_net: ActionSequenceTransformer,
+def _collect_trajectories(
+    act: Callable[..., tuple[list[AbstractActionId], np.ndarray, np.ndarray, np.ndarray]],
+    tables: TableBatch,
     rng: np.random.Generator,
-    cfg: NLHERNaDConfig,
-    dev: torch.device,
+    eta: float,
 ) -> dict[int, list[_StepRecord]]:
     """Play hands in Python; key each seat's decisions as in `NativeRNaDBatch.deciders`."""
-    states = list(deal_tables(rng, sample_training_tables(rng, cfg)))
+    states = list(deal_tables(rng, tables))
     trajs: dict[int, list[_StepRecord]] = {}
     hb_cache: HandBoardCache = {}
     while live := [i for i, st in enumerate(states) if not st.is_terminal]:
         legals = [states[i].legal_actions() for i in live]
         masks = [lg.mask() for lg in legals]
         seqs = encode_action_sequences_batch([states[i] for i in live], legals, hb_cache=hb_cache)
-        batch = collate_sequences(seqs, dev)
-        mask_t = torch.as_tensor(masks, dtype=torch.bool, device=dev)
-        actions, behav_lps, target_lps, reg_lps = _sample_policy(
-            net, reg_net, rng, dev, *batch, mask_t, exploration_eps=cfg.exploration_eps
-        )
+        batch = [np.stack([getattr(seq, c) for seq in seqs]) for c in EncodedSequence.__slots__]
+        deciders = np.array([FULL_RING_SEATS * i + states[i].acting_seat for i in live])
+        actions, behav_lps, target_lps, reg_lps = act(*batch, np.array(masks), deciders)
         for row, (hand_i, act_idx) in enumerate(zip(live, actions, strict=True)):
             st = states[hand_i]
             actor = st.acting_seat
             target_lp, reg_lp = float(target_lps[row]), float(reg_lps[row])
             num_opponents = sum(stack > 0 for stack in st.initial_stacks) - 1
-            kl_s = cfg.eta * (target_lp - reg_lp) / num_opponents
+            kl_s = eta * (target_lp - reg_lp) / num_opponents
             for s in range(st.num_seats):
                 if s != actor and (steps := trajs.get(FULL_RING_SEATS * hand_i + s)):
                     steps[-1].reward += kl_s
@@ -219,11 +227,17 @@ def collect_batch(
     cfg: NLHERNaDConfig,
     dev: torch.device,
 ) -> NativeRNaDBatch:
-    if not cfg.use_native:
-        return _pack_trajectories(collect_trajectories(net, reg_net, rng, cfg, dev))
-    sample = partial(_sample_policy, net, reg_net, rng, dev, exploration_eps=cfg.exploration_eps)
-    tables = sample_training_tables(rng, cfg)
-    return run_native_rnad_rollout(lambda *seen: sample(*seen[:-1]), tables, eta=cfg.eta)
+    tables, odd_seats = sample_training_tables(rng, cfg), None
+    if cfg.odd_seat_share > 0.0:
+        odd_seats = sample_odd_seats(rng, tables.stacks, cfg.odd_seat_share)
+    act = partial(_sample_policy, net, reg_net, rng, dev, cfg.exploration_eps, odd_seats)
+    if cfg.use_native:
+        batch = run_native_rnad_rollout(act, tables, eta=cfg.eta)
+    else:
+        batch = _pack_trajectories(_collect_trajectories(act, tables, rng, cfg.eta))
+    if odd_seats is None:
+        return batch
+    return take_trajectories(batch, np.flatnonzero(~odd_seats.decide(batch.deciders)))
 
 
 def _sorted_by_history_length(batch: NativeRNaDBatch) -> NativeRNaDBatch:
@@ -338,8 +352,9 @@ def validate_config(cfg: NLHERNaDConfig) -> None:
         raise ValueError(
             f"RNaD needs 2 <= min_stack_bb <= max_stack_bb, got {cfg.min_stack_bb}..{cfg.max_stack_bb}"
         )
-    if not 0.0 <= cfg.tournament_share <= 1.0:
-        raise ValueError(f"RNaD tournament_share must be in [0, 1], got {cfg.tournament_share}")
+    for name in ("tournament_share", "odd_seat_share"):
+        if not 0.0 <= getattr(cfg, name) <= 1.0:
+            raise ValueError(f"RNaD {name} must be in [0, 1], got {getattr(cfg, name)}")
     if cfg.min_lr is not None and (
         type(cfg.min_lr) not in (int, float) or not 0.0 < cfg.min_lr <= cfg.lr < math.inf
     ):

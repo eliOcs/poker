@@ -204,7 +204,7 @@ layers = [
     "match",
     "distill",
     "nlhe_trainer",
-    "input_layout",
+    "input_layout | odd_seats",
     "transformer",
     "engine",
 ]

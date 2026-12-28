@@ -51,7 +51,6 @@ from deepcfr.rnad import (
 )
 from deepcfr.rnad.nlhe_trainer import (
     collect_batch,
-    collect_trajectories,
     read_rnad_checkpoint,
 )
 from deepcfr.rnad.transformer import (
@@ -177,25 +176,22 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
 
     hu = NLHERNaDConfig(hands_per_round=16, min_players=2, max_players=2, d_model=32, eta=1.0)
     rng, dev = np.random.default_rng(1), torch.device("cpu")
-    trajs = collect_trajectories(res.net, ActionSequenceTransformer(d_model=32), rng, hu, dev)
-    trajs = list(trajs.values())
-    assert any(
-        len(t) >= 2 and t[0].seq.action_pad_mask.all() and abs(t[0].reward) > 1e-6 for t in trajs
-    )
-    steps = [r for t in trajs for r in t]
+    hu = replace(hu, use_native=not cli_flags)
+    batch = collect_batch(res.net, ActionSequenceTransformer(d_model=32), rng, hu, dev)
+    opens, lengths = batch.action_pad_mask.all(axis=1), batch.traj_lengths
+    first = lengths.cumsum() - lengths
+    assert ((lengths >= 2) & opens[first] & (abs(batch.rewards[first]) > 1e-6)).any()
     seat_cols = slice(SEAT_OFFSET - HAND_BOARD_OFFSET, LEGAL_ACTION_OFFSET - HAND_BOARD_OFFSET)
-    seats = np.stack([r.seq.state_feats[seat_cols] for r in steps]).reshape(-1, NUM_SEATS, 4)
+    seats = batch.state_feats[:, seat_cols].reshape(-1, NUM_SEATS, 4)
     live_by_offset = seats[:, :, 2]
     assert (live_by_offset.sum(axis=1) == 2).all() and live_by_offset.any(axis=0).all()
-    unacted = 0.5 * sum(
-        len(t) == 1 and t[0].seq.action_pad_mask.all() and t[0].action_idx == 0 for t in trajs
-    )
-    opp_kl = sum(r.behav_log_p - r.reg_log_p for r in steps if not r.seq.action_pad_mask.all())
-    assert sum(r.reward for r in steps) + unacted == pytest.approx(opp_kl, abs=1e-5)
+    unacted = 0.5 * ((lengths == 1) & opens[first] & (batch.actions[first] == ACT_FOLD)).sum()
+    opp_kl = (batch.behav_log_p - batch.reg_log_p)[~opens].sum(dtype=np.float64)
+    assert batch.rewards.sum(dtype=np.float64) + unacted == pytest.approx(opp_kl, abs=1e-5)
 
     raw = "rnad-train --rounds 2 --hands-per-round 10 --d-model 32 --anchor-every 2 --device cpu"
     raw += " --nhead 8 --num-layers 3 --micro-batch-size 5 --anchor-ema 0.25 --min-lr 1e-5"
-    raw += " --exploration-eps 0.25 --update-epochs 2 --min-stack-bb 5 --max-stack-bb 50"
+    raw += " --odd-seat-share 0.5 --exploration-eps 0.25 --update-epochs 2 --min-stack-bb 5 --max-stack-bb 50"
     cli_main([str(x) for x in raw.split()] + ["--out-dir", str(tmp_path), *cli_flags])
     assert "[RNaD NLHE] round=  2" in capsys.readouterr().out
     ckpt = torch.load(tmp_path / "rnad_nlhe.pt", map_location="cpu", weights_only=False)
