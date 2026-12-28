@@ -5,7 +5,7 @@ import {
   summarizeTableSeats,
 } from "./features.js";
 import { lookupPreflopEquities } from "./preflop-equity.js";
-import { seatAtOffset, seatStack } from "./state.js";
+import { NUM_SEATS, seatAtOffset, seatStack, sixMaxPosition } from "./state.js";
 import { at } from "./at.js";
 
 /**
@@ -359,6 +359,17 @@ function writeBoardContext(ctx, visBoard) {
 }
 
 /**
+ * The range net was trained at six-seat tables, on seats counted from the button.
+ * @param {PreRiverState} sim
+ * @param {SeatIndex} actor
+ */
+function trainedPosition(sim, actor) {
+  return sim.numSeats === NUM_SEATS
+    ? seatAtOffset(sim, actor - sim.button)
+    : sixMaxPosition(sim, actor);
+}
+
+/**
  * @param {Float32Array} ctx
  * @param {PreRiverState} sim
  * @param {SeatIndex} actor
@@ -369,7 +380,7 @@ export function writeActionContext(ctx, sim, actor, pfRaises, legal) {
   ctx.fill(0);
   const bb = sim.bigBlind;
   ctx[sim.street] = 1;
-  ctx[3 + seatAtOffset(sim, actor - sim.button)] = 1;
+  ctx[3 + trainedPosition(sim, actor)] = 1;
   const toCall = Math.max(0, sim.currentBet - sim.streetBets[actor]);
   const potBb = sim.pot / bb;
   const { liveCount, maxOppStack } = summarizeTableSeats(sim, actor);

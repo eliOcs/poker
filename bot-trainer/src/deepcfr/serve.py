@@ -19,6 +19,7 @@ from deepcfr.games.nlhe6max_state import (
     BIG_BLIND,
     CALL_ACTION,
     FOLD_ACTION,
+    FULL_RING_SEATS,
     NUM_SEATS,
     SMALL_BLIND,
     VISIBLE_BOARD_CARDS,
@@ -46,16 +47,16 @@ class RaiseActionDict(TypedDict):
 ProtocolActionDict = FoldActionDict | CallActionDict | RaiseActionDict
 
 
-SeatIndex = Literal[0, 1, 2, 3, 4, 5]
-_SEAT_INDICES: tuple[SeatIndex, ...] = (0, 1, 2, 3, 4, 5)
+SeatIndex = Literal[0, 1, 2, 3, 4, 5, 6, 7, 8]
+_SEAT_INDICES: tuple[SeatIndex, ...] = (0, 1, 2, 3, 4, 5, 6, 7, 8)
 SEAT_INDEX_BY_INT: dict[int, SeatIndex] = {s: s for s in _SEAT_INDICES}
-SixStacks = tuple[int, int, int, int, int, int]
+_TABLE_SIZES = (NUM_SEATS, FULL_RING_SEATS)
 
 
 class EngineRequestDict(TypedDict):
     id: int
     button: SeatIndex
-    stacks: SixStacks
+    stacks: tuple[int, ...]
     seat: SeatIndex
     hole: tuple[str, str]
     board: list[str]
@@ -113,10 +114,10 @@ def decode_protocol_action(raw: Mapping[str, object]) -> ConcreteAction:
     raise ValueError(f"unknown action type: {atype!r}")
 
 
-def _require_seat_index(value: object, name: str) -> SeatIndex:
+def _require_seat_index(value: object, name: str, num_seats: int) -> SeatIndex:
     idx = _require_strict_int(value, name)
     seat = SEAT_INDEX_BY_INT.get(idx)
-    if seat is None:
+    if seat is None or seat >= num_seats:
         raise ValueError(f"{name} out of range: {idx}")
     return seat
 
@@ -124,23 +125,28 @@ def _require_seat_index(value: object, name: str) -> SeatIndex:
 def _validate_request(
     req: object,
 ) -> tuple[
-    int, SeatIndex, SixStacks, SeatIndex, tuple[CardId, CardId], list[CardId], list[ConcreteAction]
+    int,
+    SeatIndex,
+    tuple[int, ...],
+    SeatIndex,
+    tuple[CardId, CardId],
+    list[CardId],
+    list[ConcreteAction],
 ]:
     if not isinstance(req, Mapping):
         raise ValueError("request must be a JSON object")
     req_id = _require_strict_int(req.get("id"), "id")
 
     raw_stacks = req.get("stacks")
-    if not isinstance(raw_stacks, list) or len(raw_stacks) != NUM_SEATS:
-        raise ValueError(f"expected {NUM_SEATS} stacks")
+    if not isinstance(raw_stacks, list) or len(raw_stacks) not in _TABLE_SIZES:
+        raise ValueError(f"expected {NUM_SEATS} or {FULL_RING_SEATS} stacks")
     parsed_stacks = [_require_strict_int(x, "stack") for x in raw_stacks]
     if any(x < 0 for x in parsed_stacks):
         raise ValueError("stacks must be non-negative")
-    s0, s1, s2, s3, s4, s5 = parsed_stacks
-    stacks: SixStacks = (s0, s1, s2, s3, s4, s5)
+    stacks = tuple(parsed_stacks)
 
-    button = _require_seat_index(req.get("button"), "button")
-    hero_seat = _require_seat_index(req.get("seat"), "seat")
+    button = _require_seat_index(req.get("button"), "button", len(stacks))
+    hero_seat = _require_seat_index(req.get("seat"), "seat", len(stacks))
 
     raw_hole = req.get("hole")
     if (

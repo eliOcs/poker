@@ -47,7 +47,7 @@ const REFUSED = [
     (r) => (r.id = "1"),
     /id must be a safe integer/,
   ],
-  ["five stacks", (r) => r.stacks.pop(), /expected 6 stacks/],
+  ["five stacks", (r) => r.stacks.pop(), /expected 6 or 9 stacks/],
   ["a negative stack", (r) => (r.stacks[0] = -1), /non-negative/],
   [
     "a fractional stack",

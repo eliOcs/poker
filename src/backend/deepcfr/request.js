@@ -1,12 +1,13 @@
 import { addSafeCents } from "../poker/hand-history/contributions.js";
 import { ALL_CARD_IDS, parseCard } from "./cards.js";
 import {
+  FULL_RING_SEATS,
   NUM_SEATS,
-  SEAT_INDICES,
   VISIBLE_BOARD_CARDS,
   applyConcreteActionInPlace,
   dealInitialState,
   perSeat,
+  seatsOf,
 } from "./state.js";
 import { at } from "./at.js";
 
@@ -23,6 +24,7 @@ import { at } from "./at.js";
 
 /** @type {ReadonlySet<number>} */
 const VALID_BOARD_LENGTHS = new Set(VISIBLE_BOARD_CARDS);
+const TABLE_SIZES = new Set([NUM_SEATS, FULL_RING_SEATS]);
 
 /**
  * @param {unknown} value
@@ -38,11 +40,12 @@ function requireSafeInt(value, name) {
 /**
  * @param {unknown} value
  * @param {string} name
+ * @param {number} numSeats
  * @returns {SeatIndex}
  */
-function requireSeatIndex(value, name) {
+function requireSeatIndex(value, name, numSeats) {
   const idx = requireSafeInt(value, name);
-  const seat = SEAT_INDICES[idx];
+  const seat = seatsOf({ numSeats })[idx];
   if (seat === undefined) throw new Error(`${name} out of range: ${idx}`);
   return seat;
 }
@@ -52,8 +55,8 @@ function requireSeatIndex(value, name) {
  * @returns {Stacks}
  */
 function parseStacks(raw) {
-  if (!Array.isArray(raw) || raw.length !== NUM_SEATS) {
-    throw new Error(`expected ${NUM_SEATS} stacks`);
+  if (!Array.isArray(raw) || !TABLE_SIZES.has(raw.length)) {
+    throw new Error(`expected ${NUM_SEATS} or ${FULL_RING_SEATS} stacks`);
   }
   const parsed = perSeat({ numSeats: raw.length }, (seat) => {
     const chips = requireSafeInt(raw[seat], "stack");
@@ -121,8 +124,8 @@ function parseRequest(raw) {
   const req = /** @type {Record<string, unknown>} */ (raw);
   const id = requireSafeInt(req.id, "id");
   const stacks = parseStacks(req.stacks);
-  const button = requireSeatIndex(req.button, "button");
-  const seat = requireSeatIndex(req.seat, "seat");
+  const button = requireSeatIndex(req.button, "button", stacks.length);
+  const seat = requireSeatIndex(req.seat, "seat", stacks.length);
   const hole = parseHoleCards(req.hole);
   const board = parseBoardCards(req.board);
 

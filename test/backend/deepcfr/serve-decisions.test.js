@@ -82,6 +82,11 @@ describe("bot engine decision server", () => {
       [],
       { error: "request must be a JSON object" },
     ],
+    [
+      "nine seats when the blueprint only learned six",
+      { ...OPENING_REQUEST, stacks: Array.from({ length: 9 }, () => 10000) },
+      { id: 4, error: "the blueprint plays at most 6 seats" },
+    ],
   ])) {
     it(`reports an error for ${what}`, async () => {
       const { input, nextAnswer } = serve([

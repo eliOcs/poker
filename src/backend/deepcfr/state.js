@@ -10,7 +10,7 @@ import { at } from "./at.js";
  * @typedef {import("../poker/types.js").Cents} Cents
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./cards.js").Street} Street
- * @typedef {0 | 1 | 2 | 3 | 4 | 5} SeatIndex
+ * @typedef {0 | 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8} SeatIndex
  * @typedef {0 | 1 | 2 | 3 | 4 | 5} SixMaxPosition
  * @typedef {2 | 3 | 4 | 5 | 6 | 7} RaiseActionId
  * @typedef {[CardId, CardId]} HoleCards
@@ -52,6 +52,7 @@ import { at } from "./at.js";
  */
 
 export const NUM_SEATS = 6;
+export const FULL_RING_SEATS = 9;
 export const NUM_ACTIONS = 8;
 /** @type {Cents} */
 const SMALL_BLIND = 50;
@@ -71,8 +72,8 @@ const ACT_ALL_IN = 7;
 
 /** @type {readonly [0, 3, 4, 5]} */
 export const VISIBLE_BOARD_CARDS = [0, 3, 4, 5];
-/** @type {readonly [0, 1, 2, 3, 4, 5]} */
-export const SEAT_INDICES = [0, 1, 2, 3, 4, 5];
+/** @type {readonly SeatIndex[]} */
+export const SEAT_INDICES = [0, 1, 2, 3, 4, 5, 6, 7, 8];
 /** @type {readonly SixMaxPosition[]} */
 const SIX_MAX_POSITIONS = [0, 1, 2, 3, 4, 5];
 /** @type {readonly RaiseActionId[]} */

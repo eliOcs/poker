@@ -44,6 +44,7 @@ export function isLastAggressor(aggressors, seat) {
 
 const HIST_SLOTS = 16;
 const HIST_FEAT_DIM = 7;
+export const SEAT_FEAT_DIM = 4;
 const HAND_BOARD_OFFSET = 7;
 const STREET_OFFSET = 32;
 const POSITION_OFFSET = 36;
@@ -393,16 +394,27 @@ function writeScalarFeatures(out, state, hero) {
  * @param {SeatIndex} hero
  */
 function writeSeatFeatures(out, state, hero) {
+  const seats = encodeSeats(state, hero);
+  out.set(seats.slice(0, NUM_SEATS * SEAT_FEAT_DIM), SEAT_OFFSET);
+}
+
+/**
+ * Describes every seat, starting with the hero's.
+ * @param {NLHEState} state
+ * @param {SeatIndex} hero
+ */
+export function encodeSeats(state, hero) {
   const bb = state.bigBlind;
-  for (const k of seatsOf(state)) {
-    const s = seatAtOffset(state, hero + k);
+  return seatsOf(state).flatMap((offset) => {
+    const s = seatAtOffset(state, hero + offset);
     const seat = state.seats[s];
-    const off = SEAT_OFFSET + k * 4;
-    out[off + 0] = logBb(seatStack(seat) / bb);
-    out[off + 1] = logBb(state.streetBets[s] / bb);
-    out[off + 2] = Number(seat.kind !== "folded");
-    out[off + 3] = Number(seat.kind === "allIn");
-  }
+    return [
+      logBb(seatStack(seat) / bb),
+      logBb(state.streetBets[s] / bb),
+      Number(seat.kind !== "folded"),
+      Number(seat.kind === "allIn"),
+    ];
+  });
 }
 
 /**
@@ -469,9 +481,8 @@ export function encodeState(state, legalActions) {
   }
 
   out[STREET_OFFSET + state.street] = 1.0;
-  out[
-    POSITION_OFFSET + ((hero - state.button + state.numSeats) % state.numSeats)
-  ] = 1.0;
+  const position = seatAtOffset(state, hero - state.button);
+  if (position < NUM_SEATS) out[POSITION_OFFSET + position] = 1.0;
   writeScalarFeatures(out, state, hero);
   writeSeatFeatures(out, state, hero);
   writeActionAndHistoryFeatures(out, state, hero, legalActions);

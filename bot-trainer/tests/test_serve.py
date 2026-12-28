@@ -101,7 +101,7 @@ def test_serve_stdio_roundtrip(tmp_path) -> None:
     assert lines[2]["id"] is None and "Expecting property name" in lines[2]["error"]
     assert lines[3]["id"] is None and "must be a JSON object" in lines[3]["error"]
     assert lines[4]["id"] is None and "must be an integer" in lines[4]["error"]
-    assert lines[5]["id"] == 99 and "expected 6 stacks" in lines[5]["error"]
+    assert lines[5]["id"] == 99 and "expected 6 or 9 stacks" in lines[5]["error"]
 
 
 def test_serve_rejects_invalid_requests_and_non_finite_policy() -> None:
@@ -121,7 +121,7 @@ def test_serve_rejects_invalid_requests_and_non_finite_policy() -> None:
     cases: list[tuple[dict[str, object], str]] = [
         ({**base, "id": MAX_JS_SAFE_INT + 1}, "safe integer range"),
         ({**base, "stacks": [10000.5, 10000, 10000, 10000, 10000, 10000]}, "must be an integer"),
-        ({**base, "stacks": [10000] * 5}, "expected 6 stacks"),
+        ({**base, "stacks": [10000] * 5}, "expected 6 or 9 stacks"),
         ({**base, "stacks": [-1, 10000, 10000, 10000, 10000, 10000]}, "non-negative"),
         ({**base, "button": 6}, "out of range"),
         ({**base, "hole": ["Ah"]}, "list of 2 card strings"),
@@ -134,6 +134,7 @@ def test_serve_rejects_invalid_requests_and_non_finite_policy() -> None:
         ({**base, "actions": [{"type": "shove"}]}, "unknown action type"),
         ({**base, "actions": [{"type": "fold"}] * 5}, "replayed hand is terminal"),
         ({**base, "seat": 4}, "expected seat 4 to act"),
+        ({**base, "stacks": [10000] * 9}, "blueprint plays at most 6 seats"),
     ]
     for bad_req, pattern in cases:
         with pytest.raises(ValueError, match=pattern):

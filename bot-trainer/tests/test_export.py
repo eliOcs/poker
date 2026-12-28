@@ -23,16 +23,14 @@ from deepcfr.games.nlhe6max_state import (
 )
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.policy import DeepCFRPolicy, load_policy
-from deepcfr.serve import EngineRequestDict, ProtocolActionDict, SeatIndex, decide_request
+from deepcfr.serve import (
+    SEAT_INDEX_BY_INT,
+    EngineRequestDict,
+    ProtocolActionDict,
+    decide_request,
+)
 
 NODE_SERVE_SCRIPT = Path(__file__).resolve().parents[2] / "src" / "backend" / "deepcfr" / "serve.js"
-_SEAT_INDICES: tuple[SeatIndex, ...] = (0, 1, 2, 3, 4, 5)
-
-
-def _as_seat_index(idx: int) -> SeatIndex:
-    if not (0 <= idx < len(_SEAT_INDICES)):
-        raise ValueError(f"Seat index out of range: {idx}")
-    return _SEAT_INDICES[idx]
 
 
 def state_to_protocol_request(state: NLHEState, req_id: int) -> EngineRequestDict:
@@ -44,13 +42,12 @@ def state_to_protocol_request(state: NLHEState, req_id: int) -> EngineRequestDic
             actions.append({"type": "call"})
         elif isinstance(rec.action, RaiseRecord):
             actions.append({"type": "raise", "to": rec.action.to})
-    hero = _as_seat_index(state.acting_seat)
+    hero = SEAT_INDEX_BY_INT[state.acting_seat]
     vis = VISIBLE_BOARD_CARDS[state.street]
-    s0, s1, s2, s3, s4, s5 = state.initial_stacks
     return {
         "id": req_id,
-        "button": _as_seat_index(state.button),
-        "stacks": (s0, s1, s2, s3, s4, s5),
+        "button": SEAT_INDEX_BY_INT[state.button],
+        "stacks": tuple(state.initial_stacks),
         "seat": hero,
         "hole": (format_card(state.hole[hero][0]), format_card(state.hole[hero][1])),
         "board": [format_card(state.board[i]) for i in range(vis)],

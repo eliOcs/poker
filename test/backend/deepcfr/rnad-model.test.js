@@ -49,7 +49,7 @@ function everyGameFile() {
     const width = [cols, ...depth].reduce((product, dim) => product * dim, 1);
     for (let row = 0; row < rows; row += 1, offset += width) {
       weights.push(...WEIGHTS.subarray(offset, offset + width));
-      weights.push(...Array.from({ length: added }, () => 9));
+      for (let i = 0; i < added; i += 1) weights.push(Math.sin(weights.length));
     }
     return added ? { name, shape: [rows, cols + added] } : { name, shape };
   });
@@ -83,6 +83,23 @@ function parseActions(text) {
     .map((word) => (+word ? { type: "raise", to: +word } : { type: word }));
 }
 
+/**
+ * @param {import("node:test").TestContext} t
+ * @param {Buffer} file
+ * @param {object[]} requests
+ */
+async function serveFrom(t, file, requests) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-rnad-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const blueprint = path.join(dir, "model.rnad");
+  fs.writeFileSync(blueprint, file);
+  const input = Readable.from(requests.map((r) => `${JSON.stringify(r)}\n`));
+  const output = new PassThrough({ objectMode: true });
+  const log = new PassThrough();
+  serveDecisions(["serve", "--blueprint", blueprint], { input, output, log });
+  return (await output.take(1 + requests.length).toArray()).map(String);
+}
+
 describe("bot engine RNaD transformer models", () => {
   for (const [what, file, error] of CORRUPTED) {
     it(`refuses a model file with ${what}`, () => {
@@ -95,32 +112,19 @@ describe("bot engine RNaD transformer models", () => {
     ["every-game", everyGameFile()],
   ])) {
     it(`serves the strategies PyTorch computes for six seats from a ${reach} model`, async (t) => {
-      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-rnad-"));
-      t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-      const blueprint = path.join(dir, "model.rnad");
-      fs.writeFileSync(blueprint, file);
       const stacks = [10000, 10000, 10000, 10000, 900, 10000];
       const hand = { button: 0, stacks, hole: ["Qs", "Qd"], board: [] };
       const board = ["Qh", "7c", "2d", "9s", "3h"];
       const calls = "call ".repeat(10);
       const river = parseActions(`call ${calls}200 ${calls}200 ${calls}700`);
-      const requests = [
+
+      const answers = await serveFrom(t, file, [
         { ...hand, id: 1, seat: 3, actions: [] },
         { ...hand, id: 2, seat: 0, actions: parseActions("250 900 fold") },
         { ...hand, id: 3, seat: 1, board, actions: river },
-      ];
-      const input = Readable.from(
-        requests.map((r) => `${JSON.stringify(r)}\n`),
-      );
-      const output = new PassThrough({ objectMode: true });
-      const log = new PassThrough();
-      serveDecisions(["serve", "--blueprint", blueprint], {
-        input,
-        output,
-        log,
-      });
+      ]);
 
-      assert.deepEqual((await output.take(4).toArray()).map(String), [
+      assert.deepEqual(answers, [
         '{"ready":true,"infosets":7}\n',
         '{"id":1,"strategy":[{"type":"fold","p":0.391669},{"type":"raise","to":250,"p":0.283144},{"type":"raise","to":350,"p":0.325187}],"source":"blueprint"}\n',
         '{"id":2,"strategy":[{"type":"fold","p":0.406698},{"type":"call","p":0.182911},{"type":"raise","to":2160,"p":0.151069},{"type":"raise","to":10000,"p":0.259322}],"source":"blueprint"}\n',
@@ -128,4 +132,19 @@ describe("bot engine RNaD transformer models", () => {
       ]);
     });
   }
+
+  it("serves the strategies PyTorch computes for nine seats", async (t) => {
+    const stacks = [9000, 0, 10000, 4000, 10000, 700, 10000, 12000, 10000];
+    const hand = { button: 0, stacks, hole: ["Qs", "Qd"], board: [] };
+
+    const answers = await serveFrom(t, everyGameFile(), [
+      { ...hand, id: 1, seat: 4, actions: [] },
+      { ...hand, id: 2, seat: 7, actions: parseActions("250 fold 600") },
+    ]);
+
+    assert.deepEqual(answers.slice(1), [
+      '{"id":1,"strategy":[{"type":"fold","p":0.379446},{"type":"raise","to":250,"p":0.293122},{"type":"raise","to":350,"p":0.327433}],"source":"blueprint"}\n',
+      '{"id":2,"strategy":[{"type":"fold","p":0.470365},{"type":"call","p":0.313678},{"type":"raise","to":12000,"p":0.215957}],"source":"blueprint"}\n',
+    ]);
+  });
 });

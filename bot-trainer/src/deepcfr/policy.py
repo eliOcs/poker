@@ -10,7 +10,7 @@ import torch
 
 from deepcfr.features import NLHE_FEATURE_DIM, encode_states_batch
 from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet
-from deepcfr.games.nlhe6max_state import NLHEState
+from deepcfr.games.nlhe6max_state import NUM_SEATS, NLHEState
 from deepcfr.networks import NLHEDeepCFRNet, masked_softmax, regret_matching
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.train_state import atomic_torch_save
@@ -63,6 +63,8 @@ class DeepCFRPolicy:
         return self.predict_batch_with_legals(states, legals)
 
     def predict_one(self, state: NLHEState) -> tuple[np.ndarray, LegalActionSet]:
+        if state.num_seats > NUM_SEATS:
+            raise ValueError(f"the blueprint plays at most {NUM_SEATS} seats")
         legal = state.legal_actions()
         probs = self.predict_batch_with_legals([state], [legal])[0]
         return probs, legal

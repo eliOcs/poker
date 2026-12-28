@@ -26,6 +26,10 @@ production model storage and deployment live in
   layout with nine seats but no prize money existed only during development. No
   model was exported with it, and the trainer widens its checkpoints to the
   full layout.
+- **Six or nine seats.** A request lists six stacks for up to six players and
+  nine for larger tables, with zeros for empty seats, because the blueprint
+  trained on those two rings. Models that only learned six seats refuse the
+  larger one.
 - **Real-time subgame refinement.** Where solving is fast enough for live play,
   the server solves the current subgame directly via DCFR+ (`source: "search"`)
   and extracts the equilibrium strategy (falling back to regrets or the

@@ -12,8 +12,14 @@ import {
   forwardRnadPolicyLogits,
   isRnadBuffer,
   loadRnadModelFromBuffer,
+  playsFullRing,
 } from "./rnad-model.js";
-import { NUM_ACTIONS, computeLegalActions } from "./state.js";
+import {
+  FULL_RING_SEATS,
+  NUM_ACTIONS,
+  NUM_SEATS,
+  computeLegalActions,
+} from "./state.js";
 import { estimateHuTurnLeafRanges, refineTurnProbs } from "./turn-search.js";
 import { at } from "./at.js";
 
@@ -611,6 +617,15 @@ function refinePostflopProbs(state, legal) {
   return refineRiverProbs(state, legal, huPfRanges, huTurnLeaf);
 }
 
+/** @param {BlueprintModel} model @param {NLHEState} state */
+function requireSeatsPlayedBy(model, state) {
+  const seats =
+    model.kind === "rnad" && playsFullRing(model) ? FULL_RING_SEATS : NUM_SEATS;
+  if (state.numSeats > seats) {
+    throw new Error(`the blueprint plays at most ${seats} seats`);
+  }
+}
+
 /**
  * @param {BlueprintModel} model
  * @param {unknown} rawReq
@@ -618,6 +633,7 @@ function refinePostflopProbs(state, legal) {
  */
 export function decideRequest(model, rawReq) {
   const { id, state } = reconstructStateFromRequest(rawReq);
+  requireSeatsPlayedBy(model, state);
   const legal = computeLegalActions(state);
   const mask = new Array(NUM_ACTIONS).fill(false);
   for (const act of legal) mask[act.actionId] = true;

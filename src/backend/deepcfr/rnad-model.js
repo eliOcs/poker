@@ -1,7 +1,7 @@
 import { at, atF32 } from "./at.js";
 import { ABSENT_CARD } from "./cards.js";
-import { encodeState } from "./features.js";
-import { NUM_ACTIONS, NUM_SEATS } from "./state.js";
+import { SEAT_FEAT_DIM, encodeSeats, encodeState } from "./features.js";
+import { NUM_ACTIONS, NUM_SEATS, seatAtOffset } from "./state.js";
 import { linearLayer } from "./turn-cfv-net.js";
 
 /**
@@ -20,6 +20,7 @@ const FORMAT = {
 };
 const SIX_MAX_INPUTS = { stateFeatDim: 102, actionTokenDim: 16 };
 const EVERY_GAME_INPUTS = { stateFeatDim: 135, actionTokenDim: 19 };
+const FULL_RING_TOKEN_START = SIX_MAX_INPUTS.actionTokenDim;
 const [BET_HISTORY_START, BET_HISTORY_END] = [87, 199];
 const LAYER_NORM_EPS = 1e-5;
 const ACTION_SLOTS = { fold: 10, call: 11, raise: 12, allIn: 13 };
@@ -215,14 +216,18 @@ function forwardCardBranch(model, cards) {
 }
 
 /** @param {NLHEState} state @param {number} tokenDim */
-function encodeActionTokens({ phase, history }, tokenDim) {
+function encodeActionTokens(state, tokenDim) {
+  const { phase, history } = state;
   // encodeState already relies on a seat being due to act.
   const { actingSeat } = /** @type {ActivePhase} */ (phase);
   const recent = history.slice(-FORMAT.maxActionSeq);
   const tokens = new Float32Array(recent.length * tokenDim);
   for (const [i, { seat, street, action }] of recent.entries()) {
     const token = tokens.subarray(i * tokenDim);
-    token[(seat - actingSeat + NUM_SEATS) % NUM_SEATS] = 1;
+    const offset = seatAtOffset(state, seat - actingSeat);
+    token[
+      offset < NUM_SEATS ? offset : FULL_RING_TOKEN_START + offset - NUM_SEATS
+    ] = 1;
     token[NUM_SEATS + street] = 1;
     const isAllIn = action.kind === "raise" && action.isAllIn;
     token[ACTION_SLOTS[isAllIn ? "allIn" : action.kind]] = 1;
@@ -232,6 +237,15 @@ function encodeActionTokens({ phase, history }, tokenDim) {
     }
   }
   return tokens;
+}
+
+/** @param {NLHEState} state */
+function encodeFullRingSeats(state) {
+  const { actingSeat } = /** @type {ActivePhase} */ (state.phase);
+  const position = seatAtOffset(state, actingSeat - state.button);
+  const isAtPosition = [6, 7, 8].map((seat) => Number(seat === position));
+  const seats = encodeSeats(state, actingSeat);
+  return [...isAtPosition, ...seats.slice(NUM_SEATS * SEAT_FEAT_DIM)];
 }
 
 /** @param {Float32Array} scores */
@@ -265,11 +279,15 @@ function attend(inProj, x, { dModel, headDim }) {
   return out;
 }
 
+/** @param {RnadModel} model */
+export function playsFullRing(model) {
+  return model.stateFeatDim > SIX_MAX_INPUTS.stateFeatDim;
+}
+
 /** @param {RnadModel} model @param {NLHEState} state @param {import("./state.js").LegalAction[]} legal */
 export function forwardRnadPolicyLogits(model, state, legal) {
   const { cards, betFeatures } = encodeState(state, legal);
   const cardFeatures = forwardCardBranch(model, cards);
-  // The inputs for a seventh to ninth seat stay zero at a six-seat table.
   const stateInput = new Float32Array(cardFeatures.length + model.stateFeatDim);
   stateInput.set(cardFeatures);
   stateInput.set(
@@ -279,6 +297,12 @@ export function forwardRnadPolicyLogits(model, state, legal) {
     ],
     cardFeatures.length,
   );
+  if (state.numSeats > NUM_SEATS) {
+    stateInput.set(
+      encodeFullRingSeats(state),
+      cardFeatures.length + SIX_MAX_INPUTS.stateFeatDim,
+    );
+  }
   const stateToken = applyToRows(model.stateProj, stateInput).map(gelu);
   const actions = applyToRows(
     model.actionProj,

@@ -130,12 +130,15 @@ class _TransformerPolicy(DeepCFRPolicy):
         return torch.softmax(logits, dim=0).numpy(), legal
 
 
-def test_node_serves_the_same_multiway_strategies_as_pytorch(tmp_path: Path) -> None:
+@pytest.mark.parametrize("players", [(3, 6), (7, 9)])
+def test_node_serves_the_same_multiway_strategies_as_pytorch(
+    tmp_path: Path, players: tuple[int, int]
+) -> None:
     torch.manual_seed(7)
     policy = _TransformerPolicy(_save_random_checkpoint(tmp_path / "rnad.pt", round_idx=5))
     out = export_rnad_binary(tmp_path / "rnad.pt", tmp_path / "net.rnad")
     rng, requests = np.random.default_rng(7), []
-    tables = sample_tables(rng, 48, players=(3, 6), stack_range_bb=(20.0, 200.0))
+    tables = sample_tables(rng, 48, players=players, stack_range_bb=(20.0, 200.0))
     for state in deal_tables(rng, tables):
         while not state.is_terminal:
             live = sum(not isinstance(seat, FoldedSeat) for seat in state.seats)

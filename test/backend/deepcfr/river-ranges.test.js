@@ -85,6 +85,31 @@ describe("bot engine river entry ranges", () => {
     assert.ok(Math.abs(actual - expected) < 0.03);
   });
 
+  it("reads a cutoff open the same at a full ring as six-handed", () => {
+    /** @param {6 | 9} players @param {5 | 8} cutoff */
+    const cutoffRange = (players, cutoff) => {
+      const { state } = reconstructStateFromRequest({
+        id: 1,
+        button: 0,
+        stacks: Array.from({ length: players }, () => 20000),
+        seat: 2,
+        hole: ["Qc", "Qd"],
+        board: ["2c", "8d", "Jh"],
+        actions: [
+          ...Array.from({ length: players - 4 }, () => FOLD),
+          raise(250),
+          FOLD,
+          FOLD,
+          CALL,
+        ],
+      });
+      const combos = enumerateCombosForBoard(state.board.slice(0, 3));
+      return estimateSeatRange(state, combos, cutoff, 1e-4);
+    };
+
+    assert.deepEqual(cutoffRange(9, 8), cutoffRange(6, 5));
+  });
+
   it("keeps suited bluffs in a 3-bettor's range", () => {
     const weight = riverWeightsCheckedDownAfter([...THREE_BET, CALL]);
 
