@@ -47,7 +47,10 @@ Each stage starts from the one before:
 3. **`rnad-distill`** copies the result into a transformer that reads the action
    sequence, from hands that include odd opponents.
 4. **`rnad-train`** refines the transformer by regularized self-play
-   ([RNaD](https://arxiv.org/abs/2206.15378)).
+   ([RNaD](https://arxiv.org/abs/2206.15378)). With `--blueprint` it keeps
+   copying the Deep CFR blueprint at the cash tables that one plays well, and
+   self-play extends it to every other game: three players, full ring, very short
+   stacks and tournaments.
 5. **`rnad-export`** writes the `.rnad` file that Node serves. `export` does the
    same for a Deep CFR checkpoint, as `.dcp`.
 
@@ -224,6 +227,10 @@ and the live turn scores come from prototypes that no command repeats yet.
   self-play. A copy trained with `--odd-seat-share`, where a seat or two plays a
   distorted style, loses as little as `a4e88a42` itself: neither attack on them
   won anything.
+- **Copy or self-play a table size, never both.** They pull towards different
+  policies, and the network ends up with neither. When four-handed tables had
+  both, an attacker won 127 ± 9 BB/100 from the network, against 18 ± 3 when they
+  were only copied (counting spots that the live engine searches).
 - **Attack only what the bot plays.** Before `rnad-attack --live`, the attacks
   also beat the blueprint heads-up after the flop, where the live engine searches
   instead. They won 164 ± 10 BB/100 from `0b8d6816`, twelve times what it loses

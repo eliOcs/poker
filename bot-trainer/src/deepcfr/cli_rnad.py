@@ -24,6 +24,7 @@ from deepcfr.rnad import (
     RNaDConfig,
     RNaDDistillConfig,
     RNaDEvalResult,
+    blueprint_coach,
     blueprint_policy,
     distill_blueprint_to_rnad,
     eval_rnad_vs_pool,
@@ -84,7 +85,10 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         save_every=args.save_every,
         use_native=not args.no_native,
     )
-    for st in train_rnad_nlhe(cfg).history:
+    coach = None
+    if args.blueprint is not None:
+        coach = blueprint_coach(load_policy(args.blueprint, device=args.device)[0], cfg)
+    for st in train_rnad_nlhe(cfg, coach).history:
         print(
             f"[RNaD NLHE] round={st.round_idx:3d} | p_loss={st.policy_loss:.4f} | "
             f"v_loss={st.value_loss:.4f} | H={st.entropy:.3f}"
@@ -260,6 +264,10 @@ def register_rnad_subcommands(
         "--save-every", type=non_negative_int, default=0, help="rounds between saves to --out-dir"
     )
     _add_odd_seat_arg(t)
+    t.add_argument(
+        "--blueprint",
+        help="Deep CFR checkpoint to copy, instead of self-play, at the cash tables it knows",
+    )
     t.add_argument("--no-native", action="store_true", help="Collect rollouts in Python")
     t.set_defaults(func=_cmd_rnad_train)
 

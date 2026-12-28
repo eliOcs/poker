@@ -5,6 +5,7 @@ from .distill import (
     RNaDDistillConfig,
     RNaDDistillResult,
     RNaDDistillRoundStats,
+    blueprint_coach,
     distill_blueprint_to_rnad,
     reconstruct_nlhe_features,
 )
@@ -31,6 +32,7 @@ from .export import (
 )
 from .match import PolicyFn, RNaDEvalResult, blueprint_policy, play_match, rnad_policy
 from .nlhe_trainer import (
+    Coach,
     NLHERNaDConfig,
     NLHERNaDResult,
     NLHERNaDRoundStats,
@@ -48,6 +50,7 @@ __all__ = [
     "RNAD_FORMAT_VERSION",
     "RNAD_MAGIC",
     "ActionSequenceTransformer",
+    "Coach",
     "NLHERNaDConfig",
     "NLHERNaDResult",
     "NLHERNaDRoundStats",
@@ -59,6 +62,7 @@ __all__ = [
     "RNaDEvalResult",
     "RNaDLeducPoint",
     "RNaDLeducResult",
+    "blueprint_coach",
     "blueprint_policy",
     "collate_sequences",
     "distill_blueprint_to_rnad",
