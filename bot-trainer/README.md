@@ -45,7 +45,7 @@ Each stage starts from the one before:
    policy against a mix of itself and the whole league. Heads-up, 3–5-handed and
    6-max have separate leagues.
 3. **`rnad-distill`** copies the result into a transformer that reads the action
-   sequence.
+   sequence, from hands that include odd opponents.
 4. **`rnad-train`** refines the transformer by regularized self-play
    ([RNaD](https://arxiv.org/abs/2206.15378)).
 5. **`rnad-export`** writes the `.rnad` file that Node serves. `export` does the
@@ -222,9 +222,11 @@ and the live turn scores come from prototypes that no command repeats yet.
   opponents. The copies draw level with `a4e88a42` in matches, but at 6-max
   100 BB a fresh attacker wins 164 ± 10 BB/100 from `0b8d6816` and nothing
   (-0.6 ± 2.6) from `a4e88a42`. Self-play refinement repaired only part of it.
+  Copying again on hands where a seat or two plays a distorted style
+  (`--odd-seat-share`) cut the loss to 13 ± 4.
 - **Regular self-play does not teach how to answer wild opponents.** At the
   equilibrium nobody plays wildly, so those spots stay rare and their answers
-  random. With `rnad-train --odd-seat-share`, one seat of some hands plays a
+  random. `rnad-train --odd-seat-share` lets one seat of some hands play a
   distorted style that the others learn to beat. 300 rounds of it cut what a
   fresh attacker wins from 227 ± 12 to 146 ± 8 BB/100, where playing against a
   few trained attackers reached only 199 ± 12.

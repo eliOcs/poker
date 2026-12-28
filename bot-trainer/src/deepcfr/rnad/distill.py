@@ -27,6 +27,7 @@ from .nlhe_trainer import (
     sample_training_tables,
     validate_config,
 )
+from .odd_seats import OddSeats, sample_odd_seats
 from .transformer import (
     ACTION_TOKEN_DIM,
     SIX_MAX_ACTION_TOKEN_DIM,
@@ -48,6 +49,7 @@ class RNaDDistillConfig:
     lr: float = 1e-3
     min_lr: float = 1e-4
     value_loss_weight: float = 1.0
+    odd_seat_share: float = 0.0
     seed: int = 42
     device: str = "cpu"
     out_dir: str | None = None
@@ -99,12 +101,20 @@ def _teacher_probs(
 
 
 def _sample_teacher(
-    blueprint: DeepCFRPolicy, rng: np.random.Generator, dev: torch.device, *columns: np.ndarray
+    blueprint: DeepCFRPolicy,
+    rng: np.random.Generator,
+    dev: torch.device,
+    odd_seats: OddSeats,
+    *views: np.ndarray,
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    *infosets, mask, _deciders = (torch.as_tensor(col, device=dev) for col in columns)
-    probs = _teacher_probs(blueprint, infosets, mask).cpu().numpy()
+    *columns, deciders = views
+    *infosets, mask = (torch.as_tensor(col, device=dev) for col in columns)
+    probs = _teacher_probs(blueprint, infosets, mask)
+    odd_log_p = odd_seats.distort(probs.log(), mask, infosets[0], deciders)
+    is_odd = torch.as_tensor(odd_seats.decide(deciders), device=dev).unsqueeze(1)
+    probs = torch.where(is_odd, odd_log_p.exp() * mask, probs)
     unused_log_p = np.zeros(len(probs), dtype=np.float32)
-    actions = np.array(sample_abstract_actions(probs, rng))
+    actions = np.array(sample_abstract_actions(probs.cpu().numpy(), rng))
     return actions, unused_log_p, unused_log_p, unused_log_p
 
 
@@ -144,7 +154,7 @@ def _distill_update(
 
 def _checkpoint_config(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
     shared = ("d_model", "nhead", "num_layers", "micro_batch_size")
-    shared += ("min_players", "max_players", "seed", "device")
+    shared += ("min_players", "max_players", "odd_seat_share", "seed", "device")
     return NLHERNaDConfig(rounds=0, **{name: getattr(cfg, name) for name in shared})
 
 
@@ -164,7 +174,11 @@ def _validated_schedule(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
 def distill_blueprint_to_rnad(
     blueprint: DeepCFRPolicy, cfg: RNaDDistillConfig
 ) -> RNaDDistillResult:
-    """Fit a Transformer to `blueprint` self-play; `rnad-train` can resume from the checkpoint."""
+    """Fit a Transformer to what `blueprint` would do; `rnad-train` can resume from the checkpoint.
+
+    The blueprint plays every seat, except an odd one in `odd_seat_share` of the hands. Without
+    odd seats the copy never sees how the blueprint answers wild opponents.
+    """
     if blueprint.mode != "strategy":
         raise ValueError(f"RNaD distillation needs a strategy blueprint, got {blueprint.mode!r}")
     schedule = _validated_schedule(cfg)
@@ -175,10 +189,11 @@ def distill_blueprint_to_rnad(
     ).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr)
     rng = np.random.default_rng(cfg.seed)
-    infer = partial(_sample_teacher, blueprint, rng, dev)
     history: list[RNaDDistillRoundStats] = []
     for rnd in range(1, cfg.rounds + 1):
         tables = sample_training_tables(rng, schedule)
+        odd_seats = sample_odd_seats(rng, tables.stacks, cfg.odd_seat_share)
+        infer = partial(_sample_teacher, blueprint, rng, dev, odd_seats)
         batch = run_native_rnad_rollout(infer, tables, eta=0.0)
         opt.param_groups[0]["lr"] = cosine_lr(schedule, rnd - 1)
         losses = _distill_update(net, opt, blueprint, batch, cfg, dev)

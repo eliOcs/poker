@@ -197,6 +197,15 @@ def _add_opponent_args(p: argparse.ArgumentParser) -> None:
     _add_table_args(p)
 
 
+def _add_odd_seat_arg(p: argparse.ArgumentParser) -> None:
+    p.add_argument(
+        "--odd-seat-share",
+        type=float,
+        default=0.0,
+        help="share in [0, 1] of hands where one seat plays a distorted style to learn against",
+    )
+
+
 def register_rnad_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -255,12 +264,7 @@ def register_rnad_subcommands(
     t.add_argument(
         "--save-every", type=non_negative_int, default=0, help="rounds between saves to --out-dir"
     )
-    t.add_argument(
-        "--odd-seat-share",
-        type=float,
-        default=0.0,
-        help="share in [0, 1] of hands where one seat plays a distorted style to learn against",
-    )
+    _add_odd_seat_arg(t)
     t.add_argument("--no-native", action="store_true", help="Collect rollouts in Python")
     t.set_defaults(func=_cmd_rnad_train)
 
@@ -270,6 +274,7 @@ def register_rnad_subcommands(
     sizes |= {"d-model": 256, "nhead": 8, "num-layers": 4, "micro-batch-size": 2048}
     for name, default in sizes.items():
         d.add_argument(f"--{name}", type=positive_int, default=default)
+    _add_odd_seat_arg(d)
     d.add_argument("--lr", type=positive_float, default=1e-3)
     d.add_argument("--min-lr", type=positive_float, default=1e-4, help="cosine-decay --lr to this")
     d.add_argument("--seed", type=non_negative_int, default=42)

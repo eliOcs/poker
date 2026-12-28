@@ -24,6 +24,7 @@ from deepcfr.rnad import (
     distill_blueprint_to_rnad,
     encode_action_sequences_batch,
     load_rnad_checkpoint,
+    masked_log_softmax,
     reconstruct_nlhe_features,
     train_rnad_nlhe,
 )
@@ -106,6 +107,37 @@ def test_every_decision_learns_its_hands_final_result(action: int, value_loss: f
     heads_up = replace(TINY, rounds=1, hands_per_round=400, max_players=2)
     result = distill_blueprint_to_rnad(DeepCFRPolicy(_blueprint_net(action)), heads_up)
     assert result.history[0].value_loss == pytest.approx(value_loss, rel=0.08)  # Some pots split.
+
+
+class _CallThenFoldToBetsAfterTheFlop(NLHEDeepCFRNet):
+    @override
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        facing_bet, flop_dealt = x[:, SCALAR_OFFSET + 10], x[:, 2] < 52
+        logits = torch.zeros(len(x), NUM_ACTIONS)
+        logits[:, ACT_CHECK_CALL] = 60.0
+        logits[:, ACT_FOLD] = 120.0 * facing_bet * flop_dealt
+        return logits
+
+
+def test_odd_seats_show_the_copy_how_the_teacher_answers_bets_it_never_makes() -> None:
+    teacher = DeepCFRPolicy(_CallThenFoldToBetsAfterTheFlop(NLHE_FEATURE_DIM, NUM_ACTIONS, 16))
+    states = _random_playouts(2, 80, [0.0, 0.5, 1.0, 1.0, 1.0, 1.0, 1.0, 1.0])
+    facing_bet = teacher.predict_batch(states).argmax(axis=1) == ACT_FOLD
+    states = [st for st, faces in zip(states, facing_bet, strict=True) if faces]
+    legals = [st.legal_actions() for st in states]
+    batch = collate_sequences(encode_action_sequences_batch(states, legals), CPU)
+    legal_mask = torch.tensor([lg.mask() for lg in legals])
+    heads_up = replace(TINY, rounds=60, hands_per_round=64, lr=1e-2, max_players=2)
+    without, with_odd_seats = (
+        masked_log_softmax(
+            distill_blueprint_to_rnad(teacher, replace(heads_up, odd_seat_share=share)).net(*batch)[
+                0
+            ],
+            legal_mask,
+        ).exp()[:, ACT_FOLD]
+        for share in (0.0, 1.0)
+    )
+    assert without.mean() < 0.5 < 0.9 < with_odd_seats.mean()
 
 
 def test_micro_batches_take_the_same_steps_as_the_full_batch() -> None:
