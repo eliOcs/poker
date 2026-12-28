@@ -3,8 +3,8 @@ import { minRaiseToAmount, roundHalfEven, seatStack } from "./state.js";
 import {
   TURN_CLUSTERS,
   evalTurnCfvLeaf,
-  linearLayer,
   precomputeLeafCtx,
+  valueRanges,
 } from "./turn-cfv-net.js";
 import { at, atF32, atU8 } from "./at.js";
 
@@ -63,11 +63,7 @@ function aggregateClusterMass(reach, clusters, count, dst) {
 function forwardZeroSumClusters(m0, m1, ctxProj, net) {
   CS_M_BOTH.set(m0, 0);
   CS_M_BOTH.set(m1, TURN_CLUSTERS);
-  const h = net.hiddenDim;
-  linearLayer(net.h0, net.rangeW, ctxProj, CS_M_BOTH, h, RANGE_DIM, true);
-  linearLayer(net.hMid, net.fc2W, net.fc2B, net.h0, h, h, true);
-  linearLayer(net.h1, net.fc3W, net.fc3B, net.hMid, h, h, true, net.h0);
-  linearLayer(CS_RAW_OUT, net.headW, net.headB, net.h1, RANGE_DIM, h, false);
+  valueRanges(CS_RAW_OUT, net, CS_M_BOTH, ctxProj);
   let sum = 0;
   for (let k = 0; k < TURN_CLUSTERS; k += 1) {
     sum +=

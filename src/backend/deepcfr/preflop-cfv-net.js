@@ -5,7 +5,7 @@ import {
   RANGE_NUM_CARDS,
   RANGE_PREFLOP_CLASSES,
 } from "./river-range-features.js";
-import { linearLayer, loadTurnCfvNet } from "./turn-cfv-net.js";
+import { linearLayer, loadTurnCfvNet, valueRanges } from "./turn-cfv-net.js";
 import { at, atF32, atI32, atU8 } from "./at.js";
 
 /** @typedef {import("./turn-cfv-net.js").TurnCfvNet} PreflopCfvNet */
@@ -143,11 +143,7 @@ export function evalPreflopCfvLeaf(
     CW1[i] = atF32(m1, i) * atF32(VO0, i);
     joint += w0;
   }
-  const h = net.hiddenDim;
-  linearLayer(net.h0, net.rangeW, ctxProj, M_BOTH, h, PF_RANGE_DIM, true);
-  linearLayer(net.hMid, net.fc2W, net.fc2B, net.h0, h, h, true);
-  linearLayer(net.h1, net.fc3W, net.fc3B, net.hMid, h, h, true, net.h0);
-  linearLayer(RAW_OUT, net.headW, net.headB, net.h1, PF_RANGE_DIM, h, false);
+  valueRanges(RAW_OUT, net, M_BOTH, ctxProj);
 
   const useCw = joint > 1e-12 * s0 * s1;
   const [w0, w1] = useCw ? [CW0, CW1] : [M0_N, M1_N];

@@ -432,7 +432,7 @@ function evalComboLeaf(
     reaches[player] = ANY_COMBO;
     tots[player] = accumulateSide(ANY_COMBO, cardSum, mass, clusters, combos);
   }
-  runTrunk(ctxProj, net);
+  valueRanges(RAW_OUT, net, M_BOTH, ctxProj);
   const { headWW, headWB, h1, hiddenDim, comboW } = net;
   linearLayer(comboW, headWW, headWB, h1, comboW.length, hiddenDim, false);
   fillComboRaw(COMBO_RAW0, 0, reaches[1], tots[1], inputs);
@@ -445,13 +445,21 @@ function evalComboLeaf(
   }
 }
 
-/** @param {Float32Array} ctxProj @param {TurnCfvNet} net */
-function runTrunk(ctxProj, net) {
+/**
+ * Values both players' hand groups from the ranges they hold. The last hidden
+ * layer stays in `net.h1` for the combo head.
+ * @param {Float32Array} out
+ * @param {TurnCfvNet} net
+ * @param {Float32Array} ranges
+ * @param {Float32Array} ctxProj
+ */
+export function valueRanges(out, net, ranges, ctxProj) {
   const h = net.hiddenDim;
-  linearLayer(net.h0, net.rangeW, ctxProj, M_BOTH, h, RANGE_IN_DIM, true);
+  const rangeDim = ranges.length;
+  linearLayer(net.h0, net.rangeW, ctxProj, ranges, h, rangeDim, true);
   linearLayer(net.hMid, net.fc2W, net.fc2B, net.h0, h, h, true);
   linearLayer(net.h1, net.fc3W, net.fc3B, net.hMid, h, h, true, net.h0);
-  linearLayer(RAW_OUT, net.headW, net.headB, net.h1, RANGE_IN_DIM, h, false);
+  linearLayer(out, net.headW, net.headB, net.h1, rangeDim, h, false);
 }
 
 /** @param {Float32Array} outEv @param {TwoReaches} huReaches @param {0 | 1} player @param {number} cMin @param {Float32Array} ctxProj @param {Uint8Array} clusters @param {StreetComboPairs} combos @param {TurnCfvNet} [net] @param {Float32Array} [comboEmb] */
@@ -490,7 +498,7 @@ export function evalTurnCfvLeaf(
     );
     return;
   }
-  runTrunk(ctxProj, net);
+  valueRanges(RAW_OUT, net, M_BOTH, ctxProj);
 
   const [w0, w1, inv] =
     joint > 1e-12 * tot0 * tot1 ? [CW0, CW1, 1 / joint] : [M0, M1, 1];
