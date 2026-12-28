@@ -29,7 +29,7 @@ struct RnadRolloutParams {
 constexpr int NUM_CARD_IDS = 7;
 constexpr int HISTORY_OFFSET = POSTFLOP_EXTRA_OFFSET - (HIST_SLOTS * HIST_FEAT_DIM);
 constexpr int STATE_FEAT_DIM =
-    (HISTORY_OFFSET - NUM_CARD_IDS) + (FEATURE_DIM - POSTFLOP_EXTRA_OFFSET) + FULL_RING_EXTRA_DIM;
+    (HISTORY_OFFSET - NUM_CARD_IDS) + (FEATURE_DIM - POSTFLOP_EXTRA_OFFSET) + FULL_RING_EXTRA_DIM + (2 * MAX_SEATS);
 constexpr int MAX_ACTION_SEQ = 32;
 constexpr int SIX_MAX_ACTION_TOKEN_DIM = 16;
 constexpr int ACTION_TOKEN_DIM = SIX_MAX_ACTION_TOKEN_DIM + FULL_RING_EXTRA_SEATS;
@@ -65,6 +65,7 @@ struct RolloutHand {
   int num_opponents = -1;
   int64_t last_step[MAX_SEATS] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
   int32_t raise_to[NUM_ACTIONS]{};
+  float prize_pressure[MAX_SEATS][2]{};
   std::vector<ActionRec> history;
 };
 
@@ -96,6 +97,10 @@ void encode_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size
   float* extra = std::copy(feats + NUM_CARD_IDS, feats + HISTORY_OFFSET, batch.state_feats.row(row));
   extra = std::copy(feats + POSTFLOP_EXTRA_OFFSET, feats + FEATURE_DIM, extra);
   encode_full_ring_seats(hand.state, deal, extra);
+  extra += FULL_RING_EXTRA_DIM;
+  for (int k = 0; k < hand.state.num_seats; ++k) {
+    extra = std::copy_n(hand.prize_pressure[(acting_seat(hand.state) + k) % hand.state.num_seats], 2, extra);
+  }
 
   const size_t num_tokens = std::min<size_t>(hand.history.size(), MAX_ACTION_SEQ);
   const ActionRec* recent = hand.history.data() + (hand.history.size() - num_tokens);
@@ -166,6 +171,7 @@ void* run_rnad_rollout_c(const RnadRolloutParams* params, RnadInferCallback infe
   for (size_t i = 0; i < hands.size(); ++i) {
     init_root_state(hands[i].state, deals[i], static_cast<int>(i));
     for (const int32_t stack : deals[i].initial_stacks) hands[i].num_opponents += stack > 0 ? 1 : 0;
+    if (const auto& stakes = deals[i].stakes) stakes->pressure(hands[i].prize_pressure);
   }
   auto batch = std::make_unique<RnadBatch>();
   if (!play_hands(deals, hands, *batch, p.eta, infer_cb)) return nullptr;

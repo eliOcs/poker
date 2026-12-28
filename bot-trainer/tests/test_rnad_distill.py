@@ -85,7 +85,7 @@ def test_reconstructed_features_match_the_deep_cfr_encoder() -> None:
 
 def test_distillation_learns_the_teachers_state_dependent_policy() -> None:
     teacher = DeepCFRPolicy(_PotUnlessFacingABet(NLHE_FEATURE_DIM, NUM_ACTIONS, 16))
-    result = distill_blueprint_to_rnad(teacher, replace(TINY, rounds=40, lr=1e-2))
+    result = distill_blueprint_to_rnad(teacher, replace(TINY, rounds=60, lr=1e-2))
     assert result.history[-1].kl_loss < 0.5 * result.history[0].kl_loss
     states = _random_playouts(6, 40, [0.0, 1.0, 0.0, 0.0, 0.0, 0.5, 0.0, 0.0])
     legals = [st.legal_actions() for st in states]

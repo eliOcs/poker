@@ -78,7 +78,7 @@ def test_export_round_trips_every_weight_bit_for_bit(tmp_path: Path, round_idx: 
     specs = expected_rnad_tensor_specs(d_model=64, nhead=4, num_layers=2)
     assert header.pop("tensors") == [{"name": name, "shape": shape} for name, shape in specs]
     sizes = {"dModel": 64, "nhead": 4, "numLayers": 2, "cardEmbedDim": 32, "numActions": 8}
-    sizes |= {"stateFeatDim": 117, "actionTokenDim": 19, "maxActionSeq": 32}
+    sizes |= {"stateFeatDim": 135, "actionTokenDim": 19, "maxActionSeq": 32}
     assert header == {"formatVersion": 1, "dtype": "float32", "roundIdx": round_idx, **sizes}
     assert tensors == _weight_bytes(net)
 

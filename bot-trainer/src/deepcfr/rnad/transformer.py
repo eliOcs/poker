@@ -20,6 +20,7 @@ from deepcfr.features import (
     seat_features,
 )
 from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet
+from deepcfr.games.icm import prize_pressure
 from deepcfr.games.nlhe6max_state import (
     FULL_RING_SEATS,
     NUM_SEATS,
@@ -34,7 +35,8 @@ SIX_MAX_ACTION_TOKEN_DIM = 16
 SIX_MAX_STATE_FEAT_DIM = (HISTORY_OFFSET - 7) + (NLHE_FEATURE_DIM - POSTFLOP_EXTRA_OFFSET)
 FULL_RING_EXTRA_SEATS = FULL_RING_SEATS - NUM_SEATS
 ACTION_TOKEN_DIM = SIX_MAX_ACTION_TOKEN_DIM + FULL_RING_EXTRA_SEATS
-STATE_FEAT_DIM = SIX_MAX_STATE_FEAT_DIM + FULL_RING_EXTRA_SEATS * 5
+PRIZE_FEAT_OFFSET = SIX_MAX_STATE_FEAT_DIM + FULL_RING_EXTRA_SEATS * 5
+STATE_FEAT_DIM = PRIZE_FEAT_OFFSET + FULL_RING_SEATS * 2
 
 
 @dataclass(frozen=True, slots=True)
@@ -72,9 +74,22 @@ def _full_ring_features(state: NLHEState) -> np.ndarray:
     return np.concatenate([hero_position[NUM_SEATS:], seats[NUM_SEATS:].ravel()])
 
 
+def _prize_features(state: NLHEState) -> np.ndarray:
+    pressure = np.zeros((FULL_RING_SEATS, 2))
+    if state.stakes is not None:
+        at_table = prize_pressure(state.stakes)
+        pressure[: state.num_seats] = np.roll(at_table, -state.acting_seat, axis=0)
+    return pressure.ravel()
+
+
 def _sequence_from_features(state: NLHEState, raw: np.ndarray) -> EncodedSequence:
     state_feats = np.concatenate(
-        [raw[7:HISTORY_OFFSET], raw[POSTFLOP_EXTRA_OFFSET:], _full_ring_features(state)]
+        [
+            raw[7:HISTORY_OFFSET],
+            raw[POSTFLOP_EXTRA_OFFSET:],
+            _full_ring_features(state),
+            _prize_features(state),
+        ]
     ).astype(np.float32)
     tokens = np.zeros((MAX_ACTION_SEQ, ACTION_TOKEN_DIM), dtype=np.float32)
     pad_mask = np.ones(MAX_ACTION_SEQ, dtype=np.bool_)

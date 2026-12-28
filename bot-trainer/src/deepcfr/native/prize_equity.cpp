@@ -115,4 +115,18 @@ PrizeStakes::Stacks PrizeStakes::gains(const Stacks& after) const {
   return gain;
 }
 
+void PrizeStakes::pressure(float (&out)[MAX_SEATS][2]) const {
+  const double table_chips = std::accumulate(before_.begin(), before_.end(), 0.0);
+  for (int s = 0; s < MAX_SEATS; ++s) {
+    if (before_[s] <= 0.0) continue;
+    const double tablemates = table_chips - before_[s];
+    const double won = std::min(before_[s], tablemates / 2.0);
+    Stacks after = before_;
+    for (double& stack : after) stack *= 1.0 - (won / tablemates);
+    after[s] = before_[s] + won;
+    out[s][0] = static_cast<float>(std::log(value_before_[s] / before_[s]));
+    out[s][1] = static_cast<float>(std::log(gains(after)[s] / won));
+  }
+}
+
 }  // namespace fast_trav

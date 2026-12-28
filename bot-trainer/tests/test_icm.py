@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from deepcfr.games.icm import PrizeStakes, icm_equities, prize_values
+from deepcfr.games.icm import PrizeStakes, icm_equities, prize_pressure, prize_values
 
 
 def _enumerated_equities(stacks: list[float], prizes: list[float]) -> np.ndarray:
@@ -53,6 +53,7 @@ def test_chips_are_worth_their_face_value_when_only_first_place_is_open(
 ) -> None:
     stakes = _stakes(prizes, stacks)
     np.testing.assert_allclose(prize_values(stakes, stakes.stacks), stacks, rtol=1e-4)
+    np.testing.assert_allclose(prize_pressure(stakes), 0.0, atol=1e-4)
 
 
 def test_players_who_bust_together_finish_in_the_order_of_their_stacks() -> None:
@@ -62,7 +63,12 @@ def test_players_who_bust_together_finish_in_the_order_of_their_stacks() -> None
     np.testing.assert_allclose(values, [0.0, 1000 / 7, 6000 / 7], rtol=1e-4)
 
 
-def test_doubling_up_on_the_bubble_wins_less_than_busting_loses() -> None:
-    stakes = _stakes([0.5, 0.3, 0.2], [1000.0] * 4)
-    after = prize_values(stakes, np.array([2000.0, 0.0, 1000.0, 1000.0]))
-    assert after[1] == 0.0 and 1400 < after[0] < 1750
+def test_busting_costs_more_than_doubling_wins_on_the_bubble() -> None:
+    loss, gain = np.exp(prize_pressure(_stakes([0.5, 0.3, 0.2], [1000.0] * 4))[0])
+    assert loss == pytest.approx(1.0, abs=1e-4) and 0.4 < gain < 0.75
+
+
+def test_a_far_away_bubble_adds_little_pressure() -> None:
+    prizes = [0.38, 0.23, 0.14, 0.09, 0.06, 0.04, 0.03, 0.03]
+    pressure = prize_pressure(_stakes(prizes, [5000.0] * 6, others=[5000.0] * 54))
+    assert np.abs(pressure[:, 0]).max() < 1e-3 and -0.2 < pressure[0, 1] < 0

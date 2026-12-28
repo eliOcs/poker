@@ -14,6 +14,7 @@ from deepcfr.games.tables import TableBatch
 from deepcfr.native.rnad_rollout import NativeRNaDBatch
 from deepcfr.rnad.nlhe_trainer import rewards_bb
 from deepcfr.rnad.transformer import (
+    PRIZE_FEAT_OFFSET,
     SIX_MAX_STATE_FEAT_DIM,
     EncodedSequence,
     encode_action_sequences_batch,
@@ -25,7 +26,8 @@ KL_ETA = 0.5
 
 def _deal_with_first_actor_in_seat_0(state_feats: np.ndarray) -> NLHEState:
     raw = np.concatenate([np.zeros(7), state_feats[:SIX_MAX_STATE_FEAT_DIM]])
-    extra_positions, extra_seats = np.split(state_feats[SIX_MAX_STATE_FEAT_DIM:], [3])
+    extra = state_feats[SIX_MAX_STATE_FEAT_DIM:PRIZE_FEAT_OFFSET]
+    extra_positions, extra_seats = np.split(extra, [3])
     # Tables with nine seats have at most two empty ones, so one of the last three is taken.
     num_seats = 9 if extra_seats.any() else 6
     seats = np.concatenate([raw[SEAT_OFFSET:LEGAL_ACTION_OFFSET], extra_seats])

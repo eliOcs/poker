@@ -14,7 +14,7 @@ from deepcfr.games.tables import TableBatch
 from . import get_native_lib
 
 _I32, _I64, _F32, _BOOL = ctypes.c_int32, ctypes.c_int64, ctypes.c_float, ctypes.c_bool
-_INPUTS = ((_I64, (7,)), (_F32, (117,)), (_F32, (32, 19)), (_BOOL, (32,)), (_BOOL, (8,)))
+_INPUTS = ((_I64, (7,)), (_F32, (135,)), (_F32, (32, 19)), (_BOOL, (32,)), (_BOOL, (8,)))
 _CALLBACK_COLUMNS = (*_INPUTS, (_I32, ()), *[(_F32, ())] * 3)
 _BATCH_COLUMNS = (*_INPUTS, (_I32, ()), *[(_F32, ())] * 3, (_I32, ()))
 _InferCallback = ctypes.CFUNCTYPE(_I32, _I32, *[ctypes.c_void_p] * len(_CALLBACK_COLUMNS))

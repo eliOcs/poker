@@ -21,6 +21,7 @@ class PrizeStakes {
 
   // Value gained by each seat if the hand leaves it with `after`, in chips of average value.
   Stacks gains(const Stacks& after) const;
+  void pressure(float (&out)[MAX_SEATS][2]) const;
 
  private:
   static constexpr int NODES = 64;

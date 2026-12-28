@@ -36,10 +36,10 @@ function rnadFile(patch, weights = WEIGHTS) {
 }
 const VALID = rnadFile();
 
-/** The same model with extra input columns for nine-seat tables. */
-function fullRingFile() {
+/** The same model with extra input columns for nine-seat tables and prize money. */
+function everyGameFile() {
   /** @type {Record<string, number>} */
-  const addedColumns = { "state_proj.weight": 15, "action_proj.weight": 3 };
+  const addedColumns = { "state_proj.weight": 33, "action_proj.weight": 3 };
   /** @type {number[]} */
   const weights = [];
   let offset = 0;
@@ -53,7 +53,7 @@ function fullRingFile() {
     }
     return added ? { name, shape: [rows, cols + added] } : { name, shape };
   });
-  const inputs = { stateFeatDim: 117, actionTokenDim: 19 };
+  const inputs = { stateFeatDim: 135, actionTokenDim: 19 };
   return rnadFile({ ...inputs, tensors }, new Float32Array(weights));
 }
 
@@ -62,7 +62,7 @@ const CORRUPTED = [
   ["another magic", Buffer.from("DEEPCFR1"), /an invalid magic header/],
   ["a header cut short", VALID.subarray(0, 10), /a truncated header/],
   ["another version", rnadFile({ formatVersion: 2 }), /formatVersion/],
-  ["mixed inputs", rnadFile({ stateFeatDim: 117 }), /unsupported network inp/],
+  ["mixed inputs", rnadFile({ stateFeatDim: 135 }), /unsupported network inp/],
   ["half precision", rnadFile({ dtype: "float16" }), /unsupported dtype/],
   ["a textual size", rnadFile({ dModel: "16" }), /an invalid dModel/],
   ["a negative round", rnadFile({ roundIdx: -1 }), /an invalid roundIdx/],
@@ -92,7 +92,7 @@ describe("bot engine RNaD transformer models", () => {
 
   for (const [reach, file] of /** @type {const} */ ([
     ["six-seat", VALID],
-    ["nine-seat", fullRingFile()],
+    ["every-game", everyGameFile()],
   ])) {
     it(`serves the strategies PyTorch computes for six seats from a ${reach} model`, async (t) => {
       const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-rnad-"));

@@ -19,7 +19,7 @@ const FORMAT = {
   maxActionSeq: 32,
 };
 const SIX_MAX_INPUTS = { stateFeatDim: 102, actionTokenDim: 16 };
-const FULL_RING_INPUTS = { stateFeatDim: 117, actionTokenDim: 19 };
+const EVERY_GAME_INPUTS = { stateFeatDim: 135, actionTokenDim: 19 };
 const [BET_HISTORY_START, BET_HISTORY_END] = [87, 199];
 const LAYER_NORM_EPS = 1e-5;
 const ACTION_SLOTS = { fold: 10, call: 11, raise: 12, allIn: 13 };
@@ -50,7 +50,7 @@ function parseHeader(raw) {
 
 /** @param {Record<string, unknown>} header */
 function readInputs(header) {
-  const inputs = [SIX_MAX_INPUTS, FULL_RING_INPUTS].find(
+  const inputs = [SIX_MAX_INPUTS, EVERY_GAME_INPUTS].find(
     ({ stateFeatDim, actionTokenDim }) =>
       header.stateFeatDim === stateFeatDim &&
       header.actionTokenDim === actionTokenDim,

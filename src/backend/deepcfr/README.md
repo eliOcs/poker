@@ -22,6 +22,10 @@ production model storage and deployment live in
   tests verify that exported checkpoints produce matching blueprint strategies.
   Checkpoints trained against an older or incompatible feature layout are
   rejected at load time.
+  RNaD models come in two layouts: cash games at six seats, and every game. A
+  layout with nine seats but no prize money existed only during development. No
+  model was exported with it, and the trainer widens its checkpoints to the
+  full layout.
 - **Real-time subgame refinement.** Where solving is fast enough for live play,
   the server solves the current subgame directly via DCFR+ (`source: "search"`)
   and extracts the equilibrium strategy (falling back to regrets or the

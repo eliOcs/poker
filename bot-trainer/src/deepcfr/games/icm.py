@@ -73,3 +73,21 @@ def prize_values(stakes: PrizeStakes, after: np.ndarray) -> np.ndarray:
     busted = busted[np.argsort(-before[busted], kind="stable")]
     values[busted] = prizes[len(remaining) : len(remaining) + len(busted)]
     return values * (remaining.sum() / prizes.sum())
+
+
+def prize_pressure(stakes: PrizeStakes) -> np.ndarray:
+    """Log value per chip that each seat loses by busting and gains by doubling up.
+
+    Both are zero where chips are worth their face value, as in cash games and heads-up.
+    """
+    stacks = stakes.stacks
+    pressure = np.zeros((len(stacks), 2))
+    values = prize_values(stakes, stacks)
+    for seat in np.flatnonzero(stacks):
+        tablemates = stacks.sum() - stacks[seat]
+        won = min(stacks[seat], tablemates / 2)
+        after = stacks * (1.0 - won / tablemates)
+        after[seat] = stacks[seat] + won
+        gain = prize_values(stakes, after)[seat] - values[seat]
+        pressure[seat] = np.log(values[seat] / stacks[seat]), np.log(gain / won)
+    return pressure
