@@ -19,6 +19,7 @@ from .turn_cfv_net import (
     ComboTrainNet,
     CompactTurnCFVNet,
     combo_train_inputs,
+    dedup_combo_features,
     export_cfv_bin,
     fit_cfv_net,
     load_cfv_bin,
@@ -131,10 +132,10 @@ def train_flop_cfv_model(
     compact = CompactTurnCFVNet(hidden_dim=compact_hidden, emb_dim=emb_dim).to(dev)
     model, inputs, targets, bonus = compact, (ctx, m0, m1, cw0, cw1), (v0, v1), 0.02
     if emb_dim > 0:
-        feats = np.stack([extract_flop_combo_features(b)[2] for b in data["boards"]])
-        inputs = combo_train_inputs((ctx, m0, m1, cl), (r0, r1), (r0 * vo1, r1 * vo0), feats)
+        uniq_feats, b_idx = dedup_combo_features(data["boards"], extract_flop_combo_features)
+        inputs = combo_train_inputs((ctx, m0, m1, cl), (r0, r1), (r0 * vo1, r1 * vo0), b_idx)
         model, targets, bonus = (
-            ComboTrainNet(compact),
+            ComboTrainNet(compact, torch.from_numpy(uniq_feats).to(dev)),
             (ev0, ev1),
             EVEN_HAND_LOSS_WEIGHT / FLOP_COMBOS,
         )

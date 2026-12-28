@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import math
 import struct
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 from typing import override
@@ -70,7 +71,8 @@ class CompactTurnCFVNet(nn.Module):
             self.c_enc1 = nn.Linear(COMBO_STATIC_FEAT_DIM + _BOARD_FEAT_DIM, enc_hidden)
             self.c_enc2 = nn.Linear(enc_hidden, emb_dim)
 
-    def _trunk(self, ctx: torch.Tensor, m0: torch.Tensor, m1: torch.Tensor) -> torch.Tensor:
+    def trunk(self, ctx: torch.Tensor, m0: torch.Tensor, m1: torch.Tensor) -> torch.Tensor:
+        """Shared hidden trunk embedding for (ctx, m0, m1)."""
         h0 = F.relu(self.ctx_fc(ctx) + self.range_fc(torch.cat([m0, m1], dim=1)))
         return F.relu(self.fc3(F.relu(self.fc2(h0))) + h0)
 
@@ -85,7 +87,7 @@ class CompactTurnCFVNet(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor]:
         if self.emb_dim > 0:
             raise ValueError("A per-combo CFV net needs combo embeddings: call eval_combos")
-        raw = self.head(self._trunk(ctx, m0, m1))
+        raw = self.head(self.trunk(ctx, m0, m1))
         w0 = m0 if proj_w0 is None else proj_w0
         w1 = m1 if proj_w1 is None else proj_w1
         return _project_zero_sum(raw[:, :TURN_CLUSTERS], raw[:, TURN_CLUSTERS:], w0, w1)
@@ -110,7 +112,7 @@ class CompactTurnCFVNet(nn.Module):
         w1: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
         """Per-combo EVs [B, N] for reaches summing to 1, exactly zero-sum under (w0, w1)."""
-        h1 = self._trunk(ctx, m0, m1)
+        h1 = self.trunk(ctx, m0, m1)
         pairs = street_pair_tables(math.isqrt(2 * clusters.shape[1]) + 1, clusters.device)
 
         def combo_values(
@@ -128,19 +130,33 @@ class CompactTurnCFVNet(nn.Module):
         return _project_zero_sum(combo_values(cl0, wp0, r1), combo_values(cl1, wp1, r0), w0, w1)
 
 
-class ComboTrainNet(nn.Module):
-    """Adapts a per-combo net to the trainers, whose 2nd and 3rd inputs are the loss weights."""
+def dedup_combo_features(
+    boards: np.ndarray,
+    extractor: Callable[[np.ndarray], tuple[np.ndarray, np.ndarray, np.ndarray]],
+) -> tuple[np.ndarray, np.ndarray]:
+    """Extract static combo features once per unique board and return (unique_feats, board_idx)."""
+    uniq, inv = np.unique(boards, axis=0, return_inverse=True)
+    feats = np.stack([extractor(b)[2] for b in uniq], axis=0)
+    return feats, inv.astype(np.int64)
 
-    def __init__(self, net: CompactTurnCFVNet) -> None:
+
+class ComboTrainNet(nn.Module):
+    """Adapts a per-combo net to the trainers, indexing unique board features per sample."""
+
+    unique_feats: torch.Tensor
+
+    def __init__(self, net: CompactTurnCFVNet, unique_feats: torch.Tensor) -> None:
         super().__init__()
         self.net = net
+        self.register_buffer("unique_feats", unique_feats)
 
     @override
     def forward(
         self, ctx: torch.Tensor, w0: torch.Tensor, w1: torch.Tensor, *rest: torch.Tensor
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        m0, m1, clusters, combo_feats, r0, r1 = rest
-        emb = self.net.encode_board_combos(combo_feats, ctx[:, :_BOARD_FEAT_DIM])
+        m0, m1, clusters, board_idx, r0, r1 = rest
+        feats = self.unique_feats[board_idx]
+        emb = self.net.encode_board_combos(feats, ctx[:, :_BOARD_FEAT_DIM])
         return self.net.eval_combos(ctx, m0, m1, clusters, emb, r0, r1, w0, w1)
 
 
@@ -148,12 +164,12 @@ def combo_train_inputs(
     cluster_inputs: tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
     reaches: tuple[torch.Tensor, torch.Tensor],
     weights: tuple[torch.Tensor, torch.Tensor],
-    combo_feats: np.ndarray,
+    board_idx: np.ndarray,
 ) -> tuple[torch.Tensor, ...]:
-    """Build `ComboTrainNet` inputs from (ctx, m0, m1, clusters), reaches and joint weights."""
+    """Build `ComboTrainNet` inputs from (ctx, m0, m1, clusters), reaches, weights, board_idx."""
     ctx, m0, m1, cl = cluster_inputs
     w0, w1, r0, r1 = (x / x.sum(dim=1, keepdim=True).clamp_min(1e-12) for x in (*weights, *reaches))
-    return ctx, w0, w1, m0, m1, cl, torch.from_numpy(combo_feats).to(ctx.device), r0, r1
+    return ctx, w0, w1, m0, m1, cl, torch.from_numpy(board_idx).to(ctx.device), r0, r1
 
 
 def _compact_tensors(model: CompactTurnCFVNet) -> tuple[torch.Tensor, ...]:
@@ -369,10 +385,10 @@ def train_turn_cfv_model(
     compact = CompactTurnCFVNet(hidden_dim=compact_hidden, emb_dim=emb_dim).to(dev)
     model, inputs, targets, bonus = compact, (ctx, m0, m1, cw0, cw1), (v0, v1), 0.02
     if emb_dim > 0:
-        feats = np.stack([extract_turn_combo_features(b)[2] for b in data["boards"]])
-        inputs = combo_train_inputs((ctx, m0, m1, cl), (r0, r1), (r0 * v_opp1, r1 * v_opp0), feats)
+        uniq_feats, b_idx = dedup_combo_features(data["boards"], extract_turn_combo_features)
+        inputs = combo_train_inputs((ctx, m0, m1, cl), (r0, r1), (r0 * v_opp1, r1 * v_opp0), b_idx)
         model, targets, bonus = (
-            ComboTrainNet(compact),
+            ComboTrainNet(compact, torch.from_numpy(uniq_feats).to(dev)),
             (ev0, ev1),
             EVEN_HAND_LOSS_WEIGHT / TURN_COMBOS,
         )
