@@ -12,6 +12,7 @@ from typing import Any
 import numpy as np
 import pytest
 import torch
+from self_play import self_play
 
 from deepcfr.cli import main as cli_main
 from deepcfr.features import (
@@ -50,7 +51,6 @@ from deepcfr.rnad import (
     train_rnad_nlhe,
 )
 from deepcfr.rnad.nlhe_trainer import (
-    collect_batch,
     read_rnad_checkpoint,
 )
 from deepcfr.rnad.transformer import (
@@ -175,9 +175,8 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     assert not torch.allclose(res.net.policy_head.weight, frozen.net.policy_head.weight)
 
     hu = NLHERNaDConfig(hands_per_round=16, min_players=2, max_players=2, d_model=32, eta=1.0)
-    rng, dev = np.random.default_rng(1), torch.device("cpu")
     hu = replace(hu, use_native=not cli_flags)
-    batch = collect_batch(res.net, ActionSequenceTransformer(d_model=32), rng, hu, dev)
+    batch = self_play(res.net, ActionSequenceTransformer(d_model=32), hu, seed=1)
     opens, lengths = batch.action_pad_mask.all(axis=1), batch.traj_lengths
     first = lengths.cumsum() - lengths
     assert ((lengths >= 2) & opens[first] & (abs(batch.rewards[first]) > 1e-6)).any()
@@ -203,7 +202,7 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     assert (saved.min_stack_bb, saved.max_stack_bb) == (5.0, 50.0)
     loaded = ActionSequenceTransformer(d_model=32, nhead=8, num_layers=3)
     loaded.load_state_dict(ckpt["state_dict"])
-    logits, _ = loaded(*collate_sequences(list(_replay(250)), dev))
+    logits, _ = loaded(*collate_sequences(list(_replay(250)), CPU))
     assert float((logits.max(-1).values - logits.min(-1).values).max().item()) > 1e-6
 
 
@@ -227,7 +226,7 @@ def test_exploring_rollouts_keep_regularized_rewards_zero_sum(use_native: bool) 
     torch.manual_seed(3)
     net, reg_net = (ActionSequenceTransformer(d_model=32).eval() for _ in range(2))
     torch.nn.init.normal_(net.policy_head.weight, std=0.1)
-    batch = collect_batch(net, reg_net, np.random.default_rng(4), cfg, CPU)
+    batch = self_play(net, reg_net, cfg, seed=4)
 
     target_log_p, reg_log_p = _taken_log_probs(net, batch), _taken_log_probs(reg_net, batch)
     behav_p = 0.75 * np.exp(target_log_p) + 0.25 / batch.legal_mask.sum(axis=1)
@@ -249,8 +248,7 @@ def test_only_exploration_samples_actions_the_policy_never_takes(use_native: boo
         net.policy_head.bias[[ACT_CHECK_CALL, ACT_FOLD]] = torch.tensor([200.0, 100.0])
     cfg = replace(TINY, hands_per_round=64, use_native=use_native)
     greedy, exploring = (
-        collect_batch(net, net, np.random.default_rng(5), replace(cfg, exploration_eps=eps), CPU)
-        for eps in (0.0, 0.2)
+        self_play(net, net, replace(cfg, exploration_eps=eps), seed=5) for eps in (0.0, 0.2)
     )
     preferred = np.where(greedy.legal_mask[:, ACT_CHECK_CALL], ACT_CHECK_CALL, ACT_FOLD)
     np.testing.assert_array_equal(greedy.actions, preferred)
@@ -265,7 +263,7 @@ def test_training_deals_stacks_inside_the_configured_range(use_native: bool) -> 
         always_jam.policy_head.bias[ACT_ALL_IN] = 100.0
     cfg = replace(TINY, hands_per_round=64, max_players=2, min_stack_bb=5.0, max_stack_bb=7.0)
     cfg = replace(cfg, use_native=use_native)
-    batch = collect_batch(always_jam, always_jam, np.random.default_rng(6), cfg, CPU)
+    batch = self_play(always_jam, always_jam, cfg, seed=6)
     openings = batch.action_tokens[~batch.action_pad_mask[:, 0], 0]
     chips_added_to_small_blind = np.expm1(5.0 * openings[openings[:, 13] == 1.0, 14])
     assert set(np.round(0.5 + chips_added_to_small_blind, 3).tolist()) == {5.0, 5.5, 6.0, 6.5, 7.0}

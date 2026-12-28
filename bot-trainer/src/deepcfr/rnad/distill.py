@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -13,7 +14,8 @@ import torch.nn.functional as F
 from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HAND_BOARD_OFFSET, HIST_SLOTS, HISTORY_OFFSET
 from deepcfr.games.nlhe6max_state import NUM_SEATS
-from deepcfr.native.rnad_rollout import NativeRNaDBatch, run_native_rnad_rollout
+from deepcfr.games.tables import TableBatch
+from deepcfr.native.rnad_rollout import run_native_rnad_rollout
 from deepcfr.networks import masked_softmax
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.train_state import atomic_torch_save
@@ -48,7 +50,6 @@ class RNaDDistillConfig:
     micro_batch_size: int = 2048
     lr: float = 1e-3
     min_lr: float = 1e-4
-    value_loss_weight: float = 1.0
     odd_seat_share: float = 0.0
     seed: int = 42
     device: str = "cpu"
@@ -118,34 +119,48 @@ def _sample_teacher(
     return actions, unused_log_p, unused_log_p, unused_log_p
 
 
-def _distill_update(
-    net: ActionSequenceTransformer,
-    opt: torch.optim.Optimizer,
+def _collect_lessons(
     blueprint: DeepCFRPolicy,
-    batch: NativeRNaDBatch,
-    cfg: RNaDDistillConfig,
+    tables: TableBatch,
+    rng: np.random.Generator,
+    odd_seat_share: float,
     dev: torch.device,
-) -> tuple[float, float]:
-    """Take one full-batch step towards the teacher's policy and its realized BB returns."""
+) -> list[torch.Tensor]:
+    """Play the blueprint; return what each decision saw, its legal actions and its hand's result."""
+    odd_seats = sample_odd_seats(rng, tables.stacks, odd_seat_share)
+    batch = run_native_rnad_rollout(
+        partial(_sample_teacher, blueprint, rng, dev, odd_seats), tables, eta=0.0
+    )
     final_steps = np.cumsum(batch.traj_lengths) - 1
     mc_returns = np.repeat(batch.rewards[final_steps], batch.traj_lengths)
     infoset_columns = (batch.card_ids, batch.state_feats, batch.action_tokens)
     columns = (*infoset_columns, batch.action_pad_mask, batch.legal_mask, mc_returns)
-    per_step = [torch.as_tensor(col, device=dev) for col in columns]
+    return [torch.as_tensor(col, device=dev) for col in columns]
+
+
+def _distill_update(
+    net: ActionSequenceTransformer,
+    opt: torch.optim.Optimizer,
+    blueprint: DeepCFRPolicy,
+    lessons: Sequence[torch.Tensor],
+    micro_batch_size: int,
+) -> tuple[float, float]:
+    """Take one full-batch step towards the teacher's policy and its realized BB returns."""
+    num_decisions, dev = len(lessons[0]), lessons[0].device
     losses = torch.zeros(2, device=dev)
     opt.zero_grad(set_to_none=True)
     for *infosets, mask, mc_return in zip(
-        *(col.split(cfg.micro_batch_size) for col in per_step), strict=True
+        *(col.split(micro_batch_size) for col in lessons), strict=True
     ):
         t_probs = _teacher_probs(blueprint, infosets, mask)
         logits, values = forward_float32(net, infosets, dev)
-        share = len(mask) / len(mc_returns)
+        share = len(mask) / num_decisions
         t_log_p = torch.where(t_probs > 0, torch.log(t_probs.clamp(min=1e-12)), 0.0)
         student_log_p = masked_log_softmax(logits, mask)
         kl_loss = (t_probs * (t_log_p - student_log_p)).sum(dim=-1).mean() * share
         value_error = F.mse_loss(values / NLHE_REWARD_SCALE, mc_return / NLHE_REWARD_SCALE)
         value_loss = 0.5 * value_error * share
-        (kl_loss + cfg.value_loss_weight * value_loss).backward()
+        (kl_loss + value_loss).backward()
         losses += torch.stack((kl_loss, value_loss)).detach()
     torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
     opt.step()
@@ -192,11 +207,9 @@ def distill_blueprint_to_rnad(
     history: list[RNaDDistillRoundStats] = []
     for rnd in range(1, cfg.rounds + 1):
         tables = sample_training_tables(rng, schedule)
-        odd_seats = sample_odd_seats(rng, tables.stacks, cfg.odd_seat_share)
-        infer = partial(_sample_teacher, blueprint, rng, dev, odd_seats)
-        batch = run_native_rnad_rollout(infer, tables, eta=0.0)
+        lessons = _collect_lessons(blueprint, tables, rng, cfg.odd_seat_share, dev)
         opt.param_groups[0]["lr"] = cosine_lr(schedule, rnd - 1)
-        losses = _distill_update(net, opt, blueprint, batch, cfg, dev)
+        losses = _distill_update(net, opt, blueprint, lessons, cfg.micro_batch_size)
         history.append(RNaDDistillRoundStats(rnd, *losses))
     if cfg.out_dir is None:
         return RNaDDistillResult(history, net, None)

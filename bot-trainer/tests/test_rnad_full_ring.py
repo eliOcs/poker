@@ -7,12 +7,13 @@ from typing import Any
 import numpy as np
 import pytest
 import torch
+from self_play import self_play
 
 from deepcfr.features import HAND_BOARD_OFFSET, LEGAL_ACTION_OFFSET, SEAT_OFFSET
 from deepcfr.games.nlhe6max_state import FULL_RING_SEATS
 from deepcfr.games.tables import deal_tables, sample_tables
 from deepcfr.rnad import ActionSequenceTransformer, NLHERNaDConfig, train_rnad_nlhe
-from deepcfr.rnad.nlhe_trainer import collect_batch, read_rnad_checkpoint
+from deepcfr.rnad.nlhe_trainer import read_rnad_checkpoint
 from deepcfr.rnad.transformer import (
     ACTION_TOKEN_DIM,
     FULL_RING_EXTRA_SEATS,
@@ -33,7 +34,7 @@ FULL_RING = NLHERNaDConfig(
 def test_rollouts_deal_every_full_ring_table_size(use_native: bool) -> None:
     net = ActionSequenceTransformer(d_model=32).eval()
     cfg = replace(FULL_RING, use_native=use_native)
-    batch = collect_batch(net, net, np.random.default_rng(1), cfg, CPU)
+    batch = self_play(net, net, cfg, seed=1)
     opens = batch.action_pad_mask.all(axis=1)
     features = torch.from_numpy(batch.state_feats[opens])
     six_seats = slice(SEAT_OFFSET - HAND_BOARD_OFFSET, LEGAL_ACTION_OFFSET - HAND_BOARD_OFFSET)

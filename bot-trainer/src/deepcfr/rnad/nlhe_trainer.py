@@ -223,11 +223,12 @@ def _pack_trajectories(trajs: dict[int, list[_StepRecord]]) -> NativeRNaDBatch:
 def collect_batch(
     net: ActionSequenceTransformer,
     reg_net: ActionSequenceTransformer,
+    tables: TableBatch,
     rng: np.random.Generator,
     cfg: NLHERNaDConfig,
     dev: torch.device,
 ) -> NativeRNaDBatch:
-    tables, odd_seats = sample_training_tables(rng, cfg), None
+    odd_seats = None
     if cfg.odd_seat_share > 0.0:
         odd_seats = sample_odd_seats(rng, tables.stacks, cfg.odd_seat_share)
     act = partial(_sample_policy, net, reg_net, rng, dev, cfg.exploration_eps, odd_seats)
@@ -484,7 +485,8 @@ def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
     history: list[NLHERNaDRoundStats] = []
     last_round = run.completed_rounds + cfg.rounds
     for rnd in range(run.completed_rounds + 1, last_round + 1):
-        batch = collect_batch(run.net, run.reg_net, rng, cfg, dev)
+        tables = sample_training_tables(rng, cfg)
+        batch = collect_batch(run.net, run.reg_net, tables, rng, cfg, dev)
         run.opt.param_groups[0]["lr"] = cosine_lr(cfg, rnd - run.completed_rounds - 1)
         p_loss, v_loss, entropy = fit_rollout(run.net, run.opt, batch, cfg, dev)
         if run.ema_net is not None:
