@@ -1,15 +1,18 @@
 import { at } from "./at.js";
 
 /**
+ * One entry per seat of the table.
+ * @template T
+ * @typedef {T[] & Record<SeatIndex, T>} PerSeat
+ */
+
+/**
  * @typedef {import("../poker/types.js").Cents} Cents
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./cards.js").Street} Street
  * @typedef {0 | 1 | 2 | 3 | 4 | 5} SeatIndex
  * @typedef {2 | 3 | 4 | 5 | 6 | 7} RaiseActionId
- * @typedef {[Cents, Cents, Cents, Cents, Cents, Cents]} SixCents
- * @typedef {[boolean, boolean, boolean, boolean, boolean, boolean]} SixBools
- * @typedef {[SeatState, SeatState, SeatState, SeatState, SeatState, SeatState]} SixSeats
- * @typedef {[[CardId, CardId], [CardId, CardId], [CardId, CardId], [CardId, CardId], [CardId, CardId], [CardId, CardId]]} SixHoles
+ * @typedef {[CardId, CardId]} HoleCards
  * @typedef {[CardId, CardId, CardId, CardId, CardId]} FiveCardBoard
  * @typedef {{ kind: "fold", actionId: 0 }} LegalFold
  * @typedef {{ kind: "checkCall", actionId: 1 }} LegalCheckCall
@@ -22,17 +25,17 @@ import { at } from "./at.js";
  * @typedef {{ kind: "active", actingSeat: SeatIndex } | { kind: "terminal" }} HandPhase
  * @typedef {{ kind: "none" } | { kind: "postflopOnly", last: SeatIndex } | { kind: "withPreflop", preflop: SeatIndex, last: SeatIndex }} AggressorState
  * @typedef {object} NLHEState
- * @property {6} numSeats
+ * @property {number} numSeats
  * @property {SeatIndex} button
  * @property {Cents} smallBlind
  * @property {Cents} bigBlind
- * @property {SixCents} initialStacks
- * @property {SixSeats} seats
- * @property {SixCents} streetBets
- * @property {SixCents} totalBets
- * @property {SixBools} hasActed
- * @property {SixCents} actedAtBet
- * @property {SixHoles} hole
+ * @property {PerSeat<Cents>} initialStacks
+ * @property {PerSeat<SeatState>} seats
+ * @property {PerSeat<Cents>} streetBets
+ * @property {PerSeat<Cents>} totalBets
+ * @property {PerSeat<boolean>} hasActed
+ * @property {PerSeat<Cents>} actedAtBet
+ * @property {PerSeat<HoleCards>} hole
  * @property {FiveCardBoard} board
  * @property {Street} street
  * @property {Cents} pot
@@ -78,11 +81,27 @@ const RAISE_SLOTS = [
 ];
 
 /**
+ * @param {{ numSeats: number }} table
  * @param {number} seat
  * @returns {SeatIndex}
  */
-export function seatAtOffset(seat) {
-  return at(SEAT_INDICES, ((seat % NUM_SEATS) + NUM_SEATS) % NUM_SEATS);
+export function seatAtOffset({ numSeats }, seat) {
+  return at(SEAT_INDICES, ((seat % numSeats) + numSeats) % numSeats);
+}
+
+/** @param {{ numSeats: number }} table */
+export function seatsOf({ numSeats }) {
+  return SEAT_INDICES.slice(0, numSeats);
+}
+
+/**
+ * @template T
+ * @param {{ numSeats: number }} table
+ * @param {(seat: SeatIndex) => T} create
+ * @returns {PerSeat<T>}
+ */
+export function perSeat(table, create) {
+  return /** @type {PerSeat<T>} */ (seatsOf(table).map(create));
 }
 
 /** @param {number} value */
@@ -104,7 +123,7 @@ export function seatStack(seat) {
 
 /**
  * Only seats with chips behind post blinds or act.
- * @param {SixSeats} seats
+ * @param {PerSeat<SeatState>} seats
  * @param {SeatIndex} idx
  * @returns {{ kind: "active", stack: Cents }}
  */
@@ -364,12 +383,15 @@ export function computeLegalActions(state) {
 }
 
 /**
+ * @param {{ numSeats: number }} table
  * @param {SeatIndex} start
  * @param {Set<SeatIndex>} activeSet
  * @returns {SeatIndex}
  */
-function nextClockwiseIn(start, activeSet) {
-  const clockwise = SEAT_INDICES.map((off) => seatAtOffset(start + off + 1));
+function nextClockwiseIn(table, start, activeSet) {
+  const clockwise = seatsOf(table).map((off) =>
+    seatAtOffset(table, start + off + 1),
+  );
   return /** @type {SeatIndex} */ (
     clockwise.find((seat) => activeSet.has(seat))
   );
@@ -381,8 +403,8 @@ function nextClockwiseIn(start, activeSet) {
  * @returns {SeatIndex | undefined}
  */
 function findNextActor(state, afterSeat) {
-  for (let off = 1; off <= NUM_SEATS; off += 1) {
-    const s = seatAtOffset(afterSeat + off);
+  for (let off = 1; off <= state.numSeats; off += 1) {
+    const s = seatAtOffset(state, afterSeat + off);
     if (state.seats[s].kind !== "active") continue;
     if (!state.hasActed[s] || state.streetBets[s] < state.currentBet) return s;
   }
@@ -622,9 +644,9 @@ export function applyConcreteActionInPlace(state, action) {
 }
 
 /**
- * @param {SixSeats} seats
- * @param {SixCents} streetBets
- * @param {SixCents} totalBets
+ * @param {PerSeat<SeatState>} seats
+ * @param {PerSeat<Cents>} streetBets
+ * @param {PerSeat<Cents>} totalBets
  * @param {SeatIndex} seatIdx
  * @param {Cents} blindAmount
  * @returns {Cents}
@@ -639,23 +661,18 @@ function postBlind(seats, streetBets, totalBets, seatIdx, blindAmount) {
 }
 
 /**
- * @param {SixSeats} seats
- * @param {SixCents} streetBets
+ * @param {PerSeat<SeatState>} seats
+ * @param {PerSeat<Cents>} streetBets
  * @param {SeatIndex} bbSeat
  * @returns {HandPhase}
  */
 function resolveOpeningPhase(seats, streetBets, bbSeat) {
-  /** @type {SeatIndex | undefined} */
-  let firstActor;
-  for (let off = 1; off <= NUM_SEATS; off += 1) {
-    const s = seatAtOffset(bbSeat + off);
-    if (seats[s].kind === "active") {
-      firstActor = s;
-      break;
-    }
-  }
+  const table = { numSeats: seats.length };
+  const firstActor = seatsOf(table)
+    .map((off) => seatAtOffset(table, bbSeat + off + 1))
+    .find((seat) => seats[seat].kind === "active");
   const canActCount = seats.filter((st) => st.kind === "active").length;
-  const allMatched = SEAT_INDICES.every(
+  const allMatched = seatsOf(table).every(
     (idx) => seats[idx].kind !== "active" || streetBets[idx] === BIG_BLIND,
   );
   if (firstActor === undefined || (canActCount <= 1 && allMatched)) {
@@ -676,29 +693,20 @@ function initialSeatState(chips) {
 
 /**
  * @param {SeatIndex} button
- * @param {SixCents} stacks
- * @param {SixHoles} hole
+ * @param {PerSeat<Cents>} stacks
+ * @param {PerSeat<HoleCards>} hole
  * @param {FiveCardBoard} board
  * @returns {NLHEState}
  */
 export function dealInitialState(button, stacks, hole, board) {
-  const active = SEAT_INDICES.filter((idx) => stacks[idx] > 0);
+  const table = { numSeats: stacks.length };
+  const active = seatsOf(table).filter((idx) => stacks[idx] > 0);
   if (active.length < 2) throw new Error("Need at least 2 players with chips");
   const activeSet = new Set(active);
 
-  /** @type {SixSeats} */
-  const seats = [
-    initialSeatState(stacks[0]),
-    initialSeatState(stacks[1]),
-    initialSeatState(stacks[2]),
-    initialSeatState(stacks[3]),
-    initialSeatState(stacks[4]),
-    initialSeatState(stacks[5]),
-  ];
-  /** @type {SixCents} */
-  const streetBets = [0, 0, 0, 0, 0, 0];
-  /** @type {SixCents} */
-  const totalBets = [0, 0, 0, 0, 0, 0];
+  const seats = perSeat(table, (seat) => initialSeatState(stacks[seat]));
+  const streetBets = perSeat(table, () => 0);
+  const totalBets = perSeat(table, () => 0);
 
   const firstActive = /** @type {SeatIndex} */ (active[0]);
   const sbSeat =
@@ -706,30 +714,23 @@ export function dealInitialState(button, stacks, hole, board) {
       ? activeSet.has(button)
         ? button
         : firstActive
-      : nextClockwiseIn(button, activeSet);
-  const bbSeat = nextClockwiseIn(sbSeat, activeSet);
+      : nextClockwiseIn(table, button, activeSet);
+  const bbSeat = nextClockwiseIn(table, sbSeat, activeSet);
 
   const sbAmt = postBlind(seats, streetBets, totalBets, sbSeat, SMALL_BLIND);
   const bbAmt = postBlind(seats, streetBets, totalBets, bbSeat, BIG_BLIND);
 
   return {
-    numSeats: NUM_SEATS,
+    numSeats: table.numSeats,
     button,
     smallBlind: SMALL_BLIND,
     bigBlind: BIG_BLIND,
-    initialStacks: [
-      stacks[0],
-      stacks[1],
-      stacks[2],
-      stacks[3],
-      stacks[4],
-      stacks[5],
-    ],
+    initialStacks: stacks,
     seats,
     streetBets,
     totalBets,
-    hasActed: [false, false, false, false, false, false],
-    actedAtBet: [0, 0, 0, 0, 0, 0],
+    hasActed: perSeat(table, () => false),
+    actedAtBet: perSeat(table, () => 0),
     hole,
     board,
     street: 0,

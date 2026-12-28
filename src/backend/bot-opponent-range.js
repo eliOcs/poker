@@ -19,7 +19,6 @@ import { fractionToPercentage, percentage } from "../shared/percentage.js";
  * @typedef {import("./deepcfr/cards.js").CardId} CardId
  * @typedef {import("./deepcfr/river-range-net.js").ComboPairs} ComboPairs
  * @typedef {import("./deepcfr/state.js").SeatIndex} DeepCfrSeatIndex
- * @typedef {import("./deepcfr/state.js").SixCents} SixCents
  * @typedef {import("./learn-types.js").HandClass} HandClass
  * @typedef {import("../shared/percentage.js").Percentage} Percentage
  * @typedef {"BTN" | "SB" | "BB" | "UTG" | "UTG+1" | "CO"} TablePosition
@@ -174,7 +173,9 @@ export function estimateBotOpponentRange(game, target, learner) {
   const street = /** @type {RangeStreet} */ (STREET_BY_BOARD[board.length]);
   const state = buildHandState({
     button: /** @type {DeepCfrSeatIndex} */ (req.button),
-    stacks: /** @type {SixCents} */ (req.stacks),
+    stacks: /** @type {import("./deepcfr/state.js").PerSeat<Cents>} */ (
+      req.stacks
+    ),
     board,
     blocked,
     actions: req.actions.map((a) =>

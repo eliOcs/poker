@@ -8,10 +8,10 @@ import {
 import { lookupPreflopEquities } from "./preflop-equity.js";
 import {
   NUM_SEATS,
-  SEAT_INDICES,
   VISIBLE_BOARD_CARDS,
   seatAtOffset,
   seatStack,
+  seatsOf,
 } from "./state.js";
 import { at } from "./at.js";
 
@@ -334,7 +334,7 @@ export function summarizeTableSeats(state, hero) {
   let liveOpps = 0;
   let behindOpps = 0;
 
-  for (const i of SEAT_INDICES) {
+  for (const i of seatsOf(state)) {
     const seat = state.seats[i];
     if (seat.kind === "folded") continue;
     liveCount += 1;
@@ -394,8 +394,8 @@ function writeScalarFeatures(out, state, hero) {
  */
 function writeSeatFeatures(out, state, hero) {
   const bb = state.bigBlind;
-  for (const k of SEAT_INDICES) {
-    const s = seatAtOffset(hero + k);
+  for (const k of seatsOf(state)) {
+    const s = seatAtOffset(state, hero + k);
     const seat = state.seats[s];
     const off = SEAT_OFFSET + k * 4;
     out[off + 0] = logBb(seatStack(seat) / bb);

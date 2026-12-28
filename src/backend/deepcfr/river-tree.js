@@ -1,6 +1,5 @@
 import { FLOP_COMBOS, RIVER_COMBOS, TURN_COMBOS } from "./river-ranges.js";
 import {
-  NUM_SEATS,
   buildRaiseCandidates,
   canReopenAtBet,
   computeBetTransition,
@@ -66,8 +65,8 @@ function findRiverEntrySeats(state, street) {
   }
   /** @type {SeatIndex[]} */
   const entered = [];
-  for (let off = 1; off <= NUM_SEATS; off += 1) {
-    const seat = seatAtOffset(state.button + off);
+  for (let off = 1; off <= state.numSeats; off += 1) {
+    const seat = seatAtOffset(state, state.button + off);
     if (state.initialStacks[seat] > 0 && !foldedPreRiver.has(seat)) {
       entered.push(seat);
     }

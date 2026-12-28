@@ -465,14 +465,14 @@ export function normalizeRangeInPlace(range) {
  * @param {Map<SeatIndex, Float32Array>} rangeBySeat
  */
 function replayPreflopRanges(state, combos, rangeBySeat) {
-  const bbSeat = seatAtOffset(state.sbSeat + 1);
+  const bbSeat = seatAtOffset(state, state.sbSeat + 1);
   let pfRaises = 0;
   for (const rec of state.history) {
     if (rec.street !== 0) break;
     const range = rangeBySeat.get(rec.seat);
     if (range) {
       const action = requireLiveAction(rec);
-      const relPos = seatAtOffset(rec.seat - state.button);
+      const relPos = seatAtOffset(state, rec.seat - state.button);
       if (action.kind === "raise") {
         applyPreflopRaiseUpdate(range, combos, pfRaises, relPos);
       } else {

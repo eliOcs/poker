@@ -369,7 +369,7 @@ export function writeActionContext(ctx, sim, actor, pfRaises, legal) {
   ctx.fill(0);
   const bb = sim.bigBlind;
   ctx[sim.street] = 1;
-  ctx[3 + seatAtOffset(actor - sim.button)] = 1;
+  ctx[3 + seatAtOffset(sim, actor - sim.button)] = 1;
   const toCall = Math.max(0, sim.currentBet - sim.streetBets[actor]);
   const potBb = sim.pot / bb;
   const { liveCount, maxOppStack } = summarizeTableSeats(sim, actor);

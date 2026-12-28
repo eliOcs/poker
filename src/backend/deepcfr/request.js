@@ -6,6 +6,7 @@ import {
   VISIBLE_BOARD_CARDS,
   applyConcreteActionInPlace,
   dealInitialState,
+  perSeat,
 } from "./state.js";
 import { at } from "./at.js";
 
@@ -16,8 +17,8 @@ import { at } from "./at.js";
  * @typedef {import("./state.js").FiveCardBoard} FiveCardBoard
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
- * @typedef {import("./state.js").SixCents} SixCents
- * @typedef {import("./state.js").SixHoles} SixHoles
+ * @typedef {import("./state.js").PerSeat<Cents>} Stacks
+ * @typedef {import("./state.js").PerSeat<import("./state.js").HoleCards>} Holes
  */
 
 /** @type {ReadonlySet<number>} */
@@ -48,19 +49,19 @@ function requireSeatIndex(value, name) {
 
 /**
  * @param {unknown} raw
- * @returns {SixCents}
+ * @returns {Stacks}
  */
 function parseStacks(raw) {
   if (!Array.isArray(raw) || raw.length !== NUM_SEATS) {
     throw new Error(`expected ${NUM_SEATS} stacks`);
   }
-  const parsed = raw.map((s) => {
-    const chips = requireSafeInt(s, "stack");
+  const parsed = perSeat({ numSeats: raw.length }, (seat) => {
+    const chips = requireSafeInt(raw[seat], "stack");
     if (chips < 0) throw new Error("stacks must be non-negative");
     return chips;
   });
   parsed.reduce((sum, chips) => addSafeCents(sum, chips, "table stacks"), 0);
-  return /** @type {SixCents} */ (parsed);
+  return parsed;
 }
 
 /**
@@ -144,12 +145,13 @@ function parseRequest(raw) {
 }
 
 /**
+ * @param {number} numSeats
  * @param {SeatIndex | undefined} heroSeat
  * @param {readonly CardId[]} heroHole
  * @param {readonly CardId[]} board
- * @returns {{ holes: SixHoles, paddedBoard: FiveCardBoard }}
+ * @returns {{ holes: Holes, paddedBoard: FiveCardBoard }}
  */
-function dealPlaceholderDeck(heroSeat, heroHole, board) {
+function dealPlaceholderDeck(numSeats, heroSeat, heroHole, board) {
   const used = new Set([...heroHole, ...board]);
   const remaining = ALL_CARD_IDS.filter((card) => !used.has(card));
   let ptr = 0;
@@ -163,15 +165,7 @@ function dealPlaceholderDeck(heroSeat, heroHole, board) {
     return pair;
   };
 
-  /** @type {SixHoles} */
-  const holes = [
-    dealHole(0),
-    dealHole(1),
-    dealHole(2),
-    dealHole(3),
-    dealHole(4),
-    dealHole(5),
-  ];
+  const holes = perSeat({ numSeats }, dealHole);
 
   /** @param {number} idx */
   const dealBoardCard = (idx) => {
@@ -195,11 +189,16 @@ function dealPlaceholderDeck(heroSeat, heroHole, board) {
 
 /**
  * Replays a hand from public state and blocked cards without needing an active turn.
- * @param {{ button: SeatIndex, stacks: SixCents, board: readonly CardId[], blocked: readonly CardId[], actions: readonly ConcreteAction[] }} snapshot
+ * @param {{ button: SeatIndex, stacks: Stacks, board: readonly CardId[], blocked: readonly CardId[], actions: readonly ConcreteAction[] }} snapshot
  * @returns {NLHEState}
  */
 export function buildHandState({ button, stacks, board, blocked, actions }) {
-  const { holes, paddedBoard } = dealPlaceholderDeck(undefined, blocked, board);
+  const { holes, paddedBoard } = dealPlaceholderDeck(
+    stacks.length,
+    undefined,
+    blocked,
+    board,
+  );
   const state = dealInitialState(button, stacks, holes, paddedBoard);
   for (const action of actions) applyConcreteActionInPlace(state, action);
   return state;
@@ -212,7 +211,12 @@ export function buildHandState({ button, stacks, board, blocked, actions }) {
 export function reconstructStateFromRequest(rawReq) {
   const { id, button, stacks, seat, hole, board, actions } =
     parseRequest(rawReq);
-  const { holes, paddedBoard } = dealPlaceholderDeck(seat, hole, board);
+  const { holes, paddedBoard } = dealPlaceholderDeck(
+    stacks.length,
+    seat,
+    hole,
+    board,
+  );
   const state = dealInitialState(button, stacks, holes, paddedBoard);
   for (const action of actions) applyConcreteActionInPlace(state, action);
 
