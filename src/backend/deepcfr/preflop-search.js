@@ -49,17 +49,10 @@ const PF_TREE_CACHE = new WeakMap();
 
 /** @param {NLHEState} state */
 function extractHuEffStackBb(state) {
-  /** @type {SeatIndex[]} */
-  const dealt = [];
-  for (let s = 0; s < state.initialStacks.length; s += 1) {
-    if (at(state.initialStacks, s) > 0)
-      dealt.push(/** @type {SeatIndex} */ (s));
-  }
-  if (dealt.length !== 2) return undefined;
-  const bbSeat = at(dealt, 0) === state.sbSeat ? at(dealt, 1) : at(dealt, 0);
+  const { sbSeat, bbSeat, initialStacks } = state;
+  if (initialStacks.filter((stack) => stack > 0).length !== 2) return undefined;
   const effStackBb =
-    Math.min(state.initialStacks[bbSeat], state.initialStacks[state.sbSeat]) /
-    state.bigBlind;
+    Math.min(initialStacks[bbSeat], initialStacks[sbSeat]) / state.bigBlind;
   return effStackBb > 1 ? effStackBb : undefined;
 }
 

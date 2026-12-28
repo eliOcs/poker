@@ -11,6 +11,7 @@ import { at } from "./at.js";
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./cards.js").Street} Street
  * @typedef {0 | 1 | 2 | 3 | 4 | 5} SeatIndex
+ * @typedef {0 | 1 | 2 | 3 | 4 | 5} SixMaxPosition
  * @typedef {2 | 3 | 4 | 5 | 6 | 7} RaiseActionId
  * @typedef {[CardId, CardId]} HoleCards
  * @typedef {[CardId, CardId, CardId, CardId, CardId]} FiveCardBoard
@@ -46,6 +47,7 @@ import { at } from "./at.js";
  * @property {ActionRecord[]} history
  * @property {AggressorState} aggressors
  * @property {SeatIndex} sbSeat
+ * @property {SeatIndex} bbSeat
  * @property {boolean} hasPreflopCall
  */
 
@@ -71,6 +73,8 @@ const ACT_ALL_IN = 7;
 export const VISIBLE_BOARD_CARDS = [0, 3, 4, 5];
 /** @type {readonly [0, 1, 2, 3, 4, 5]} */
 export const SEAT_INDICES = [0, 1, 2, 3, 4, 5];
+/** @type {readonly SixMaxPosition[]} */
+const SIX_MAX_POSITIONS = [0, 1, 2, 3, 4, 5];
 /** @type {readonly RaiseActionId[]} */
 const RAISE_SLOTS = [
   ACT_RAISE_SMALL,
@@ -102,6 +106,27 @@ export function seatsOf({ numSeats }) {
  */
 export function perSeat(table, create) {
   return /** @type {PerSeat<T>} */ (seatsOf(table).map(create));
+}
+
+/**
+ * Where a player sits among those dealt in, as a six-max position: 0 is the
+ * button and 5 the cutoff, however many seats are empty. Nobody holds position
+ * 0 when the button is on an empty seat.
+ * @param {Pick<NLHEState, "numSeats" | "button" | "initialStacks">} state
+ * @param {SeatIndex} seat
+ * @returns {SixMaxPosition}
+ */
+export function sixMaxPosition(state, seat) {
+  const dealt = seatsOf(state)
+    .map((offset) => seatAtOffset(state, state.button + offset))
+    .filter((candidate) => state.initialStacks[candidate] > 0);
+  const deadButton = Number(state.initialStacks[state.button] === 0);
+  const order = dealt.indexOf(seat) + deadButton;
+  const beforeCutoff = dealt.length - 1 + deadButton - order;
+  return at(
+    SIX_MAX_POSITIONS,
+    order < 3 ? order : Math.max(3, 5 - beforeCutoff),
+  );
 }
 
 /** @param {number} value */
@@ -742,6 +767,7 @@ export function dealInitialState(button, stacks, hole, board) {
     history: [],
     aggressors: { kind: "none" },
     sbSeat,
+    bbSeat,
     hasPreflopCall: false,
   };
 }

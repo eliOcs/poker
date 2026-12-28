@@ -1,10 +1,13 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
+import { at } from "../../../src/backend/deepcfr/at.js";
 import { parseCard } from "../../../src/backend/deepcfr/cards.js";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import {
   buildRiverCombos,
+  enumerateCombosForBoard,
   estimateRiverEntryRanges,
+  estimateSeatRange,
 } from "../../../src/backend/deepcfr/river-ranges.js";
 
 /**
@@ -54,6 +57,34 @@ function riverWeightsCheckedDownAfter(preflop) {
 }
 
 describe("bot engine river entry ranges", () => {
+  it("keeps weak hands in the range of a big blind who sits past an empty seat", () => {
+    /** @param {number[]} stacks @param {2 | 3} bigBlind */
+    const lowCardShareOfRange = (stacks, bigBlind) => {
+      const { state } = reconstructStateFromRequest({
+        id: 1,
+        button: 0,
+        stacks,
+        seat: 1,
+        hole: ["Qc", "Qd"],
+        board: ["2c", "8d", "Jh"],
+        actions: [FOLD, CALL, CALL],
+      });
+      const combos = enumerateCombosForBoard(state.board.slice(0, 3));
+      const range = estimateSeatRange(state, combos, bigBlind, 1e-4);
+      return range.reduce(
+        (sum, weight, i) =>
+          Math.max(at(combos.c0, i) >> 2, at(combos.c1, i) >> 2) < 6
+            ? sum + weight
+            : sum,
+        0,
+      );
+    };
+    const expected = lowCardShareOfRange([9000, 9000, 9000, 0, 0, 0], 2);
+    const actual = lowCardShareOfRange([9000, 9000, 0, 9000, 0, 0], 3);
+    // The range net still sees which seat this is, so the ranges are not equal.
+    assert.ok(Math.abs(actual - expected) < 0.03);
+  });
+
   it("keeps suited bluffs in a 3-bettor's range", () => {
     const weight = riverWeightsCheckedDownAfter([...THREE_BET, CALL]);
 

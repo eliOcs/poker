@@ -11,7 +11,7 @@ import {
   estimateDistilledEntryRanges,
   estimateDistilledSeatRange,
 } from "./river-range-net.js";
-import { VISIBLE_BOARD_CARDS, seatAtOffset } from "./state.js";
+import { VISIBLE_BOARD_CARDS, sixMaxPosition } from "./state.js";
 import { at, atCard, atF32, atU8 } from "./at.js";
 
 /**
@@ -23,6 +23,7 @@ import { at, atCard, atF32, atU8 } from "./at.js";
  * @typedef {import("./state.js").FiveCardBoard} FiveCardBoard
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
+ * @typedef {import("./state.js").SixMaxPosition} SixMaxPosition
  * @typedef {{ callCutScale: number, drawBoost: number, bluffWeight: number }} PostflopStreetParams
  * @typedef {object} BoardCombos
  * @property {1081} count
@@ -41,7 +42,7 @@ export const RIVER_COMBOS = 1081;
 export const TURN_COMBOS = 1128;
 export const FLOP_COMBOS = 1176;
 
-/** @type {Record<SeatIndex, number>} */
+/** @type {Record<SixMaxPosition, number>} */
 const OPEN_RAISE_THRESHOLDS = {
   0: 0.34,
   1: 0.36,
@@ -263,11 +264,11 @@ function computeStreetStrengthAndDraws(combos, board, boardLen) {
  * @param {Float32Array} range
  * @param {ComboPairs} combos
  * @param {number} pfRaises
- * @param {SeatIndex} relPos
+ * @param {SixMaxPosition} position
  */
-function applyPreflopRaiseUpdate(range, combos, pfRaises, relPos) {
+function applyPreflopRaiseUpdate(range, combos, pfRaises, position) {
   if (pfRaises === 0) {
-    const thresh = OPEN_RAISE_THRESHOLDS[relPos];
+    const thresh = OPEN_RAISE_THRESHOLDS[position];
     for (let i = 0; i < range.length; i += 1) {
       const s = at(
         PREFLOP_SCORE,
@@ -465,18 +466,22 @@ export function normalizeRangeInPlace(range) {
  * @param {Map<SeatIndex, Float32Array>} rangeBySeat
  */
 function replayPreflopRanges(state, combos, rangeBySeat) {
-  const bbSeat = seatAtOffset(state, state.sbSeat + 1);
   let pfRaises = 0;
   for (const rec of state.history) {
     if (rec.street !== 0) break;
     const range = rangeBySeat.get(rec.seat);
     if (range) {
       const action = requireLiveAction(rec);
-      const relPos = seatAtOffset(state, rec.seat - state.button);
+      const position = sixMaxPosition(state, rec.seat);
       if (action.kind === "raise") {
-        applyPreflopRaiseUpdate(range, combos, pfRaises, relPos);
+        applyPreflopRaiseUpdate(range, combos, pfRaises, position);
       } else {
-        applyPreflopCallUpdate(range, combos, pfRaises, rec.seat === bbSeat);
+        applyPreflopCallUpdate(
+          range,
+          combos,
+          pfRaises,
+          rec.seat === state.bbSeat,
+        );
       }
     }
     if (rec.action.kind === "raise") pfRaises += 1;
