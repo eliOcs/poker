@@ -345,13 +345,13 @@
     color: var(--color-primary);
   }
 
-  .drawer-section > button:disabled {
+  .drawer-section > button:disabled:not(.button--held) {
     color: var(--color-fg-muted);
     cursor: default;
     opacity: 0.5;
   }
 
-  .drawer-section > button:disabled:hover {
+  .drawer-section > button:disabled:not(.button--held):hover {
     color: var(--color-fg-muted);
     background: none;
   }

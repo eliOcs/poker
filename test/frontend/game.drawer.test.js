@@ -82,6 +82,25 @@ describe("phg-game drawer", () => {
     expect(sent).to.deep.equal([{ action: "leave" }]);
   });
 
+  for (const [label, seat] of [
+    ["Sit Out", mockOccupiedSeat],
+    ["Sitting Out", { ...mockOccupiedSeat, pendingSitOut: true }],
+    ["Leave", mockSittingOutSeat],
+  ]) {
+    it(`holds "${label}" until the server answers the previous action`, async () => {
+      const toasts = [];
+      element.addEventListener("toast", (event) => toasts.push(event.detail));
+      await show({ game: tableWith(seat), actionPending: true });
+
+      findDrawerButton(element, label).click();
+      expect([...sent, ...toasts]).to.deep.equal([]);
+
+      await show({ actionPending: false });
+      findDrawerButton(element, label).click();
+      expect(sent).to.have.length(1);
+    });
+  }
+
   for (const [kind, game] of [
     ["cash", tableWith(mockOccupiedSeat)],
     ["mtt", createMockTournamentGameState()],

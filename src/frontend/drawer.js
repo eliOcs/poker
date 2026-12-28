@@ -83,7 +83,8 @@ function handleDrawerAction(game, action) {
 function renderSeatButton(game, { label, active = false, onClick }) {
   return html`<button
     type="button"
-    class=${active ? "active" : ""}
+    class="${active ? "active" : ""} ${game.actionPending ? "button--held" : ""}"
+    ?disabled=${game.actionPending}
     @click=${handleDrawerAction(game, onClick)}
   >
     ${iconSitOut} ${label}
