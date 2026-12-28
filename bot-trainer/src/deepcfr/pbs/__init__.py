@@ -1,5 +1,9 @@
 """Public Belief State (PBS) depth-limited solvers and counterfactual value networks."""
 
+from .batched_flop_oracle import (
+    generate_flop_pbs_dataset_batched,
+    solve_flop_end_batch,
+)
 from .batched_turn_oracle import (
     generate_turn_pbs_dataset_batched,
     solve_turn_end_batch,
@@ -152,6 +156,7 @@ __all__ = [
     "flop_exploitability",
     "flop_valid_opp_mass",
     "generate_flop_pbs_dataset",
+    "generate_flop_pbs_dataset_batched",
     "generate_preflop_pbs_dataset",
     "generate_turn_pbs_dataset",
     "generate_turn_pbs_dataset_batched",
@@ -166,6 +171,7 @@ __all__ = [
     "river_exploitability",
     "run_rebel_self_play",
     "sample_preflop_range",
+    "solve_flop_end_batch",
     "solve_flop_end_pbs",
     "solve_flop_pay115",
     "solve_flop_pbs",

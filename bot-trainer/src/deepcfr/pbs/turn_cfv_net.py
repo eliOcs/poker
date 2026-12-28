@@ -33,7 +33,7 @@ _BOARD_FEAT_DIM = 8
 EVEN_HAND_LOSS_WEIGHT = 1.0
 
 
-def _project_zero_sum(
+def project_zero_sum(
     v0: torch.Tensor, v1: torch.Tensor, w0: torch.Tensor, w1: torch.Tensor
 ) -> tuple[torch.Tensor, torch.Tensor]:
     """Shift (v0, v1) by a shared scalar so <w0, v0> + <w1, v1> == 0 identically."""
@@ -90,7 +90,7 @@ class CompactTurnCFVNet(nn.Module):
         raw = self.head(self.trunk(ctx, m0, m1))
         w0 = m0 if proj_w0 is None else proj_w0
         w1 = m1 if proj_w1 is None else proj_w1
-        return _project_zero_sum(raw[:, :TURN_CLUSTERS], raw[:, TURN_CLUSTERS:], w0, w1)
+        return project_zero_sum(raw[:, :TURN_CLUSTERS], raw[:, TURN_CLUSTERS:], w0, w1)
 
     def encode_board_combos(
         self, combo_feats: torch.Tensor, board_feats: torch.Tensor
@@ -127,7 +127,7 @@ class CompactTurnCFVNet(nn.Module):
 
         cl0, cl1 = self.head(h1).split(TURN_CLUSTERS, dim=1)
         wp0, wp1 = self.head_w(h1).chunk(2, dim=1)
-        return _project_zero_sum(combo_values(cl0, wp0, r1), combo_values(cl1, wp1, r0), w0, w1)
+        return project_zero_sum(combo_values(cl0, wp0, r1), combo_values(cl1, wp1, r0), w0, w1)
 
 
 def dedup_combo_features(
