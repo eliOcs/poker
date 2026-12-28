@@ -403,11 +403,12 @@ float mean_root_payoff(const std::vector<TreeNode>& nodes, int32_t count) {
 }
 
 void assign_seats(TreeNode& tn, const DealData& deal, int32_t hand_idx) {
-  int active[NUM_SEATS];
+  int active[MAX_SEATS];
   int n_active = 0;
-  for (int s = 0; s < NUM_SEATS; ++s) {
+  for (int s = 0; s < deal.num_seats; ++s) {
     if (deal.initial_stacks[s] > 0) active[n_active++] = s;
   }
+  if (n_active < 2) std::abort();
   const int trav_pos = hand_idx % n_active;
   const int opp_offset = 1 + (hand_idx % (n_active - 1));
   tn.traverser = static_cast<int8_t>(active[trav_pos]);
@@ -434,7 +435,7 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
                          int64_t& total_adv, int64_t& total_strat) {
   if (!valid_traversal_params(params, infer_cb)) return false;
   const StackMode mode = (params.stack_mode == 0) ? StackMode::Fixed : StackMode::Variable;
-  const int32_t seats_per_deal = (params.hu_pct == 100) ? 2 : NUM_SEATS;
+  const int32_t seats_per_deal = (params.hu_pct == 100) ? 2 : SIX_MAX_SEATS;
   const float log_min = std::log(params.min_stack_bb);
   const float log_max = std::log(params.max_stack_bb);
 

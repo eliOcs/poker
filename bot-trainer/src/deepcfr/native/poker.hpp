@@ -7,7 +7,8 @@
 
 namespace fast_trav {
 
-constexpr int NUM_SEATS = 6;
+constexpr int SIX_MAX_SEATS = 6;
+constexpr int MAX_SEATS = 9;
 constexpr int NUM_ACTIONS = 8;
 constexpr int ACT_FOLD = 0;
 constexpr int ACT_CHECK_CALL = 1;

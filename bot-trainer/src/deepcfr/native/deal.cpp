@@ -14,30 +14,29 @@
 namespace fast_trav {
 namespace {
 
-void populate_river_runout(const int32_t hole[NUM_SEATS][2], const int32_t board4[4], int32_t river_card,
-                           RiverRunout& out) {
+void populate_river_runout(const DealData& d, const int32_t board4[4], int32_t river_card, RiverRunout& out) {
   int32_t b5[5] = {board4[0], board4[1], board4[2], board4[3], river_card};
   out.card = river_card;
-  for (int s = 0; s < NUM_SEATS; ++s) {
-    int32_t c7[7] = {hole[s][0], hole[s][1], b5[0], b5[1], b5[2], b5[3], b5[4]};
+  for (int s = 0; s < d.num_seats; ++s) {
+    int32_t c7[7] = {d.hole[s][0], d.hole[s][1], b5[0], b5[1], b5[2], b5[3], b5[4]};
     out.hand_ranks[s] = eval_hand_5to7(c7, 7);
   }
   out.board_score = eval_hand_5to7(b5, 5);
-  compute_board_hs_all_seats(hole, b5, 5, out.hs);
+  compute_board_hs_all_seats(d.hole, d.num_seats, b5, 5, out.hs);
 }
 
-void populate_deal_board(DealData& d, int b_idx, const int32_t rem40[40], uint8_t num_rivers) {
-  for (int b = 0; b < 5; ++b) d.board[b_idx][b] = rem40[b];
-  for (int r_i = 0; r_i < 40; ++r_i) d.rem_deck[b_idx][r_i] = rem40[r_i];
-  float hs_tmp[NUM_SEATS];
-  compute_board_hs_all_seats(d.hole, d.board[b_idx], 3, hs_tmp);
-  for (int s = 0; s < NUM_SEATS; ++s) d.hs_flop_turn[b_idx][s][0] = hs_tmp[s];
-  compute_board_hs_all_seats(d.hole, d.board[b_idx], 4, hs_tmp);
-  for (int s = 0; s < NUM_SEATS; ++s) d.hs_flop_turn[b_idx][s][1] = hs_tmp[s];
-  populate_river_runout(d.hole, d.board[b_idx], rem40[4], d.rivers[b_idx].primary);
+void populate_deal_board(DealData& d, int b_idx, const int32_t undealt[MAX_UNDEALT_CARDS], uint8_t num_rivers) {
+  for (int b = 0; b < 5; ++b) d.board[b_idx][b] = undealt[b];
+  for (int r_i = 0; r_i < undealt_cards(d); ++r_i) d.rem_deck[b_idx][r_i] = undealt[r_i];
+  float hs_tmp[MAX_SEATS];
+  compute_board_hs_all_seats(d.hole, d.num_seats, d.board[b_idx], 3, hs_tmp);
+  for (int s = 0; s < d.num_seats; ++s) d.hs_flop_turn[b_idx][s][0] = hs_tmp[s];
+  compute_board_hs_all_seats(d.hole, d.num_seats, d.board[b_idx], 4, hs_tmp);
+  for (int s = 0; s < d.num_seats; ++s) d.hs_flop_turn[b_idx][s][1] = hs_tmp[s];
+  populate_river_runout(d, d.board[b_idx], undealt[4], d.rivers[b_idx].primary);
   if (num_rivers > 1) {
     RiverRunout alt{};
-    populate_river_runout(d.hole, d.board[b_idx], rem40[5], alt);
+    populate_river_runout(d, d.board[b_idx], undealt[5], alt);
     d.rivers[b_idx].alternate = alt;
   } else {
     d.rivers[b_idx].alternate.reset();
@@ -54,14 +53,16 @@ void shuffle_deal_cards(int (&deck)[52], Xoshiro256PlusPlus& rng) {
 
 void deal_boards(DealData& d, const int (&deck)[52], Xoshiro256PlusPlus& rng, int32_t chance_branches,
                  uint8_t num_rivers) {
-  int32_t rem0[40];
-  for (int r_i = 0; r_i < 40; ++r_i) rem0[r_i] = deck[12 + r_i];
+  const int hole_cards = 2 * d.num_seats;
+  const int undealt = undealt_cards(d);
+  int32_t rem0[MAX_UNDEALT_CARDS];
+  std::copy_n(deck + hole_cards, undealt, rem0);
   populate_deal_board(d, 0, rem0, num_rivers);
   for (int b_idx = 1; b_idx < chance_branches; ++b_idx) {
-    int32_t rem_alt[40];
-    for (int r_i = 0; r_i < 40; ++r_i) rem_alt[r_i] = deck[12 + r_i];
+    int32_t rem_alt[MAX_UNDEALT_CARDS];
+    std::copy_n(deck + hole_cards, undealt, rem_alt);
     for (int k = 0; k < 6; ++k) {
-      const int j = k + rng.next_int(40 - k);
+      const int j = k + rng.next_int(undealt - k);
       std::swap(rem_alt[k], rem_alt[j]);
     }
     populate_deal_board(d, b_idx, rem_alt, num_rivers);
@@ -73,20 +74,20 @@ int sample_stack_chips(Xoshiro256PlusPlus& rng, double log_min, double log_max) 
   return std::max(2 * BIG_BLIND, static_cast<int>(std::llround(depth * BIG_BLIND / 50.0) * 50));
 }
 
-void sample_initial_stacks(int32_t (&stacks)[NUM_SEATS], Xoshiro256PlusPlus& rng, StackMode stack_mode, double log_min,
-                           double log_max) {
+void sample_initial_stacks(DealData& d, Xoshiro256PlusPlus& rng, StackMode stack_mode, double log_min, double log_max) {
+  int32_t* const stacks = d.initial_stacks;
   if (stack_mode == StackMode::Fixed) {
-    std::fill(std::begin(stacks), std::end(stacks), 100 * BIG_BLIND);
+    std::fill_n(stacks, d.num_seats, 100 * BIG_BLIND);
     return;
   }
   const double r = rng.next_f64();
   const double log_standard = std::log(100.0F);
   if (r < 0.25 && log_min <= log_standard && log_standard <= log_max) {
-    std::fill(std::begin(stacks), std::end(stacks), 100 * BIG_BLIND);
+    std::fill_n(stacks, d.num_seats, 100 * BIG_BLIND);
   } else if (r < 0.50) {
-    std::fill(std::begin(stacks), std::end(stacks), sample_stack_chips(rng, log_min, log_max));
+    std::fill_n(stacks, d.num_seats, sample_stack_chips(rng, log_min, log_max));
   } else {
-    for (int32_t& stack : stacks) stack = sample_stack_chips(rng, log_min, log_max);
+    for (int s = 0; s < d.num_seats; ++s) stacks[s] = sample_stack_chips(rng, log_min, log_max);
   }
 }
 
@@ -110,12 +111,12 @@ DealSizing jittered_sizing(Xoshiro256PlusPlus& rng) {
 }
 
 void restrict_active_seats(DealData& d, int target_seats, Xoshiro256PlusPlus& rng) {
-  int offsets[NUM_SEATS - 1] = {1, 2, 3, 4, 5};
-  const int to_drop = NUM_SEATS - target_seats;
+  int offsets[SIX_MAX_SEATS - 1] = {1, 2, 3, 4, 5};
+  const int to_drop = SIX_MAX_SEATS - target_seats;
   for (int j = 0; j < to_drop; ++j) {
-    const int k = j + rng.next_int(NUM_SEATS - 1 - j);
+    const int k = j + rng.next_int(SIX_MAX_SEATS - 1 - j);
     std::swap(offsets[j], offsets[k]);
-    d.initial_stacks[(d.button + offsets[j]) % NUM_SEATS] = 0;
+    d.initial_stacks[(d.button + offsets[j]) % SIX_MAX_SEATS] = 0;
   }
 }
 
@@ -150,13 +151,13 @@ void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, in
     d.seed = deal_seed;
     const int pct_bucket = (deal_offset + i) % 100;
     d.allow_non_sb_open_limp = pct_bucket < open_limp_pct;
-    for (int s = 0; s < NUM_SEATS; ++s) {
+    for (int s = 0; s < d.num_seats; ++s) {
       d.hole[s][0] = deck[2 * static_cast<size_t>(s)];
       d.hole[s][1] = deck[(2 * static_cast<size_t>(s)) + 1];
     }
     deal_boards(d, deck, rng, chance_branches, num_rivers);
-    d.button = rng.next_int(NUM_SEATS);
-    sample_initial_stacks(d.initial_stacks, rng, stack_mode, log_min, log_max);
+    d.button = rng.next_int(d.num_seats);
+    sample_initial_stacks(d, rng, stack_mode, log_min, log_max);
     maybe_restrict_table_size(d, hu_pct, shorthanded_pct, deal_seed, rng);
     d.sizing = (pct_bucket < sizing_jitter_pct) ? jittered_sizing(rng) : DealSizing{};
   }

@@ -50,6 +50,7 @@ struct ActionRec {
 };
 
 constexpr int MAX_BOARDS = 2;
+constexpr int MAX_UNDEALT_CARDS = 52 - (2 * SIX_MAX_SEATS);
 
 struct DealSizing {
   float pf_open_small_bb = 2.5f;
@@ -64,9 +65,9 @@ struct DealSizing {
 
 struct RiverRunout {
   int32_t card = 0;
-  int32_t hand_ranks[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
+  int32_t hand_ranks[MAX_SEATS]{};
   int32_t board_score = 0;
-  float hs[NUM_SEATS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  float hs[MAX_SEATS]{};
 };
 
 struct BoardRunouts {
@@ -75,24 +76,27 @@ struct BoardRunouts {
 };
 
 struct DealData {
-  int32_t hole[NUM_SEATS][2]{};
+  int32_t num_seats = SIX_MAX_SEATS;
+  int32_t hole[MAX_SEATS][2]{};
   int32_t board[MAX_BOARDS][5]{};
-  int32_t rem_deck[MAX_BOARDS][40]{};
-  float hs_flop_turn[MAX_BOARDS][NUM_SEATS][2]{};
+  int32_t rem_deck[MAX_BOARDS][MAX_UNDEALT_CARDS]{};
+  float hs_flop_turn[MAX_BOARDS][MAX_SEATS][2]{};
   BoardRunouts rivers[MAX_BOARDS];
-  int32_t initial_stacks[NUM_SEATS]{};
+  int32_t initial_stacks[MAX_SEATS]{};
   int32_t button{};
   uint64_t seed{};
   bool allow_non_sb_open_limp{};
   DealSizing sizing;
 };
 
+inline int undealt_cards(const DealData& deal) { return 52 - (2 * deal.num_seats); }
+
 struct ActivePhase {
   int8_t acting_seat = 0;
 };
 
 struct TerminalPhase {
-  float payoffs_bb[NUM_SEATS] = {0.0f, 0.0f, 0.0f, 0.0f, 0.0f, 0.0f};
+  float payoffs_bb[MAX_SEATS]{};
 };
 
 using HandPhase = std::variant<ActivePhase, TerminalPhase>;
@@ -155,17 +159,21 @@ inline AggressorState record_raise_aggressor(const AggressorState& aggressors, S
   return PostflopOnlyAggressor{seat};
 }
 
+using SeatMask = uint16_t;
+
 struct HandState {
   int32_t deal_idx{};
+  int8_t num_seats = SIX_MAX_SEATS;
   uint8_t board_idx = 0;
   RiverRunout river{};
-  SeatState seats[NUM_SEATS] = {
-      FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0},
+  SeatState seats[MAX_SEATS] = {
+      FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0},
+      FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0}, FoldedSeat{0},
   };
-  int32_t street_bets[NUM_SEATS]{};
-  int32_t total_bets[NUM_SEATS]{};
-  int32_t acted_at_bet[NUM_SEATS]{};
-  uint8_t has_acted_mask{};
+  int32_t street_bets[MAX_SEATS]{};
+  int32_t total_bets[MAX_SEATS]{};
+  int32_t acted_at_bet[MAX_SEATS]{};
+  SeatMask has_acted_mask{};
   Street street = Street::Preflop;
   int8_t raises_this_street{};
   int32_t pot{};
@@ -186,8 +194,8 @@ inline int acting_seat(const HandState& st) { return std::get<ActivePhase>(st.ph
 
 inline const TerminalPhase& terminal_phase(const HandState& st) { return std::get<TerminalPhase>(st.phase); }
 
-inline bool bit_get(uint8_t m, int i) { return ((m >> i) & 1) != 0; }
-inline void bit_set(uint8_t& m, int i) { m |= static_cast<uint8_t>(1u << i); }
+inline bool bit_get(SeatMask m, int i) { return ((m >> i) & 1) != 0; }
+inline void bit_set(SeatMask& m, int i) { m |= static_cast<SeatMask>(1u << i); }
 
 inline bool can_reopen(const HandState& st, int s) {
   if (!bit_get(st.has_acted_mask, s)) return true;
@@ -210,8 +218,8 @@ inline int count_can_act(const HandState& st) {
 }
 
 inline int find_next_actor(const HandState& st, int after_seat) {
-  for (int off = 1; off <= NUM_SEATS; ++off) {
-    const int s = (after_seat + off) % NUM_SEATS;
+  for (int off = 1; off <= st.num_seats; ++off) {
+    const int s = (after_seat + off) % st.num_seats;
     if (!is_active_seat(st.seats[s])) continue;
     if (!bit_get(st.has_acted_mask, s) || st.street_bets[s] < st.current_bet) return s;
   }

@@ -310,8 +310,8 @@ float compute_single_hand_strength_pct(int32_t c0, int32_t c1, const int32_t* vi
   return static_cast<float>((wins + (0.5 * ties)) / static_cast<double>(total));
 }
 
-void compute_board_hs_all_seats(const int32_t hole[NUM_SEATS][2], const int32_t* vis_board, int vis,
-                                float out_hs[NUM_SEATS]) {
+void compute_board_hs_all_seats(const int32_t hole[MAX_SEATS][2], int num_seats, const int32_t* vis_board, int vis,
+                                float out_hs[MAX_SEATS]) {
   int suit_masks[4] = {0, 0, 0, 0};
   int rc[13] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0};
   uint8_t on_board[52] = {0};
@@ -327,7 +327,7 @@ void compute_board_hs_all_seats(const int32_t hole[NUM_SEATS][2], const int32_t*
   int32_t sorted_scores[1176];
   const int m = score_unseen_pairs(unseen, suit_masks, rc, pair_scores, sorted_scores);
   std::sort(sorted_scores, sorted_scores + m);
-  for (int s = 0; s < NUM_SEATS; ++s) {
+  for (int s = 0; s < num_seats; ++s) {
     out_hs[s] = seat_hand_strength(unseen.index_of[hole[s][0]], unseen.index_of[hole[s][1]], unseen.count, pair_scores,
                                    sorted_scores, m);
   }

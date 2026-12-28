@@ -65,7 +65,7 @@ struct RnadBatch {
 struct RolloutHand {
   HandState state;
   int num_opponents = -1;
-  int64_t last_step[NUM_SEATS] = {-1, -1, -1, -1, -1, -1};
+  int64_t last_step[MAX_SEATS] = {-1, -1, -1, -1, -1, -1, -1, -1, -1};
   int32_t raise_to[NUM_ACTIONS]{};
   std::vector<ActionRec> history;
 };
@@ -76,9 +76,9 @@ void encode_chips(int kind, float amount_bb, float pot_ratio, float* token) {
   token[15] = std::min(pot_ratio, 4.0f) / 4.0f;
 }
 
-void encode_action_token(const ActionRec& rec, int hero, float* token) {
-  token[(rec.seat - hero + NUM_SEATS) % NUM_SEATS] = 1.0f;
-  token[NUM_SEATS + street_index(rec.street)] = 1.0f;
+void encode_action_token(const ActionRec& rec, int hero, int num_seats, float* token) {
+  token[(rec.seat - hero + num_seats) % num_seats] = 1.0f;
+  token[SIX_MAX_SEATS + street_index(rec.street)] = 1.0f;
   if (const auto* call = std::get_if<CallActionRec>(&rec.payload)) {
     encode_chips(11, call->amount_bb, call->pot_ratio, token);
   } else if (const auto* raise = std::get_if<RaiseActionRec>(&rec.payload)) {
@@ -101,7 +101,7 @@ void encode_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size
   const ActionRec* recent = hand.history.data() + (hand.history.size() - num_tokens);
   float* tokens = batch.action_tokens.row(row);
   for (size_t t = 0; t < num_tokens; ++t) {
-    encode_action_token(recent[t], acting_seat(hand.state), tokens + (t * ACTION_TOKEN_DIM));
+    encode_action_token(recent[t], acting_seat(hand.state), hand.state.num_seats, tokens + (t * ACTION_TOKEN_DIM));
   }
   std::fill_n(batch.action_pad_mask.row(row) + num_tokens, MAX_ACTION_SEQ - num_tokens, uint8_t{1});
 }
@@ -109,15 +109,15 @@ void encode_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size
 void apply_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size_t row, float eta, float target_log_p) {
   const int actor = acting_seat(hand.state);
   const float kl_share = eta * (target_log_p - batch.reg_log_p.data[row]) / hand.num_opponents;
-  for (int s = 0; s < NUM_SEATS; ++s) {
+  for (int s = 0; s < hand.state.num_seats; ++s) {
     if (s != actor && hand.last_step[s] >= 0) batch.rewards.data[hand.last_step[s]] += kl_share;
   }
   hand.last_step[actor] = static_cast<int64_t>(row);
-  batch.trajectory_ids.data[row] = (hand.state.deal_idx * NUM_SEATS) + actor;
+  batch.trajectory_ids.data[row] = (hand.state.deal_idx * MAX_SEATS) + actor;
   apply_abstract_action(hand.state, deal, ALL_ABSTRACT_ACTIONS[batch.actions.data[row]], hand.raise_to);
   hand.history.push_back(hand.state.hist[(hand.state.hist_count - 1) % HIST_SLOTS]);
   if (!is_terminal(hand.state)) return;
-  for (int s = 0; s < NUM_SEATS; ++s) {
+  for (int s = 0; s < hand.state.num_seats; ++s) {
     if (hand.last_step[s] >= 0) batch.rewards.data[hand.last_step[s]] += terminal_phase(hand.state).payoffs_bb[s];
   }
 }
@@ -149,7 +149,7 @@ bool play_hands(const std::vector<DealData>& deals, std::vector<RolloutHand>& ha
 }
 
 bool valid_rollout_params(const RnadRolloutParams& p) {
-  return p.num_hands > 0 && p.num_hands <= INT32_MAX / NUM_SEATS && p.hu_pct >= 0 && p.shorthanded_pct >= 0 &&
+  return p.num_hands > 0 && p.num_hands <= INT32_MAX / MAX_SEATS && p.hu_pct >= 0 && p.shorthanded_pct >= 0 &&
          p.hu_pct + p.shorthanded_pct <= 100 && (p.stack_mode == 0 || p.stack_mode == 1) && std::isfinite(p.eta) &&
          p.min_stack_bb > 0.0f && p.min_stack_bb <= p.max_stack_bb &&
          p.max_stack_bb <= static_cast<float>(INT32_MAX / (16 * BIG_BLIND));

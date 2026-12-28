@@ -259,15 +259,15 @@ struct TableCounts {
 
 TableCounts count_table(const HandState& st, const DealData& deal, int hero) {
   TableCounts t;
-  const int hero_ord = (hero - deal.button - 1 + NUM_SEATS) % NUM_SEATS;
-  for (int i = 0; i < NUM_SEATS; ++i) {
+  const int hero_ord = (hero - deal.button - 1 + st.num_seats) % st.num_seats;
+  for (int i = 0; i < st.num_seats; ++i) {
     if (is_folded_seat(st.seats[i])) continue;
     t.live++;
     if (is_active_seat(st.seats[i])) t.can_act++;
     if (i == hero) continue;
     t.max_opp_stack = std::max(seat_stack(st.seats[i]), t.max_opp_stack);
     t.live_opps++;
-    const int ord = (i - deal.button - 1 + NUM_SEATS) % NUM_SEATS;
+    const int ord = (i - deal.button - 1 + st.num_seats) % st.num_seats;
     if (ord < hero_ord) t.behind_opps++;
   }
   return t;
@@ -291,8 +291,8 @@ void encode_bet_context(const HandState& st, const DealData& deal, int hero, con
   out[47] = std::log1p(spr) / 4.0f;
   out[48] = static_cast<float>(st.total_bets[hero]) / static_cast<float>(std::max(deal.initial_stacks[hero], 1));
   out[49] = st.raises_this_street / 4.0f;
-  out[50] = t.live / 6.0f;
-  out[51] = t.can_act / 6.0f;
+  out[50] = t.live / static_cast<float>(SIX_MAX_SEATS);
+  out[51] = t.can_act / static_cast<float>(SIX_MAX_SEATS);
   out[52] = (to_call > 0) ? 1.0f : 0.0f;
   if (t.live_opps == 0) std::abort();
   out[53] = t.behind_opps / static_cast<float>(t.live_opps);
@@ -320,8 +320,8 @@ void encode_equity_features(const HoleSummary& hole, int vis, int live_opps, flo
 
 void encode_seats(const HandState& st, int hero, float* out) {
   const float bb = static_cast<float>(BIG_BLIND);
-  for (int k = 0; k < NUM_SEATS; ++k) {
-    const int s = (hero + k) % NUM_SEATS;
+  for (int k = 0; k < SIX_MAX_SEATS; ++k) {
+    const int s = (hero + k) % st.num_seats;
     const int off = 54 + (k * 4);
     out[off + 0] = log_bb(seat_stack(st.seats[s]) / bb);
     out[off + 1] = log_bb(st.street_bets[s] / bb);
@@ -339,8 +339,8 @@ void encode_legal_action_features(const uint8_t mask[NUM_ACTIONS], const int32_t
   }
 }
 
-void encode_history_record(const ActionRec& rec, int hero, float* rec_out) {
-  const int rel_actor = (rec.seat - hero + NUM_SEATS) % NUM_SEATS;
+void encode_history_record(const ActionRec& rec, int hero, int num_seats, float* rec_out) {
+  const int rel_actor = (rec.seat - hero + num_seats) % num_seats;
   rec_out[0] = rel_actor / 5.0f;
   rec_out[1] = street_index(rec.street) / 3.0f;
   if (const auto* call = std::get_if<CallActionRec>(&rec.payload)) {
@@ -358,7 +358,7 @@ void encode_history(const HandState& st, int hero, float* out) {
   const int n_rec = std::min<int>(st.hist_count, HIST_SLOTS);
   const int start_idx = (st.hist_count <= HIST_SLOTS) ? 0 : (st.hist_count % HIST_SLOTS);
   for (int idx = 0; idx < n_rec; ++idx) {
-    encode_history_record(st.hist[(start_idx + idx) % HIST_SLOTS], hero,
+    encode_history_record(st.hist[(start_idx + idx) % HIST_SLOTS], hero, st.num_seats,
                           out + 94 + (static_cast<ptrdiff_t>(idx) * HIST_FEAT_DIM));
   }
 }
@@ -380,7 +380,7 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
     encode_postflop_features(st, deal, hero, hole, out);
   }
   out[32 + street_index(st.street)] = 1.0f;
-  out[36 + ((hero - deal.button + NUM_SEATS) % NUM_SEATS)] = 1.0f;
+  out[36 + ((hero - deal.button + st.num_seats) % st.num_seats)] = 1.0f;
 
   const TableCounts table = count_table(st, deal, hero);
   encode_bet_context(st, deal, hero, table, out);
@@ -390,7 +390,7 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
   for (const int32_t stack : deal.initial_stacks) {
     if (stack > 0) dealt_players++;
   }
-  out[V6_EXTRA_OFFSET + 5] = static_cast<float>(NUM_SEATS - dealt_players) / static_cast<float>(NUM_SEATS - 2);
+  out[V6_EXTRA_OFFSET + 5] = static_cast<float>(SIX_MAX_SEATS - dealt_players) / static_cast<float>(SIX_MAX_SEATS - 2);
   encode_seats(st, hero, out);
   encode_legal_action_features(mask, amounts, out);
   encode_history(st, hero, out);

@@ -19,8 +19,8 @@ constexpr int CAT_STRAIGHT_FLUSH = 8;
 
 int32_t eval_hand_5to7(const int32_t* cards, int k);
 float compute_single_hand_strength_pct(int32_t c0, int32_t c1, const int32_t* vis_board, int vis);
-void compute_board_hs_all_seats(const int32_t hole[NUM_SEATS][2], const int32_t* vis_board, int vis,
-                                float out_hs[NUM_SEATS]);
+void compute_board_hs_all_seats(const int32_t hole[MAX_SEATS][2], int num_seats, const int32_t* vis_board, int vis,
+                                float out_hs[MAX_SEATS]);
 int straight_high_rank(int rank_mask);
 int longest_straight_window(int rank_mask);
 

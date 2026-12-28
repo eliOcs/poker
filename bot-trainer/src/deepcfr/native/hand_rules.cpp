@@ -19,19 +19,19 @@ constexpr int ALLIN_MC_RUNOUTS = 24;
 constexpr int MAX_PREFLOP_OPEN_ALL_IN_BB = 30;
 
 struct LiveSeats {
-  int idx[NUM_SEATS]{};
+  int idx[MAX_SEATS]{};
   int count = 0;
 };
 
 LiveSeats live_seats(const HandState& st) {
   LiveSeats live;
-  for (int i = 0; i < NUM_SEATS; ++i) {
+  for (int i = 0; i < st.num_seats; ++i) {
     if (!is_folded_seat(st.seats[i])) live.idx[live.count++] = i;
   }
   return live;
 }
 
-int distinct_bet_levels(const HandState& st, int levels[NUM_SEATS]) {
+int distinct_bet_levels(const HandState& st, int levels[MAX_SEATS]) {
   int n_lvl = 0;
   for (const int total_bet : st.total_bets) {
     if (total_bet > 0) levels[n_lvl++] = total_bet;
@@ -51,9 +51,9 @@ int layer_chips(const HandState& st, int lvl, int prev) {
   return chips;
 }
 
-void split_odd_chips(int rem, uint8_t win_mask, int32_t button, int winnings[NUM_SEATS]) {
-  for (int off = 1; off <= NUM_SEATS && rem > 0; ++off) {
-    const int s = (button + off) % NUM_SEATS;
+void split_odd_chips(int rem, SeatMask win_mask, int32_t button, int num_seats, int winnings[MAX_SEATS]) {
+  for (int off = 1; off <= num_seats && rem > 0; ++off) {
+    const int s = (button + off) % num_seats;
     if (bit_get(win_mask, s)) {
       winnings[s] += 1;
       --rem;
@@ -61,8 +61,8 @@ void split_odd_chips(int rem, uint8_t win_mask, int32_t button, int winnings[NUM
   }
 }
 
-void award_layer(const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS], const LiveSeats& live,
-                 int lvl, int chips, int winnings[NUM_SEATS]) {
+void award_layer(const HandState& st, int32_t button, const int32_t hand_ranks[MAX_SEATS], const LiveSeats& live,
+                 int lvl, int chips, int winnings[MAX_SEATS]) {
   int best_rank = -1;
   bool any_eligible = false;
   for (int j = 0; j < live.count; ++j) {
@@ -74,7 +74,7 @@ void award_layer(const HandState& st, int32_t button, const int32_t hand_ranks[N
   }
   if (!any_eligible) std::abort();
   int n_win = 0;
-  uint8_t win_mask = 0;
+  SeatMask win_mask = 0;
   for (int j = 0; j < live.count; ++j) {
     const int s = live.idx[j];
     if (st.total_bets[s] >= lvl && hand_ranks[s] == best_rank) {
@@ -83,15 +83,15 @@ void award_layer(const HandState& st, int32_t button, const int32_t hand_ranks[N
     }
   }
   const int share = chips / n_win;
-  for (int s = 0; s < NUM_SEATS; ++s) {
+  for (int s = 0; s < st.num_seats; ++s) {
     if (bit_get(win_mask, s)) winnings[s] += share;
   }
-  split_odd_chips(chips % n_win, win_mask, button, winnings);
+  split_odd_chips(chips % n_win, win_mask, button, st.num_seats, winnings);
 }
 
-void award_side_pots(const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS], const LiveSeats& live,
-                     int winnings[NUM_SEATS]) {
-  int levels[NUM_SEATS];
+void award_side_pots(const HandState& st, int32_t button, const int32_t hand_ranks[MAX_SEATS], const LiveSeats& live,
+                     int winnings[MAX_SEATS]) {
+  int levels[MAX_SEATS];
   const int n_lvl = distinct_bet_levels(st, levels);
   int prev = 0;
   for (int li = 0; li < n_lvl; ++li) {
@@ -101,10 +101,10 @@ void award_side_pots(const HandState& st, int32_t button, const int32_t hand_ran
   }
 }
 
-void resolve_showdown_with_ranks(const HandState& st, int32_t button, const int32_t hand_ranks[NUM_SEATS],
-                                 int32_t payoffs[NUM_SEATS]) {
+void resolve_showdown_with_ranks(const HandState& st, int32_t button, const int32_t hand_ranks[MAX_SEATS],
+                                 int32_t payoffs[MAX_SEATS]) {
   const LiveSeats live = live_seats(st);
-  int winnings[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
+  int winnings[MAX_SEATS]{};
   if (live.count == 1) {
     int total_pot = 0;
     for (const int total_bet : st.total_bets) total_pot += total_bet;
@@ -112,23 +112,23 @@ void resolve_showdown_with_ranks(const HandState& st, int32_t button, const int3
   } else {
     award_side_pots(st, button, hand_ranks, live, winnings);
   }
-  for (int i = 0; i < NUM_SEATS; ++i) payoffs[i] = winnings[i] - st.total_bets[i];
+  for (int i = 0; i < st.num_seats; ++i) payoffs[i] = winnings[i] - st.total_bets[i];
 }
 
 inline void finish_hand(HandState& st, const DealData& deal) {
-  int32_t chip_payoffs[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
+  int32_t chip_payoffs[MAX_SEATS]{};
   resolve_showdown_with_ranks(st, deal.button, st.river.hand_ranks, chip_payoffs);
   TerminalPhase term{};
-  for (int i = 0; i < NUM_SEATS; ++i) {
+  for (int i = 0; i < st.num_seats; ++i) {
     term.payoffs_bb[i] = static_cast<float>(chip_payoffs[i]) / static_cast<float>(BIG_BLIND);
   }
   st.phase = term;
 }
 
 void add_runout_payoffs(const HandState& st, const DealData& deal, const LiveSeats& live, int32_t c7[7],
-                        double sum_payoffs[NUM_SEATS]) {
-  int32_t run_ranks[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
-  int32_t run_payoffs[NUM_SEATS] = {0, 0, 0, 0, 0, 0};
+                        double sum_payoffs[MAX_SEATS]) {
+  int32_t run_ranks[MAX_SEATS]{};
+  int32_t run_payoffs[MAX_SEATS]{};
   for (int j = 0; j < live.count; ++j) {
     const int s = live.idx[j];
     c7[0] = deal.hole[s][0];
@@ -136,16 +136,16 @@ void add_runout_payoffs(const HandState& st, const DealData& deal, const LiveSea
     run_ranks[s] = eval_hand_5to7(c7, 7);
   }
   resolve_showdown_with_ranks(st, deal.button, run_ranks, run_payoffs);
-  for (int i = 0; i < NUM_SEATS; ++i) sum_payoffs[i] += static_cast<double>(run_payoffs[i]);
+  for (int i = 0; i < st.num_seats; ++i) sum_payoffs[i] += static_cast<double>(run_payoffs[i]);
 }
 
-int sum_every_river(const HandState& st, const DealData& deal, const LiveSeats& live, double sum_payoffs[NUM_SEATS]) {
+int sum_every_river(const HandState& st, const DealData& deal, const LiveSeats& live, double sum_payoffs[MAX_SEATS]) {
   const int32_t* cur_board = deal.board[st.board_idx];
   const int32_t* cur_rem = deal.rem_deck[st.board_idx];
   int32_t c7[7];
   for (int b = 0; b < 4; ++b) c7[2 + b] = cur_board[b];
   int num_runouts = 0;
-  for (int r_idx = 4; r_idx < 40; ++r_idx) {
+  for (int r_idx = 4; r_idx < undealt_cards(deal); ++r_idx) {
     c7[6] = cur_rem[r_idx];
     add_runout_payoffs(st, deal, live, c7, sum_payoffs);
     num_runouts++;
@@ -154,14 +154,14 @@ int sum_every_river(const HandState& st, const DealData& deal, const LiveSeats& 
 }
 
 int sum_sampled_runouts(const HandState& st, const DealData& deal, const LiveSeats& live,
-                        double sum_payoffs[NUM_SEATS]) {
+                        double sum_payoffs[MAX_SEATS]) {
   const int vis = visible_board_cards(st.street);
   const int32_t* cur_board = deal.board[st.board_idx];
   const int32_t* cur_rem = deal.rem_deck[st.board_idx];
   const int need = 5 - vis;
-  const int pool_n = 40 - vis;
+  const int pool_n = undealt_cards(deal) - vis;
   int32_t c7[7];
-  int32_t pool[40];
+  int32_t pool[MAX_UNDEALT_CARDS];
   for (int b = 0; b < vis; ++b) c7[2 + b] = cur_board[b];
   const uint64_t rb_seed =
       deal.seed ^ (static_cast<uint64_t>(st.pot) * 0x9e3779b97f4a7c15ULL) ^
@@ -181,18 +181,18 @@ int sum_sampled_runouts(const HandState& st, const DealData& deal, const LiveSea
   return num_runouts;
 }
 
-int sum_runouts(const HandState& st, const DealData& deal, const LiveSeats& live, double sum_payoffs[NUM_SEATS]) {
+int sum_runouts(const HandState& st, const DealData& deal, const LiveSeats& live, double sum_payoffs[MAX_SEATS]) {
   if (st.street == Street::Turn) return sum_every_river(st, deal, live, sum_payoffs);
   return sum_sampled_runouts(st, deal, live, sum_payoffs);
 }
 
 void finish_allin_raoblackwell(HandState& st, const DealData& deal) {
   const LiveSeats live = live_seats(st);
-  double sum_payoffs[NUM_SEATS] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+  double sum_payoffs[MAX_SEATS]{};
   const int num_runouts = sum_runouts(st, deal, live, sum_payoffs);
   TerminalPhase term{};
   const double denom = static_cast<double>(num_runouts) * static_cast<double>(BIG_BLIND);
-  for (int i = 0; i < NUM_SEATS; ++i) { term.payoffs_bb[i] = static_cast<float>(sum_payoffs[i] / denom); }
+  for (int i = 0; i < st.num_seats; ++i) { term.payoffs_bb[i] = static_cast<float>(sum_payoffs[i] / denom); }
   st.phase = term;
 }
 
@@ -206,7 +206,7 @@ inline void advance_street(HandState& st, const DealData& deal) {
     return;
   }
   st.street = next_street(st.street);
-  for (int i = 0; i < NUM_SEATS; ++i) {
+  for (int i = 0; i < st.num_seats; ++i) {
     st.street_bets[i] = 0;
     st.acted_at_bet[i] = 0;
   }
@@ -425,9 +425,10 @@ void apply_abstract_action(HandState& st, const DealData& deal, AbstractAction a
 void init_root_state(HandState& st, const DealData& deal, int deal_idx) {
   st = HandState{};
   st.deal_idx = deal_idx;
+  st.num_seats = static_cast<int8_t>(deal.num_seats);
   st.river = deal.rivers[0].primary;
   int active_count = 0;
-  for (int i = 0; i < NUM_SEATS; ++i) {
+  for (int i = 0; i < st.num_seats; ++i) {
     if (deal.initial_stacks[i] < 0) std::abort();
     if (deal.initial_stacks[i] == 0) {
       st.seats[i] = SeatState{FoldedSeat{0}};
