@@ -115,28 +115,31 @@ void resolve_showdown_with_ranks(const HandState& st, int32_t button, const int3
   for (int i = 0; i < st.num_seats; ++i) payoffs[i] = winnings[i] - st.total_bets[i];
 }
 
+void add_rewards(const HandState& st, const DealData& deal, const int32_t hand_ranks[MAX_SEATS],
+                 double sum_rewards[MAX_SEATS]) {
+  int32_t payoffs[MAX_SEATS]{};
+  resolve_showdown_with_ranks(st, deal.button, hand_ranks, payoffs);
+  for (int i = 0; i < st.num_seats; ++i) sum_rewards[i] += static_cast<double>(payoffs[i]);
+}
+
 inline void finish_hand(HandState& st, const DealData& deal) {
-  int32_t chip_payoffs[MAX_SEATS]{};
-  resolve_showdown_with_ranks(st, deal.button, st.river.hand_ranks, chip_payoffs);
+  double rewards[MAX_SEATS]{};
+  add_rewards(st, deal, st.river.hand_ranks, rewards);
   TerminalPhase term{};
-  for (int i = 0; i < st.num_seats; ++i) {
-    term.payoffs_bb[i] = static_cast<float>(chip_payoffs[i]) / static_cast<float>(BIG_BLIND);
-  }
+  for (int i = 0; i < st.num_seats; ++i) term.payoffs_bb[i] = static_cast<float>(rewards[i] / BIG_BLIND);
   st.phase = term;
 }
 
 void add_runout_payoffs(const HandState& st, const DealData& deal, const LiveSeats& live, int32_t c7[7],
                         double sum_payoffs[MAX_SEATS]) {
   int32_t run_ranks[MAX_SEATS]{};
-  int32_t run_payoffs[MAX_SEATS]{};
   for (int j = 0; j < live.count; ++j) {
     const int s = live.idx[j];
     c7[0] = deal.hole[s][0];
     c7[1] = deal.hole[s][1];
     run_ranks[s] = eval_hand_5to7(c7, 7);
   }
-  resolve_showdown_with_ranks(st, deal.button, run_ranks, run_payoffs);
-  for (int i = 0; i < st.num_seats; ++i) sum_payoffs[i] += static_cast<double>(run_payoffs[i]);
+  add_rewards(st, deal, run_ranks, sum_payoffs);
 }
 
 int sum_every_river(const HandState& st, const DealData& deal, const LiveSeats& live, double sum_payoffs[MAX_SEATS]) {

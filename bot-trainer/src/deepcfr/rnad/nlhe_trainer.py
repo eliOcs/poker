@@ -18,6 +18,7 @@ from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId
 from deepcfr.games.nlhe6max import apply_abstract_action
+from deepcfr.games.nlhe6max_state import NLHEState
 from deepcfr.games.tables import TableBatch, deal_tables, sample_tables
 from deepcfr.native.rnad_rollout import NativeRNaDBatch, run_native_rnad_rollout
 from deepcfr.train_state import atomic_torch_save
@@ -140,6 +141,10 @@ def _sample_policy(
     return actions, behav_np, target_np, reg_np
 
 
+def rewards_bb(state: NLHEState) -> np.ndarray:
+    return np.array(state.payoffs, dtype=np.float64) / state.big_blind
+
+
 def collect_trajectories(
     net: ActionSequenceTransformer,
     reg_net: ActionSequenceTransformer,
@@ -172,8 +177,9 @@ def collect_trajectories(
                 _StepRecord(seqs[row], masks[row], act_idx, float(behav_lps[row]), reg_lp)
             )
             apply_abstract_action(st, act_idx, legals[row], in_place=True)
+    rewards = [rewards_bb(st) for st in states]
     for (hand_i, seat), steps in trajs.items():
-        steps[-1].reward += states[hand_i].payoffs[seat] / float(states[hand_i].big_blind)
+        steps[-1].reward += float(rewards[hand_i][seat])
     return list(trajs.values())
 
 

@@ -71,23 +71,7 @@ _WAVE_CB_TYPE = ctypes.CFUNCTYPE(
 _SampleTriplet = tuple[np.ndarray, np.ndarray, np.ndarray]
 
 
-_NATIVE_SOURCE_NAMES = [
-    "deal.cpp",
-    "fast_trav.cpp",
-    "features.cpp",
-    "hand_eval.cpp",
-    "hand_rules.cpp",
-    "rnad_rollout.cpp",
-    "deal.hpp",
-    "features.hpp",
-    "hand_eval.hpp",
-    "hand_rules.hpp",
-    "hand_state.hpp",
-    "poker.hpp",
-    "rng.hpp",
-    "traversal.hpp",
-]
-_NATIVE_SOURCES = tuple(_DIR / name for name in _NATIVE_SOURCE_NAMES)
+_NATIVE_SOURCES = tuple(sorted((*_DIR.glob("*.cpp"), *_DIR.glob("*.hpp"))))
 
 
 def _library_is_stale(library: Path, sources: Sequence[Path]) -> bool:

@@ -10,6 +10,7 @@ from deepcfr.games.cards import canonicalize_cards_batch
 from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand
 from deepcfr.games.nlhe6max_state import FoldedSeat, NLHEState
 from deepcfr.native.rnad_rollout import NativeRNaDBatch
+from deepcfr.rnad.nlhe_trainer import rewards_bb
 from deepcfr.rnad.transformer import (
     SIX_MAX_STATE_FEAT_DIM,
     EncodedSequence,
@@ -103,7 +104,7 @@ class RolloutMirror:
             or sum(not isinstance(st, FoldedSeat) for st in self.hands[h].seats) == 1
         ]
         assert len(chk) >= 20 and any(rewards[i] > 0.0 for i, _, _ in chk)
-        exp = [self.hands[h].payoffs[s] / 100.0 for _, h, s in chk]
+        exp = [rewards_bb(self.hands[h])[s] for _, h, s in chk]
         np.testing.assert_allclose([rewards[i] for i, _, _ in chk], exp, atol=1e-5)
         n, dealt = len(self.hands), [sum(s > 0 for s in st.initial_stacks) for st in self.hands]
         full = np.bincount(hs, rewards[ends], n)[np.bincount(hs, minlength=n) == dealt]
