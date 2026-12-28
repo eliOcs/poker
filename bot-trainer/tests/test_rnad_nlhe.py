@@ -441,6 +441,7 @@ def test_non_default_architecture_resumes_and_rejects_mismatches(tmp_path: Path)
         (replace(TINY, min_stack_bb=1.5), "2 <= min_stack_bb <= max_stack_bb, got 1.5..200.0"),
         (replace(TINY, max_stack_bb=19.0), "2 <= min_stack_bb <= max_stack_bb, got 20.0..19.0"),
         (replace(TINY, max_stack_bb=math.inf), "min_stack_bb <= max_stack_bb, got 20.0..inf"),
+        (replace(TINY, tournament_share=1.5), "tournament_share must be in .*, got 1.5"),
     ],
 )
 def test_training_rejects_invalid_config(config: NLHERNaDConfig, message: str) -> None:

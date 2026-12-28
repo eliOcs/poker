@@ -20,12 +20,21 @@ _BATCH_COLUMNS = (*_INPUTS, (_I32, ()), *[(_F32, ())] * 3, (_I32, ()))
 _InferCallback = ctypes.CFUNCTYPE(_I32, _I32, *[ctypes.c_void_p] * len(_CALLBACK_COLUMNS))
 
 
+_TABLE_COLUMNS = {
+    "num_seats": np.int32,
+    "buttons": np.int32,
+    "stacks": np.int32,
+    "prizes": np.float64,
+    "others": np.int32,
+}
+
+
 class _RolloutParams(ctypes.Structure):
     _fields_ = (
         ("num_hands", _I32),
         ("eta", _F32),
         ("seed", ctypes.c_uint64),
-        *((name, ctypes.POINTER(_I32)) for name in ("num_seats", "buttons", "stacks")),
+        *((name, ctypes.c_void_p) for name in _TABLE_COLUMNS),
     )
 
 
@@ -82,11 +91,10 @@ def run_native_rnad_rollout(
             return 1
 
     columns = [
-        np.ascontiguousarray(c, np.int32) for c in (tables.num_seats, tables.buttons, tables.stacks)
+        np.ascontiguousarray(getattr(tables, name), column_type)
+        for name, column_type in _TABLE_COLUMNS.items()
     ]
-    params = _RolloutParams(
-        len(tables), eta, seed, *(c.ctypes.data_as(ctypes.POINTER(_I32)) for c in columns)
-    )
+    params = _RolloutParams(len(tables), eta, seed, *(c.ctypes.data for c in columns))
     lib = get_native_lib()
     lib.run_rnad_rollout_c.restype = ctypes.c_void_p
     lib.free_rnad_rollout_c.argtypes = [ctypes.c_void_p]

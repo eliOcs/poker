@@ -19,11 +19,14 @@ struct TableMix {
   int32_t shorthanded_pct;
 };
 
-// Columns of a Python TableBatch: `stacks` holds MAX_SEATS chip counts per table.
+// Columns of a Python TableBatch, with MAX_SEATS, MAX_PAID_PLACES and MAX_OTHER_PLAYERS values
+// per table in the last three. Cash games have no first prize.
 struct Tables {
   const int32_t* num_seats;
   const int32_t* buttons;
   const int32_t* stacks;
+  const double* prizes;
+  const int32_t* others;
 };
 
 inline bool valid_table_mix(const TableMix& mix) {

@@ -9,6 +9,7 @@
 #include "hand_eval.hpp"
 #include "hand_state.hpp"
 #include "poker.hpp"
+#include "prize_equity.hpp"
 #include "rng.hpp"
 
 namespace fast_trav {
@@ -175,6 +176,8 @@ void deal_at_tables(std::vector<DealData>& deals, const Tables& tables, uint64_t
     d.num_seats = tables.num_seats[i];
     d.button = tables.buttons[i];
     std::copy_n(tables.stacks + (i * MAX_SEATS), MAX_SEATS, d.initial_stacks);
+    const double* prizes = tables.prizes + (i * MAX_PAID_PLACES);
+    if (prizes[0] > 0.0) d.stakes.emplace(prizes, tables.others + (i * MAX_OTHER_PLAYERS), d.initial_stacks);
     d.seed = seed_of_deal(seed, static_cast<int32_t>(i));
     Xoshiro256PlusPlus rng(d.seed);
     deal_cards(d, rng, 1, 1);

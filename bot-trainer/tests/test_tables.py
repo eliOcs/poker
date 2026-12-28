@@ -48,3 +48,25 @@ def test_tables_mix_standard_equal_and_uneven_stacks_within_the_range() -> None:
 def test_ranges_without_the_standard_stack_never_deal_it() -> None:
     stacks = _stacks_bb(2.0, 2.4)
     assert stacks.min() >= 2.0 and stacks.max() <= 2.4
+
+
+def test_tournament_tables_play_for_falling_prizes_against_other_tables() -> None:
+    rng = np.random.default_rng(0)
+    tables = sample_tables(
+        rng, 400, players=(2, 9), stack_range_bb=(5.0, 50.0), tournament_share=0.5
+    )
+    tournament = tables.prizes.any(axis=1)
+    assert 150 < tournament.sum() < 250 and not tables.others[~tournament].any()
+    prizes, others = tables.prizes[tournament], tables.others[tournament]
+    np.testing.assert_allclose(prizes.sum(axis=1), 1.0)
+    assert (np.diff(prizes, axis=1)[prizes[:, 1:] > 0] < 0).all()
+    assert set(np.count_nonzero(prizes, axis=1)) == set(range(1, 9))
+    seated = others[others > 0]
+    assert 0.4 < (others[:, 0] == 0).mean() < 0.6 and 500 <= seated.min() <= seated.max() <= 5000
+    for hand, prize, other in zip(
+        deal_tables(rng, tables), tables.prizes, tables.others, strict=True
+    ):
+        assert (hand.stakes is None) == (not prize.any())
+        if hand.stakes is not None:
+            assert hand.stakes.stacks.tolist() == hand.initial_stacks
+            assert len(hand.stakes.others) == np.count_nonzero(other)

@@ -7,8 +7,10 @@ import numpy as np
 
 from deepcfr.features import LEGAL_ACTION_OFFSET, POSITION_OFFSET, SCALAR_OFFSET, SEAT_OFFSET
 from deepcfr.games.cards import canonicalize_cards_batch
+from deepcfr.games.icm import PrizeStakes
 from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand
 from deepcfr.games.nlhe6max_state import FoldedSeat, NLHEState
+from deepcfr.games.tables import TableBatch
 from deepcfr.native.rnad_rollout import NativeRNaDBatch
 from deepcfr.rnad.nlhe_trainer import rewards_bb
 from deepcfr.rnad.transformer import (
@@ -19,7 +21,6 @@ from deepcfr.rnad.transformer import (
 
 _SUIT_MAPS = np.array(list(permutations(range(4))))
 KL_ETA = 0.5
-_ACTION_WEIGHTS = np.array([0.1, 1.0, 0.5, 0.5, 0.3, 0.3, 0.3, 0.1])
 
 
 def _deal_with_first_actor_in_seat_0(state_feats: np.ndarray) -> NLHEState:
@@ -43,8 +44,19 @@ def _with_actor_cards(state: NLHEState, card_ids: np.ndarray) -> NLHEState:
     return replace(state, hole=[(cards[0], cards[1])] * state.num_seats, board=tuple(cards[2:]))
 
 
+def _rotated_stakes(tables: TableBatch, hand: int, state: NLHEState) -> PrizeStakes | None:
+    if not tables.prizes[hand].any():
+        return None
+    others = tables.others[hand]
+    return PrizeStakes(
+        tables.prizes[hand], others[others > 0], np.array(state.initial_stacks, dtype=float)
+    )
+
+
 class RolloutMirror:
-    def __init__(self) -> None:
+    def __init__(self, tables: TableBatch, fold_weight: float = 0.1) -> None:
+        self.tables = tables
+        self.action_weights = np.array([fold_weight, 1.0, 0.5, 0.5, 0.3, 0.3, 0.3, 0.1])
         self.rng = np.random.default_rng(5)
         self.hands: list[NLHEState] = []
         self.plies: list[list[np.ndarray]] = []
@@ -56,7 +68,10 @@ class RolloutMirror:
 
         Behavior and regularization log-probs identify the step and trajectory.
         """
-        self.hands = self.hands or [_deal_with_first_actor_in_seat_0(row) for row in views[1]]
+        if not self.hands:
+            self.hands = [_deal_with_first_actor_in_seat_0(row) for row in views[1]]
+            for i, st in enumerate(self.hands):
+                st.stakes = _rotated_stakes(self.tables, i, st)
         live = [(i, st) for i, st in enumerate(self.hands) if not st.is_terminal]
         legals = [st.legal_actions() for _, st in live]
         seen = [_with_actor_cards(st, ids) for (_, st), ids in zip(live, views[0], strict=True)]
@@ -65,7 +80,7 @@ class RolloutMirror:
             expected = np.stack([getattr(seq, name) for seq in seqs])
             np.testing.assert_allclose(view * 1.0, expected * 1.0, rtol=0, atol=1e-6)
         np.testing.assert_array_equal(views[4], [legal.mask() for legal in legals])
-        actions = (views[4] * self.rng.random(views[4].shape) * _ACTION_WEIGHTS).argmax(axis=1)
+        actions = (views[4] * self.rng.random(views[4].shape) * self.action_weights).argmax(axis=1)
         steps = np.arange(len(live)) + sum(len(ply[0]) for ply in self.plies)
         owners = np.array([i * 9 + st.acting_seat for i, st in live])
         kl = steps % 9 / 4 - 0.75
@@ -100,12 +115,14 @@ class RolloutMirror:
         chk = [
             (i, h, s)
             for i, h, s in zip(ends.tolist(), hs.tolist(), ss.tolist(), strict=True)
-            if isinstance(self.hands[h].seats[s], FoldedSeat)
+            if (isinstance(self.hands[h].seats[s], FoldedSeat) and self.hands[h].stakes is None)
             or sum(not isinstance(st, FoldedSeat) for st in self.hands[h].seats) == 1
         ]
         assert len(chk) >= 20 and any(rewards[i] > 0.0 for i, _, _ in chk)
         exp = [rewards_bb(self.hands[h])[s] for _, h, s in chk]
         np.testing.assert_allclose([rewards[i] for i, _, _ in chk], exp, atol=1e-5)
         n, dealt = len(self.hands), [sum(s > 0 for s in st.initial_stacks) for st in self.hands]
-        full = np.bincount(hs, rewards[ends], n)[np.bincount(hs, minlength=n) == dealt]
-        assert len(full) > 200 and np.allclose(full, 0.0, atol=1e-3)
+        everyone_acted = np.bincount(hs, minlength=n) == dealt
+        only_table = ~self.tables.others.any(axis=1)
+        full = np.bincount(hs, rewards[ends], n)[everyone_acted & only_table]
+        assert len(full) > 100 and np.allclose(full, 0.0, atol=1e-3)

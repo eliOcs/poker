@@ -17,6 +17,7 @@ import torch.nn.functional as F
 from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId
+from deepcfr.games.icm import prize_values
 from deepcfr.games.nlhe6max import apply_abstract_action
 from deepcfr.games.nlhe6max_state import NLHEState
 from deepcfr.games.tables import TableBatch, deal_tables, sample_tables
@@ -61,6 +62,7 @@ class NLHERNaDConfig:
     update_epochs: int = 1
     min_stack_bb: float = 20.0
     max_stack_bb: float = 200.0
+    tournament_share: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,6 +105,7 @@ def sample_training_tables(rng: np.random.Generator, cfg: NLHERNaDConfig) -> Tab
         cfg.hands_per_round,
         players=(cfg.min_players, cfg.max_players),
         stack_range_bb=(cfg.min_stack_bb, cfg.max_stack_bb),
+        tournament_share=cfg.tournament_share,
     )
 
 
@@ -142,7 +145,12 @@ def _sample_policy(
 
 
 def rewards_bb(state: NLHEState) -> np.ndarray:
-    return np.array(state.payoffs, dtype=np.float64) / state.big_blind
+    """What each seat gained in a finished hand: chips, or their value in prize money."""
+    chips = np.array(state.payoffs, dtype=np.float64)
+    if state.stakes is not None:
+        before = state.stakes.stacks
+        chips = prize_values(state.stakes, before + chips) - prize_values(state.stakes, before)
+    return chips / state.big_blind
 
 
 def collect_trajectories(
@@ -326,6 +334,8 @@ def validate_config(cfg: NLHERNaDConfig) -> None:
         raise ValueError(
             f"RNaD needs 2 <= min_stack_bb <= max_stack_bb, got {cfg.min_stack_bb}..{cfg.max_stack_bb}"
         )
+    if not 0.0 <= cfg.tournament_share <= 1.0:
+        raise ValueError(f"RNaD tournament_share must be in [0, 1], got {cfg.tournament_share}")
     if cfg.min_lr is not None and (
         type(cfg.min_lr) not in (int, float) or not 0.0 < cfg.min_lr <= cfg.lr < math.inf
     ):

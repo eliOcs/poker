@@ -10,6 +10,7 @@
 #include "hand_eval.hpp"
 #include "hand_state.hpp"
 #include "poker.hpp"
+#include "prize_equity.hpp"
 #include "rng.hpp"
 
 namespace fast_trav {
@@ -119,7 +120,14 @@ void add_rewards(const HandState& st, const DealData& deal, const int32_t hand_r
                  double sum_rewards[MAX_SEATS]) {
   int32_t payoffs[MAX_SEATS]{};
   resolve_showdown_with_ranks(st, deal.button, hand_ranks, payoffs);
-  for (int i = 0; i < st.num_seats; ++i) sum_rewards[i] += static_cast<double>(payoffs[i]);
+  if (!deal.stakes) {
+    for (int i = 0; i < st.num_seats; ++i) sum_rewards[i] += static_cast<double>(payoffs[i]);
+    return;
+  }
+  PrizeStakes::Stacks after{};
+  for (int i = 0; i < st.num_seats; ++i) after[i] = deal.initial_stacks[i] + payoffs[i];
+  const PrizeStakes::Stacks gains = deal.stakes->gains(after);
+  for (int i = 0; i < st.num_seats; ++i) sum_rewards[i] += gains[i];
 }
 
 inline void finish_hand(HandState& st, const DealData& deal) {

@@ -8,6 +8,7 @@
 #include <variant>
 
 #include "poker.hpp"
+#include "prize_equity.hpp"
 
 namespace fast_trav {
 
@@ -87,6 +88,7 @@ struct DealData {
   uint64_t seed{};
   bool allow_non_sb_open_limp{};
   DealSizing sizing;
+  std::optional<PrizeStakes> stakes;
 };
 
 inline int undealt_cards(const DealData& deal) { return 52 - (2 * deal.num_seats); }

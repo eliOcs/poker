@@ -5,6 +5,7 @@ from typing import Literal
 
 from .abstraction import LegalActionSet, Street, compute_legal_actions
 from .cards import CardId
+from .icm import PrizeStakes
 
 NUM_SEATS = 6
 FULL_RING_SEATS = 9
@@ -148,6 +149,7 @@ class NLHEState:
     sb_seat: int
     aggressors: AggressorState = NO_AGGRESSOR
     has_preflop_call: bool = False
+    stakes: PrizeStakes | None = None
 
     @property
     def is_terminal(self) -> bool:
@@ -199,6 +201,7 @@ class NLHEState:
             sb_seat=self.sb_seat,
             aggressors=self.aggressors,
             has_preflop_call=self.has_preflop_call,
+            stakes=self.stakes,
         )
 
     def can_reopen(self, seat: int) -> bool:

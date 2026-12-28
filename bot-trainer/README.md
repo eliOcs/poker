@@ -293,6 +293,11 @@ that play is an equilibrium.
   smaller tables. A six-max checkpoint therefore gets zero weights for them on
   load, plays exactly as before, and can train on at full ring. Deep CFR stays
   six-max.
+- **Prize money is a reward.** With `--tournament-share`, some tables play for
+  prize equity (ICM) instead of chips, so losing a stack near the money costs
+  more than doubling it wins. Rewards stay in big blinds: equity gains are
+  scaled so that a chip of average value counts as one chip, which makes
+  heads-up and winner-take-all play identical to a cash game.
 - **Native C++ traversal & cross-runtime parity.** Pure Python tree stepping and
   feature encoding left the GPU idle; compiling the identical state machine and
   encoder into a C++17/OpenMP shared library saturates GPU inference batches

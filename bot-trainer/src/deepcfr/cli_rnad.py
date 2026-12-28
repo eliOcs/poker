@@ -66,6 +66,7 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         update_epochs=args.update_epochs,
         min_stack_bb=args.min_stack_bb,
         max_stack_bb=args.max_stack_bb,
+        tournament_share=args.tournament_share,
         seed=args.seed,
         device=args.device,
         out_dir=args.out_dir,
@@ -171,6 +172,12 @@ def register_rnad_subcommands(
     t.add_argument("--min-players", type=positive_int, default=2)
     t.add_argument("--max-players", type=positive_int, default=6)
     _add_stack_range_args(t)
+    t.add_argument(
+        "--tournament-share",
+        type=float,
+        default=0.0,
+        help="share in [0, 1] of tables that play for prize money instead of chips",
+    )
     t.add_argument("--d-model", type=positive_int, default=128)
     t.add_argument("--nhead", type=positive_int, default=4, help="heads; must divide --d-model")
     t.add_argument("--num-layers", type=positive_int, default=2)
