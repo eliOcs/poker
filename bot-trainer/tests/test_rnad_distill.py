@@ -13,6 +13,7 @@ from deepcfr.features import NLHE_FEATURE_DIM, SCALAR_OFFSET, encode_states_batc
 from deepcfr.games.abstraction import ACT_CHECK_CALL, ACT_FOLD, ACT_RAISE_POT, NUM_ACTIONS
 from deepcfr.games.nlhe6max import apply_abstract_action
 from deepcfr.games.nlhe6max_state import CallRecord, FoldRecord, NLHEState, RaiseRecord
+from deepcfr.games.tables import deal_tables, sample_tables
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import DeepCFRPolicy, save_checkpoint
@@ -27,7 +28,6 @@ from deepcfr.rnad import (
     reconstruct_nlhe_features,
     train_rnad_nlhe,
 )
-from deepcfr.rnad.nlhe_trainer import sample_table_hands
 
 CPU = torch.device("cpu")
 TINY = RNaDDistillConfig(rounds=2, hands_per_round=32, d_model=32, nhead=4, num_layers=1)
@@ -55,7 +55,9 @@ class _PotUnlessFacingABet(NLHEDeepCFRNet):
 
 def _random_playouts(num_players: int, hands: int, action_weights: list[float]) -> list[NLHEState]:
     rng = np.random.default_rng(num_players)
-    live = sample_table_hands(rng, hands, num_players)
+    players = (num_players, num_players)
+    tables = sample_tables(rng, hands, players=players, stack_range_bb=(20.0, 200.0))
+    live = list(deal_tables(rng, tables))
     seen: list[NLHEState] = []
     while live := [st for st in live if not st.is_terminal]:
         seen += [st.clone() for st in live]
@@ -158,7 +160,7 @@ def test_cli_checkpoint_plays_like_the_student_and_starts_an_rnad_run(
         ({"nhead": 5}, "d_model 32 must be divisible by nhead 5"),
         ({"min_players": 7, "max_players": 9}, "Deep CFR plays at most 6 players, got 9"),
         ({"lr": -1.0}, "min_lr must be a number in .0, lr=-1.0., got 0.0001"),
-        ({"min_players": 3, "max_players": 4}, "No native 3-4 player rollouts"),
+        ({"min_players": 5, "max_players": 4}, "Tables seat 2 to 9 players, got 5 to 4"),
     ],
 )
 def test_distillation_rejects_invalid_config(overrides: dict[str, int], message: str) -> None:

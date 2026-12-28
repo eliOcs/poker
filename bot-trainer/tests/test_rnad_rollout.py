@@ -1,0 +1,63 @@
+import numpy as np
+import pytest
+from rnad_rollout_mirror import KL_ETA, RolloutMirror
+
+from deepcfr.games.tables import TableBatch, sample_tables
+from deepcfr.native.rnad_rollout import run_native_rnad_rollout
+
+
+def _call_or_open(masks: np.ndarray) -> np.ndarray:
+    return np.where(masks[:, 1], 1, 2)
+
+
+def _full_stack_tables(count: int, players: int) -> TableBatch:
+    rng = np.random.default_rng(5)
+    return sample_tables(rng, count, players=(players,) * 2, stack_range_bb=(100.0, 100.0))
+
+
+def test_rnad_rollout_matches_python_infosets_and_target_policy_kl_credits() -> None:
+    mirror = RolloutMirror()
+    rng = np.random.default_rng(5)
+    tables = sample_tables(rng, 400, players=(2, 9), stack_range_bb=(2.0, 200.0))
+    batch = run_native_rnad_rollout(mirror.infer, tables, eta=KL_ETA, seed=5)
+    assert {np.count_nonzero(st.initial_stacks) for st in mirror.hands} == set(range(2, 10))
+    assert max(len(st.history) for st in mirror.hands) > 32
+    for name, column in zip(batch.__slots__, zip(*mirror.plies, strict=True), strict=False):
+        expected = np.concatenate(column)[batch.behav_log_p.astype(int)]
+        np.testing.assert_array_equal(getattr(batch, name), expected)
+    ends = batch.traj_lengths.cumsum() - 1
+    owners = batch.reg_log_p[ends].astype(int)
+    np.testing.assert_array_equal(batch.reg_log_p, np.repeat(owners, batch.traj_lengths))
+    assert len(np.unique(owners)) == len(owners)
+    mirror.check_rewards(batch)
+
+
+@pytest.mark.parametrize(
+    ("players", "preflop", "river"),
+    [(2, [0.0, 1.0], 0.5), (6, [0.1, 0.1, 0.7, 0.7, 0.7, 0.7], 1.5)],
+)
+def test_rnad_rollout_credits_opponents_kl(
+    players: int, preflop: list[float], river: float
+) -> None:
+    batch = run_native_rnad_rollout(
+        lambda *views: (_call_or_open(views[4]), [-7], [1], [0]),
+        _full_stack_tables(20, players),
+        eta=0.5,
+        seed=3,
+    )
+    rewards = batch.rewards.reshape(20, len(preflop), 4)
+    np.testing.assert_allclose(np.sort(rewards[:, :, 0]), [preflop] * 20, atol=1e-6)
+    np.testing.assert_allclose(rewards[:, :, 1:3], 0.5, atol=1e-6)
+    np.testing.assert_allclose(rewards[:, :, 3].sum(axis=1), river, atol=1e-5)
+    assert float(rewards[:, :, 3].max()) >= 1.0 and float(rewards[:, :, 3].min()) <= -0.5
+
+
+@pytest.mark.parametrize(("hands", "error"), [(0, "rollout failed"), (4, "illegal action")])
+def test_rnad_rollout_rejects_invalid_params_and_open_limps(hands: int, error: str) -> None:
+    with pytest.raises((RuntimeError, ValueError), match=error):
+        run_native_rnad_rollout(
+            lambda *views: ([1] * len(views[0]), [1], [1], [0]),
+            _full_stack_tables(hands, 6),
+            eta=0.5,
+            seed=1,
+        )

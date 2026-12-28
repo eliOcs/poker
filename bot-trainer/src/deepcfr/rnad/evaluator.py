@@ -15,6 +15,7 @@ from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId, LegalActionSet
 from deepcfr.games.nlhe6max import apply_abstract_action
 from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS, NLHEState
+from deepcfr.games.tables import deal_tables, sample_tables
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.scripted_opponents import (
     OpponentPoolName,
@@ -24,7 +25,7 @@ from deepcfr.scripted_opponents import (
 )
 
 from .engine import masked_log_softmax
-from .nlhe_trainer import policy_net_from_checkpoint, read_rnad_checkpoint, sample_table_hands
+from .nlhe_trainer import policy_net_from_checkpoint, read_rnad_checkpoint
 from .transformer import ActionSequenceTransformer, collate_sequences, encode_action_sequences_batch
 
 _CPU = torch.device("cpu")
@@ -102,12 +103,12 @@ def _score_duplicate_deals(
         raise ValueError(f"num_seats must be in 2..{FULL_RING_SEATS}, got {num_seats}")
     if deals < 1:
         raise ValueError(f"deals must be at least 1, got {deals}")
-    min_stack_bb, max_stack_bb = stack_range_bb
+    tables = sample_tables(
+        rng, deals, players=(num_seats, num_seats), stack_range_bb=stack_range_bb
+    )
     games = [
         _SeatedGame(hero_seat, base.clone())
-        for base in sample_table_hands(
-            rng, deals, num_seats, min_stack_bb=min_stack_bb, max_stack_bb=max_stack_bb
-        )
+        for base in deal_tables(rng, tables)
         for hero_seat in range(base.num_seats)
         if base.initial_stacks[hero_seat] > 0
     ]

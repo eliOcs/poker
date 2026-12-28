@@ -17,8 +17,8 @@ import torch.nn.functional as F
 from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId
-from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand, sample_random_hands
-from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS, NLHEState
+from deepcfr.games.nlhe6max import apply_abstract_action
+from deepcfr.games.tables import TableBatch, deal_tables, sample_tables
 from deepcfr.native.rnad_rollout import NativeRNaDBatch, run_native_rnad_rollout
 from deepcfr.train_state import atomic_torch_save
 
@@ -96,48 +96,13 @@ class _StepRecord:
     reward: float = 0.0
 
 
-def _with_empty_seats(st: NLHEState, num_empty: int, rng: np.random.Generator) -> NLHEState:
-    stacks = st.initial_stacks.copy()
-    for offset in rng.choice(st.num_seats - 1, size=num_empty, replace=False).tolist():
-        stacks[(st.button + 1 + offset) % st.num_seats] = 0
-    return deal_hand(
-        button=st.button, stacks=stacks, hole=st.hole, board=st.board, hand_ranks=st.hand_ranks
-    )
-
-
-def sample_table_hands(
-    rng: np.random.Generator,
-    count: int,
-    num_active: int,
-    *,
-    min_stack_bb: float = 20.0,
-    max_stack_bb: float = 200.0,
-) -> list[NLHEState]:
-    """Deal tables with `num_active` funded seats: nine seats if six are too few, or else six."""
-    num_seats = NUM_SEATS if num_active <= NUM_SEATS else FULL_RING_SEATS
-    hands = sample_random_hands(
+def sample_training_tables(rng: np.random.Generator, cfg: NLHERNaDConfig) -> TableBatch:
+    return sample_tables(
         rng,
-        count,
-        num_seats=num_seats,
-        min_stack_bb=min_stack_bb,
-        max_stack_bb=max_stack_bb,
+        cfg.hands_per_round,
+        players=(cfg.min_players, cfg.max_players),
+        stack_range_bb=(cfg.min_stack_bb, cfg.max_stack_bb),
     )
-    if num_active == num_seats:
-        return hands
-    return [_with_empty_seats(st, num_seats - num_active, rng) for st in hands]
-
-
-def _sample_hands(rng: np.random.Generator, count: int, cfg: NLHERNaDConfig) -> list[NLHEState]:
-    unique_n, counts = np.unique(
-        rng.integers(cfg.min_players, cfg.max_players + 1, size=count), return_counts=True
-    )
-    return [
-        st
-        for n, c in zip(unique_n.tolist(), counts.tolist(), strict=True)
-        for st in sample_table_hands(
-            rng, c, n, min_stack_bb=cfg.min_stack_bb, max_stack_bb=cfg.max_stack_bb
-        )
-    ]
 
 
 def forward_float32(
@@ -182,7 +147,7 @@ def collect_trajectories(
     cfg: NLHERNaDConfig,
     dev: torch.device,
 ) -> list[list[_StepRecord]]:
-    states = _sample_hands(rng, cfg.hands_per_round, cfg)
+    states = list(deal_tables(rng, sample_training_tables(rng, cfg)))
     trajs: dict[tuple[int, int], list[_StepRecord]] = {}
     hb_cache: HandBoardCache = {}
     while live := [i for i, st in enumerate(states) if not st.is_terminal]:
@@ -226,19 +191,6 @@ def _pack_trajectories(trajs: list[list[_StepRecord]]) -> NativeRNaDBatch:
     )
 
 
-def native_table_mix(cfg: NLHERNaDConfig) -> tuple[int, int, int]:
-    """Heads-up, 3-5 and 7-9 player percentages that make every configured size equally likely."""
-    lo, hi = cfg.min_players, cfg.max_players
-    sizes = range(lo, hi + 1)
-    shorthanded, full_ring = (sum(n in sizes for n in group) for group in ((3, 4, 5), (7, 8, 9)))
-    if not 2 <= lo <= hi <= FULL_RING_SEATS or {shorthanded, full_ring} - {0, 3}:
-        raise ValueError(f"No native {lo}-{hi} player rollouts; use rnad-train --no-native")
-    heads_up_pct, shorthanded_pct, full_ring_pct = (
-        100 * count // len(sizes) for count in (2 in sizes, shorthanded, full_ring)
-    )
-    return heads_up_pct, shorthanded_pct, full_ring_pct
-
-
 def collect_batch(
     net: ActionSequenceTransformer,
     reg_net: ActionSequenceTransformer,
@@ -249,16 +201,8 @@ def collect_batch(
     if not cfg.use_native:
         return _pack_trajectories(collect_trajectories(net, reg_net, rng, cfg, dev))
     infer = partial(_sample_policy, net, reg_net, rng, dev, exploration_eps=cfg.exploration_eps)
-    seed = int(rng.integers(1 << 63))
-    return run_native_rnad_rollout(
-        infer,
-        cfg.hands_per_round,
-        *native_table_mix(cfg),
-        min_stack_bb=cfg.min_stack_bb,
-        max_stack_bb=cfg.max_stack_bb,
-        eta=cfg.eta,
-        seed=seed,
-    )
+    tables = sample_training_tables(rng, cfg)
+    return run_native_rnad_rollout(infer, tables, eta=cfg.eta, seed=int(rng.integers(1 << 63)))
 
 
 def _sorted_by_history_length(batch: NativeRNaDBatch) -> NativeRNaDBatch:

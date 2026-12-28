@@ -9,8 +9,9 @@ import pytest
 import torch
 
 from deepcfr.features import HAND_BOARD_OFFSET, LEGAL_ACTION_OFFSET, SEAT_OFFSET
+from deepcfr.games.tables import deal_tables, sample_tables
 from deepcfr.rnad import ActionSequenceTransformer, NLHERNaDConfig, train_rnad_nlhe
-from deepcfr.rnad.nlhe_trainer import collect_batch, read_rnad_checkpoint, sample_table_hands
+from deepcfr.rnad.nlhe_trainer import collect_batch, read_rnad_checkpoint
 from deepcfr.rnad.transformer import (
     FULL_RING_EXTRA_SEATS,
     SIX_MAX_ACTION_TOKEN_DIM,
@@ -51,7 +52,9 @@ def _drop_full_ring_inputs(saved: dict[str, Any]) -> None:
 
 
 def _six_max_outputs(net: ActionSequenceTransformer) -> tuple[torch.Tensor, torch.Tensor]:
-    hands = sample_table_hands(np.random.default_rng(2), 20, 6)
+    rng = np.random.default_rng(2)
+    tables = sample_tables(rng, 20, players=(6, 6), stack_range_bb=(20.0, 200.0))
+    hands = deal_tables(rng, tables)
     with torch.no_grad():
         return net(*collate_sequences([encode_action_sequence(st) for st in hands], CPU))
 

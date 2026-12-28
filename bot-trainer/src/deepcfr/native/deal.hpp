@@ -13,22 +13,29 @@ enum class StackMode : uint8_t {
   Variable = 1,
 };
 
-// Shares of heads-up, 3-5 player and 7-9 player tables; the remaining tables seat six.
+// Shares of heads-up and 3-5 player tables; the remaining tables seat six.
 struct TableMix {
   int32_t hu_pct;
   int32_t shorthanded_pct;
-  int32_t full_ring_pct;
+};
+
+// Columns of a Python TableBatch: `stacks` holds MAX_SEATS chip counts per table.
+struct Tables {
+  const int32_t* num_seats;
+  const int32_t* buttons;
+  const int32_t* stacks;
 };
 
 inline bool valid_table_mix(const TableMix& mix) {
-  return mix.hu_pct >= 0 && mix.shorthanded_pct >= 0 && mix.full_ring_pct >= 0 &&
-         mix.hu_pct + mix.shorthanded_pct + mix.full_ring_pct <= 100;
+  return mix.hu_pct >= 0 && mix.shorthanded_pct >= 0 && mix.hu_pct + mix.shorthanded_pct <= 100;
 }
 
 void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, int32_t deal_offset,
                              int32_t chance_branches, int32_t turn_chance_branches, int32_t open_limp_pct,
                              int32_t sizing_jitter_pct, const TableMix& mix, uint64_t seed, StackMode stack_mode,
                              double log_min, double log_max);
+
+void deal_at_tables(std::vector<DealData>& deals, const Tables& tables, uint64_t seed);
 
 }  // namespace fast_trav
 

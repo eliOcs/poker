@@ -188,6 +188,7 @@ type = "layers"
 containers = ["deepcfr.games"]
 exhaustive = true
 layers = [
+    "tables",
     "hand_range | nlhe6max | preflop_equity",
     "nlhe6max_state",
     "abstraction | cards | leduc",

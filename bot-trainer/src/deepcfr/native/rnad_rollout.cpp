@@ -21,14 +21,9 @@ using RnadInferCallback = int32_t (*)(int32_t n, const int64_t* card_ids, const 
 
 struct RnadRolloutParams {
   int32_t num_hands;
-  int32_t hu_pct;
-  int32_t shorthanded_pct;
-  int32_t full_ring_pct;
-  int32_t stack_mode;
-  float min_stack_bb;
-  float max_stack_bb;
   float eta;
   uint64_t seed;
+  Tables tables;
 };
 
 constexpr int NUM_CARD_IDS = 7;
@@ -154,10 +149,7 @@ bool play_hands(const std::vector<DealData>& deals, std::vector<RolloutHand>& ha
 }
 
 bool valid_rollout_params(const RnadRolloutParams& p) {
-  return p.num_hands > 0 && p.num_hands <= INT32_MAX / MAX_SEATS &&
-         valid_table_mix({p.hu_pct, p.shorthanded_pct, p.full_ring_pct}) && (p.stack_mode == 0 || p.stack_mode == 1) &&
-         std::isfinite(p.eta) && p.min_stack_bb > 0.0f && p.min_stack_bb <= p.max_stack_bb &&
-         p.max_stack_bb <= static_cast<float>(INT32_MAX / (16 * BIG_BLIND));
+  return p.num_hands > 0 && p.num_hands <= INT32_MAX / MAX_SEATS && std::isfinite(p.eta);
 }
 
 }  // namespace
@@ -168,10 +160,8 @@ void* run_rnad_rollout_c(const RnadRolloutParams* params, RnadInferCallback infe
                          int64_t* out_num_steps) {
   const RnadRolloutParams& p = *params;
   if (!valid_rollout_params(p)) return nullptr;
-  const TableMix mix{p.hu_pct, p.shorthanded_pct, p.full_ring_pct};
   std::vector<DealData> deals(p.num_hands);
-  deal_and_evaluate_batch(deals, p.num_hands, 0, 1, 1, 0, 0, mix, p.seed, static_cast<StackMode>(p.stack_mode),
-                          std::log(p.min_stack_bb), std::log(p.max_stack_bb));
+  deal_at_tables(deals, p.tables, p.seed);
   std::vector<RolloutHand> hands(deals.size());
   for (size_t i = 0; i < hands.size(); ++i) {
     init_root_state(hands[i].state, deals[i], static_cast<int>(i));

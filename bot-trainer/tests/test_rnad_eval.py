@@ -238,7 +238,7 @@ def test_always_fold_pays_each_blind_once_per_deal(
     num_seats: int, pool: OpponentPoolName, deals: int, bb_per_100: float, ci95: float
 ) -> None:
     result = eval_rnad_vs_pool(
-        _AlwaysFold(d_model=32), num_seats=num_seats, opponent_pool=pool, deals=deals, seed=1
+        _AlwaysFold(d_model=32), num_seats=num_seats, opponent_pool=pool, deals=deals, seed=4
     )
     assert result == RNaDEvalResult(
         num_seats=num_seats,

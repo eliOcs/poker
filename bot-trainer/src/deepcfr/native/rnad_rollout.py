@@ -9,7 +9,7 @@ from typing import Any
 
 import numpy as np
 
-from deepcfr.games.nlhe6max_state import StackMode
+from deepcfr.games.tables import TableBatch
 
 from . import get_native_lib
 
@@ -22,12 +22,10 @@ _InferCallback = ctypes.CFUNCTYPE(_I32, _I32, *[ctypes.c_void_p] * len(_CALLBACK
 
 class _RolloutParams(ctypes.Structure):
     _fields_ = (
-        *(
-            (name, _I32)
-            for name in ("num_hands", "hu_pct", "shorthanded_pct", "full_ring_pct", "stack_mode")
-        ),
-        *((name, _F32) for name in ("min_stack_bb", "max_stack_bb", "eta")),
+        ("num_hands", _I32),
+        ("eta", _F32),
         ("seed", ctypes.c_uint64),
+        *((name, ctypes.POINTER(_I32)) for name in ("num_seats", "buttons", "stacks")),
     )
 
 
@@ -56,18 +54,12 @@ def _views(addresses: Iterable[int], columns: Sequence[Any], n: int) -> list[np.
 
 def run_native_rnad_rollout(
     infer_fn: Callable[..., Iterable[Sequence[int] | np.ndarray]],
-    num_hands: int,
-    hu_pct: int = 0,
-    shorthanded_pct: int = 0,
-    full_ring_pct: int = 0,
+    tables: TableBatch,
     *,
-    stack_mode: StackMode = "variable",
-    min_stack_bb: float = 20.0,
-    max_stack_bb: float = 200.0,
     eta: float,
     seed: int,
 ) -> NativeRNaDBatch:
-    """Play hands to the end.
+    """Play a hand to the end at each table.
 
     `infer_fn` maps `card_ids`..`legal_mask` views to the chosen actions and their log-probs under
     the behavior, target, and regularization policies.
@@ -89,17 +81,11 @@ def run_native_rnad_rollout(
             errors.append(exc)
             return 1
 
-    mode = int(stack_mode == "variable")
+    columns = [
+        np.ascontiguousarray(c, np.int32) for c in (tables.num_seats, tables.buttons, tables.stacks)
+    ]
     params = _RolloutParams(
-        num_hands,
-        hu_pct,
-        shorthanded_pct,
-        full_ring_pct,
-        mode,
-        min_stack_bb,
-        max_stack_bb,
-        eta,
-        seed,
+        len(tables), eta, seed, *(c.ctypes.data_as(ctypes.POINTER(_I32)) for c in columns)
     )
     lib = get_native_lib()
     lib.run_rnad_rollout_c.restype = ctypes.c_void_p
@@ -113,9 +99,9 @@ def run_native_rnad_rollout(
     if not handle:
         raise RuntimeError("native RNaD rollout failed")
     try:
-        *columns, trajectory_ids = _views(addresses, _BATCH_COLUMNS, num_steps.value)
+        *steps, trajectory_ids = _views(addresses, _BATCH_COLUMNS, num_steps.value)
         by_trajectory = np.argsort(trajectory_ids, kind="stable")
         traj_lengths = np.unique(trajectory_ids, return_counts=True)[1].astype(np.int32)
-        return NativeRNaDBatch(*(col[by_trajectory] for col in columns), traj_lengths=traj_lengths)
+        return NativeRNaDBatch(*(col[by_trajectory] for col in steps), traj_lengths=traj_lengths)
     finally:
         lib.free_rnad_rollout_c(handle)

@@ -16,6 +16,7 @@ from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet
 from deepcfr.games.nlhe6max import apply_abstract_action
 from deepcfr.games.nlhe6max_state import FoldedSeat, NLHEState
+from deepcfr.games.tables import deal_tables, sample_tables
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.rnad import (
@@ -29,7 +30,6 @@ from deepcfr.rnad import (
     export_rnad_binary,
     train_rnad_nlhe,
 )
-from deepcfr.rnad.nlhe_trainer import sample_table_hands
 
 
 def _save_random_checkpoint(path: Path, **saved: object) -> ActionSequenceTransformer:
@@ -135,7 +135,8 @@ def test_node_serves_the_same_multiway_strategies_as_pytorch(tmp_path: Path) -> 
     policy = _TransformerPolicy(_save_random_checkpoint(tmp_path / "rnad.pt", round_idx=5))
     out = export_rnad_binary(tmp_path / "rnad.pt", tmp_path / "net.rnad")
     rng, requests = np.random.default_rng(7), []
-    for state in (st for n in range(3, 7) for st in sample_table_hands(rng, 12, n)):
+    tables = sample_tables(rng, 48, players=(3, 6), stack_range_bb=(20.0, 200.0))
+    for state in deal_tables(rng, tables):
         while not state.is_terminal:
             live = sum(not isinstance(seat, FoldedSeat) for seat in state.seats)
             if live > (3 if state.street == 3 else 2):  # Node solves smaller subgames by search.

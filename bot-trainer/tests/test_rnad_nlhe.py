@@ -34,7 +34,6 @@ from deepcfr.games.nlhe6max_state import (
     CallAction,
     ConcreteAction,
     FoldAction,
-    FoldedSeat,
     NLHEState,
     RaiseAction,
 )
@@ -54,7 +53,6 @@ from deepcfr.rnad.nlhe_trainer import (
     collect_batch,
     collect_trajectories,
     read_rnad_checkpoint,
-    sample_table_hands,
 )
 from deepcfr.rnad.transformer import (
     ACTION_TOKEN_DIM,
@@ -166,25 +164,6 @@ def test_batch_encoding_matches_single_states_with_cold_and_warm_cache(num_seats
     _assert_encodes_like_single_states(mixed_streets, hb_cache)
 
 
-@pytest.mark.parametrize("num_active", range(2, 10))
-def test_table_hands_fund_the_button_and_empty_random_other_seats(num_active: int) -> None:
-    num_seats = 6 if num_active <= 6 else 9
-    hands = sample_table_hands(np.random.default_rng(num_active), 100, num_active)
-    empty_offsets: set[int] = set()
-    for st in hands:
-        empty = [s for s in range(num_seats) if st.seats[s] == FoldedSeat(0)]
-        assert st.num_seats == num_seats and len(empty) == num_seats - num_active
-        assert all((st.initial_stacks[s] == 0) == (s in empty) for s in range(num_seats))
-        empty_offsets |= {(s - st.button) % num_seats for s in empty}
-    assert empty_offsets == (set() if num_active == num_seats else set(range(1, num_seats)))
-
-
-@pytest.mark.parametrize("num_active", [1, 10])
-def test_table_hands_reject_impossible_player_counts(num_active: int) -> None:
-    with pytest.raises(ValueError):
-        sample_table_hands(np.random.default_rng(0), 1, num_active)
-
-
 @pytest.mark.parametrize("cli_flags", [[], ["--no-native"]])
 def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], cli_flags: list[str]
@@ -229,11 +208,6 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     loaded.load_state_dict(ckpt["state_dict"])
     logits, _ = loaded(*collate_sequences(list(_replay(250)), dev))
     assert float((logits.max(-1).values - logits.min(-1).values).max().item()) > 1e-6
-
-
-def test_native_training_rejects_table_sizes_it_cannot_deal() -> None:
-    with pytest.raises(ValueError, match="3-4 player rollouts; use rnad-train --no-native"):
-        train_rnad_nlhe(NLHERNaDConfig(min_players=3, max_players=4, d_model=32))
 
 
 TINY = NLHERNaDConfig(rounds=2, hands_per_round=8, d_model=32, anchor_every=10)

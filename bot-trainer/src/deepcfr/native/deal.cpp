@@ -72,6 +72,16 @@ void deal_boards(DealData& d, const int (&deck)[52], Xoshiro256PlusPlus& rng, in
   }
 }
 
+void deal_cards(DealData& d, Xoshiro256PlusPlus& rng, int32_t chance_branches, uint8_t num_rivers) {
+  int deck[52];
+  shuffle_deal_cards(deck, (2 * d.num_seats) + MAX_BOARD_CARDS, rng);
+  for (int s = 0; s < d.num_seats; ++s) {
+    d.hole[s][0] = deck[2 * static_cast<size_t>(s)];
+    d.hole[s][1] = deck[(2 * static_cast<size_t>(s)) + 1];
+  }
+  deal_boards(d, deck, rng, chance_branches, num_rivers);
+}
+
 int sample_stack_chips(Xoshiro256PlusPlus& rng, double log_min, double log_max) {
   const double depth = std::exp(log_min + (rng.next_f64() * (log_max - log_min)));
   return std::max(2 * BIG_BLIND, static_cast<int>(std::llround(depth * BIG_BLIND / 50.0) * 50));
@@ -125,11 +135,13 @@ void restrict_active_seats(DealData& d, int target_seats, Xoshiro256PlusPlus& rn
 
 int sample_table_size(const TableMix& mix, uint64_t deal_seed) {
   const int bucket = static_cast<int>((deal_seed >> 16) % 100);
-  const int size_offset = static_cast<int>((deal_seed >> 24) % 3);
   if (bucket < mix.hu_pct) return 2;
-  if (bucket < mix.hu_pct + mix.shorthanded_pct) return 3 + size_offset;
-  if (bucket < mix.hu_pct + mix.shorthanded_pct + mix.full_ring_pct) return 7 + size_offset;
+  if (bucket < mix.hu_pct + mix.shorthanded_pct) return 3 + static_cast<int>((deal_seed >> 24) % 3);
   return SIX_MAX_SEATS;
+}
+
+uint64_t seed_of_deal(uint64_t seed, int32_t deal) {
+  return seed ^ (static_cast<uint64_t>(deal + 1) * 0x9e3779b97f4a7c15ULL);
 }
 
 }  // namespace
@@ -141,25 +153,31 @@ void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, in
   const uint8_t num_rivers = static_cast<uint8_t>(turn_chance_branches);
 #pragma omp parallel for schedule(static)
   for (int32_t i = 0; i < num_deals; ++i) {
-    const uint64_t deal_seed = seed ^ (static_cast<uint64_t>(deal_offset + i + 1) * 0x9e3779b97f4a7c15ULL);
+    const uint64_t deal_seed = seed_of_deal(seed, deal_offset + i);
     Xoshiro256PlusPlus rng(deal_seed);
-    int deck[52];
     DealData& d = deals[i];
-    const int table_size = sample_table_size(mix, deal_seed);
-    d.num_seats = table_size <= SIX_MAX_SEATS ? SIX_MAX_SEATS : FULL_RING_SEATS;
-    shuffle_deal_cards(deck, (2 * d.num_seats) + MAX_BOARD_CARDS, rng);
+    d.num_seats = SIX_MAX_SEATS;
     d.seed = deal_seed;
     const int pct_bucket = (deal_offset + i) % 100;
     d.allow_non_sb_open_limp = pct_bucket < open_limp_pct;
-    for (int s = 0; s < d.num_seats; ++s) {
-      d.hole[s][0] = deck[2 * static_cast<size_t>(s)];
-      d.hole[s][1] = deck[(2 * static_cast<size_t>(s)) + 1];
-    }
-    deal_boards(d, deck, rng, chance_branches, num_rivers);
+    deal_cards(d, rng, chance_branches, num_rivers);
     d.button = rng.next_int(d.num_seats);
     sample_initial_stacks(d, rng, stack_mode, log_min, log_max);
-    restrict_active_seats(d, table_size, rng);
+    restrict_active_seats(d, sample_table_size(mix, deal_seed), rng);
     d.sizing = (pct_bucket < sizing_jitter_pct) ? jittered_sizing(rng) : DealSizing{};
+  }
+}
+
+void deal_at_tables(std::vector<DealData>& deals, const Tables& tables, uint64_t seed) {
+#pragma omp parallel for schedule(static)
+  for (size_t i = 0; i < deals.size(); ++i) {
+    DealData& d = deals[i];
+    d.num_seats = tables.num_seats[i];
+    d.button = tables.buttons[i];
+    std::copy_n(tables.stacks + (i * MAX_SEATS), MAX_SEATS, d.initial_stacks);
+    d.seed = seed_of_deal(seed, static_cast<int32_t>(i));
+    Xoshiro256PlusPlus rng(d.seed);
+    deal_cards(d, rng, 1, 1);
   }
 }
 

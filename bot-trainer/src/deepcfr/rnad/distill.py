@@ -24,7 +24,7 @@ from .nlhe_trainer import (
     NLHERNaDConfig,
     cosine_lr,
     forward_float32,
-    native_table_mix,
+    sample_training_tables,
     validate_config,
 )
 from .transformer import (
@@ -154,6 +154,7 @@ def _validated_schedule(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
         if type(value) is not int or value <= 0:
             raise ValueError(f"RNaD distill {name} must be a positive integer, got {value!r}")
     schedule = replace(_checkpoint_config(cfg), rounds=cfg.rounds, lr=cfg.lr, min_lr=cfg.min_lr)
+    schedule = replace(schedule, hands_per_round=cfg.hands_per_round)
     validate_config(schedule)
     if cfg.max_players > NUM_SEATS:
         raise ValueError(f"Deep CFR plays at most {NUM_SEATS} players, got {cfg.max_players}")
@@ -167,7 +168,6 @@ def distill_blueprint_to_rnad(
     if blueprint.mode != "strategy":
         raise ValueError(f"RNaD distillation needs a strategy blueprint, got {blueprint.mode!r}")
     schedule = _validated_schedule(cfg)
-    table_mix = native_table_mix(schedule)
     dev = torch.device(cfg.device)
     torch.manual_seed(cfg.seed)
     net = ActionSequenceTransformer(
@@ -178,8 +178,8 @@ def distill_blueprint_to_rnad(
     infer = partial(_sample_teacher, blueprint, rng, dev)
     history: list[RNaDDistillRoundStats] = []
     for rnd in range(1, cfg.rounds + 1):
-        seed = int(rng.integers(1 << 63))
-        batch = run_native_rnad_rollout(infer, cfg.hands_per_round, *table_mix, eta=0.0, seed=seed)
+        tables = sample_training_tables(rng, schedule)
+        batch = run_native_rnad_rollout(infer, tables, eta=0.0, seed=int(rng.integers(1 << 63)))
         opt.param_groups[0]["lr"] = cosine_lr(schedule, rnd - 1)
         losses = _distill_update(net, opt, blueprint, batch, cfg, dev)
         history.append(RNaDDistillRoundStats(rnd, *losses))
