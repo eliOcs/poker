@@ -19,7 +19,6 @@ from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS
 from deepcfr.games.tables import sample_tables
 from deepcfr.policy import load_policy
 from deepcfr.rnad import (
-    ActionSequenceTransformer,
     NLHERNaDConfig,
     PolicyFn,
     RNaDConfig,
@@ -131,9 +130,7 @@ def _load_opponent(args: argparse.Namespace) -> PolicyFn:
     return blueprint_policy(load_policy(args.blueprint, device=args.device)[0])
 
 
-def _play_sampled_tables(
-    hero: ActionSequenceTransformer, field: PolicyFn, args: argparse.Namespace
-) -> str:
+def _play_sampled_tables(hero: PolicyFn, field: PolicyFn, args: argparse.Namespace) -> str:
     tables = sample_tables(
         np.random.default_rng(args.seed),
         args.deals,
@@ -141,14 +138,12 @@ def _play_sampled_tables(
         stack_range_bb=(args.min_stack_bb, args.max_stack_bb),
         tournament_share=args.tournament_share,
     )
-    return _format_score(
-        play_match(rnad_policy(hero), field, tables, seed=args.seed, device=args.device)
-    )
+    return _format_score(play_match(hero, field, tables, seed=args.seed, device=args.device))
 
 
 def _cmd_rnad_match(args: argparse.Namespace) -> None:
     field = _load_opponent(args)
-    hero = load_rnad_checkpoint(args.checkpoint, args.device)
+    hero = rnad_policy(load_rnad_checkpoint(args.checkpoint, args.device))
     print(f"[RNaD Match] {_play_sampled_tables(hero, field, args)}")
 
 
@@ -162,7 +157,7 @@ def _cmd_rnad_attack(args: argparse.Namespace) -> None:
     options = {name: getattr(args, name) for name in shared}
     # Training must not see the deals that score the attacker.
     options |= {"seed": args.seed + 1, "eta": 0.0, "min_lr": args.lr / 10, "update_epochs": 2}
-    attacker = train_attacker(target, start, replace(saved, **options))
+    attacker = train_attacker(target, start, replace(saved, **options), live=args.live)
     print(f"[RNaD Attack] {_play_sampled_tables(attacker, target, args)}")
 
 
@@ -302,6 +297,11 @@ def register_rnad_subcommands(
     a = add_parser("rnad-attack", help="Train an attacker against a policy and score what it wins")
     a.add_argument("--start", required=True, help="RNaD checkpoint the attacker learns from")
     _add_opponent_args(a)
+    a.add_argument(
+        "--live",
+        action="store_true",
+        help="attack only the decisions that the live engine takes from the blueprint",
+    )
     a.add_argument("--rounds", type=positive_int, default=160)
     a.add_argument("--hands-per-round", type=positive_int, default=4096)
     a.add_argument("--lr", type=positive_float, default=2e-4)

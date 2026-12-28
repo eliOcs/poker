@@ -218,18 +218,19 @@ and the live turn scores come from prototypes that no command repeats yet.
   attacker beat it, then lost 49 BB/100 to a fresh one. A growing league fixed
   that.
 - **Copying a policy only on hands it plays loses its defenses.** `rnad-distill`
-  watches the blueprint play itself, so the copy never sees how it answers wild
-  opponents. The copies draw level with `a4e88a42` in matches, but at 6-max
-  100 BB a fresh attacker wins 164 ± 10 BB/100 from `0b8d6816` and nothing
-  (-0.6 ± 2.6) from `a4e88a42`. Self-play refinement repaired only part of it.
-  Copying again on hands where a seat or two plays a distorted style
-  (`--odd-seat-share`) cut the loss to 13 ± 4.
-- **Regular self-play does not teach how to answer wild opponents.** At the
-  equilibrium nobody plays wildly, so those spots stay rare and their answers
-  random. `rnad-train --odd-seat-share` lets one seat of some hands play a
-  distorted style that the others learn to beat. 300 rounds of it cut what a
-  fresh attacker wins from 227 ± 12 to 146 ± 8 BB/100, where playing against a
-  few trained attackers reached only 199 ± 12.
+  used to watch the blueprint play only itself, so the copy never saw how it
+  answers wild opponents. At 6-max 100 BB, a live attacker wins 40 ± 4 BB/100
+  from such a copy, and still 13 ± 2 from `0b8d6816`, which refined one by
+  self-play. A copy trained with `--odd-seat-share`, where a seat or two plays a
+  distorted style, loses as little as `a4e88a42` itself: neither attack on them
+  won anything.
+- **Attack only what the bot plays.** Before `rnad-attack --live`, the attacks
+  also beat the blueprint heads-up after the flop, where the live engine searches
+  instead. They won 164 ± 10 BB/100 from `0b8d6816`, twelve times what it loses
+  live, and ranked networks wrongly.
+- **One failed attack proves nothing.** An attacker won nothing from `a4e88a42`
+  (-0.6 ± 2.6) in all its decisions, but one trained against another network
+  later won 82 ± 16 from it.
 - **Bigger is not better.** Wider networks, larger buffers and more iterations of
   plain Deep CFR tied with the smaller model and kept folding the big blind too
   often. RNaD at 2,000 rounds did not improve on 1,000. Progress came from better
@@ -249,13 +250,15 @@ Use the first of these that can answer the question:
    sound.
 2. **Fresh attackers** for whole-game play. Train one per target with equal
    budgets and new seeds, then compare winnings. `rnad-attack` does it for both
-   kinds of blueprint in every format, and `refine --mode attack` with
-   `eval-offtree` for Deep CFR ones. The older `response` mode lets the target
-   choose the attacker's later actions, so it misses weaknesses across streets.
+   kinds of blueprint in every format; with `--live` it only attacks decisions
+   that the live engine does not search. `refine --mode attack` with
+   `eval-offtree` attacks Deep CFR blueprints. The older `response` mode lets the
+   target choose the attacker's later actions, so it misses weaknesses across
+   streets.
 3. **Mirrored matches** to catch large regressions. 3,000 heads-up pairs at
    100 BB still leave about ±30 BB/100.
-4. **Slumbot** as an outside sanity check. The live engine scored +22.78 ± 36.67
-   bb/100 over 8,000 hands: no clear loss, but not a proven win.
+4. **Slumbot** as an outside sanity check. The engine scored +7.9 ± 23.4 bb/100
+   over 16,000 hands, adjusted for luck: about even, not a proven win.
 
 Hold out seeds and spots that no training step has seen. None of these prove
 that play is an equilibrium.
