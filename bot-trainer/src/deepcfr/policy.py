@@ -65,6 +65,8 @@ class DeepCFRPolicy:
     def predict_one(self, state: NLHEState) -> tuple[np.ndarray, LegalActionSet]:
         if state.num_seats > NUM_SEATS:
             raise ValueError(f"the blueprint plays at most {NUM_SEATS} seats")
+        if state.stakes is not None:
+            raise ValueError("the blueprint does not play for prizes")
         legal = state.legal_actions()
         probs = self.predict_batch_with_legals([state], [legal])[0]
         return probs, legal

@@ -44,7 +44,7 @@ def state_to_protocol_request(state: NLHEState, req_id: int) -> EngineRequestDic
             actions.append({"type": "raise", "to": rec.action.to})
     hero = SEAT_INDEX_BY_INT[state.acting_seat]
     vis = VISIBLE_BOARD_CARDS[state.street]
-    return {
+    request: EngineRequestDict = {
         "id": req_id,
         "button": SEAT_INDEX_BY_INT[state.button],
         "stacks": tuple(state.initial_stacks),
@@ -53,6 +53,10 @@ def state_to_protocol_request(state: NLHEState, req_id: int) -> EngineRequestDic
         "board": [format_card(state.board[i]) for i in range(vis)],
         "actions": actions,
     }
+    if state.stakes is not None:
+        prizes = state.stakes.prizes[state.stakes.prizes > 0].tolist()
+        request["tournament"] = {"prizes": prizes, "others": state.stakes.others.tolist()}
+    return request
 
 
 def test_dcp_export_and_nodejs_parity_against_pytorch(tmp_path: Path) -> None:

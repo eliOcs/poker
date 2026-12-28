@@ -147,4 +147,43 @@ describe("bot engine RNaD transformer models", () => {
       '{"id":2,"strategy":[{"type":"fold","p":0.470365},{"type":"call","p":0.313678},{"type":"raise","to":12000,"p":0.215957}],"source":"blueprint"}\n',
     ]);
   });
+
+  it("serves the strategies PyTorch computes for prize money", async (t) => {
+    const stacks = [9000, 2000, 10000, 0, 6000, 0];
+    const hand = { button: 0, stacks, hole: ["Qs", "Qd"], board: [] };
+    const tournament = { prizes: [0.5, 0.3, 0.2], others: [3000, 8000] };
+
+    const answers = await serveFrom(t, everyGameFile(), [
+      { ...hand, id: 1, seat: 4, actions: [], tournament },
+    ]);
+
+    assert.equal(
+      answers[1],
+      '{"id":1,"strategy":[{"type":"fold","p":0.560778},{"type":"raise","to":250,"p":0.167974},{"type":"raise","to":350,"p":0.271248}],"source":"blueprint"}\n',
+    );
+  });
+
+  it("searches for chips only while they are worth their face value", async (t) => {
+    const hand = {
+      button: 0,
+      stacks: [10000, 10000, 10000, 0, 0, 0],
+      seat: 1,
+      hole: ["Qs", "Qd"],
+      board: ["Qh", "7c", "2d", "9s", "3h"],
+      actions: parseActions("fold call call call call call call"),
+    };
+    const winnerTakesAll = { prizes: [1], others: [] };
+    const bubble = { prizes: [0.5, 0.49], others: [] };
+
+    const answers = await serveFrom(t, everyGameFile(), [
+      { ...hand, id: 1 },
+      { ...hand, id: 2, tournament: winnerTakesAll },
+      { ...hand, id: 3, tournament: bubble },
+    ]);
+
+    assert.deepEqual(
+      answers.slice(1).map((answer) => JSON.parse(answer).source),
+      ["search", "search", "blueprint"],
+    );
+  });
 });

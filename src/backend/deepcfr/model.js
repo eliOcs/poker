@@ -6,20 +6,16 @@ import {
   estimateHuPreflopLeafRanges,
   refinePreflopProbs,
 } from "./preflop-search.js";
+import { chipsKeepFaceValue } from "./prize-money.js";
 import { reconstructStateFromRequest } from "./request.js";
 import { refineRiverProbs } from "./river-search.js";
 import {
   forwardRnadPolicyLogits,
   isRnadBuffer,
   loadRnadModelFromBuffer,
-  playsFullRing,
+  playsEveryGame,
 } from "./rnad-model.js";
-import {
-  FULL_RING_SEATS,
-  NUM_ACTIONS,
-  NUM_SEATS,
-  computeLegalActions,
-} from "./state.js";
+import { NUM_ACTIONS, NUM_SEATS, computeLegalActions } from "./state.js";
 import { estimateHuTurnLeafRanges, refineTurnProbs } from "./turn-search.js";
 import { at } from "./at.js";
 
@@ -617,13 +613,17 @@ function refinePostflopProbs(state, legal) {
   return refineRiverProbs(state, legal, huPfRanges, huTurnLeaf);
 }
 
-/** @param {BlueprintModel} model @param {NLHEState} state */
-function requireSeatsPlayedBy(model, state) {
-  const seats =
-    model.kind === "rnad" && playsFullRing(model) ? FULL_RING_SEATS : NUM_SEATS;
-  if (state.numSeats > seats) {
-    throw new Error(`the blueprint plays at most ${seats} seats`);
+/**
+ * @param {BlueprintModel} model
+ * @param {NLHEState} state
+ * @param {boolean} isChipGame
+ */
+function requireGamePlayedBy(model, state, isChipGame) {
+  if (model.kind === "rnad" && playsEveryGame(model)) return;
+  if (state.numSeats > NUM_SEATS) {
+    throw new Error(`the blueprint plays at most ${NUM_SEATS} seats`);
   }
+  if (!isChipGame) throw new Error("the blueprint does not play for prizes");
 }
 
 /** @param {NLHEState} state @param {LegalAction[]} legal */
@@ -639,10 +639,11 @@ function searchSubgame(state, legal) {
  * @returns {DecisionResponse}
  */
 export function decideRequest(model, rawReq) {
-  const { id, state } = reconstructStateFromRequest(rawReq);
-  requireSeatsPlayedBy(model, state);
+  const { id, state, pressure } = reconstructStateFromRequest(rawReq);
+  const isChipGame = chipsKeepFaceValue(pressure);
+  requireGamePlayedBy(model, state, isChipGame);
   const legal = computeLegalActions(state);
-  const search = searchSubgame(state, legal);
+  const search = isChipGame ? searchSubgame(state, legal) : undefined;
   if (search) {
     return {
       id,
@@ -658,7 +659,7 @@ export function decideRequest(model, rawReq) {
   for (const act of legal) mask[act.actionId] = true;
   const logits =
     model.kind === "rnad"
-      ? forwardRnadPolicyLogits(model, state, legal)
+      ? forwardRnadPolicyLogits(model, state, legal, pressure)
       : forwardLogits(model, encodeState(state, legal));
   return {
     id,

@@ -138,7 +138,9 @@ def test_node_serves_the_same_multiway_strategies_as_pytorch(
     policy = _TransformerPolicy(_save_random_checkpoint(tmp_path / "rnad.pt", round_idx=5))
     out = export_rnad_binary(tmp_path / "rnad.pt", tmp_path / "net.rnad")
     rng, requests = np.random.default_rng(7), []
-    tables = sample_tables(rng, 48, players=players, stack_range_bb=(20.0, 200.0))
+    tables = sample_tables(
+        rng, 48, players=players, stack_range_bb=(20.0, 200.0), tournament_share=0.5
+    )
     for state in deal_tables(rng, tables):
         while not state.is_terminal:
             live = sum(not isinstance(seat, FoldedSeat) for seat in state.seats)
@@ -149,5 +151,6 @@ def test_node_serves_the_same_multiway_strategies_as_pytorch(
             choice = legal.actions[int(rng.choice(len(weights), p=weights / weights.sum()))]
             apply_abstract_action(state, choice.action_id, legal, in_place=True)
     assert {len(r["board"]) for r in requests} == {0, 3, 4, 5}
+    assert {"tournament" in r for r in requests} == {True, False}
     assert max(len(r["actions"]) for r in requests) > 16
     assert_node_serves_policy(out, policy, requests, infosets=5)

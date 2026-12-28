@@ -135,6 +135,15 @@ def test_serve_rejects_invalid_requests_and_non_finite_policy() -> None:
         ({**base, "actions": [{"type": "fold"}] * 5}, "replayed hand is terminal"),
         ({**base, "seat": 4}, "expected seat 4 to act"),
         ({**base, "stacks": [10000] * 9}, "blueprint plays at most 6 seats"),
+        ({**base, "tournament": {"prizes": [2, 1], "others": []}}, "does not play for prizes"),
+        ({**base, "tournament": None}, "tournament must list prizes and others"),
+        ({**base, "tournament": {"prizes": [2]}}, "tournament must list prizes and others"),
+        ({**base, "tournament": {"prizes": [], "others": []}}, "prizes must fall"),
+        ({**base, "tournament": {"prizes": ["2"], "others": []}}, "prizes must fall"),
+        ({**base, "tournament": {"prizes": [1, 2], "others": []}}, "prizes must fall"),
+        ({**base, "tournament": {"prizes": [1, 1], "others": []}}, "prizes must fall"),
+        ({**base, "tournament": {"prizes": [1, -1], "others": []}}, "prizes must fall"),
+        ({**base, "tournament": {"prizes": [1], "others": [0]}}, "stacks must be positive"),
     ]
     for bad_req, pattern in cases:
         with pytest.raises(ValueError, match=pattern):

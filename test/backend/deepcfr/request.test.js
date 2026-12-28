@@ -47,6 +47,26 @@ const REFUSED = [
     (r) => (r.id = "1"),
     /id must be a safe integer/,
   ],
+  [
+    "a tournament without prizes",
+    (r) => (r.tournament = null),
+    /tournament must list prizes and others/,
+  ],
+  [
+    "prizes that rise",
+    (r) => (r.tournament = { prizes: [0.5, 0.2, 0.3], others: [] }),
+    /prizes must fall/,
+  ],
+  [
+    "a tournament with nothing to win",
+    (r) => (r.tournament = { prizes: [0.5, 0.5], others: [] }),
+    /prizes must fall/,
+  ],
+  [
+    "a busted player at another table",
+    (r) => (r.tournament = { prizes: [1], others: [0] }),
+    /other stacks must be positive/,
+  ],
   ["five stacks", (r) => r.stacks.pop(), /expected 6 or 9 stacks/],
   ["a negative stack", (r) => (r.stacks[0] = -1), /non-negative/],
   [

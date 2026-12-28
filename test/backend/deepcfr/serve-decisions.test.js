@@ -83,6 +83,14 @@ describe("bot engine decision server", () => {
       { error: "request must be a JSON object" },
     ],
     [
+      "prize money when the blueprint only learned cash games",
+      {
+        ...OPENING_REQUEST,
+        tournament: { prizes: [0.5, 0.3, 0.2], others: [] },
+      },
+      { id: 4, error: "the blueprint does not play for prizes" },
+    ],
+    [
       "nine seats when the blueprint only learned six",
       { ...OPENING_REQUEST, stacks: Array.from({ length: 9 }, () => 10000) },
       { id: 4, error: "the blueprint plays at most 6 seats" },

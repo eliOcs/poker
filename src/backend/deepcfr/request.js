@@ -9,6 +9,7 @@ import {
   perSeat,
   seatsOf,
 } from "./state.js";
+import { prizePressure } from "./prize-money.js";
 import { at } from "./at.js";
 
 /**
@@ -19,6 +20,8 @@ import { at } from "./at.js";
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  * @typedef {import("./state.js").PerSeat<Cents>} Stacks
+ * @typedef {import("./prize-money.js").Tournament} Tournament
+ * @typedef {import("./prize-money.js").PrizePressure} PrizePressure
  * @typedef {import("./state.js").PerSeat<import("./state.js").HoleCards>} Holes
  */
 
@@ -116,6 +119,32 @@ function parseProtocolAction(raw) {
   throw new Error(`unknown action type: ${String(rec.type)}`);
 }
 
+/**
+ * @param {unknown} raw
+ * @returns {Tournament | undefined}
+ */
+function parseTournament(raw) {
+  if (raw === undefined) return undefined;
+  const { prizes, others } = /** @type {Record<string, unknown>} */ (raw ?? {});
+  if (!Array.isArray(prizes) || !Array.isArray(others)) {
+    throw new Error("tournament must list prizes and others");
+  }
+  const [first, second = 0] = prizes;
+  const falls = prizes.every(
+    (prize, place) =>
+      Number.isFinite(prize) &&
+      prize > 0 &&
+      (place === 0 || prize <= prizes[place - 1]),
+  );
+  if (!falls || !(first > second)) {
+    throw new Error("prizes must fall from first place down");
+  }
+  if (others.some((stack) => requireSafeInt(stack, "other stack") <= 0)) {
+    throw new Error("other stacks must be positive");
+  }
+  return { prizes, others };
+}
+
 /** @param {unknown} raw */
 function parseRequest(raw) {
   if (typeof raw !== "object" || !raw || Array.isArray(raw)) {
@@ -144,6 +173,7 @@ function parseRequest(raw) {
     hole,
     board,
     actions: req.actions.map(parseProtocolAction),
+    tournament: parseTournament(req.tournament),
   };
 }
 
@@ -209,10 +239,10 @@ export function buildHandState({ button, stacks, board, blocked, actions }) {
 
 /**
  * @param {unknown} rawReq
- * @returns {{ id: number, state: NLHEState }}
+ * @returns {{ id: number, state: NLHEState, pressure: import("./state.js").PerSeat<PrizePressure> }}
  */
 export function reconstructStateFromRequest(rawReq) {
-  const { id, button, stacks, seat, hole, board, actions } =
+  const { id, button, stacks, seat, hole, board, actions, tournament } =
     parseRequest(rawReq);
   const { holes, paddedBoard } = dealPlaceholderDeck(
     stacks.length,
@@ -237,5 +267,5 @@ export function reconstructStateFromRequest(rawReq) {
       `board length ${board.length} disagrees with replayed street ${state.street} (expected ${expectedBoard})`,
     );
   }
-  return { id, state };
+  return { id, state, pressure: prizePressure(stacks, tournament) };
 }

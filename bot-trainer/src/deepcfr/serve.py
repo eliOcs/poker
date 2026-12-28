@@ -7,13 +7,16 @@ import math
 import sys
 from collections.abc import Mapping
 from pathlib import Path
-from typing import Literal, TextIO, TypedDict
+from typing import Literal, NotRequired, TextIO, TypedDict
+
+import numpy as np
 
 from deepcfr.games.abstraction import (
     LegalCheckCall,
     LegalFold,
 )
 from deepcfr.games.cards import CardId, parse_card
+from deepcfr.games.icm import PrizeStakes
 from deepcfr.games.nlhe6max import apply_concrete_action, deal_hand
 from deepcfr.games.nlhe6max_state import (
     BIG_BLIND,
@@ -53,6 +56,11 @@ SEAT_INDEX_BY_INT: dict[int, SeatIndex] = {s: s for s in _SEAT_INDICES}
 _TABLE_SIZES = (NUM_SEATS, FULL_RING_SEATS)
 
 
+class TournamentDict(TypedDict):
+    prizes: list[float]
+    others: list[int]
+
+
 class EngineRequestDict(TypedDict):
     id: int
     button: SeatIndex
@@ -61,6 +69,7 @@ class EngineRequestDict(TypedDict):
     hole: tuple[str, str]
     board: list[str]
     actions: list[ProtocolActionDict]
+    tournament: NotRequired[TournamentDict]
 
 
 class FoldChoiceDict(TypedDict):
@@ -122,6 +131,39 @@ def _require_seat_index(value: object, name: str, num_seats: int) -> SeatIndex:
     return seat
 
 
+def _parse_prizes(raw: list[object]) -> list[float]:
+    prizes = [float(x) for x in raw if isinstance(x, int | float) and not isinstance(x, bool)]
+    second = prizes[1] if len(prizes) > 1 else 0.0
+    if (
+        len(prizes) < max(len(raw), 1)
+        or not all(math.isfinite(prize) and prize > 0 for prize in prizes)
+        or prizes != sorted(prizes, reverse=True)
+        or prizes[0] == second
+    ):
+        raise ValueError("prizes must fall from first place down")
+    return prizes
+
+
+def _parse_stakes(req: Mapping[str, object], stacks: tuple[int, ...]) -> PrizeStakes | None:
+    """Read what a tournament hand is played for, by the Node server's rules."""
+    if "tournament" not in req:
+        return None
+    raw = req["tournament"]
+    prizes, others = (
+        (raw.get("prizes"), raw.get("others")) if isinstance(raw, Mapping) else (None, None)
+    )
+    if not isinstance(prizes, list) or not isinstance(others, list):
+        raise ValueError("tournament must list prizes and others")
+    other_stacks = [_require_strict_int(x, "other stack") for x in others]
+    if any(x <= 0 for x in other_stacks):
+        raise ValueError("other stacks must be positive")
+    return PrizeStakes(
+        np.array(_parse_prizes(prizes), dtype=np.float64),
+        np.array(other_stacks, dtype=np.float64),
+        np.array(stacks, dtype=np.float64),
+    )
+
+
 def _validate_request(
     req: object,
 ) -> tuple[
@@ -132,6 +174,7 @@ def _validate_request(
     tuple[CardId, CardId],
     list[CardId],
     list[ConcreteAction],
+    PrizeStakes | None,
 ]:
     if not isinstance(req, Mapping):
         raise ValueError("request must be a JSON object")
@@ -173,11 +216,14 @@ def _validate_request(
         raise ValueError("actions must be a list of objects")
     actions = [decode_protocol_action(a) for a in raw_actions]
 
-    return req_id, button, stacks, hero_seat, hole_cards, board_cards, actions
+    stakes = _parse_stakes(req, stacks)
+    return req_id, button, stacks, hero_seat, hole_cards, board_cards, actions, stakes
 
 
 def reconstruct_state_from_request(req: object) -> tuple[int, NLHEState]:
-    req_id, button, stacks, hero_seat, hole_cards, board_cards, actions = _validate_request(req)
+    req_id, button, stacks, hero_seat, hole_cards, board_cards, actions, stakes = _validate_request(
+        req
+    )
     n = len(stacks)
 
     used = set(hole_cards) | set(board_cards)
@@ -205,6 +251,7 @@ def reconstruct_state_from_request(req: object) -> tuple[int, NLHEState]:
         big_blind=BIG_BLIND,
         hand_ranks=[0] * n,
     )
+    state.stakes = stakes
 
     for action in actions:
         apply_concrete_action(state, action, in_place=True)

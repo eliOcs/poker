@@ -30,6 +30,11 @@ production model storage and deployment live in
   nine for larger tables, with zeros for empty seats, because the blueprint
   trained on those two rings. Models that only learned six seats refuse the
   larger one.
+- **Tournaments are played for prize money.** A request may carry the prizes and
+  the stacks at other tables. The blueprint reads what each player's chips are
+  worth in prizes (Independent Chip Model). The searches below solve for chips,
+  so they only run while chips are worth about their face value: in cash games,
+  heads-up for the title, or far from the money.
 - **Real-time subgame refinement.** Where solving is fast enough for live play,
   the server solves the current subgame directly via DCFR+ (`source: "search"`)
   and extracts the equilibrium strategy (falling back to regrets or the

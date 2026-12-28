@@ -1,7 +1,7 @@
 import { at, atF32 } from "./at.js";
 import { ABSENT_CARD } from "./cards.js";
 import { SEAT_FEAT_DIM, encodeSeats, encodeState } from "./features.js";
-import { NUM_ACTIONS, NUM_SEATS, seatAtOffset } from "./state.js";
+import { NUM_ACTIONS, NUM_SEATS, seatAtOffset, seatsOf } from "./state.js";
 import { linearLayer } from "./turn-cfv-net.js";
 
 /**
@@ -20,6 +20,7 @@ const FORMAT = {
 };
 const SIX_MAX_INPUTS = { stateFeatDim: 102, actionTokenDim: 16 };
 const EVERY_GAME_INPUTS = { stateFeatDim: 135, actionTokenDim: 19 };
+const FULL_RING_FEAT_DIM = 15;
 const FULL_RING_TOKEN_START = SIX_MAX_INPUTS.actionTokenDim;
 const [BET_HISTORY_START, BET_HISTORY_END] = [87, 199];
 const LAYER_NORM_EPS = 1e-5;
@@ -248,6 +249,15 @@ function encodeFullRingSeats(state) {
   return [...isAtPosition, ...seats.slice(NUM_SEATS * SEAT_FEAT_DIM)];
 }
 
+/** @param {NLHEState} state @param {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} pressure */
+function encodePressure(state, pressure) {
+  const { actingSeat } = /** @type {ActivePhase} */ (state.phase);
+  return seatsOf(state).flatMap((offset) => {
+    const { loss, gain } = pressure[seatAtOffset(state, actingSeat + offset)];
+    return [loss, gain];
+  });
+}
+
 /** @param {Float32Array} scores */
 function softmax(scores) {
   const max = Math.max(...scores);
@@ -280,12 +290,17 @@ function attend(inProj, x, { dModel, headDim }) {
 }
 
 /** @param {RnadModel} model */
-export function playsFullRing(model) {
+export function playsEveryGame(model) {
   return model.stateFeatDim > SIX_MAX_INPUTS.stateFeatDim;
 }
 
-/** @param {RnadModel} model @param {NLHEState} state @param {import("./state.js").LegalAction[]} legal */
-export function forwardRnadPolicyLogits(model, state, legal) {
+/**
+ * @param {RnadModel} model
+ * @param {NLHEState} state
+ * @param {import("./state.js").LegalAction[]} legal
+ * @param {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} pressure
+ */
+export function forwardRnadPolicyLogits(model, state, legal, pressure) {
   const { cards, betFeatures } = encodeState(state, legal);
   const cardFeatures = forwardCardBranch(model, cards);
   const stateInput = new Float32Array(cardFeatures.length + model.stateFeatDim);
@@ -297,11 +312,10 @@ export function forwardRnadPolicyLogits(model, state, legal) {
     ],
     cardFeatures.length,
   );
-  if (state.numSeats > NUM_SEATS) {
-    stateInput.set(
-      encodeFullRingSeats(state),
-      cardFeatures.length + SIX_MAX_INPUTS.stateFeatDim,
-    );
+  if (playsEveryGame(model)) {
+    const added = cardFeatures.length + SIX_MAX_INPUTS.stateFeatDim;
+    stateInput.set(encodeFullRingSeats(state), added);
+    stateInput.set(encodePressure(state, pressure), added + FULL_RING_FEAT_DIM);
   }
   const stateToken = applyToRows(model.stateProj, stateInput).map(gelu);
   const actions = applyToRows(
