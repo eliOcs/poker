@@ -118,15 +118,12 @@ class ActionSequenceTransformer(nn.Module):
         action_tokens: torch.Tensor,
         action_pad_mask: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
+        longest = int((~action_pad_mask).sum(dim=1).max())
+        tokens, token_pad = action_tokens[:, :longest], action_pad_mask[:, :longest]
         card_h = self.card_branch(card_ids)
         cls_tok = F.gelu(self.state_proj(torch.cat([card_h, state_feats], dim=-1))).unsqueeze(1)
-        seq = torch.cat([cls_tok, self.action_proj(action_tokens)], dim=1) + self.pos_emb
-        pad = torch.cat(
-            [
-                torch.zeros((card_ids.shape[0], 1), dtype=torch.bool, device=card_ids.device),
-                action_pad_mask,
-            ],
-            dim=1,
-        )
+        seq = torch.cat([cls_tok, self.action_proj(tokens)], dim=1)
+        seq = seq + self.pos_emb[:, : longest + 1]
+        pad = F.pad(token_pad, (1, 0), value=False)
         out = self.out_norm(self.encoder(seq, src_key_padding_mask=pad)[:, 0, :])
         return self.policy_head(out), self.value_head(out).squeeze(-1)

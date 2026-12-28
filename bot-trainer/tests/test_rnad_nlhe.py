@@ -108,6 +108,19 @@ def test_action_sequence_transformer_encodes_all_records_and_attends_to_sizing()
     assert not torch.allclose(logits[1], logits[2], atol=1e-5)
 
 
+def test_transformer_output_does_not_depend_on_trailing_padding() -> None:
+    torch.manual_seed(7)
+    net = ActionSequenceTransformer(d_model=32).eval()
+    for head in (net.policy_head, net.value_head):
+        torch.nn.init.normal_(head.weight, std=0.1)
+    cards, feats, tokens, pad = collate_sequences(list(_replay(250)), torch.device("cpu"))
+    padded = net(cards, feats, tokens, pad)
+    for width in (4, 9):
+        trimmed = net(cards, feats, tokens[:, :width], pad[:, :width])
+        for got, want in zip(trimmed, padded, strict=True):
+            torch.testing.assert_close(got, want, rtol=0.0, atol=1e-6)
+
+
 def _playout_plies(num_seats: int) -> list[list[NLHEState]]:
     rng = np.random.default_rng(num_seats)
     hands = sample_random_hands(rng, 24, num_seats=num_seats, stack_mode="variable")

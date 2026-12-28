@@ -235,6 +235,16 @@ def collect_batch(
     )
 
 
+def _sorted_by_history_length(batch: NativeRNaDBatch) -> NativeRNaDBatch:
+    """Group trajectories of similar history length so that micro-batches need little padding."""
+    history = (~batch.action_pad_mask).sum(axis=1)
+    longest = history[np.cumsum(batch.traj_lengths) - 1]
+    trajectories = np.argsort(longest, kind="stable")
+    steps = np.argsort(np.repeat(longest, batch.traj_lengths), kind="stable")
+    columns = {f.name: getattr(batch, f.name)[steps] for f in fields(batch)[:-1]}
+    return NativeRNaDBatch(**columns, traj_lengths=batch.traj_lengths[trajectories])
+
+
 @torch.no_grad()
 def _regularized_targets(
     net: ActionSequenceTransformer,
@@ -276,6 +286,7 @@ def _rnad_update(
     dev: torch.device,
 ) -> tuple[float, float, float]:
     """Fit the rollout policy's targets with one full-batch optimizer step per update epoch."""
+    batch = _sorted_by_history_length(batch)
     columns = (batch.card_ids, batch.state_feats, batch.action_tokens, batch.action_pad_mask)
     inputs = [torch.as_tensor(col, device=dev) for col in columns]
     mask_t = torch.as_tensor(batch.legal_mask, device=dev)
