@@ -626,6 +626,13 @@ function requireSeatsPlayedBy(model, state) {
   }
 }
 
+/** @param {NLHEState} state @param {LegalAction[]} legal */
+function searchSubgame(state, legal) {
+  const preflopProbs = refinePreflopProbs(state, legal);
+  if (preflopProbs) return { legal, probs: preflopProbs };
+  return refinePostflopProbs(state, legal);
+}
+
 /**
  * @param {BlueprintModel} model
  * @param {unknown} rawReq
@@ -635,30 +642,31 @@ export function decideRequest(model, rawReq) {
   const { id, state } = reconstructStateFromRequest(rawReq);
   requireSeatsPlayedBy(model, state);
   const legal = computeLegalActions(state);
+  const search = searchSubgame(state, legal);
+  if (search) {
+    return {
+      id,
+      strategy: buildStrategyChoices(
+        search.legal,
+        search.probs,
+        SEARCH_PROB_CUTOFF,
+      ),
+      source: "search",
+    };
+  }
   const mask = new Array(NUM_ACTIONS).fill(false);
   for (const act of legal) mask[act.actionId] = true;
-
   const logits =
     model.kind === "rnad"
       ? forwardRnadPolicyLogits(model, state, legal)
       : forwardLogits(model, encodeState(state, legal));
-  const blueprintProbs = maskedSoftmax(logits, mask);
-  const preflopProbs = refinePreflopProbs(state, legal);
-  if (preflopProbs) {
-    return {
-      id,
-      strategy: buildStrategyChoices(legal, preflopProbs, SEARCH_PROB_CUTOFF),
-      source: "search",
-    };
-  }
-  const postflop = refinePostflopProbs(state, legal);
   return {
     id,
     strategy: buildStrategyChoices(
-      postflop ? postflop.legal : legal,
-      postflop ? postflop.probs : blueprintProbs,
-      postflop ? SEARCH_PROB_CUTOFF : PROB_CUTOFF,
+      legal,
+      maskedSoftmax(logits, mask),
+      PROB_CUTOFF,
     ),
-    source: postflop ? "search" : "blueprint",
+    source: "blueprint",
   };
 }
