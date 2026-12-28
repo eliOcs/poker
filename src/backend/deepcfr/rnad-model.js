@@ -16,10 +16,10 @@ const FORMAT = {
   formatVersion: 1,
   dtype: "float32",
   numActions: NUM_ACTIONS,
-  stateFeatDim: 102,
-  actionTokenDim: 16,
   maxActionSeq: 32,
 };
+const SIX_MAX_INPUTS = { stateFeatDim: 102, actionTokenDim: 16 };
+const FULL_RING_INPUTS = { stateFeatDim: 117, actionTokenDim: 19 };
 const [BET_HISTORY_START, BET_HISTORY_END] = [87, 199];
 const LAYER_NORM_EPS = 1e-5;
 const ACTION_SLOTS = { fold: 10, call: 11, raise: 12, allIn: 13 };
@@ -46,6 +46,17 @@ function parseHeader(raw) {
     check(header[field] === required, `an unsupported ${field}`);
   }
   return { header, dataOffset: Math.ceil(headerEnd / 4) * 4 };
+}
+
+/** @param {Record<string, unknown>} header */
+function readInputs(header) {
+  const inputs = [SIX_MAX_INPUTS, FULL_RING_INPUTS].find(
+    ({ stateFeatDim, actionTokenDim }) =>
+      header.stateFeatDim === stateFeatDim &&
+      header.actionTokenDim === actionTokenDim,
+  );
+  if (!inputs) throw new Error("RNAD file has unsupported network inputs");
+  return inputs;
 }
 
 /** @param {Record<string, unknown>} header @param {string} field */
@@ -87,6 +98,7 @@ function createTensorReader(raw, entries, dataOffset) {
 /** @param {Buffer} raw */
 export function loadRnadModelFromBuffer(raw) {
   const { header, dataOffset } = parseHeader(raw);
+  const { stateFeatDim, actionTokenDim } = readInputs(header);
   const dModel = readInteger(header, "dModel");
   const headDim = dModel / readInteger(header, "nhead");
   check(Number.isInteger(headDim), "a dModel that nhead does not divide");
@@ -101,6 +113,8 @@ export function loadRnadModelFromBuffer(raw) {
   const model = {
     kind: /** @type {const} */ ("rnad"),
     iteration: readInteger(header, "roundIdx", 0),
+    stateFeatDim,
+    actionTokenDim,
     dModel,
     headDim,
     cardDim,
@@ -110,12 +124,8 @@ export function loadRnadModelFromBuffer(raw) {
     cardFc1: takeWeights("card_branch.fc1.", cardOut, cardDim * 4),
     cardFc2: takeWeights("card_branch.fc2.", cardOut, cardOut),
     cardNorm: takeWeights("card_branch.norm.", cardOut),
-    stateProj: takeWeights(
-      "state_proj.",
-      dModel,
-      FORMAT.stateFeatDim + cardOut,
-    ),
-    actionProj: takeWeights("action_proj.", dModel, FORMAT.actionTokenDim),
+    stateProj: takeWeights("state_proj.", dModel, stateFeatDim + cardOut),
+    actionProj: takeWeights("action_proj.", dModel, actionTokenDim),
     posEmb: take("pos_emb", 1, FORMAT.maxActionSeq + 1, dModel),
     layers: Array.from({ length: numLayers }, (_, i) => {
       const layer = `encoder.layers.${i}`;
@@ -204,14 +214,14 @@ function forwardCardBranch(model, cards) {
   return normalizeRows(model.cardNorm, sum);
 }
 
-/** @param {NLHEState} state */
-function encodeActionTokens({ phase, history }) {
+/** @param {NLHEState} state @param {number} tokenDim */
+function encodeActionTokens({ phase, history }, tokenDim) {
   // encodeState already relies on a seat being due to act.
   const { actingSeat } = /** @type {ActivePhase} */ (phase);
   const recent = history.slice(-FORMAT.maxActionSeq);
-  const tokens = new Float32Array(recent.length * FORMAT.actionTokenDim);
+  const tokens = new Float32Array(recent.length * tokenDim);
   for (const [i, { seat, street, action }] of recent.entries()) {
-    const token = tokens.subarray(i * FORMAT.actionTokenDim);
+    const token = tokens.subarray(i * tokenDim);
     token[(seat - actingSeat + NUM_SEATS) % NUM_SEATS] = 1;
     token[NUM_SEATS + street] = 1;
     const isAllIn = action.kind === "raise" && action.isAllIn;
@@ -258,13 +268,22 @@ function attend(inProj, x, { dModel, headDim }) {
 /** @param {RnadModel} model @param {NLHEState} state @param {import("./state.js").LegalAction[]} legal */
 export function forwardRnadPolicyLogits(model, state, legal) {
   const { cards, betFeatures } = encodeState(state, legal);
-  const stateInput = Float32Array.of(
-    ...forwardCardBranch(model, cards),
-    ...betFeatures.subarray(0, BET_HISTORY_START),
-    ...betFeatures.subarray(BET_HISTORY_END),
+  const cardFeatures = forwardCardBranch(model, cards);
+  // The inputs for a seventh to ninth seat stay zero at a six-seat table.
+  const stateInput = new Float32Array(cardFeatures.length + model.stateFeatDim);
+  stateInput.set(cardFeatures);
+  stateInput.set(
+    [
+      ...betFeatures.subarray(0, BET_HISTORY_START),
+      ...betFeatures.subarray(BET_HISTORY_END),
+    ],
+    cardFeatures.length,
   );
   const stateToken = applyToRows(model.stateProj, stateInput).map(gelu);
-  const actions = applyToRows(model.actionProj, encodeActionTokens(state));
+  const actions = applyToRows(
+    model.actionProj,
+    encodeActionTokens(state, model.actionTokenDim),
+  );
   let x = Float32Array.of(...stateToken, ...actions).map(
     (value, i) => value + atF32(model.posEmb, i),
   );

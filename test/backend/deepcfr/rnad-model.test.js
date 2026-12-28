@@ -36,11 +36,33 @@ function rnadFile(patch, weights = WEIGHTS) {
 }
 const VALID = rnadFile();
 
+/** The same model with extra input columns for nine-seat tables. */
+function fullRingFile() {
+  /** @type {Record<string, number>} */
+  const addedColumns = { "state_proj.weight": 15, "action_proj.weight": 3 };
+  /** @type {number[]} */
+  const weights = [];
+  let offset = 0;
+  const tensors = TENSORS.map(({ name, shape }) => {
+    const [rows = 1, cols = 1, ...depth] = shape;
+    const added = addedColumns[name] ?? 0;
+    const width = [cols, ...depth].reduce((product, dim) => product * dim, 1);
+    for (let row = 0; row < rows; row += 1, offset += width) {
+      weights.push(...WEIGHTS.subarray(offset, offset + width));
+      weights.push(...Array.from({ length: added }, () => 9));
+    }
+    return added ? { name, shape: [rows, cols + added] } : { name, shape };
+  });
+  const inputs = { stateFeatDim: 117, actionTokenDim: 19 };
+  return rnadFile({ ...inputs, tensors }, new Float32Array(weights));
+}
+
 /** @type {[string, Buffer, RegExp][]} */
 const CORRUPTED = [
   ["another magic", Buffer.from("DEEPCFR1"), /an invalid magic header/],
   ["a header cut short", VALID.subarray(0, 10), /a truncated header/],
   ["another version", rnadFile({ formatVersion: 2 }), /formatVersion/],
+  ["mixed inputs", rnadFile({ stateFeatDim: 117 }), /unsupported network inp/],
   ["half precision", rnadFile({ dtype: "float16" }), /unsupported dtype/],
   ["a textual size", rnadFile({ dModel: "16" }), /an invalid dModel/],
   ["a negative round", rnadFile({ roundIdx: -1 }), /an invalid roundIdx/],
@@ -68,31 +90,42 @@ describe("bot engine RNaD transformer models", () => {
     });
   }
 
-  it("serves the strategies PyTorch computes from the same weights", async (t) => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-rnad-"));
-    t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-    const blueprint = path.join(dir, "model.rnad");
-    fs.writeFileSync(blueprint, VALID);
-    const stacks = [10000, 10000, 10000, 10000, 900, 10000];
-    const hand = { button: 0, stacks, hole: ["Qs", "Qd"], board: [] };
-    const board = ["Qh", "7c", "2d", "9s", "3h"];
-    const calls = "call ".repeat(10);
-    const river = parseActions(`call ${calls}200 ${calls}200 ${calls}700`);
-    const requests = [
-      { ...hand, id: 1, seat: 3, actions: [] },
-      { ...hand, id: 2, seat: 0, actions: parseActions("250 900 fold") },
-      { ...hand, id: 3, seat: 1, board, actions: river },
-    ];
-    const input = Readable.from(requests.map((r) => `${JSON.stringify(r)}\n`));
-    const output = new PassThrough({ objectMode: true });
-    const log = new PassThrough();
-    serveDecisions(["serve", "--blueprint", blueprint], { input, output, log });
+  for (const [reach, file] of /** @type {const} */ ([
+    ["six-seat", VALID],
+    ["nine-seat", fullRingFile()],
+  ])) {
+    it(`serves the strategies PyTorch computes for six seats from a ${reach} model`, async (t) => {
+      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-rnad-"));
+      t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+      const blueprint = path.join(dir, "model.rnad");
+      fs.writeFileSync(blueprint, file);
+      const stacks = [10000, 10000, 10000, 10000, 900, 10000];
+      const hand = { button: 0, stacks, hole: ["Qs", "Qd"], board: [] };
+      const board = ["Qh", "7c", "2d", "9s", "3h"];
+      const calls = "call ".repeat(10);
+      const river = parseActions(`call ${calls}200 ${calls}200 ${calls}700`);
+      const requests = [
+        { ...hand, id: 1, seat: 3, actions: [] },
+        { ...hand, id: 2, seat: 0, actions: parseActions("250 900 fold") },
+        { ...hand, id: 3, seat: 1, board, actions: river },
+      ];
+      const input = Readable.from(
+        requests.map((r) => `${JSON.stringify(r)}\n`),
+      );
+      const output = new PassThrough({ objectMode: true });
+      const log = new PassThrough();
+      serveDecisions(["serve", "--blueprint", blueprint], {
+        input,
+        output,
+        log,
+      });
 
-    assert.deepEqual((await output.take(4).toArray()).map(String), [
-      '{"ready":true,"infosets":7}\n',
-      '{"id":1,"strategy":[{"type":"fold","p":0.391669},{"type":"raise","to":250,"p":0.283144},{"type":"raise","to":350,"p":0.325187}],"source":"blueprint"}\n',
-      '{"id":2,"strategy":[{"type":"fold","p":0.406698},{"type":"call","p":0.182911},{"type":"raise","to":2160,"p":0.151069},{"type":"raise","to":10000,"p":0.259322}],"source":"blueprint"}\n',
-      '{"id":3,"strategy":[{"type":"fold","p":0.450609},{"type":"raise","to":4440,"p":0.170188},{"type":"raise","to":7300,"p":0.379203}],"source":"blueprint"}\n',
-    ]);
-  });
+      assert.deepEqual((await output.take(4).toArray()).map(String), [
+        '{"ready":true,"infosets":7}\n',
+        '{"id":1,"strategy":[{"type":"fold","p":0.391669},{"type":"raise","to":250,"p":0.283144},{"type":"raise","to":350,"p":0.325187}],"source":"blueprint"}\n',
+        '{"id":2,"strategy":[{"type":"fold","p":0.406698},{"type":"call","p":0.182911},{"type":"raise","to":2160,"p":0.151069},{"type":"raise","to":10000,"p":0.259322}],"source":"blueprint"}\n',
+        '{"id":3,"strategy":[{"type":"fold","p":0.450609},{"type":"raise","to":4440,"p":0.170188},{"type":"raise","to":7300,"p":0.379203}],"source":"blueprint"}\n',
+      ]);
+    });
+  }
 });
