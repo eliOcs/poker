@@ -6,7 +6,7 @@ from rnad_rollout_mirror import KL_ETA, RolloutMirror
 
 from deepcfr.games.abstraction import NUM_ACTIONS
 from deepcfr.games.tables import TableBatch, sample_tables
-from deepcfr.native.rnad_rollout import run_native_rnad_rollout
+from deepcfr.native.rnad_rollout import run_native_rnad_rollout, take_trajectories
 
 
 def _call_or_open(masks: np.ndarray) -> np.ndarray:
@@ -40,6 +40,7 @@ def test_rnad_rollout_matches_python_infosets_and_rewards(
     owners = batch.reg_log_p[ends].astype(int)
     np.testing.assert_array_equal(batch.reg_log_p, np.repeat(owners, batch.traj_lengths))
     assert len(np.unique(owners)) == len(owners)
+    np.testing.assert_array_equal(batch.deciders // 9, owners // 9)
     mirror.check_rewards(batch)
 
 
@@ -60,6 +61,29 @@ def test_rnad_rollout_credits_opponents_kl(
     np.testing.assert_allclose(rewards[:, :, 1:3], 0.5, atol=1e-6)
     np.testing.assert_allclose(rewards[:, :, 3].sum(axis=1), river, atol=1e-5)
     assert float(rewards[:, :, 3].max()) >= 1.0 and float(rewards[:, :, 3].min()) <= -0.5
+
+
+def test_trajectories_keep_their_steps_and_their_seat_when_picked_out() -> None:
+    tables = _full_stack_tables(30, 6)
+    batch = run_native_rnad_rollout(
+        # The behavior log-prob identifies the hand and seat that acted.
+        lambda *views: (_call_or_open(views[4]), views[5], [0], [0]),
+        tables,
+        eta=0.5,
+    )
+    np.testing.assert_array_equal(batch.behav_log_p, np.repeat(batch.deciders, batch.traj_lengths))
+    hands, seats = np.divmod(batch.deciders, 9)
+    assert (tables.stacks[hands, seats] > 0).all()
+    picked = take_trajectories(batch, np.array([7, 2, 11]))
+    np.testing.assert_array_equal(picked.deciders, batch.deciders[[7, 2, 11]])
+    np.testing.assert_array_equal(
+        picked.behav_log_p, np.repeat(picked.deciders, picked.traj_lengths)
+    )
+    starts = batch.traj_lengths.cumsum() - batch.traj_lengths
+    second = slice(starts[2], starts[2] + batch.traj_lengths[2])
+    np.testing.assert_array_equal(
+        picked.card_ids[picked.traj_lengths[0] :][: picked.traj_lengths[1]], batch.card_ids[second]
+    )
 
 
 @pytest.mark.parametrize(("hands", "error"), [(0, "rollout failed"), (4, "illegal action")])

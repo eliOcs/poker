@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import ctypes
 from collections.abc import Callable, Iterable, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 from typing import Any
 
 import numpy as np
@@ -35,7 +35,10 @@ class _RolloutParams(ctypes.Structure):
 
 @dataclass(frozen=True, slots=True)
 class NativeRNaDBatch:
-    """Decisions of every (hand, seat) trajectory, stored back to back in `traj_lengths` order."""
+    """Decisions of every (hand, seat) trajectory, stored back to back in `traj_lengths` order.
+
+    `deciders` holds each trajectory's hand and seat, as `FULL_RING_SEATS * hand + seat`.
+    """
 
     card_ids: np.ndarray
     state_feats: np.ndarray
@@ -47,6 +50,21 @@ class NativeRNaDBatch:
     reg_log_p: np.ndarray
     rewards: np.ndarray
     traj_lengths: np.ndarray
+    deciders: np.ndarray
+
+
+def take_trajectories(batch: NativeRNaDBatch, trajectories: np.ndarray) -> NativeRNaDBatch:
+    """Pick trajectories by their positions, in the order given."""
+    ends = np.cumsum(batch.traj_lengths)
+    lengths = batch.traj_lengths[trajectories]
+    new_ends = np.cumsum(lengths)
+    steps = np.repeat(ends[trajectories] - new_ends, lengths) + np.arange(lengths.sum())
+    *per_step, _lengths, _deciders = fields(batch)
+    return NativeRNaDBatch(
+        **{f.name: getattr(batch, f.name)[steps] for f in per_step},
+        traj_lengths=lengths,
+        deciders=batch.deciders[trajectories],
+    )
 
 
 def _views(addresses: Iterable[int], columns: Sequence[Any], n: int) -> list[np.ndarray]:
@@ -97,8 +115,12 @@ def _play_hands(
     try:
         *steps, trajectory_ids = _views(addresses, _BATCH_COLUMNS, num_steps.value)
         by_trajectory = np.argsort(trajectory_ids, kind="stable")
-        traj_lengths = np.unique(trajectory_ids, return_counts=True)[1].astype(np.int32)
-        batch = NativeRNaDBatch(*(col[by_trajectory] for col in steps), traj_lengths=traj_lengths)
+        deciders, traj_lengths = np.unique(trajectory_ids, return_counts=True)
+        batch = NativeRNaDBatch(
+            *(col[by_trajectory] for col in steps),
+            traj_lengths=traj_lengths.astype(np.int32),
+            deciders=deciders,
+        )
         return batch, payoffs_bb
     finally:
         lib.free_rnad_rollout_c(handle)
@@ -112,10 +134,11 @@ def run_native_rnad_rollout(
 ) -> NativeRNaDBatch:
     """Play a hand to the end at each table.
 
-    `infer_fn` maps `card_ids`..`legal_mask` views to the chosen actions and their log-probs under
-    the behavior, target, and regularization policies.
+    `infer_fn` maps `card_ids`..`legal_mask` views and each decision's hand and seat, numbered as
+    in `NativeRNaDBatch.deciders`, to the chosen actions and their log-probs under the behavior,
+    target, and regularization policies.
     """
-    return _play_hands(lambda *seen: infer_fn(*seen[:-1]), tables, eta)[0]
+    return _play_hands(infer_fn, tables, eta)[0]
 
 
 def play_native_tables(
@@ -123,7 +146,6 @@ def play_native_tables(
 ) -> np.ndarray:
     """Play a hand at each table; return what every seat gains, in big blinds.
 
-    `choose_actions` gets `card_ids`..`legal_mask` views and each decision's table and seat, as
-    `FULL_RING_SEATS * table + seat`.
+    `choose_actions` gets the same views as the `infer_fn` of `run_native_rnad_rollout`.
     """
     return _play_hands(lambda *seen: (choose_actions(*seen), [0], [0], [0]), tables, 0.0)[1]

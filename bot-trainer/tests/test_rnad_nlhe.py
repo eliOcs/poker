@@ -178,6 +178,7 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     hu = NLHERNaDConfig(hands_per_round=16, min_players=2, max_players=2, d_model=32, eta=1.0)
     rng, dev = np.random.default_rng(1), torch.device("cpu")
     trajs = collect_trajectories(res.net, ActionSequenceTransformer(d_model=32), rng, hu, dev)
+    trajs = list(trajs.values())
     assert any(
         len(t) >= 2 and t[0].seq.action_pad_mask.all() and abs(t[0].reward) > 1e-6 for t in trajs
     )
@@ -322,6 +323,7 @@ def test_training_avoids_an_all_in_that_wins_often_but_loses_more(
         reg_log_p=uniform_log_p,
         rewards=rewards,
         traj_lengths=np.ones(n, dtype=np.int32),
+        deciders=np.arange(n),
     )
     monkeypatch.setattr(nlhe_trainer, "run_native_rnad_rollout", lambda *_, **__: batch)
     result = train_rnad_nlhe(replace(TINY, rounds=1))

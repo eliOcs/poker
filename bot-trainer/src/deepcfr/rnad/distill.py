@@ -101,7 +101,7 @@ def _teacher_probs(
 def _sample_teacher(
     blueprint: DeepCFRPolicy, rng: np.random.Generator, dev: torch.device, *columns: np.ndarray
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
-    *infosets, mask = (torch.as_tensor(col, device=dev) for col in columns)
+    *infosets, mask, _deciders = (torch.as_tensor(col, device=dev) for col in columns)
     probs = _teacher_probs(blueprint, infosets, mask).cpu().numpy()
     unused_log_p = np.zeros(len(probs), dtype=np.float32)
     actions = np.array(sample_abstract_actions(probs, rng))

@@ -86,7 +86,7 @@ class RolloutMirror:
         steps = np.arange(len(live)) + sum(len(ply[0]) for ply in self.plies)
         owners = np.array([i * 9 + st.acting_seat for i, st in live])
         kl = steps % 9 / 4 - 0.75
-        self.plies.append([*(view.copy() for view in views), actions, steps, owners])
+        self.plies.append([*(view.copy() for view in views[:5]), actions, steps, owners])
         for (i, st), legal, action, step_kl in zip(live, legals, actions, kl, strict=True):
             self._credit_opponents(i, st, KL_ETA * step_kl)
             apply_abstract_action(st, action, legal, in_place=True)

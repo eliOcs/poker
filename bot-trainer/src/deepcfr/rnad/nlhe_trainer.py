@@ -19,9 +19,13 @@ from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId
 from deepcfr.games.icm import prize_values
 from deepcfr.games.nlhe6max import apply_abstract_action
-from deepcfr.games.nlhe6max_state import NLHEState
+from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NLHEState
 from deepcfr.games.tables import TableBatch, deal_tables, sample_tables
-from deepcfr.native.rnad_rollout import NativeRNaDBatch, run_native_rnad_rollout
+from deepcfr.native.rnad_rollout import (
+    NativeRNaDBatch,
+    run_native_rnad_rollout,
+    take_trajectories,
+)
 from deepcfr.train_state import atomic_torch_save
 
 from .engine import masked_log_softmax, neurd_policy_loss, vtrace_regularized_returns_batch
@@ -159,9 +163,10 @@ def collect_trajectories(
     rng: np.random.Generator,
     cfg: NLHERNaDConfig,
     dev: torch.device,
-) -> list[list[_StepRecord]]:
+) -> dict[int, list[_StepRecord]]:
+    """Play hands in Python; key each seat's decisions as in `NativeRNaDBatch.deciders`."""
     states = list(deal_tables(rng, sample_training_tables(rng, cfg)))
-    trajs: dict[tuple[int, int], list[_StepRecord]] = {}
+    trajs: dict[int, list[_StepRecord]] = {}
     hb_cache: HandBoardCache = {}
     while live := [i for i, st in enumerate(states) if not st.is_terminal]:
         legals = [states[i].legal_actions() for i in live]
@@ -179,20 +184,21 @@ def collect_trajectories(
             num_opponents = sum(stack > 0 for stack in st.initial_stacks) - 1
             kl_s = cfg.eta * (target_lp - reg_lp) / num_opponents
             for s in range(st.num_seats):
-                if s != actor and (hand_i, s) in trajs:
-                    trajs[(hand_i, s)][-1].reward += kl_s
-            trajs.setdefault((hand_i, actor), []).append(
+                if s != actor and (steps := trajs.get(FULL_RING_SEATS * hand_i + s)):
+                    steps[-1].reward += kl_s
+            trajs.setdefault(FULL_RING_SEATS * hand_i + actor, []).append(
                 _StepRecord(seqs[row], masks[row], act_idx, float(behav_lps[row]), reg_lp)
             )
             apply_abstract_action(st, act_idx, legals[row], in_place=True)
     rewards = [rewards_bb(st) for st in states]
-    for (hand_i, seat), steps in trajs.items():
+    for decider, steps in trajs.items():
+        hand_i, seat = divmod(decider, FULL_RING_SEATS)
         steps[-1].reward += float(rewards[hand_i][seat])
-    return list(trajs.values())
+    return trajs
 
 
-def _pack_trajectories(trajs: list[list[_StepRecord]]) -> NativeRNaDBatch:
-    flat = [rec for traj in trajs for rec in traj]
+def _pack_trajectories(trajs: dict[int, list[_StepRecord]]) -> NativeRNaDBatch:
+    flat = [rec for traj in trajs.values() for rec in traj]
     scalars = np.array([(r.behav_log_p, r.reg_log_p, r.reward) for r in flat], dtype=np.float32)
     return NativeRNaDBatch(
         *(np.stack([getattr(r.seq, col) for r in flat]) for col in EncodedSequence.__slots__),
@@ -201,7 +207,8 @@ def _pack_trajectories(trajs: list[list[_StepRecord]]) -> NativeRNaDBatch:
         behav_log_p=scalars[:, 0],
         reg_log_p=scalars[:, 1],
         rewards=scalars[:, 2],
-        traj_lengths=np.array([len(traj) for traj in trajs], dtype=np.int32),
+        traj_lengths=np.array([len(traj) for traj in trajs.values()], dtype=np.int32),
+        deciders=np.array(list(trajs)),
     )
 
 
@@ -214,19 +221,16 @@ def collect_batch(
 ) -> NativeRNaDBatch:
     if not cfg.use_native:
         return _pack_trajectories(collect_trajectories(net, reg_net, rng, cfg, dev))
-    infer = partial(_sample_policy, net, reg_net, rng, dev, exploration_eps=cfg.exploration_eps)
+    sample = partial(_sample_policy, net, reg_net, rng, dev, exploration_eps=cfg.exploration_eps)
     tables = sample_training_tables(rng, cfg)
-    return run_native_rnad_rollout(infer, tables, eta=cfg.eta)
+    return run_native_rnad_rollout(lambda *seen: sample(*seen[:-1]), tables, eta=cfg.eta)
 
 
 def _sorted_by_history_length(batch: NativeRNaDBatch) -> NativeRNaDBatch:
     """Group trajectories of similar history length so that micro-batches need little padding."""
     history = (~batch.action_pad_mask).sum(axis=1)
     longest = history[np.cumsum(batch.traj_lengths) - 1]
-    trajectories = np.argsort(longest, kind="stable")
-    steps = np.argsort(np.repeat(longest, batch.traj_lengths), kind="stable")
-    columns = {f.name: getattr(batch, f.name)[steps] for f in fields(batch)[:-1]}
-    return NativeRNaDBatch(**columns, traj_lengths=batch.traj_lengths[trajectories])
+    return take_trajectories(batch, np.argsort(longest, kind="stable"))
 
 
 @torch.no_grad()
