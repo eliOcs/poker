@@ -76,43 +76,50 @@ function handleDrawerAction(game, action) {
   };
 }
 
+/**
+ * @param {Game} game
+ * @param {{ label: string, active?: boolean, onClick: () => void }} options
+ */
+function renderSeatButton(game, { label, active = false, onClick }) {
+  return html`<button
+    type="button"
+    class=${active ? "active" : ""}
+    @click=${handleDrawerAction(game, onClick)}
+  >
+    ${iconSitOut} ${label}
+  </button>`;
+}
+
 /** @param {Game} game */
 function renderSitOutButton(game) {
-  const state = game._getSitOutState();
-  if (state === "active") {
-    return html`<button
-      type="button"
-      @click=${handleDrawerAction(game, () => {
-        game.toggleSitOut();
-      })}
-    >
-      ${iconSitOut} Sit Out
-    </button>`;
+  const toggleSitOut = () => {
+    game.toggleSitOut();
+  };
+  switch (game._getSitOutState()) {
+    case "active":
+      return renderSeatButton(game, {
+        label: "Sit Out",
+        onClick: toggleSitOut,
+      });
+    case "pendingSitOut":
+      return renderSeatButton(game, {
+        label: "Sitting Out",
+        active: true,
+        onClick: toggleSitOut,
+      });
+    case "sittingOut": {
+      const canLeave = !game.game?.tournament || game.game.handNumber === 0;
+      if (!canLeave) return "";
+      return renderSeatButton(game, {
+        label: "Leave",
+        onClick: () => {
+          game.leaveTable();
+        },
+      });
+    }
+    default:
+      return "";
   }
-  if (state === "pendingSitOut") {
-    return html`<button
-      type="button"
-      class="active"
-      @click=${handleDrawerAction(game, () => {
-        game.toggleSitOut();
-      })}
-    >
-      ${iconSitOut} Sitting Out
-    </button>`;
-  }
-  if (state === "sittingOut") {
-    const canLeave = !game.game?.tournament || game.game.handNumber === 0;
-    if (!canLeave) return "";
-    return html`<button
-      type="button"
-      @click=${handleDrawerAction(game, () => {
-        game.leaveTable();
-      })}
-    >
-      ${iconSitOut} Leave
-    </button>`;
-  }
-  return "";
 }
 
 /** @param {Game} game */
