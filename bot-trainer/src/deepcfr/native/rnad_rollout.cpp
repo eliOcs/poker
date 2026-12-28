@@ -16,14 +16,15 @@ namespace fast_trav {
 namespace {
 
 using RnadInferCallback = int32_t (*)(int32_t n, const int64_t* card_ids, const float* state_feats, const float* tokens,
-                                      const uint8_t* pad_mask, const uint8_t* legal_mask, int32_t* out_actions,
-                                      float* out_log_p, float* out_target_log_p, float* out_reg_log_p);
+                                      const uint8_t* pad_mask, const uint8_t* legal_mask, const int32_t* trajectory_ids,
+                                      int32_t* out_actions, float* out_log_p, float* out_target_log_p,
+                                      float* out_reg_log_p);
 
 struct RnadRolloutParams {
   int32_t num_hands;
   float eta;
-  uint64_t seed;
   Tables tables;
+  float* payoffs_bb;
 };
 
 constexpr int NUM_CARD_IDS = 7;
@@ -90,6 +91,7 @@ void encode_action_token(const ActionRec& rec, int hero, int num_seats, float* t
 
 void encode_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size_t row) {
   uint8_t* legal = batch.legal_mask.row(row);
+  batch.trajectory_ids.data[row] = (hand.state.deal_idx * MAX_SEATS) + acting_seat(hand.state);
   compute_legal_actions(hand.state, deal, legal, hand.raise_to);
   float feats[FEATURE_DIM];
   encode_state_vec(hand.state, deal, legal, hand.raise_to, feats);
@@ -118,7 +120,6 @@ void apply_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size_
     if (s != actor && hand.last_step[s] >= 0) batch.rewards.data[hand.last_step[s]] += kl_share;
   }
   hand.last_step[actor] = static_cast<int64_t>(row);
-  batch.trajectory_ids.data[row] = (hand.state.deal_idx * MAX_SEATS) + actor;
   apply_abstract_action(hand.state, deal, ALL_ABSTRACT_ACTIONS[batch.actions.data[row]], hand.raise_to);
   hand.history.push_back(hand.state.hist[(hand.state.hist_count - 1) % HIST_SLOTS]);
   if (!is_terminal(hand.state)) return;
@@ -140,8 +141,8 @@ bool play_hands(const std::vector<DealData>& deals, std::vector<RolloutHand>& ha
     for (size_t i = 0; i < live.size(); ++i) encode_step(hands[live[i]], deals[live[i]], batch, base + i);
     if (infer_cb(static_cast<int32_t>(live.size()), batch.card_ids.row(base), batch.state_feats.row(base),
                  batch.action_tokens.row(base), batch.action_pad_mask.row(base), batch.legal_mask.row(base),
-                 batch.actions.row(base), batch.behav_log_p.row(base), target_log_p.data(),
-                 batch.reg_log_p.row(base)) != 0) {
+                 batch.trajectory_ids.row(base), batch.actions.row(base), batch.behav_log_p.row(base),
+                 target_log_p.data(), batch.reg_log_p.row(base)) != 0) {
       return false;
     }
 #pragma omp parallel for schedule(static)
@@ -166,7 +167,7 @@ void* run_rnad_rollout_c(const RnadRolloutParams* params, RnadInferCallback infe
   const RnadRolloutParams& p = *params;
   if (!valid_rollout_params(p)) return nullptr;
   std::vector<DealData> deals(p.num_hands);
-  deal_at_tables(deals, p.tables, p.seed);
+  deal_at_tables(deals, p.tables);
   std::vector<RolloutHand> hands(deals.size());
   for (size_t i = 0; i < hands.size(); ++i) {
     init_root_state(hands[i].state, deals[i], static_cast<int>(i));
@@ -175,6 +176,9 @@ void* run_rnad_rollout_c(const RnadRolloutParams* params, RnadInferCallback infe
   }
   auto batch = std::make_unique<RnadBatch>();
   if (!play_hands(deals, hands, *batch, p.eta, infer_cb)) return nullptr;
+  for (size_t i = 0; i < hands.size(); ++i) {
+    std::copy_n(terminal_phase(hands[i].state).payoffs_bb, MAX_SEATS, p.payoffs_bb + (i * MAX_SEATS));
+  }
   *out_num_steps = static_cast<int64_t>(batch->actions.data.size());
   batch->for_each_column([&](auto& column) { *out_columns++ = column.data.data(); });
   return batch.release();

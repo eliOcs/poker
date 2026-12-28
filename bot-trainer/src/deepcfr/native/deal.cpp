@@ -141,10 +141,6 @@ int sample_table_size(const TableMix& mix, uint64_t deal_seed) {
   return SIX_MAX_SEATS;
 }
 
-uint64_t seed_of_deal(uint64_t seed, int32_t deal) {
-  return seed ^ (static_cast<uint64_t>(deal + 1) * 0x9e3779b97f4a7c15ULL);
-}
-
 }  // namespace
 
 void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, int32_t deal_offset,
@@ -154,7 +150,7 @@ void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, in
   const uint8_t num_rivers = static_cast<uint8_t>(turn_chance_branches);
 #pragma omp parallel for schedule(static)
   for (int32_t i = 0; i < num_deals; ++i) {
-    const uint64_t deal_seed = seed_of_deal(seed, deal_offset + i);
+    const uint64_t deal_seed = seed ^ (static_cast<uint64_t>(deal_offset + i + 1) * 0x9e3779b97f4a7c15ULL);
     Xoshiro256PlusPlus rng(deal_seed);
     DealData& d = deals[i];
     d.num_seats = SIX_MAX_SEATS;
@@ -169,7 +165,7 @@ void deal_and_evaluate_batch(std::vector<DealData>& deals, int32_t num_deals, in
   }
 }
 
-void deal_at_tables(std::vector<DealData>& deals, const Tables& tables, uint64_t seed) {
+void deal_at_tables(std::vector<DealData>& deals, const Tables& tables) {
 #pragma omp parallel for schedule(static)
   for (size_t i = 0; i < deals.size(); ++i) {
     DealData& d = deals[i];
@@ -178,7 +174,7 @@ void deal_at_tables(std::vector<DealData>& deals, const Tables& tables, uint64_t
     std::copy_n(tables.stacks + (i * MAX_SEATS), MAX_SEATS, d.initial_stacks);
     const double* prizes = tables.prizes + (i * MAX_PAID_PLACES);
     if (prizes[0] > 0.0) d.stakes.emplace(prizes, tables.others + (i * MAX_OTHER_PLAYERS), d.initial_stacks);
-    d.seed = seed_of_deal(seed, static_cast<int32_t>(i));
+    d.seed = tables.seeds[i];
     Xoshiro256PlusPlus rng(d.seed);
     deal_cards(d, rng, 1, 1);
   }

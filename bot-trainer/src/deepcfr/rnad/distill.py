@@ -179,7 +179,7 @@ def distill_blueprint_to_rnad(
     history: list[RNaDDistillRoundStats] = []
     for rnd in range(1, cfg.rounds + 1):
         tables = sample_training_tables(rng, schedule)
-        batch = run_native_rnad_rollout(infer, tables, eta=0.0, seed=int(rng.integers(1 << 63)))
+        batch = run_native_rnad_rollout(infer, tables, eta=0.0)
         opt.param_groups[0]["lr"] = cosine_lr(schedule, rnd - 1)
         losses = _distill_update(net, opt, blueprint, batch, cfg, dev)
         history.append(RNaDDistillRoundStats(rnd, *losses))

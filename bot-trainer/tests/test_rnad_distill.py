@@ -23,7 +23,6 @@ from deepcfr.rnad import (
     collate_sequences,
     distill_blueprint_to_rnad,
     encode_action_sequences_batch,
-    eval_rnad_vs_blueprint,
     load_rnad_checkpoint,
     reconstruct_nlhe_features,
     train_rnad_nlhe,
@@ -140,8 +139,8 @@ def test_cli_checkpoint_plays_like_the_student_and_starts_an_rnad_run(
     )
     path = str(tmp_path / "rnad_nlhe.pt")
     loaded = load_rnad_checkpoint(path, CPU)
-    scores = [eval_rnad_vs_blueprint(net, CALLER, deals=5) for net in (loaded, distilled.net)]
-    assert scores[0] == scores[1]
+    for key, weight in distilled.net.state_dict().items():
+        assert torch.equal(loaded.state_dict()[key], weight), key
     resume = NLHERNaDConfig(rounds=2, hands_per_round=8, d_model=32, nhead=4, num_layers=1)
     resume = replace(resume, resume_from=path, anchor_ema=0.1, out_dir=str(tmp_path / "rnad"))
     assert [st.round_idx for st in train_rnad_nlhe(resume).history] == [1, 2]

@@ -19,8 +19,6 @@ from .engine import (
     vtrace_regularized_returns_batch,
 )
 from .evaluator import (
-    RNaDEvalResult,
-    eval_rnad_vs_blueprint,
     eval_rnad_vs_pool,
     load_rnad_checkpoint,
 )
@@ -30,6 +28,7 @@ from .export import (
     expected_rnad_tensor_specs,
     export_rnad_binary,
 )
+from .match import RNaDEvalResult, blueprint_policy, play_match, rnad_policy
 from .nlhe_trainer import NLHERNaDConfig, NLHERNaDResult, NLHERNaDRoundStats, train_rnad_nlhe
 from .transformer import (
     ActionSequenceTransformer,
@@ -52,11 +51,11 @@ __all__ = [
     "RNaDEvalResult",
     "RNaDLeducPoint",
     "RNaDLeducResult",
+    "blueprint_policy",
     "collate_sequences",
     "distill_blueprint_to_rnad",
     "encode_action_sequence",
     "encode_action_sequences_batch",
-    "eval_rnad_vs_blueprint",
     "eval_rnad_vs_pool",
     "expected_rnad_tensor_specs",
     "export_rnad_binary",
@@ -64,7 +63,9 @@ __all__ = [
     "masked_log_softmax",
     "neurd_policy_loss",
     "neurd_target_logits",
+    "play_match",
     "reconstruct_nlhe_features",
+    "rnad_policy",
     "train_rnad_leduc",
     "train_rnad_nlhe",
     "vtrace_regularized_returns",

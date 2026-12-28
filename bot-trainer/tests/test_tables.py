@@ -37,6 +37,18 @@ def test_impossible_player_counts_are_rejected(players: tuple[int, int]) -> None
         sample_tables(np.random.default_rng(0), 1, players=players, stack_range_bb=(20.0, 200.0))
 
 
+@pytest.mark.parametrize("share", [-0.5, 50.0, float("nan")])
+def test_tables_reject_a_tournament_share_that_is_not_a_share(share: float) -> None:
+    with pytest.raises(ValueError, match="tournament_share must be in"):
+        sample_tables(
+            np.random.default_rng(0),
+            1,
+            players=(2, 6),
+            stack_range_bb=(20.0, 200.0),
+            tournament_share=share,
+        )
+
+
 def test_tables_mix_standard_equal_and_uneven_stacks_within_the_range() -> None:
     stacks = _stacks_bb(20.0, 200.0)
     equal = (stacks == stacks[:, :1]).all(axis=1)

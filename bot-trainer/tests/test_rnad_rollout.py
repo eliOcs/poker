@@ -30,7 +30,7 @@ def test_rnad_rollout_matches_python_infosets_and_rewards(
         tournament_share=tournament_share,
     )
     mirror = RolloutMirror(tables, fold_weight)
-    batch = run_native_rnad_rollout(mirror.infer, tables, eta=KL_ETA, seed=5)
+    batch = run_native_rnad_rollout(mirror.infer, tables, eta=KL_ETA)
     assert {np.count_nonzero(st.initial_stacks) for st in mirror.hands} == set(range(2, 10))
     assert max(len(st.history) for st in mirror.hands) > 32 or tournament_share
     for name, column in zip(batch.__slots__, zip(*mirror.plies, strict=True), strict=False):
@@ -54,7 +54,6 @@ def test_rnad_rollout_credits_opponents_kl(
         lambda *views: (_call_or_open(views[4]), [-7], [1], [0]),
         _full_stack_tables(20, players),
         eta=0.5,
-        seed=3,
     )
     rewards = batch.rewards.reshape(20, len(preflop), 4)
     np.testing.assert_allclose(np.sort(rewards[:, :, 0]), [preflop] * 20, atol=1e-6)
@@ -70,7 +69,6 @@ def test_rnad_rollout_rejects_invalid_params_and_open_limps(hands: int, error: s
             lambda *views: ([1] * len(views[0]), [1], [1], [0]),
             _full_stack_tables(hands, 6),
             eta=0.5,
-            seed=1,
         )
 
 
@@ -80,7 +78,6 @@ def test_all_in_rewards_are_the_prize_money_gained_not_the_chips() -> None:
         lambda *views: (NUM_ACTIONS - 1 - views[4][:, ::-1].argmax(axis=1), *[[0]] * 3),
         replace(chips, prizes=np.tile(np.array([0.7, 0.3] + [0.0] * 6), (50, 1))),
         eta=0.5,
-        seed=2,
     )
     starts = batch.traj_lengths.cumsum() - batch.traj_lengths
     rewards = np.add.reduceat(batch.rewards, starts).reshape(50, 3)

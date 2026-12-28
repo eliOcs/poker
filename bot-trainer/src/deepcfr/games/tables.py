@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, fields
 
 import numpy as np
 
@@ -23,7 +23,8 @@ class TableBatch:
 
     `stacks` has a column for each of nine seats; empty and missing seats have no chips.
     `prizes` holds each place's share of a tournament's prize pool and `others` the stacks at its
-    other tables, both padded with zeros. Cash games have no prizes.
+    other tables, both padded with zeros. Cash games have no prizes. Tables with the same `seeds`
+    are dealt the same cards by the native engine.
     """
 
     num_seats: np.ndarray
@@ -31,9 +32,13 @@ class TableBatch:
     stacks: np.ndarray
     prizes: np.ndarray
     others: np.ndarray
+    seeds: np.ndarray
 
     def __len__(self) -> int:
         return len(self.num_seats)
+
+    def take(self, rows: np.ndarray) -> TableBatch:
+        return TableBatch(*(getattr(self, field.name)[rows] for field in fields(self)))
 
 
 def _sample_stacks(
@@ -83,6 +88,8 @@ def sample_tables(
     fewest, most = players
     if not 2 <= fewest <= most <= FULL_RING_SEATS:
         raise ValueError(f"Tables seat 2 to {FULL_RING_SEATS} players, got {fewest} to {most}")
+    if not 0.0 <= tournament_share <= 1.0:
+        raise ValueError(f"tournament_share must be in [0, 1], got {tournament_share}")
     num_players = rng.integers(fewest, most + 1, size=count)
     num_seats = np.where(num_players <= NUM_SEATS, NUM_SEATS, FULL_RING_SEATS)
     buttons = rng.integers(0, num_seats)
@@ -101,6 +108,7 @@ def sample_tables(
         stacks.astype(np.int32),
         prizes,
         others.astype(np.int32),
+        rng.integers(1 << 63, size=count, dtype=np.uint64),
     )
 
 

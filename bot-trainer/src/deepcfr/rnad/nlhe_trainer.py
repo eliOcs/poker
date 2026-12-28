@@ -216,7 +216,7 @@ def collect_batch(
         return _pack_trajectories(collect_trajectories(net, reg_net, rng, cfg, dev))
     infer = partial(_sample_policy, net, reg_net, rng, dev, exploration_eps=cfg.exploration_eps)
     tables = sample_training_tables(rng, cfg)
-    return run_native_rnad_rollout(infer, tables, eta=cfg.eta, seed=int(rng.integers(1 << 63)))
+    return run_native_rnad_rollout(infer, tables, eta=cfg.eta)
 
 
 def _sorted_by_history_length(batch: NativeRNaDBatch) -> NativeRNaDBatch:

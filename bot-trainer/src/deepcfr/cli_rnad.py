@@ -5,6 +5,8 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 
+import numpy as np
+
 from deepcfr.cli_args import (
     non_negative_int,
     parse_torch_device,
@@ -13,17 +15,20 @@ from deepcfr.cli_args import (
     stack_bb_float,
 )
 from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS
+from deepcfr.games.tables import sample_tables
 from deepcfr.policy import load_policy
 from deepcfr.rnad import (
     NLHERNaDConfig,
     RNaDConfig,
     RNaDDistillConfig,
     RNaDEvalResult,
+    blueprint_policy,
     distill_blueprint_to_rnad,
-    eval_rnad_vs_blueprint,
     eval_rnad_vs_pool,
     export_rnad_binary,
     load_rnad_checkpoint,
+    play_match,
+    rnad_policy,
     train_rnad_leduc,
     train_rnad_nlhe,
 )
@@ -109,24 +114,27 @@ def _cmd_rnad_eval(args: argparse.Namespace) -> None:
         seed=args.seed,
         device=args.device,
     )
-    print(f"[RNaD Eval] seats={res.num_seats} | opponents={args.opponents} | {_format_score(res)}")
+    print(f"[RNaD Eval] seats={args.seats} | opponents={args.opponents} | {_format_score(res)}")
 
 
-def _cmd_rnad_vs_blueprint(args: argparse.Namespace) -> None:
-    blueprint, meta = load_policy(args.blueprint, device=args.device)
-    res = eval_rnad_vs_blueprint(
-        load_rnad_checkpoint(args.checkpoint, args.device),
-        blueprint,
-        num_seats=args.seats,
-        deals=args.deals,
+def _cmd_rnad_match(args: argparse.Namespace) -> None:
+    if args.blueprint is not None and (args.max_players > NUM_SEATS or args.tournament_share > 0.0):
+        raise ValueError(f"Deep CFR blueprints play cash games of 2 to {NUM_SEATS} players")
+    tables = sample_tables(
+        np.random.default_rng(args.seed),
+        args.deals,
+        players=(args.min_players, args.max_players),
         stack_range_bb=(args.min_stack_bb, args.max_stack_bb),
-        seed=args.seed,
-        device=args.device,
+        tournament_share=args.tournament_share,
     )
-    print(
-        f"[RNaD vs Blueprint] seats={res.num_seats} | blueprint_iter={meta.iteration} | "
-        f"{_format_score(res)}"
+    field = (
+        rnad_policy(load_rnad_checkpoint(args.opponent, args.device))
+        if args.blueprint is None
+        else blueprint_policy(load_policy(args.blueprint, device=args.device)[0])
     )
+    hero = rnad_policy(load_rnad_checkpoint(args.checkpoint, args.device))
+    res = play_match(hero, field, tables, seed=args.seed, device=args.device)
+    print(f"[RNaD Match] {_format_score(res)}")
 
 
 def _cmd_rnad_export(args: argparse.Namespace) -> None:
@@ -140,13 +148,16 @@ def _add_stack_range_args(p: argparse.ArgumentParser) -> None:
     p.add_argument("--max-stack-bb", type=stack_bb_float, default=200.0)
 
 
-def _add_duplicate_deal_args(p: argparse.ArgumentParser, default_dev: str, max_seats: int) -> None:
-    p.add_argument("--checkpoint", required=True)
-    p.add_argument("--seats", type=int, choices=range(2, max_seats + 1), default=NUM_SEATS)
-    p.add_argument("--deals", type=positive_int, default=100)
+def _add_table_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--min-players", type=positive_int, default=2)
+    p.add_argument("--max-players", type=positive_int, default=6)
     _add_stack_range_args(p)
-    p.add_argument("--seed", type=non_negative_int, default=42)
-    p.add_argument("--device", type=parse_torch_device, default=default_dev)
+    p.add_argument(
+        "--tournament-share",
+        type=float,
+        default=0.0,
+        help="share in [0, 1] of tables that play for prize money instead of chips",
+    )
 
 
 def register_rnad_subcommands(
@@ -169,15 +180,7 @@ def register_rnad_subcommands(
     t = add_parser("rnad-train", help="Train 2-9 player NLHE ActionSequenceTransformer with RNaD")
     t.add_argument("--rounds", type=positive_int, default=20)
     t.add_argument("--hands-per-round", type=positive_int, default=64)
-    t.add_argument("--min-players", type=positive_int, default=2)
-    t.add_argument("--max-players", type=positive_int, default=6)
-    _add_stack_range_args(t)
-    t.add_argument(
-        "--tournament-share",
-        type=float,
-        default=0.0,
-        help="share in [0, 1] of tables that play for prize money instead of chips",
-    )
+    _add_table_args(t)
     t.add_argument("--d-model", type=positive_int, default=128)
     t.add_argument("--nhead", type=positive_int, default=4, help="heads; must divide --d-model")
     t.add_argument("--num-layers", type=positive_int, default=2)
@@ -232,14 +235,25 @@ def register_rnad_subcommands(
     d.set_defaults(func=_cmd_rnad_distill)
 
     e = add_parser("rnad-eval", help="Evaluate an RNaD checkpoint on 2-9 player duplicate deals")
-    _add_duplicate_deal_args(e, default_dev, FULL_RING_SEATS)
+    e.add_argument("--checkpoint", required=True)
+    e.add_argument("--seats", type=int, choices=range(2, FULL_RING_SEATS + 1), default=NUM_SEATS)
+    e.add_argument("--deals", type=positive_int, default=100)
+    _add_stack_range_args(e)
+    e.add_argument("--seed", type=non_negative_int, default=42)
+    e.add_argument("--device", type=parse_torch_device, default=default_dev)
     e.add_argument("--opponents", type=parse_opponent_pool_name, default="mixed")
     e.set_defaults(func=_cmd_rnad_eval)
 
-    b = add_parser("rnad-vs-blueprint", help="Play an RNaD checkpoint against a Deep CFR blueprint")
-    _add_duplicate_deal_args(b, default_dev, NUM_SEATS)
-    b.add_argument("--blueprint", required=True)
-    b.set_defaults(func=_cmd_rnad_vs_blueprint)
+    m = add_parser("rnad-match", help="Play an RNaD checkpoint against copies of another policy")
+    m.add_argument("--checkpoint", required=True)
+    opponent = m.add_mutually_exclusive_group(required=True)
+    opponent.add_argument("--opponent", help="another RNaD checkpoint")
+    opponent.add_argument("--blueprint", help="a Deep CFR checkpoint")
+    m.add_argument("--deals", type=positive_int, default=10_000)
+    _add_table_args(m)
+    m.add_argument("--seed", type=non_negative_int, default=42)
+    m.add_argument("--device", type=parse_torch_device, default=default_dev)
+    m.set_defaults(func=_cmd_rnad_match)
 
     x = add_parser("rnad-export", help="Export an RNaD checkpoint to compact .rnad binary format")
     x.add_argument("--checkpoint", required=True)
