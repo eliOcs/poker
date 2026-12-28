@@ -10,7 +10,11 @@ from deepcfr.games.cards import canonicalize_cards_batch
 from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand
 from deepcfr.games.nlhe6max_state import FoldedSeat, NLHEState
 from deepcfr.native.rnad_rollout import NativeRNaDBatch
-from deepcfr.rnad.transformer import EncodedSequence, encode_action_sequences_batch
+from deepcfr.rnad.transformer import (
+    SIX_MAX_STATE_FEAT_DIM,
+    EncodedSequence,
+    encode_action_sequences_batch,
+)
 
 _SUIT_MAPS = np.array(list(permutations(range(4))))
 KL_ETA = 0.5
@@ -18,18 +22,24 @@ _ACTION_WEIGHTS = np.array([0.1, 1.0, 0.5, 0.5, 0.3, 0.3, 0.3, 0.1])
 
 
 def _deal_with_first_actor_in_seat_0(state_feats: np.ndarray) -> NLHEState:
-    raw = np.concatenate([np.zeros(7), state_feats])
-    seats = raw[SEAT_OFFSET:LEGAL_ACTION_OFFSET].reshape(6, 4)
+    raw = np.concatenate([np.zeros(7), state_feats[:SIX_MAX_STATE_FEAT_DIM]])
+    extra_positions, extra_seats = np.split(state_feats[SIX_MAX_STATE_FEAT_DIM:], [3])
+    # Tables with nine seats have at most two empty ones, so one of the last three is taken.
+    num_seats = 9 if extra_seats.any() else 6
+    seats = np.concatenate([raw[SEAT_OFFSET:LEGAL_ACTION_OFFSET], extra_seats])
+    seats = seats.reshape(9, 4)[:num_seats]
+    position = np.concatenate([raw[POSITION_OFFSET:SCALAR_OFFSET], extra_positions]).argmax()
     stacks = np.rint(np.expm1(5 * seats[:, :2]).sum(axis=1) * 100).astype(int).tolist()
-    button = -int(raw[POSITION_OFFSET:SCALAR_OFFSET].argmax()) % 6
-    return deal_hand(button=button, stacks=stacks, hole=[(0, 1)] * 6, board=(2, 3, 4, 5, 6))
+    button = -int(position) % num_seats
+    hole = [(0, 1)] * num_seats
+    return deal_hand(button=button, stacks=stacks, hole=hole, board=(2, 3, 4, 5, 6))
 
 
 def _with_actor_cards(state: NLHEState, card_ids: np.ndarray) -> NLHEState:
     raw = card_ids // 4 * 4 + _SUIT_MAPS[:, card_ids % 4]
     canonical = canonicalize_cards_batch(raw[:, :2], raw[:, 2:], np.full(24, state.street))
     cards = raw[(canonical == card_ids).all(axis=1).argmax()].tolist()
-    return replace(state, hole=[(cards[0], cards[1])] * 6, board=tuple(cards[2:]))
+    return replace(state, hole=[(cards[0], cards[1])] * state.num_seats, board=tuple(cards[2:]))
 
 
 class RolloutMirror:
@@ -56,7 +66,7 @@ class RolloutMirror:
         np.testing.assert_array_equal(views[4], [legal.mask() for legal in legals])
         actions = (views[4] * self.rng.random(views[4].shape) * _ACTION_WEIGHTS).argmax(axis=1)
         steps = np.arange(len(live)) + sum(len(ply[0]) for ply in self.plies)
-        owners = np.array([i * 6 + st.acting_seat for i, st in live])
+        owners = np.array([i * 9 + st.acting_seat for i, st in live])
         kl = steps % 9 / 4 - 0.75
         self.plies.append([*(view.copy() for view in views), actions, steps, owners])
         for (i, st), legal, action, step_kl in zip(live, legals, actions, kl, strict=True):
@@ -85,7 +95,7 @@ class RolloutMirror:
         self._check_payoffs(batch.rewards - credits, ends, batch.reg_log_p[ends].astype(int))
 
     def _check_payoffs(self, rewards: np.ndarray, ends: np.ndarray, owners: np.ndarray) -> None:
-        hs, ss = owners // 6, owners % 6
+        hs, ss = owners // 9, owners % 9
         chk = [
             (i, h, s)
             for i, h, s in zip(ends.tolist(), hs.tolist(), ss.tolist(), strict=True)

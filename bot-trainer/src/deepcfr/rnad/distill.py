@@ -27,7 +27,12 @@ from .nlhe_trainer import (
     native_table_mix,
     validate_config,
 )
-from .transformer import ACTION_TOKEN_DIM, ActionSequenceTransformer
+from .transformer import (
+    ACTION_TOKEN_DIM,
+    SIX_MAX_ACTION_TOKEN_DIM,
+    SIX_MAX_STATE_FEAT_DIM,
+    ActionSequenceTransformer,
+)
 
 
 @dataclass(frozen=True, slots=True)
@@ -73,12 +78,16 @@ def reconstruct_nlhe_features(
     oldest = (num_actions - HIST_SLOTS).clamp(min=0)
     slots = oldest + torch.arange(HIST_SLOTS, device=oldest.device)
     recent = action_tokens.gather(1, slots.unsqueeze(-1).expand(-1, -1, ACTION_TOKEN_DIM))
-    seat, street, _fold, kind_and_amount, pot_ratio = recent.split([NUM_SEATS, 4, 1, 4, 1], dim=-1)
+    six_max_recent = recent[..., :SIX_MAX_ACTION_TOKEN_DIM]
+    seat, street, _fold, kind_and_amount, pot_ratio = six_max_recent.split(
+        [NUM_SEATS, 4, 1, 4, 1], dim=-1
+    )
     rel_seat = seat.argmax(-1, keepdim=True) / (NUM_SEATS - 1)
     street_frac = street.argmax(-1, keepdim=True) / 3.0
     capped_pot_ratio = (pot_ratio * 4.0).clamp(max=3.0) / 3.0
     history = torch.cat([rel_seat, street_frac, kind_and_amount, capped_pot_ratio], dim=-1)
-    before, after = state_feats.tensor_split([HISTORY_OFFSET - HAND_BOARD_OFFSET], dim=1)
+    six_max_state = state_feats[:, :SIX_MAX_STATE_FEAT_DIM]
+    before, after = six_max_state.tensor_split([HISTORY_OFFSET - HAND_BOARD_OFFSET], dim=1)
     return torch.cat([card_ids.float(), before, history.flatten(1), after], dim=1)
 
 
@@ -146,6 +155,8 @@ def _validated_schedule(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
             raise ValueError(f"RNaD distill {name} must be a positive integer, got {value!r}")
     schedule = replace(_checkpoint_config(cfg), rounds=cfg.rounds, lr=cfg.lr, min_lr=cfg.min_lr)
     validate_config(schedule)
+    if cfg.max_players > NUM_SEATS:
+        raise ValueError(f"Deep CFR plays at most {NUM_SEATS} players, got {cfg.max_players}")
     return schedule
 
 

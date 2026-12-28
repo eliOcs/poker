@@ -421,10 +421,9 @@ bool valid_traversal_params(const TraversalParams& p, InferCallback infer_cb) {
   return p.num_traversals >= 0 && p.batch_size > 0 && p.max_nodes_per_hand > 0 && p.chance_branches >= 1 &&
          p.chance_branches <= branch_limit && p.turn_chance_branches >= 1 && p.turn_chance_branches <= branch_limit &&
          p.open_limp_pct >= 0 && p.open_limp_pct <= 100 && p.sizing_jitter_pct >= 0 && p.sizing_jitter_pct <= 100 &&
-         p.hu_pct >= 0 && p.shorthanded_pct >= 0 && (p.hu_pct + p.shorthanded_pct) <= 100 &&
-         (p.stack_mode == 0 || p.stack_mode == 1) && infer_cb != nullptr && std::isfinite(p.min_stack_bb) &&
-         std::isfinite(p.max_stack_bb) && p.min_stack_bb > 0.0f && p.min_stack_bb <= p.max_stack_bb &&
-         p.max_stack_bb <= MAX_STACK_BB;
+         valid_table_mix({p.hu_pct, p.shorthanded_pct, 0}) && (p.stack_mode == 0 || p.stack_mode == 1) &&
+         infer_cb != nullptr && std::isfinite(p.min_stack_bb) && std::isfinite(p.max_stack_bb) &&
+         p.min_stack_bb > 0.0f && p.min_stack_bb <= p.max_stack_bb && p.max_stack_bb <= MAX_STACK_BB;
 }
 
 }  // namespace
@@ -435,6 +434,7 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
                          int64_t& total_adv, int64_t& total_strat) {
   if (!valid_traversal_params(params, infer_cb)) return false;
   const StackMode mode = (params.stack_mode == 0) ? StackMode::Fixed : StackMode::Variable;
+  const TableMix mix{params.hu_pct, params.shorthanded_pct, 0};
   const int32_t seats_per_deal = (params.hu_pct == 100) ? 2 : SIX_MAX_SEATS;
   const float log_min = std::log(params.min_stack_bb);
   const float log_max = std::log(params.max_stack_bb);
@@ -465,8 +465,7 @@ bool run_traversals_impl(const TraversalParams& params, InferCallback infer_cb, 
     trav_feats_store.clear();
 
     deal_and_evaluate_batch(deals, num_deals, deal_offset, params.chance_branches, params.turn_chance_branches,
-                            params.open_limp_pct, params.sizing_jitter_pct, params.hu_pct, params.shorthanded_pct,
-                            params.seed, mode, log_min, log_max);
+                            params.open_limp_pct, params.sizing_jitter_pct, mix, params.seed, mode, log_min, log_max);
     deal_offset += num_deals;
 
     nodes.assign(cur_b, TreeNode{});

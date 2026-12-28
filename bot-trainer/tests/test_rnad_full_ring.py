@@ -1,0 +1,91 @@
+"""Tests for RNaD training at tables of more than six players."""
+
+from dataclasses import replace
+from pathlib import Path
+from typing import Any
+
+import numpy as np
+import pytest
+import torch
+
+from deepcfr.features import HAND_BOARD_OFFSET, LEGAL_ACTION_OFFSET, SEAT_OFFSET
+from deepcfr.rnad import ActionSequenceTransformer, NLHERNaDConfig, train_rnad_nlhe
+from deepcfr.rnad.nlhe_trainer import collect_batch, read_rnad_checkpoint, sample_table_hands
+from deepcfr.rnad.transformer import (
+    FULL_RING_EXTRA_SEATS,
+    SIX_MAX_ACTION_TOKEN_DIM,
+    SIX_MAX_STATE_FEAT_DIM,
+    collate_sequences,
+    encode_action_sequence,
+)
+
+CPU = torch.device("cpu")
+FULL_RING = NLHERNaDConfig(
+    rounds=1, hands_per_round=48, min_players=7, max_players=9, d_model=32, anchor_ema=0.5
+)
+
+
+@pytest.mark.parametrize("use_native", [False, True])
+def test_rollouts_deal_every_full_ring_table_size(use_native: bool) -> None:
+    net = ActionSequenceTransformer(d_model=32).eval()
+    cfg = replace(FULL_RING, use_native=use_native)
+    batch = collect_batch(net, net, np.random.default_rng(1), cfg, CPU)
+    opens = batch.action_pad_mask.all(axis=1)
+    features = torch.from_numpy(batch.state_feats[opens])
+    six_seats = slice(SEAT_OFFSET - HAND_BOARD_OFFSET, LEGAL_ACTION_OFFSET - HAND_BOARD_OFFSET)
+    extra_seats = slice(SIX_MAX_STATE_FEAT_DIM + FULL_RING_EXTRA_SEATS, None)
+    seats = torch.cat([features[:, six_seats], features[:, extra_seats]], dim=1)
+    players = seats.reshape(-1, 9, 4)[:, :, 2].sum(dim=1)
+    assert set(players.tolist()) == {7.0, 8.0, 9.0}
+
+
+def _drop_full_ring_inputs(saved: dict[str, Any]) -> None:
+    """Reduce a checkpoint to what a run saved before nine-seat tables existed."""
+    names = list(saved["state_dict"])
+    for name in ("state_proj.weight", "action_proj.weight"):
+        columns = saved["state_dict"][name].shape[1] - (15 if name.startswith("state") else 3)
+        moments = saved["opt_state_dict"]["state"][names.index(name)]
+        kept = [(saved[key], name) for key in ("state_dict", "reg_state_dict", "ema_state_dict")]
+        for tensors, key in [*kept, (moments, "exp_avg"), (moments, "exp_avg_sq")]:
+            tensors[key] = tensors[key][:, :columns].clone()
+
+
+def _six_max_outputs(net: ActionSequenceTransformer) -> tuple[torch.Tensor, torch.Tensor]:
+    hands = sample_table_hands(np.random.default_rng(2), 20, 6)
+    with torch.no_grad():
+        return net(*collate_sequences([encode_action_sequence(st) for st in hands], CPU))
+
+
+def test_six_max_checkpoint_plays_the_same_and_trains_on_at_full_ring(tmp_path: Path) -> None:
+    trained = train_rnad_nlhe(replace(FULL_RING, out_dir=str(tmp_path)))
+    path = tmp_path / "rnad_nlhe.pt"
+    saved = torch.load(path, weights_only=False)
+    _drop_full_ring_inputs(saved)
+    assert saved["state_dict"]["action_proj.weight"].shape[1] == SIX_MAX_ACTION_TOKEN_DIM
+    torch.save(saved, path)
+
+    payload, _ = read_rnad_checkpoint(path)
+    loaded = ActionSequenceTransformer(d_model=32)
+    loaded.load_state_dict(payload["ema_state_dict"])  # pyright: ignore[reportArgumentType]
+    for got, want in zip(_six_max_outputs(loaded), _six_max_outputs(trained.net), strict=True):
+        torch.testing.assert_close(got, want)
+    assert not loaded.action_proj.weight[:, SIX_MAX_ACTION_TOKEN_DIM:].any()
+
+    resumed = train_rnad_nlhe(replace(FULL_RING, lr=1e-2, resume_from=str(path)))
+    assert resumed.history[0].round_idx == 2
+    assert resumed.net.action_proj.weight[:, SIX_MAX_ACTION_TOKEN_DIM:].abs().max() > 0
+
+
+def test_six_max_checkpoint_whose_policies_share_weights_gains_zero_weights(tmp_path: Path) -> None:
+    train_rnad_nlhe(replace(FULL_RING, out_dir=str(tmp_path)))
+    path = tmp_path / "rnad_nlhe.pt"
+    saved = torch.load(path, weights_only=False)
+    _drop_full_ring_inputs(saved)
+    weights = saved["state_dict"]
+    torch.save({"config": saved["config"], "state_dict": weights, "reg_state_dict": weights}, path)
+
+    payload, _ = read_rnad_checkpoint(path)
+    loaded = ActionSequenceTransformer(d_model=32)
+    for policy in ("state_dict", "reg_state_dict"):
+        loaded.load_state_dict(payload[policy])  # pyright: ignore[reportArgumentType]
+        assert not loaded.action_proj.weight[:, SIX_MAX_ACTION_TOKEN_DIM:].any()

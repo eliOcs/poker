@@ -201,6 +201,7 @@ exhaustive = true
 layers = [
     "evaluator | distill | export",
     "nlhe_trainer",
+    "input_layout",
     "transformer",
     "engine",
 ]

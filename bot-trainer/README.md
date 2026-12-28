@@ -287,11 +287,17 @@ that play is an equilibrium.
   low-probability noise tails on dominated actions; both the Python and Node.js
   servers prune sub-threshold tail actions from blueprint strategies and
   renormalize surviving legal choices in lockstep.
+- **Full ring extends six-max instead of replacing it.** Tables of up to six
+  players keep a six-seat ring, and only larger ones use nine seats. Network
+  inputs for the three extra seats come after all the others and are zero at
+  smaller tables. A six-max checkpoint therefore gets zero weights for them on
+  load, plays exactly as before, and can train on at full ring. Deep CFR stays
+  six-max.
 - **Native C++ traversal & cross-runtime parity.** Pure Python tree stepping and
   feature encoding left the GPU idle; compiling the identical state machine and
   encoder into a C++17/OpenMP shared library saturates GPU inference batches
   while keeping Python as the reference for evaluator and feature parity tests.
-  `rnad-train` and `rnad-distill` collect their 2-6 player rollouts on the same
+  `rnad-train` and `rnad-distill` collect their rollouts on the same
   engine; `rnad-distill` lets RNaD start from a blueprint, not uniform play.
   Both fit values by squared error on returns scaled down from big blinds:
   payoffs are skewed, and a robust loss or tightly clipped advantages would

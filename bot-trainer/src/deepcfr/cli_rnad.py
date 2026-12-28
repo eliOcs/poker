@@ -12,7 +12,7 @@ from deepcfr.cli_args import (
     positive_int,
     stack_bb_float,
 )
-from deepcfr.games.nlhe6max_state import NUM_SEATS
+from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS
 from deepcfr.policy import load_policy
 from deepcfr.rnad import (
     NLHERNaDConfig,
@@ -134,9 +134,9 @@ def _cmd_rnad_export(args: argparse.Namespace) -> None:
     print(f"[RNaD Export] {args.checkpoint} -> {out} ({size_mb:.2f} MB)")
 
 
-def _add_duplicate_deal_args(p: argparse.ArgumentParser, default_dev: str) -> None:
+def _add_duplicate_deal_args(p: argparse.ArgumentParser, default_dev: str, max_seats: int) -> None:
     p.add_argument("--checkpoint", required=True)
-    p.add_argument("--seats", type=int, choices=range(2, NUM_SEATS + 1), default=NUM_SEATS)
+    p.add_argument("--seats", type=int, choices=range(2, max_seats + 1), default=NUM_SEATS)
     p.add_argument("--deals", type=positive_int, default=100)
     p.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
     p.add_argument("--seed", type=non_negative_int, default=42)
@@ -160,7 +160,7 @@ def register_rnad_subcommands(
     p.add_argument("--device", type=parse_torch_device, default=default_dev)
     p.set_defaults(func=_cmd_rnad_verify)
 
-    t = add_parser("rnad-train", help="Train 2-6 player NLHE ActionSequenceTransformer with RNaD")
+    t = add_parser("rnad-train", help="Train 2-9 player NLHE ActionSequenceTransformer with RNaD")
     t.add_argument("--rounds", type=positive_int, default=20)
     t.add_argument("--hands-per-round", type=positive_int, default=64)
     t.add_argument("--min-players", type=positive_int, default=2)
@@ -220,13 +220,13 @@ def register_rnad_subcommands(
     d.add_argument("--out-dir")
     d.set_defaults(func=_cmd_rnad_distill)
 
-    e = add_parser("rnad-eval", help="Evaluate an RNaD checkpoint on 2-6 player duplicate deals")
-    _add_duplicate_deal_args(e, default_dev)
+    e = add_parser("rnad-eval", help="Evaluate an RNaD checkpoint on 2-9 player duplicate deals")
+    _add_duplicate_deal_args(e, default_dev, FULL_RING_SEATS)
     e.add_argument("--opponents", type=parse_opponent_pool_name, default="mixed")
     e.set_defaults(func=_cmd_rnad_eval)
 
     b = add_parser("rnad-vs-blueprint", help="Play an RNaD checkpoint against a Deep CFR blueprint")
-    _add_duplicate_deal_args(b, default_dev)
+    _add_duplicate_deal_args(b, default_dev, NUM_SEATS)
     b.add_argument("--blueprint", required=True)
     b.set_defaults(func=_cmd_rnad_vs_blueprint)
 

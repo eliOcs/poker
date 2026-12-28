@@ -204,7 +204,7 @@ def test_load_rejects_unreadable_file(tmp_path: Path, content: bytes) -> None:
 
 @pytest.mark.parametrize(
     ("num_seats", "deals", "message"),
-    [(1, 10, "num_seats"), (7, 10, "num_seats"), (2, 0, "deals")],
+    [(1, 10, "num_seats"), (10, 10, "num_seats"), (2, 0, "deals")],
 )
 def test_eval_rejects_invalid_table(
     tmp_path: Path, num_seats: int, deals: int, message: str
@@ -222,6 +222,7 @@ def test_eval_rejects_invalid_table(
     [
         # One orbit costs the folder both blinds: 1.5 BB over 6 hands.
         (6, "mixed", 1, -25.0, 0.0),
+        (9, "mixed", 1, -150.0 / 9, 0.0),
         # Folding the SB loses 0.5 BB; the BB then folds to a raise (-1) or gets a walk (+0.5),
         # so the two deals average -0.75 and 0 BB.
         (2, "maniac", 2, -37.5, 73.5),
@@ -255,6 +256,12 @@ def test_raising_strong_hands_beats_always_folding_on_identical_deals(
     worst_selective = selective.bb_per_100 - selective.ci95_bb_per_100
     best_folder = folder.bb_per_100 + folder.ci95_bb_per_100
     assert worst_selective > best_folder
+
+
+def test_deep_cfr_blueprints_cannot_play_full_ring(tmp_path: Path) -> None:
+    blueprint, _ = load_policy(_save_blueprint(tmp_path / "blueprint.pt", (ACT_FOLD,)))
+    with pytest.raises(ValueError, match=r"blueprints play num_seats 2\.\.6, got 7"):
+        eval_rnad_vs_blueprint(ActionSequenceTransformer(d_model=32), blueprint, num_seats=7)
 
 
 def test_heads_up_evals_seat_both_players_anywhere_on_a_six_seat_table(tmp_path: Path) -> None:

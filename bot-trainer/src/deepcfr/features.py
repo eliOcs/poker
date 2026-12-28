@@ -17,6 +17,7 @@ from deepcfr.games.cards import (
 )
 from deepcfr.games.nlhe6max import Street
 from deepcfr.games.nlhe6max_state import (
+    FULL_RING_SEATS,
     NUM_SEATS,
     VISIBLE_BOARD_CARDS,
     ActiveSeat,
@@ -223,8 +224,9 @@ def _hand_board_features(
     return feats, extra
 
 
-def _seat_features(state: NLHEState, hero: int, bb: float) -> np.ndarray:
-    feats = np.zeros((NUM_SEATS, 4), dtype=np.float32)
+def seat_features(state: NLHEState, hero: int, bb: float) -> np.ndarray:
+    """Describe every seat of the table, clockwise from the hero, as `[FULL_RING_SEATS, 4]`."""
+    feats = np.zeros((FULL_RING_SEATS, 4), dtype=np.float32)
     for k in range(state.num_seats):
         s = (hero + k) % state.num_seats
         seat_state = state.seats[s]
@@ -232,7 +234,7 @@ def _seat_features(state: NLHEState, hero: int, bb: float) -> np.ndarray:
         feats[k, 1] = _log_bb(state.street_bets[s] / bb)
         feats[k, 2] = 0.0 if isinstance(seat_state, FoldedSeat) else 1.0
         feats[k, 3] = 1.0 if isinstance(seat_state, AllInSeat) else 0.0
-    return feats.ravel()
+    return feats
 
 
 def _legal_action_features(legal: LegalActionSet, bb: float) -> np.ndarray:
@@ -292,8 +294,8 @@ def _encode_state_with_cards(
 ) -> np.ndarray:
     hero = state.acting_seat
     n = state.num_seats
-    if n > NUM_SEATS:
-        raise ValueError(f"Unsupported table size {n}; maximum is {NUM_SEATS}")
+    if n > FULL_RING_SEATS:
+        raise ValueError(f"Unsupported table size {n}; maximum is {FULL_RING_SEATS}")
     bb = float(state.big_blind)
     out = np.zeros(NLHE_FEATURE_DIM, dtype=np.float32)
 
@@ -306,7 +308,8 @@ def _encode_state_with_cards(
     out[STREET_OFFSET + state.street] = 1.0
 
     rel_pos = (hero - state.button) % n
-    out[POSITION_OFFSET + rel_pos] = 1.0
+    if rel_pos < NUM_SEATS:
+        out[POSITION_OFFSET + rel_pos] = 1.0
 
     pot_bb = state.pot / bb
     to_call = max(0, state.current_bet - state.street_bets[hero])
@@ -364,7 +367,7 @@ def _encode_state_with_cards(
     dealt_players = sum(1 for st in state.initial_stacks if st > 0)
     out[V6_EXTRA_OFFSET + 5] = (NUM_SEATS - dealt_players) / float(NUM_SEATS - 2)
 
-    out[SEAT_OFFSET:LEGAL_ACTION_OFFSET] = _seat_features(state, hero, bb)
+    out[SEAT_OFFSET:LEGAL_ACTION_OFFSET] = seat_features(state, hero, bb)[:NUM_SEATS].ravel()
     out[LEGAL_ACTION_OFFSET:HISTORY_OFFSET] = _legal_action_features(legal_set, bb)
     out[HISTORY_OFFSET:POSTFLOP_EXTRA_OFFSET] = _history_features(state, hero)
     return out

@@ -318,15 +318,18 @@ void encode_equity_features(const HoleSummary& hole, int vis, int live_opps, flo
   out[V6_EXTRA_OFFSET + 2] = PREFLOP_EQUITY_6MAX[pf_idx];
 }
 
-void encode_seats(const HandState& st, int hero, float* out) {
+void encode_seat(const HandState& st, int seat, float* out) {
   const float bb = static_cast<float>(BIG_BLIND);
-  for (int k = 0; k < SIX_MAX_SEATS; ++k) {
-    const int s = (hero + k) % st.num_seats;
-    const int off = 54 + (k * 4);
-    out[off + 0] = log_bb(seat_stack(st.seats[s]) / bb);
-    out[off + 1] = log_bb(st.street_bets[s] / bb);
-    out[off + 2] = is_folded_seat(st.seats[s]) ? 0.0f : 1.0f;
-    out[off + 3] = is_all_in_seat(st.seats[s]) ? 1.0f : 0.0f;
+  out[0] = log_bb(seat_stack(st.seats[seat]) / bb);
+  out[1] = log_bb(st.street_bets[seat] / bb);
+  out[2] = is_folded_seat(st.seats[seat]) ? 0.0f : 1.0f;
+  out[3] = is_all_in_seat(st.seats[seat]) ? 1.0f : 0.0f;
+}
+
+void encode_seats(const HandState& st, int hero, int first_offset, int end_offset, float* out) {
+  for (int k = first_offset; k < end_offset; ++k) {
+    encode_seat(st, (hero + k) % st.num_seats, out);
+    out += SEAT_FEAT_DIM;
   }
 }
 
@@ -341,7 +344,7 @@ void encode_legal_action_features(const uint8_t mask[NUM_ACTIONS], const int32_t
 
 void encode_history_record(const ActionRec& rec, int hero, int num_seats, float* rec_out) {
   const int rel_actor = (rec.seat - hero + num_seats) % num_seats;
-  rec_out[0] = rel_actor / 5.0f;
+  rec_out[0] = rel_actor / static_cast<float>(num_seats - 1);
   rec_out[1] = street_index(rec.street) / 3.0f;
   if (const auto* call = std::get_if<CallActionRec>(&rec.payload)) {
     rec_out[2] = 1.0f;
@@ -380,7 +383,8 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
     encode_postflop_features(st, deal, hero, hole, out);
   }
   out[32 + street_index(st.street)] = 1.0f;
-  out[36 + ((hero - deal.button + st.num_seats) % st.num_seats)] = 1.0f;
+  const int position = (hero - deal.button + st.num_seats) % st.num_seats;
+  if (position < SIX_MAX_SEATS) out[36 + position] = 1.0f;
 
   const TableCounts table = count_table(st, deal, hero);
   encode_bet_context(st, deal, hero, table, out);
@@ -391,9 +395,17 @@ void encode_state_vec(const HandState& st, const DealData& deal, const uint8_t m
     if (stack > 0) dealt_players++;
   }
   out[V6_EXTRA_OFFSET + 5] = static_cast<float>(SIX_MAX_SEATS - dealt_players) / static_cast<float>(SIX_MAX_SEATS - 2);
-  encode_seats(st, hero, out);
+  encode_seats(st, hero, 0, SIX_MAX_SEATS, out + 54);
   encode_legal_action_features(mask, amounts, out);
   encode_history(st, hero, out);
+}
+
+void encode_full_ring_seats(const HandState& st, const DealData& deal, float out[FULL_RING_EXTRA_DIM]) {
+  const int hero = acting_seat(st);
+  const int position = (hero - deal.button + st.num_seats) % st.num_seats;
+  std::fill_n(out, FULL_RING_EXTRA_DIM, 0.0f);
+  if (position >= SIX_MAX_SEATS) out[position - SIX_MAX_SEATS] = 1.0f;
+  encode_seats(st, hero, SIX_MAX_SEATS, st.num_seats, out + FULL_RING_EXTRA_SEATS);
 }
 
 }  // namespace fast_trav

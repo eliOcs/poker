@@ -54,7 +54,7 @@ from deepcfr.rnad.nlhe_trainer import (
     collect_batch,
     collect_trajectories,
     read_rnad_checkpoint,
-    sample_six_seat_hands,
+    sample_table_hands,
 )
 from deepcfr.rnad.transformer import (
     ACTION_TOKEN_DIM,
@@ -166,22 +166,23 @@ def test_batch_encoding_matches_single_states_with_cold_and_warm_cache(num_seats
     _assert_encodes_like_single_states(mixed_streets, hb_cache)
 
 
-@pytest.mark.parametrize("num_active", [2, 3, 4, 5, 6])
-def test_six_seat_hands_fund_the_button_and_empty_random_other_seats(num_active: int) -> None:
-    hands = sample_six_seat_hands(np.random.default_rng(num_active), 100, num_active)
+@pytest.mark.parametrize("num_active", range(2, 10))
+def test_table_hands_fund_the_button_and_empty_random_other_seats(num_active: int) -> None:
+    num_seats = 6 if num_active <= 6 else 9
+    hands = sample_table_hands(np.random.default_rng(num_active), 100, num_active)
     empty_offsets: set[int] = set()
     for st in hands:
-        empty = [s for s in range(NUM_SEATS) if st.seats[s] == FoldedSeat(0)]
-        assert st.num_seats == NUM_SEATS and len(empty) == NUM_SEATS - num_active
-        assert all((st.initial_stacks[s] == 0) == (s in empty) for s in range(NUM_SEATS))
-        empty_offsets |= {(s - st.button) % NUM_SEATS for s in empty}
-    assert empty_offsets == (set() if num_active == NUM_SEATS else {1, 2, 3, 4, 5})
+        empty = [s for s in range(num_seats) if st.seats[s] == FoldedSeat(0)]
+        assert st.num_seats == num_seats and len(empty) == num_seats - num_active
+        assert all((st.initial_stacks[s] == 0) == (s in empty) for s in range(num_seats))
+        empty_offsets |= {(s - st.button) % num_seats for s in empty}
+    assert empty_offsets == (set() if num_active == num_seats else set(range(1, num_seats)))
 
 
-@pytest.mark.parametrize("num_active", [1, 7])
-def test_six_seat_hands_reject_impossible_player_counts(num_active: int) -> None:
+@pytest.mark.parametrize("num_active", [1, 10])
+def test_table_hands_reject_impossible_player_counts(num_active: int) -> None:
     with pytest.raises(ValueError):
-        sample_six_seat_hands(np.random.default_rng(0), 1, num_active)
+        sample_table_hands(np.random.default_rng(0), 1, num_active)
 
 
 @pytest.mark.parametrize("cli_flags", [[], ["--no-native"]])

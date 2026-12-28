@@ -319,9 +319,9 @@ def test_v8_stratified_profile_trains_end_to_end() -> None:
 
 def test_encoder_network_and_checkpoint_reject_invalid_inputs(tmp_path: Path) -> None:
     rng = np.random.default_rng(9)
-    seven_handed = sample_random_hands(rng, 1, num_seats=7, stack_mode="fixed")[0]
+    ten_handed = sample_random_hands(rng, 1, num_seats=10, stack_mode="fixed")[0]
     with pytest.raises(ValueError, match="Unsupported table size"):
-        encode_state(seven_handed)
+        encode_state(ten_handed)
     six_handed = sample_random_hands(rng, 1, stack_mode="fixed")[0]
     with pytest.raises(ValueError, match="Mismatched batch lengths"):
         encode_states_batch([six_handed], [])

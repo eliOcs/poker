@@ -553,7 +553,8 @@ def test_heads_up_rollouts_deal_btn_sb_vs_bb_and_match_analytical_payoffs() -> N
 
 def test_rnad_rollout_matches_python_infosets_and_target_policy_kl_credits() -> None:
     mirror = RolloutMirror()
-    batch = run_native_rnad_rollout(mirror.infer, 300, 20, 60, max_stack_bb=2e3, eta=KL_ETA, seed=5)
+    batch = run_native_rnad_rollout(mirror.infer, 400, 15, 45, 25, eta=KL_ETA, seed=5)
+    assert {np.count_nonzero(st.initial_stacks) for st in mirror.hands} == set(range(2, 10))
     assert max(len(st.history) for st in mirror.hands) > 32
     for name, column in zip(batch.__slots__, zip(*mirror.plies, strict=True), strict=False):
         expected = np.concatenate(column)[batch.behav_log_p.astype(int)]

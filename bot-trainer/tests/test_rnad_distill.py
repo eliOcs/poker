@@ -27,7 +27,7 @@ from deepcfr.rnad import (
     reconstruct_nlhe_features,
     train_rnad_nlhe,
 )
-from deepcfr.rnad.nlhe_trainer import sample_six_seat_hands
+from deepcfr.rnad.nlhe_trainer import sample_table_hands
 
 CPU = torch.device("cpu")
 TINY = RNaDDistillConfig(rounds=2, hands_per_round=32, d_model=32, nhead=4, num_layers=1)
@@ -55,7 +55,7 @@ class _PotUnlessFacingABet(NLHEDeepCFRNet):
 
 def _random_playouts(num_players: int, hands: int, action_weights: list[float]) -> list[NLHEState]:
     rng = np.random.default_rng(num_players)
-    live = sample_six_seat_hands(rng, hands, num_players)
+    live = sample_table_hands(rng, hands, num_players)
     seen: list[NLHEState] = []
     while live := [st for st in live if not st.is_terminal]:
         seen += [st.clone() for st in live]
@@ -156,6 +156,7 @@ def test_cli_checkpoint_plays_like_the_student_and_starts_an_rnad_run(
         ({"hands_per_round": -1}, "hands_per_round must be a positive integer, got -1"),
         ({"num_layers": 0}, "num_layers must be a positive integer, got 0"),
         ({"nhead": 5}, "d_model 32 must be divisible by nhead 5"),
+        ({"min_players": 7, "max_players": 9}, "Deep CFR plays at most 6 players, got 9"),
         ({"lr": -1.0}, "min_lr must be a number in .0, lr=-1.0., got 0.0001"),
         ({"min_players": 3, "max_players": 4}, "No native 3-4 player rollouts"),
     ],

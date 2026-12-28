@@ -23,6 +23,7 @@ struct RnadRolloutParams {
   int32_t num_hands;
   int32_t hu_pct;
   int32_t shorthanded_pct;
+  int32_t full_ring_pct;
   int32_t stack_mode;
   float min_stack_bb;
   float max_stack_bb;
@@ -32,9 +33,11 @@ struct RnadRolloutParams {
 
 constexpr int NUM_CARD_IDS = 7;
 constexpr int HISTORY_OFFSET = POSTFLOP_EXTRA_OFFSET - (HIST_SLOTS * HIST_FEAT_DIM);
-constexpr int STATE_FEAT_DIM = (HISTORY_OFFSET - NUM_CARD_IDS) + (FEATURE_DIM - POSTFLOP_EXTRA_OFFSET);
+constexpr int STATE_FEAT_DIM =
+    (HISTORY_OFFSET - NUM_CARD_IDS) + (FEATURE_DIM - POSTFLOP_EXTRA_OFFSET) + FULL_RING_EXTRA_DIM;
 constexpr int MAX_ACTION_SEQ = 32;
-constexpr int ACTION_TOKEN_DIM = 16;
+constexpr int SIX_MAX_ACTION_TOKEN_DIM = 16;
+constexpr int ACTION_TOKEN_DIM = SIX_MAX_ACTION_TOKEN_DIM + FULL_RING_EXTRA_SEATS;
 
 template <typename T, int Width>
 struct Column {
@@ -77,7 +80,8 @@ void encode_chips(int kind, float amount_bb, float pot_ratio, float* token) {
 }
 
 void encode_action_token(const ActionRec& rec, int hero, int num_seats, float* token) {
-  token[(rec.seat - hero + num_seats) % num_seats] = 1.0f;
+  const int rel_seat = (rec.seat - hero + num_seats) % num_seats;
+  token[rel_seat < SIX_MAX_SEATS ? rel_seat : SIX_MAX_ACTION_TOKEN_DIM + rel_seat - SIX_MAX_SEATS] = 1.0f;
   token[SIX_MAX_SEATS + street_index(rec.street)] = 1.0f;
   if (const auto* call = std::get_if<CallActionRec>(&rec.payload)) {
     encode_chips(11, call->amount_bb, call->pot_ratio, token);
@@ -95,7 +99,8 @@ void encode_step(RolloutHand& hand, const DealData& deal, RnadBatch& batch, size
   encode_state_vec(hand.state, deal, legal, hand.raise_to, feats);
   std::copy_n(feats, NUM_CARD_IDS, batch.card_ids.row(row));
   float* extra = std::copy(feats + NUM_CARD_IDS, feats + HISTORY_OFFSET, batch.state_feats.row(row));
-  std::copy(feats + POSTFLOP_EXTRA_OFFSET, feats + FEATURE_DIM, extra);
+  extra = std::copy(feats + POSTFLOP_EXTRA_OFFSET, feats + FEATURE_DIM, extra);
+  encode_full_ring_seats(hand.state, deal, extra);
 
   const size_t num_tokens = std::min<size_t>(hand.history.size(), MAX_ACTION_SEQ);
   const ActionRec* recent = hand.history.data() + (hand.history.size() - num_tokens);
@@ -149,9 +154,9 @@ bool play_hands(const std::vector<DealData>& deals, std::vector<RolloutHand>& ha
 }
 
 bool valid_rollout_params(const RnadRolloutParams& p) {
-  return p.num_hands > 0 && p.num_hands <= INT32_MAX / MAX_SEATS && p.hu_pct >= 0 && p.shorthanded_pct >= 0 &&
-         p.hu_pct + p.shorthanded_pct <= 100 && (p.stack_mode == 0 || p.stack_mode == 1) && std::isfinite(p.eta) &&
-         p.min_stack_bb > 0.0f && p.min_stack_bb <= p.max_stack_bb &&
+  return p.num_hands > 0 && p.num_hands <= INT32_MAX / MAX_SEATS &&
+         valid_table_mix({p.hu_pct, p.shorthanded_pct, p.full_ring_pct}) && (p.stack_mode == 0 || p.stack_mode == 1) &&
+         std::isfinite(p.eta) && p.min_stack_bb > 0.0f && p.min_stack_bb <= p.max_stack_bb &&
          p.max_stack_bb <= static_cast<float>(INT32_MAX / (16 * BIG_BLIND));
 }
 
@@ -163,9 +168,10 @@ void* run_rnad_rollout_c(const RnadRolloutParams* params, RnadInferCallback infe
                          int64_t* out_num_steps) {
   const RnadRolloutParams& p = *params;
   if (!valid_rollout_params(p)) return nullptr;
+  const TableMix mix{p.hu_pct, p.shorthanded_pct, p.full_ring_pct};
   std::vector<DealData> deals(p.num_hands);
-  deal_and_evaluate_batch(deals, p.num_hands, 0, 1, 1, 0, 0, p.hu_pct, p.shorthanded_pct, p.seed,
-                          static_cast<StackMode>(p.stack_mode), std::log(p.min_stack_bb), std::log(p.max_stack_bb));
+  deal_and_evaluate_batch(deals, p.num_hands, 0, 1, 1, 0, 0, mix, p.seed, static_cast<StackMode>(p.stack_mode),
+                          std::log(p.min_stack_bb), std::log(p.max_stack_bb));
   std::vector<RolloutHand> hands(deals.size());
   for (size_t i = 0; i < hands.size(); ++i) {
     init_root_state(hands[i].state, deals[i], static_cast<int>(i));

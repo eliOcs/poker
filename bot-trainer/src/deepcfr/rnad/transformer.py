@@ -1,4 +1,4 @@
-"""Variable-length Action-Sequence Transformer for 2-6 player variable-stack NLHE."""
+"""Variable-length Action-Sequence Transformer for 2-9 player variable-stack NLHE."""
 
 from __future__ import annotations
 
@@ -17,14 +17,24 @@ from deepcfr.features import (
     POSTFLOP_EXTRA_OFFSET,
     HandBoardCache,
     encode_states_batch,
+    seat_features,
 )
 from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet
-from deepcfr.games.nlhe6max_state import NUM_SEATS, CallRecord, NLHEState, RaiseRecord
+from deepcfr.games.nlhe6max_state import (
+    FULL_RING_SEATS,
+    NUM_SEATS,
+    CallRecord,
+    NLHEState,
+    RaiseRecord,
+)
 from deepcfr.networks import CardEmbeddingBranch
 
 MAX_ACTION_SEQ = 32
-ACTION_TOKEN_DIM = 16
-STATE_FEAT_DIM = (HISTORY_OFFSET - 7) + (NLHE_FEATURE_DIM - POSTFLOP_EXTRA_OFFSET)
+SIX_MAX_ACTION_TOKEN_DIM = 16
+SIX_MAX_STATE_FEAT_DIM = (HISTORY_OFFSET - 7) + (NLHE_FEATURE_DIM - POSTFLOP_EXTRA_OFFSET)
+FULL_RING_EXTRA_SEATS = FULL_RING_SEATS - NUM_SEATS
+ACTION_TOKEN_DIM = SIX_MAX_ACTION_TOKEN_DIM + FULL_RING_EXTRA_SEATS
+STATE_FEAT_DIM = SIX_MAX_STATE_FEAT_DIM + FULL_RING_EXTRA_SEATS * 5
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,16 +64,27 @@ def encode_action_sequences_batch(
     return [_sequence_from_features(st, raw) for st, raw in zip(states, features, strict=True)]
 
 
+def _full_ring_features(state: NLHEState) -> np.ndarray:
+    """Describe the seats a six-seat table does not have: is the hero there, and who else is."""
+    hero_position = np.zeros(FULL_RING_SEATS, dtype=np.float32)
+    hero_position[(state.acting_seat - state.button) % state.num_seats] = 1.0
+    seats = seat_features(state, state.acting_seat, float(state.big_blind))
+    return np.concatenate([hero_position[NUM_SEATS:], seats[NUM_SEATS:].ravel()])
+
+
 def _sequence_from_features(state: NLHEState, raw: np.ndarray) -> EncodedSequence:
-    state_feats = np.concatenate([raw[7:HISTORY_OFFSET], raw[POSTFLOP_EXTRA_OFFSET:]]).astype(
-        np.float32
-    )
+    state_feats = np.concatenate(
+        [raw[7:HISTORY_OFFSET], raw[POSTFLOP_EXTRA_OFFSET:], _full_ring_features(state)]
+    ).astype(np.float32)
     tokens = np.zeros((MAX_ACTION_SEQ, ACTION_TOKEN_DIM), dtype=np.float32)
     pad_mask = np.ones(MAX_ACTION_SEQ, dtype=np.bool_)
     hero, n = state.acting_seat, state.num_seats
     for idx, rec in enumerate(state.history[-MAX_ACTION_SEQ:]):
         pad_mask[idx] = False
-        tokens[idx, (rec.seat - hero) % n] = 1.0
+        rel_seat = (rec.seat - hero) % n
+        beyond_six_max = rel_seat - NUM_SEATS
+        slot = rel_seat if beyond_six_max < 0 else SIX_MAX_ACTION_TOKEN_DIM + beyond_six_max
+        tokens[idx, slot] = 1.0
         tokens[idx, NUM_SEATS + rec.street] = 1.0
         act = rec.action
         if isinstance(act, CallRecord | RaiseRecord):
@@ -90,7 +111,7 @@ def collate_sequences(
 
 
 class ActionSequenceTransformer(nn.Module):
-    """Actor-critic Transformer attending over variable-length 2-6 player action histories."""
+    """Actor-critic Transformer attending over variable-length 2-9 player action histories."""
 
     def __init__(
         self, *, d_model: int = 128, nhead: int = 4, num_layers: int = 2, card_embed_dim: int = 32

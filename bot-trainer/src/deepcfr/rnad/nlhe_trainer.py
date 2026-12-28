@@ -1,4 +1,4 @@
-"""Multi-player (2-6 seat) variable-stack NLHE RNaD trainer over ActionSequenceTransformer."""
+"""Multi-player (2-9 seat) variable-stack NLHE RNaD trainer over ActionSequenceTransformer."""
 
 from __future__ import annotations
 
@@ -18,11 +18,12 @@ from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId
 from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand, sample_random_hands
-from deepcfr.games.nlhe6max_state import NUM_SEATS, NLHEState, StackMode
+from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS, NLHEState, StackMode
 from deepcfr.native.rnad_rollout import NativeRNaDBatch, run_native_rnad_rollout
 from deepcfr.train_state import atomic_torch_save
 
 from .engine import masked_log_softmax, neurd_policy_loss, vtrace_regularized_returns_batch
+from .input_layout import widen_saved_inputs
 from .transformer import (
     ActionSequenceTransformer,
     EncodedSequence,
@@ -97,14 +98,14 @@ class _StepRecord:
 
 def _with_empty_seats(st: NLHEState, num_empty: int, rng: np.random.Generator) -> NLHEState:
     stacks = st.initial_stacks.copy()
-    for offset in rng.choice(NUM_SEATS - 1, size=num_empty, replace=False).tolist():
-        stacks[(st.button + 1 + offset) % NUM_SEATS] = 0
+    for offset in rng.choice(st.num_seats - 1, size=num_empty, replace=False).tolist():
+        stacks[(st.button + 1 + offset) % st.num_seats] = 0
     return deal_hand(
         button=st.button, stacks=stacks, hole=st.hole, board=st.board, hand_ranks=st.hand_ranks
     )
 
 
-def sample_six_seat_hands(
+def sample_table_hands(
     rng: np.random.Generator,
     count: int,
     num_active: int,
@@ -113,13 +114,19 @@ def sample_six_seat_hands(
     min_stack_bb: float = 20.0,
     max_stack_bb: float = 200.0,
 ) -> list[NLHEState]:
-    """Deal 6-seat tables with `num_active` funded seats, always including the button."""
+    """Deal tables with `num_active` funded seats: nine seats if six are too few, or else six."""
+    num_seats = NUM_SEATS if num_active <= NUM_SEATS else FULL_RING_SEATS
     hands = sample_random_hands(
-        rng, count, stack_mode=stack_mode, min_stack_bb=min_stack_bb, max_stack_bb=max_stack_bb
+        rng,
+        count,
+        num_seats=num_seats,
+        stack_mode=stack_mode,
+        min_stack_bb=min_stack_bb,
+        max_stack_bb=max_stack_bb,
     )
-    if num_active == NUM_SEATS:
+    if num_active == num_seats:
         return hands
-    return [_with_empty_seats(st, NUM_SEATS - num_active, rng) for st in hands]
+    return [_with_empty_seats(st, num_seats - num_active, rng) for st in hands]
 
 
 def _sample_hands(rng: np.random.Generator, count: int, cfg: NLHERNaDConfig) -> list[NLHEState]:
@@ -129,7 +136,7 @@ def _sample_hands(rng: np.random.Generator, count: int, cfg: NLHERNaDConfig) -> 
     return [
         st
         for n, c in zip(unique_n.tolist(), counts.tolist(), strict=True)
-        for st in sample_six_seat_hands(
+        for st in sample_table_hands(
             rng, c, n, min_stack_bb=cfg.min_stack_bb, max_stack_bb=cfg.max_stack_bb
         )
     ]
@@ -221,14 +228,17 @@ def _pack_trajectories(trajs: list[list[_StepRecord]]) -> NativeRNaDBatch:
     )
 
 
-def native_table_mix(cfg: NLHERNaDConfig) -> tuple[int, int]:
-    """Heads-up and 3-5 player percentages that make every configured table size equally likely."""
+def native_table_mix(cfg: NLHERNaDConfig) -> tuple[int, int, int]:
+    """Heads-up, 3-5 and 7-9 player percentages that make every configured size equally likely."""
     lo, hi = cfg.min_players, cfg.max_players
     sizes = range(lo, hi + 1)
-    shorthanded = sum(n in sizes for n in (3, 4, 5))
-    if not 2 <= lo <= hi <= NUM_SEATS or shorthanded not in (0, 3):
+    shorthanded, full_ring = (sum(n in sizes for n in group) for group in ((3, 4, 5), (7, 8, 9)))
+    if not 2 <= lo <= hi <= FULL_RING_SEATS or {shorthanded, full_ring} - {0, 3}:
         raise ValueError(f"No native {lo}-{hi} player rollouts; use rnad-train --no-native")
-    return 100 * (2 in sizes) // len(sizes), 100 * shorthanded // len(sizes)
+    heads_up_pct, shorthanded_pct, full_ring_pct = (
+        100 * count // len(sizes) for count in (2 in sizes, shorthanded, full_ring)
+    )
+    return heads_up_pct, shorthanded_pct, full_ring_pct
 
 
 def collect_batch(
@@ -393,6 +403,7 @@ def read_rnad_checkpoint(path: str | Path) -> tuple[dict[object, object], NLHERN
     if not isinstance(config, NLHERNaDConfig):
         raise ValueError("RNaD checkpoint is missing its NLHERNaDConfig")
     config = _with_defaults_for_unsaved_fields(config)
+    widen_saved_inputs(payload)
     validate_config(config)
     return payload, config
 
@@ -486,7 +497,7 @@ def _save_checkpoint(path: Path, cfg: NLHERNaDConfig, run: _TrainingRun, round_i
 
 
 def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
-    """Train a 2-6 player variable-stack NLHE ActionSequenceTransformer with RNaD."""
+    """Train a 2-9 player variable-stack NLHE ActionSequenceTransformer with RNaD."""
     validate_config(cfg)
     dev = torch.device(cfg.device)
     run = _start_run(cfg, dev)

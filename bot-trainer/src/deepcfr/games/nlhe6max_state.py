@@ -7,6 +7,7 @@ from .abstraction import LegalActionSet, Street, compute_legal_actions
 from .cards import CardId
 
 NUM_SEATS = 6
+FULL_RING_SEATS = 9
 SMALL_BLIND = 50
 BIG_BLIND = 100
 VISIBLE_BOARD_CARDS: tuple[int, int, int, int] = (0, 3, 4, 5)

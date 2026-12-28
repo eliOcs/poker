@@ -29,7 +29,7 @@ from deepcfr.rnad import (
     export_rnad_binary,
     train_rnad_nlhe,
 )
-from deepcfr.rnad.nlhe_trainer import sample_six_seat_hands
+from deepcfr.rnad.nlhe_trainer import sample_table_hands
 
 
 def _save_random_checkpoint(path: Path, **saved: object) -> ActionSequenceTransformer:
@@ -78,7 +78,7 @@ def test_export_round_trips_every_weight_bit_for_bit(tmp_path: Path, round_idx: 
     specs = expected_rnad_tensor_specs(d_model=64, nhead=4, num_layers=2)
     assert header.pop("tensors") == [{"name": name, "shape": shape} for name, shape in specs]
     sizes = {"dModel": 64, "nhead": 4, "numLayers": 2, "cardEmbedDim": 32, "numActions": 8}
-    sizes |= {"stateFeatDim": 102, "actionTokenDim": 16, "maxActionSeq": 32}
+    sizes |= {"stateFeatDim": 117, "actionTokenDim": 19, "maxActionSeq": 32}
     assert header == {"formatVersion": 1, "dtype": "float32", "roundIdx": round_idx, **sizes}
     assert tensors == _weight_bytes(net)
 
@@ -135,7 +135,7 @@ def test_node_serves_the_same_multiway_strategies_as_pytorch(tmp_path: Path) -> 
     policy = _TransformerPolicy(_save_random_checkpoint(tmp_path / "rnad.pt", round_idx=5))
     out = export_rnad_binary(tmp_path / "rnad.pt", tmp_path / "net.rnad")
     rng, requests = np.random.default_rng(7), []
-    for state in (st for n in range(3, 7) for st in sample_six_seat_hands(rng, 12, n)):
+    for state in (st for n in range(3, 7) for st in sample_table_hands(rng, 12, n)):
         while not state.is_terminal:
             live = sum(not isinstance(seat, FoldedSeat) for seat in state.seats)
             if live > (3 if state.street == 3 else 2):  # Node solves smaller subgames by search.

@@ -14,7 +14,7 @@ from deepcfr.games.nlhe6max_state import StackMode
 from . import get_native_lib
 
 _I32, _I64, _F32, _BOOL = ctypes.c_int32, ctypes.c_int64, ctypes.c_float, ctypes.c_bool
-_INPUTS = ((_I64, (7,)), (_F32, (102,)), (_F32, (32, 16)), (_BOOL, (32,)), (_BOOL, (8,)))
+_INPUTS = ((_I64, (7,)), (_F32, (117,)), (_F32, (32, 19)), (_BOOL, (32,)), (_BOOL, (8,)))
 _CALLBACK_COLUMNS = (*_INPUTS, (_I32, ()), *[(_F32, ())] * 3)
 _BATCH_COLUMNS = (*_INPUTS, (_I32, ()), *[(_F32, ())] * 3, (_I32, ()))
 _InferCallback = ctypes.CFUNCTYPE(_I32, _I32, *[ctypes.c_void_p] * len(_CALLBACK_COLUMNS))
@@ -22,7 +22,10 @@ _InferCallback = ctypes.CFUNCTYPE(_I32, _I32, *[ctypes.c_void_p] * len(_CALLBACK
 
 class _RolloutParams(ctypes.Structure):
     _fields_ = (
-        *((name, _I32) for name in ("num_hands", "hu_pct", "shorthanded_pct", "stack_mode")),
+        *(
+            (name, _I32)
+            for name in ("num_hands", "hu_pct", "shorthanded_pct", "full_ring_pct", "stack_mode")
+        ),
         *((name, _F32) for name in ("min_stack_bb", "max_stack_bb", "eta")),
         ("seed", ctypes.c_uint64),
     )
@@ -56,6 +59,7 @@ def run_native_rnad_rollout(
     num_hands: int,
     hu_pct: int = 0,
     shorthanded_pct: int = 0,
+    full_ring_pct: int = 0,
     *,
     stack_mode: StackMode = "variable",
     min_stack_bb: float = 20.0,
@@ -87,7 +91,15 @@ def run_native_rnad_rollout(
 
     mode = int(stack_mode == "variable")
     params = _RolloutParams(
-        num_hands, hu_pct, shorthanded_pct, mode, min_stack_bb, max_stack_bb, eta, seed
+        num_hands,
+        hu_pct,
+        shorthanded_pct,
+        full_ring_pct,
+        mode,
+        min_stack_bb,
+        max_stack_bb,
+        eta,
+        seed,
     )
     lib = get_native_lib()
     lib.run_rnad_rollout_c.restype = ctypes.c_void_p
