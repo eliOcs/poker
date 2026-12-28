@@ -214,7 +214,7 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
 
     raw = "rnad-train --rounds 2 --hands-per-round 10 --d-model 32 --anchor-every 2 --device cpu"
     raw += " --nhead 8 --num-layers 3 --micro-batch-size 5 --anchor-ema 0.25 --min-lr 1e-5"
-    raw += " --exploration-eps 0.25 --update-epochs 2"
+    raw += " --exploration-eps 0.25 --update-epochs 2 --min-stack-bb 5 --max-stack-bb 50"
     cli_main([str(x) for x in raw.split()] + ["--out-dir", str(tmp_path), *cli_flags])
     assert "[RNaD NLHE] round=  2" in capsys.readouterr().out
     ckpt = torch.load(tmp_path / "rnad_nlhe.pt", map_location="cpu", weights_only=False)
@@ -223,6 +223,7 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
     assert (saved.nhead, saved.num_layers, saved.micro_batch_size) == (8, 3, 5)
     assert (saved.anchor_ema, saved.min_lr) == (0.25, 1e-5)
     assert (saved.exploration_eps, saved.update_epochs) == (0.25, 2)
+    assert (saved.min_stack_bb, saved.max_stack_bb) == (5.0, 50.0)
     loaded = ActionSequenceTransformer(d_model=32, nhead=8, num_layers=3)
     loaded.load_state_dict(ckpt["state_dict"])
     logits, _ = loaded(*collate_sequences(list(_replay(250)), dev))
@@ -285,6 +286,19 @@ def test_only_exploration_samples_actions_the_policy_never_takes(use_native: boo
     assert exploring.legal_mask[np.arange(len(exploring.actions)), exploring.actions].all()
 
 
+@pytest.mark.parametrize("use_native", [False, True])
+def test_training_deals_stacks_inside_the_configured_range(use_native: bool) -> None:
+    always_jam = ActionSequenceTransformer(d_model=32).eval()
+    with torch.no_grad():
+        always_jam.policy_head.bias[ACT_ALL_IN] = 100.0
+    cfg = replace(TINY, hands_per_round=64, max_players=2, min_stack_bb=5.0, max_stack_bb=7.0)
+    cfg = replace(cfg, use_native=use_native)
+    batch = collect_batch(always_jam, always_jam, np.random.default_rng(6), cfg, CPU)
+    openings = batch.action_tokens[~batch.action_pad_mask[:, 0], 0]
+    chips_added_to_small_blind = np.expm1(5.0 * openings[openings[:, 13] == 1.0, 14])
+    assert set(np.round(0.5 + chips_added_to_small_blind, 3).tolist()) == {5.0, 5.5, 6.0, 6.5, 7.0}
+
+
 def test_each_update_epoch_takes_another_optimizer_step_on_the_batch(tmp_path: Path) -> None:
     (one, one_saved), (two, two_saved) = (
         _train_and_save(replace(TINY, update_epochs=epochs), tmp_path / str(epochs))
@@ -309,7 +323,8 @@ def test_later_update_epochs_keep_the_rollout_policy_targets() -> None:
 def test_checkpoint_saved_before_exploration_existed_loads_with_defaults(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    names = [f.name for f in fields(TINY) if f.name not in ("exploration_eps", "update_epochs")]
+    all_names = [f.name for f in fields(TINY)]
+    names = all_names[: all_names.index("exploration_eps")]
     saved = replace(TINY, min_lr=1e-5, exploration_eps=0.5, update_epochs=3)
     with monkeypatch.context() as patch:
         patch.setattr(NLHERNaDConfig, "__getstate__", lambda cfg: [getattr(cfg, n) for n in names])
@@ -448,6 +463,9 @@ def test_non_default_architecture_resumes_and_rejects_mismatches(tmp_path: Path)
         (replace(TINY, min_lr=math.nan), "min_lr must be a number in .*, got nan"),
         (replace(TINY, lr=math.inf, min_lr=math.inf), "min_lr must be a number in .*, got inf"),
         (replace(TINY, lr=2.0, min_lr=True), "min_lr must be a number in .*, got True"),
+        (replace(TINY, min_stack_bb=1.5), "2 <= min_stack_bb <= max_stack_bb, got 1.5..200.0"),
+        (replace(TINY, max_stack_bb=19.0), "2 <= min_stack_bb <= max_stack_bb, got 20.0..19.0"),
+        (replace(TINY, max_stack_bb=math.inf), "min_stack_bb <= max_stack_bb, got 20.0..inf"),
     ],
 )
 def test_training_rejects_invalid_config(config: NLHERNaDConfig, message: str) -> None:

@@ -57,6 +57,8 @@ class NLHERNaDConfig:
     min_lr: float | None = None
     exploration_eps: float = 0.0
     update_epochs: int = 1
+    min_stack_bb: float = 20.0
+    max_stack_bb: float = 200.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -103,10 +105,18 @@ def _with_empty_seats(st: NLHEState, num_empty: int, rng: np.random.Generator) -
 
 
 def sample_six_seat_hands(
-    rng: np.random.Generator, count: int, num_active: int, *, stack_mode: StackMode = "variable"
+    rng: np.random.Generator,
+    count: int,
+    num_active: int,
+    *,
+    stack_mode: StackMode = "variable",
+    min_stack_bb: float = 20.0,
+    max_stack_bb: float = 200.0,
 ) -> list[NLHEState]:
     """Deal 6-seat tables with `num_active` funded seats, always including the button."""
-    hands = sample_random_hands(rng, count, num_seats=NUM_SEATS, stack_mode=stack_mode)
+    hands = sample_random_hands(
+        rng, count, stack_mode=stack_mode, min_stack_bb=min_stack_bb, max_stack_bb=max_stack_bb
+    )
     if num_active == NUM_SEATS:
         return hands
     return [_with_empty_seats(st, NUM_SEATS - num_active, rng) for st in hands]
@@ -119,7 +129,9 @@ def _sample_hands(rng: np.random.Generator, count: int, cfg: NLHERNaDConfig) -> 
     return [
         st
         for n, c in zip(unique_n.tolist(), counts.tolist(), strict=True)
-        for st in sample_six_seat_hands(rng, c, n)
+        for st in sample_six_seat_hands(
+            rng, c, n, min_stack_bb=cfg.min_stack_bb, max_stack_bb=cfg.max_stack_bb
+        )
     ]
 
 
@@ -231,7 +243,13 @@ def collect_batch(
     infer = partial(_sample_policy, net, reg_net, rng, dev, exploration_eps=cfg.exploration_eps)
     seed = int(rng.integers(1 << 63))
     return run_native_rnad_rollout(
-        infer, cfg.hands_per_round, *native_table_mix(cfg), eta=cfg.eta, seed=seed
+        infer,
+        cfg.hands_per_round,
+        *native_table_mix(cfg),
+        min_stack_bb=cfg.min_stack_bb,
+        max_stack_bb=cfg.max_stack_bb,
+        eta=cfg.eta,
+        seed=seed,
     )
 
 
@@ -346,6 +364,10 @@ def validate_config(cfg: NLHERNaDConfig) -> None:
     eps = cfg.exploration_eps
     if type(eps) not in (int, float) or not 0.0 <= eps < 1.0:
         raise ValueError(f"RNaD exploration_eps must be a number in [0, 1), got {eps!r}")
+    if not 2.0 <= cfg.min_stack_bb <= cfg.max_stack_bb < math.inf:
+        raise ValueError(
+            f"RNaD needs 2 <= min_stack_bb <= max_stack_bb, got {cfg.min_stack_bb}..{cfg.max_stack_bb}"
+        )
     if cfg.min_lr is not None and (
         type(cfg.min_lr) not in (int, float) or not 0.0 < cfg.min_lr <= cfg.lr < math.inf
     ):

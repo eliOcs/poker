@@ -5,7 +5,13 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 
-from deepcfr.cli_args import non_negative_int, parse_torch_device, positive_float, positive_int
+from deepcfr.cli_args import (
+    non_negative_int,
+    parse_torch_device,
+    positive_float,
+    positive_int,
+    stack_bb_float,
+)
 from deepcfr.games.nlhe6max_state import NUM_SEATS
 from deepcfr.policy import load_policy
 from deepcfr.rnad import (
@@ -58,6 +64,8 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         min_lr=args.min_lr,
         exploration_eps=args.exploration_eps,
         update_epochs=args.update_epochs,
+        min_stack_bb=args.min_stack_bb,
+        max_stack_bb=args.max_stack_bb,
         seed=args.seed,
         device=args.device,
         out_dir=args.out_dir,
@@ -157,6 +165,8 @@ def register_rnad_subcommands(
     t.add_argument("--hands-per-round", type=positive_int, default=64)
     t.add_argument("--min-players", type=positive_int, default=2)
     t.add_argument("--max-players", type=positive_int, default=6)
+    t.add_argument("--min-stack-bb", type=stack_bb_float, default=20.0)
+    t.add_argument("--max-stack-bb", type=stack_bb_float, default=200.0)
     t.add_argument("--d-model", type=positive_int, default=128)
     t.add_argument("--nhead", type=positive_int, default=4, help="heads; must divide --d-model")
     t.add_argument("--num-layers", type=positive_int, default=2)
