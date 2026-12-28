@@ -167,6 +167,7 @@ exhaustive = true
 layers = [
     "rebel",
     "rebel_rollout",
+    "batched_turn_oracle",
     "preflop_solver",
     "preflop_cfv_net",
     "preflop_oracle",

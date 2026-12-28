@@ -22,6 +22,7 @@ from deepcfr.pbs import (
     generate_flop_pbs_dataset,
     generate_preflop_pbs_dataset,
     generate_turn_pbs_dataset,
+    generate_turn_pbs_dataset_batched,
     load_flop_cfv_bin,
     load_preflop_cfv_bin,
     load_turn_cfv_bin,
@@ -65,16 +66,31 @@ def _cmd_river_verify(args: argparse.Namespace) -> None:
 
 def _cmd_generate_turn_pbs(args: argparse.Namespace) -> None:
     t0 = time.perf_counter()
-    path = generate_turn_pbs_dataset(
-        args.out,
-        num_samples=args.samples,
-        iters=args.iters,
-        min_spr=args.min_spr,
-        max_spr=args.max_spr,
-        all_in_frac=args.all_in_frac,
-        seed=args.seed,
-        device=args.device,
-    )
+    if args.spots_per_board > 1:
+        path = generate_turn_pbs_dataset_batched(
+            args.out,
+            num_samples=args.samples,
+            spots_per_board=args.spots_per_board,
+            iters=args.iters,
+            min_spr=args.min_spr,
+            max_spr=args.max_spr,
+            all_in_frac=args.all_in_frac,
+            seed=args.seed,
+            device=args.device,
+            eval_dtype=torch.float16 if args.fp16 else torch.float32,
+            compile_step=args.compile,
+        )
+    else:
+        path = generate_turn_pbs_dataset(
+            args.out,
+            num_samples=args.samples,
+            iters=args.iters,
+            min_spr=args.min_spr,
+            max_spr=args.max_spr,
+            all_in_frac=args.all_in_frac,
+            seed=args.seed,
+            device=args.device,
+        )
     dt = max(time.perf_counter() - t0, 1e-9)
     print(
         f"Generated {args.samples} exact 48-river Turn-End PBSs -> {path} "
@@ -344,6 +360,9 @@ def register_pbs_subcommands(
     p_gt.add_argument("--min-spr", type=positive_float, default=0.15)
     p_gt.add_argument("--max-spr", type=positive_float, default=25.0)
     p_gt.add_argument("--all-in-frac", type=float, default=0.1)
+    p_gt.add_argument("--spots-per-board", type=positive_int, default=1)
+    p_gt.add_argument("--fp16", action="store_true")
+    p_gt.add_argument("--compile", action="store_true")
     p_gt.add_argument("--seed", type=non_negative_int, default=42)
     p_gt.add_argument("--device", type=parse_torch_device, default=default_dev)
     p_gt.set_defaults(func=_cmd_generate_turn_pbs)

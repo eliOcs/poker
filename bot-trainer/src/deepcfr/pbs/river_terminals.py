@@ -36,7 +36,6 @@ class RiverBoardIndex:
     cls1: torch.Tensor  # [B, 1081]
     ctot0: torch.Tensor  # [B, 1081]
     ctot1: torch.Tensor  # [B, 1081]
-    card_prefix_mat: torch.Tensor  # [46, 47] upper-triangular prefix-sum matrix
 
 
 def _build_single_board_arrays(board5: np.ndarray) -> tuple[np.ndarray, ...]:
@@ -116,7 +115,6 @@ def build_river_board_index(
         cls1=s[10],
         ctot0=s[2] * stride + RIVER_CARD_COMBOS,
         ctot1=s[3] * stride + RIVER_CARD_COMBOS,
-        card_prefix_mat=torch.triu(torch.ones((RIVER_CARD_COMBOS, stride), device=dev), diagonal=1),
     )
 
 
@@ -148,7 +146,7 @@ def eval_showdown_cfv(
     glob = F.pad(opp.cumsum(dim=2), (1, 0))
     cc = index.card_combos_flat[None].expand(t_cnt, -1, -1)
     card_r = opp.gather(2, cc).view(t_cnt, bsz, RIVER_LIVE_CARDS, RIVER_CARD_COMBOS)
-    cpref = torch.matmul(card_r, index.card_prefix_mat.to(dtype=opp.dtype)).reshape(t_cnt, bsz, -1)
+    cpref = F.pad(card_r.cumsum(dim=3), (1, 0)).reshape(t_cnt, bsz, -1)
 
     def g(src: torch.Tensor, idx: torch.Tensor) -> torch.Tensor:
         return src.gather(2, idx[None].expand(t_cnt, -1, -1))

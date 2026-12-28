@@ -1,5 +1,9 @@
 """Public Belief State (PBS) depth-limited solvers and counterfactual value networks."""
 
+from .batched_turn_oracle import (
+    generate_turn_pbs_dataset_batched,
+    solve_turn_end_batch,
+)
 from .continuous_sizing import (
     ContinuousBetResult,
     ContinuousSizingSolveResult,
@@ -150,6 +154,7 @@ __all__ = [
     "generate_flop_pbs_dataset",
     "generate_preflop_pbs_dataset",
     "generate_turn_pbs_dataset",
+    "generate_turn_pbs_dataset_batched",
     "load_flop_cfv_bin",
     "load_preflop_cfv_bin",
     "load_turn_cfv_bin",
@@ -168,6 +173,7 @@ __all__ = [
     "solve_preflop_end_pbs",
     "solve_preflop_pbs",
     "solve_river_pbs",
+    "solve_turn_end_batch",
     "solve_turn_end_pbs",
     "solve_turn_pay115",
     "solve_turn_pbs",
