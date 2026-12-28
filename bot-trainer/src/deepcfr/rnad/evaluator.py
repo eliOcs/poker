@@ -14,7 +14,7 @@ from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId, LegalActionSet
 from deepcfr.games.nlhe6max import apply_abstract_action
-from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS, NLHEState, StackMode
+from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS, NLHEState
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.scripted_opponents import (
     OpponentPoolName,
@@ -95,16 +95,19 @@ def _score_duplicate_deals(
     *,
     num_seats: int,
     deals: int,
-    stack_mode: StackMode,
+    stack_range_bb: tuple[float, float],
     device: torch.device,
 ) -> RNaDEvalResult:
     if not 2 <= num_seats <= FULL_RING_SEATS:
         raise ValueError(f"num_seats must be in 2..{FULL_RING_SEATS}, got {num_seats}")
     if deals < 1:
         raise ValueError(f"deals must be at least 1, got {deals}")
+    min_stack_bb, max_stack_bb = stack_range_bb
     games = [
         _SeatedGame(hero_seat, base.clone())
-        for base in sample_table_hands(rng, deals, num_seats, stack_mode=stack_mode)
+        for base in sample_table_hands(
+            rng, deals, num_seats, min_stack_bb=min_stack_bb, max_stack_bb=max_stack_bb
+        )
         for hero_seat in range(base.num_seats)
         if base.initial_stacks[hero_seat] > 0
     ]
@@ -134,7 +137,7 @@ def eval_rnad_vs_pool(
     num_seats: int = NUM_SEATS,
     opponent_pool: OpponentPoolName = "mixed",
     deals: int = 100,
-    stack_mode: StackMode = "variable",
+    stack_range_bb: tuple[float, float] = (20.0, 200.0),
     seed: int = 42,
     device: torch.device = _CPU,
 ) -> RNaDEvalResult:
@@ -160,7 +163,7 @@ def eval_rnad_vs_pool(
         rng,
         num_seats=num_seats,
         deals=deals,
-        stack_mode=stack_mode,
+        stack_range_bb=stack_range_bb,
         device=device,
     )
 
@@ -171,7 +174,7 @@ def eval_rnad_vs_blueprint(
     *,
     num_seats: int = NUM_SEATS,
     deals: int = 100,
-    stack_mode: StackMode = "variable",
+    stack_range_bb: tuple[float, float] = (20.0, 200.0),
     seed: int = 42,
     device: torch.device = _CPU,
 ) -> RNaDEvalResult:
@@ -192,6 +195,6 @@ def eval_rnad_vs_blueprint(
         rng,
         num_seats=num_seats,
         deals=deals,
-        stack_mode=stack_mode,
+        stack_range_bb=stack_range_bb,
         device=device,
     )

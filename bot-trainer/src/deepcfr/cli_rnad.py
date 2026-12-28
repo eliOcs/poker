@@ -104,7 +104,7 @@ def _cmd_rnad_eval(args: argparse.Namespace) -> None:
         num_seats=args.seats,
         opponent_pool=args.opponents,
         deals=args.deals,
-        stack_mode=args.stack_mode,
+        stack_range_bb=(args.min_stack_bb, args.max_stack_bb),
         seed=args.seed,
         device=args.device,
     )
@@ -118,7 +118,7 @@ def _cmd_rnad_vs_blueprint(args: argparse.Namespace) -> None:
         blueprint,
         num_seats=args.seats,
         deals=args.deals,
-        stack_mode=args.stack_mode,
+        stack_range_bb=(args.min_stack_bb, args.max_stack_bb),
         seed=args.seed,
         device=args.device,
     )
@@ -134,11 +134,16 @@ def _cmd_rnad_export(args: argparse.Namespace) -> None:
     print(f"[RNaD Export] {args.checkpoint} -> {out} ({size_mb:.2f} MB)")
 
 
+def _add_stack_range_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--min-stack-bb", type=stack_bb_float, default=20.0)
+    p.add_argument("--max-stack-bb", type=stack_bb_float, default=200.0)
+
+
 def _add_duplicate_deal_args(p: argparse.ArgumentParser, default_dev: str, max_seats: int) -> None:
     p.add_argument("--checkpoint", required=True)
     p.add_argument("--seats", type=int, choices=range(2, max_seats + 1), default=NUM_SEATS)
     p.add_argument("--deals", type=positive_int, default=100)
-    p.add_argument("--stack-mode", choices=["variable", "fixed"], default="variable")
+    _add_stack_range_args(p)
     p.add_argument("--seed", type=non_negative_int, default=42)
     p.add_argument("--device", type=parse_torch_device, default=default_dev)
 
@@ -165,8 +170,7 @@ def register_rnad_subcommands(
     t.add_argument("--hands-per-round", type=positive_int, default=64)
     t.add_argument("--min-players", type=positive_int, default=2)
     t.add_argument("--max-players", type=positive_int, default=6)
-    t.add_argument("--min-stack-bb", type=stack_bb_float, default=20.0)
-    t.add_argument("--max-stack-bb", type=stack_bb_float, default=200.0)
+    _add_stack_range_args(t)
     t.add_argument("--d-model", type=positive_int, default=128)
     t.add_argument("--nhead", type=positive_int, default=4, help="heads; must divide --d-model")
     t.add_argument("--num-layers", type=positive_int, default=2)

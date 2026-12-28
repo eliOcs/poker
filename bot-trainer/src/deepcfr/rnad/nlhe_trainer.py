@@ -18,7 +18,7 @@ from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HandBoardCache
 from deepcfr.games.abstraction import AbstractActionId
 from deepcfr.games.nlhe6max import apply_abstract_action, deal_hand, sample_random_hands
-from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS, NLHEState, StackMode
+from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS, NLHEState
 from deepcfr.native.rnad_rollout import NativeRNaDBatch, run_native_rnad_rollout
 from deepcfr.train_state import atomic_torch_save
 
@@ -110,7 +110,6 @@ def sample_table_hands(
     count: int,
     num_active: int,
     *,
-    stack_mode: StackMode = "variable",
     min_stack_bb: float = 20.0,
     max_stack_bb: float = 200.0,
 ) -> list[NLHEState]:
@@ -120,7 +119,6 @@ def sample_table_hands(
         rng,
         count,
         num_seats=num_seats,
-        stack_mode=stack_mode,
         min_stack_bb=min_stack_bb,
         max_stack_bb=max_stack_bb,
     )

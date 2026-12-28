@@ -97,9 +97,15 @@ class _RecordTablesAndFold(_AlwaysFold):
         self.seen.append(state_feats)
         return super().forward(card_ids, state_feats, action_tokens, action_pad_mask)
 
-    def live_by_offset(self) -> torch.Tensor:
+    def _seats(self) -> torch.Tensor:
         seat_cols = slice(SEAT_OFFSET - HAND_BOARD_OFFSET, LEGAL_ACTION_OFFSET - HAND_BOARD_OFFSET)
-        return torch.cat(self.seen)[:, seat_cols].reshape(-1, NUM_SEATS, 4)[:, :, 2]
+        return torch.cat(self.seen)[:, seat_cols].reshape(-1, NUM_SEATS, 4)
+
+    def live_by_offset(self) -> torch.Tensor:
+        return self._seats()[:, :, 2]
+
+    def hero_stacks_bb(self) -> torch.Tensor:
+        return torch.expm1(5.0 * self._seats()[:, 0, 0])
 
 
 def _save_blueprint(path: Path, preferred: tuple[AbstractActionId, ...]) -> Path:
@@ -274,19 +280,32 @@ def test_heads_up_evals_seat_both_players_anywhere_on_a_six_seat_table(tmp_path:
         assert (live.sum(dim=1) == 2).all() and live.any(dim=0).all()
 
 
+def test_evals_deal_stacks_inside_the_requested_range(tmp_path: Path) -> None:
+    blueprint, _ = load_policy(_save_blueprint(tmp_path / "blueprint.pt", (ACT_CHECK_CALL,)))
+    vs_pool, vs_blueprint = _RecordTablesAndFold(), _RecordTablesAndFold()
+    eval_rnad_vs_pool(vs_pool, num_seats=2, deals=30, stack_range_bb=(4.0, 6.0))
+    eval_rnad_vs_blueprint(
+        vs_blueprint, blueprint, num_seats=2, deals=30, stack_range_bb=(4.0, 6.0)
+    )
+    for net in (vs_pool, vs_blueprint):
+        hero_stack_bb = net.hero_stacks_bb()
+        # Heads-up, the hero has already posted a blind of up to 1 BB.
+        assert hero_stack_bb.min() >= 3.0 and hero_stack_bb.max() <= 5.5
+
+
 def test_rnad_eval_cli_reports_checkpoint_score(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
     checkpoint = train_rnad_nlhe(replace(CONFIG, out_dir=str(tmp_path))).checkpoint_path
     assert checkpoint is not None
-    raw = "--seats 3 --opponents station --deals 4 --stack-mode fixed --seed 5 --device cpu"
+    raw = "--seats 3 --opponents station --deals 4 --max-stack-bb 25 --seed 5 --device cpu"
     cli_main(["rnad-eval", "--checkpoint", checkpoint, *raw.split()])
     expected = eval_rnad_vs_pool(
         load_rnad_checkpoint(checkpoint, CPU),
         num_seats=3,
         opponent_pool="station",
         deals=4,
-        stack_mode="fixed",
+        stack_range_bb=(20.0, 25.0),
         seed=5,
     )
     assert capsys.readouterr().out == (
@@ -328,13 +347,13 @@ def test_rnad_vs_blueprint_cli_reports_match_score(
     assert checkpoint is not None
     blueprint = _save_blueprint(tmp_path / "blueprint.pt", (ACT_CHECK_CALL,))
     raw = f"--checkpoint {checkpoint} --blueprint {blueprint} --seats 3 --deals 4 --seed 5"
-    cli_main(["rnad-vs-blueprint", *raw.split(), "--stack-mode", "fixed", "--device", "cpu"])
+    cli_main(["rnad-vs-blueprint", *raw.split(), "--max-stack-bb", "25", "--device", "cpu"])
     expected = eval_rnad_vs_blueprint(
         load_rnad_checkpoint(checkpoint, CPU),
         load_policy(blueprint)[0],
         num_seats=3,
         deals=4,
-        stack_mode="fixed",
+        stack_range_bb=(20.0, 25.0),
         seed=5,
     )
     assert capsys.readouterr().out == (
