@@ -23,6 +23,7 @@ import {
 import { evalTwoWayFold } from "../../../src/backend/deepcfr/river-terminals.js";
 import { runSubgameDcfr } from "../../../src/backend/deepcfr/river-search.js";
 import { createBucketTree } from "../../../src/backend/deepcfr/bucket-tree.js";
+import { SAMPLED_RIVERS } from "../../../src/backend/deepcfr/turn-river-cv.js";
 import { turnRiverPay115Options } from "../../../src/backend/deepcfr/turn-river-pay115.js";
 
 describe("Node Deep CFR heads-up turn subgame search", () => {
@@ -268,7 +269,8 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
       stratSum: new Float32Array(TURN_COMBOS),
       isTarget: true,
     };
-    runSubgameDcfr(root, [r0, r1], TURN_COMBOS, { ...opts, iters: 8 });
+    const batches = TURN_LIVE_CARDS / SAMPLED_RIVERS;
+    runSubgameDcfr(root, [r0, r1], TURN_COMBOS, { ...opts, iters: batches });
     opts.evalLeaf(playedLeaf, [r0, r1], 0, out);
     assert.ok(
       out[combos.heroIdx] > 1.15,
@@ -277,7 +279,7 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     opts.evalLeaf(playedLeaf, [new Float32Array(TURN_COMBOS), r1], 0, out);
     assert.ok(Number.isFinite(out[combos.heroIdx]));
 
-    // Mixed opponent range with shifted leaf weights: averaging all 8 stratified batches reproduces exact 48-river values
+    // Mixed opponent range with shifted leaf weights: averaging all stratified batches reproduces exact 48-river values
     const mixR1 = new Float32Array(TURN_COMBOS);
     const leafR1 = new Float32Array(TURN_COMBOS);
     for (let i = 0; i < 40; i += 1) {
@@ -287,10 +289,11 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     const mixOpts = turnRiverPay115Options(board4, [r0, mixR1], combos);
     const avgOut = new Float32Array(TURN_COMBOS);
     const iterOut = new Float32Array(TURN_COMBOS);
-    for (let t = 1; t <= 8; t += 1) {
+    for (let t = 1; t <= batches; t += 1) {
       mixOpts.onIter?.(t);
       mixOpts.evalLeaf(allInLeaf, [r0, leafR1], 0, iterOut);
-      for (let i = 0; i < TURN_COMBOS; i += 1) avgOut[i] += iterOut[i] / 8;
+      for (let i = 0; i < TURN_COMBOS; i += 1)
+        avgOut[i] += iterOut[i] / batches;
     }
     const exactOut = new Float32Array(TURN_COMBOS);
     const idx = buildTurnRiverIndex(board4);
@@ -302,7 +305,7 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     for (let i = 0; i < TURN_COMBOS; i += 1) {
       maxErr = Math.max(maxErr, Math.abs(avgOut[i] - exactOut[i]));
     }
-    assert.ok(maxErr < 1e-4, `8-batch average drifted from exact by ${maxErr}`);
+    assert.ok(maxErr < 1e-4, `batch average drifted from exact by ${maxErr}`);
 
     // Completed turn range inference uses the same exact all-in evaluator and produces valid river entry ranges
     const c = { type: "call" };

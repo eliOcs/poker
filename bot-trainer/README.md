@@ -203,8 +203,14 @@ spots no training step saw, with one bet size plus all-in on the flop:
 - **Not ready for live play.** These networks know fewer bet sizes than the live
   bot uses, and do not run in Node.
 
-The live Node search itself has not been scored. The flop figures and the copying
-networks come from prototypes that no command repeats yet.
+- **The live turn search needs iterations more than rivers.** Its 64 iterations
+  lose 3.4 ± 1.0% of the pot on 24 held-out turns, 32 lose 5.4%, 128 lose 2.3%
+  and 256 lose 2.1%. Sampling four rivers per iteration instead of six takes 30%
+  less time and loses no more (-0.1 ± 0.5). Other regret discounts, averaging
+  weights and predictive updates change nothing we can measure.
+
+The live flop search has not been scored. The flop figures, the copying networks
+and the live turn scores come from prototypes that no command repeats yet.
 
 ### Blueprint
 

@@ -21,7 +21,7 @@ import { at, atF32, atI32, atU8 } from "./at.js";
  * }} StreetRunoutCv
  */
 
-export const SAMPLED_RIVERS = 6;
+export const SAMPLED_RIVERS = 4;
 const CV_BINS = 4;
 
 const CV_TMP_EV = new Float32Array(FLOP_COMBOS);

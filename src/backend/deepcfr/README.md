@@ -66,7 +66,7 @@ production model storage and deployment live in
     continuous bet size when checked to (scored by `turn-cfv-net.bin`) and
     evaluating river continuation leaves directly with co-adapted per-river
     16-bucket betting-premium DCFR+ on top of exact physical river showdowns,
-    stratified 6-river sampling, and a 4-bin exact-checkdown control variate
+    stratified 4-river sampling, and a 4-bin exact-checkdown control variate
     (`turn-river-pay115.js`, `turn-river-index.js`, `turn-river-cv.js`). All-in
     leaves use the same stratified showdowns and control variate without river
     betting. Completed-turn range inference uses `turn-cfv-net.bin` (32 DCFR+
