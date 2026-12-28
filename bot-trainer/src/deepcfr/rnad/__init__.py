@@ -1,5 +1,6 @@
 """Regularized Nash Dynamics (RNaD) package."""
 
+from .attack import train_attacker
 from .distill import (
     RNaDDistillConfig,
     RNaDDistillResult,
@@ -28,8 +29,14 @@ from .export import (
     expected_rnad_tensor_specs,
     export_rnad_binary,
 )
-from .match import RNaDEvalResult, blueprint_policy, play_match, rnad_policy
-from .nlhe_trainer import NLHERNaDConfig, NLHERNaDResult, NLHERNaDRoundStats, train_rnad_nlhe
+from .match import PolicyFn, RNaDEvalResult, blueprint_policy, play_match, rnad_policy
+from .nlhe_trainer import (
+    NLHERNaDConfig,
+    NLHERNaDResult,
+    NLHERNaDRoundStats,
+    read_rnad_checkpoint,
+    train_rnad_nlhe,
+)
 from .transformer import (
     ActionSequenceTransformer,
     collate_sequences,
@@ -44,6 +51,7 @@ __all__ = [
     "NLHERNaDConfig",
     "NLHERNaDResult",
     "NLHERNaDRoundStats",
+    "PolicyFn",
     "RNaDConfig",
     "RNaDDistillConfig",
     "RNaDDistillResult",
@@ -64,8 +72,10 @@ __all__ = [
     "neurd_policy_loss",
     "neurd_target_logits",
     "play_match",
+    "read_rnad_checkpoint",
     "reconstruct_nlhe_features",
     "rnad_policy",
+    "train_attacker",
     "train_rnad_leduc",
     "train_rnad_nlhe",
     "vtrace_regularized_returns",

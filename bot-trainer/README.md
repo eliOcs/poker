@@ -211,6 +211,11 @@ networks come from prototypes that no command repeats yet.
 - **Beating the previous version proves little.** A policy trained against one
   attacker beat it, then lost 49 BB/100 to a fresh one. A growing league fixed
   that.
+- **Copying a policy only on hands it plays loses its defenses.** `rnad-distill`
+  watches the blueprint play itself, so the copy never sees how it answers wild
+  opponents. The copies draw level with `a4e88a42` in matches, but at 6-max
+  100 BB a fresh attacker wins 164 ± 10 BB/100 from `0b8d6816` and nothing
+  (-0.6 ± 2.6) from `a4e88a42`. Self-play refinement repaired only part of it.
 - **Bigger is not better.** Wider networks, larger buffers and more iterations of
   plain Deep CFR tied with the smaller model and kept folding the big blind too
   often. RNaD at 2,000 rounds did not improve on 1,000. Progress came from better
@@ -229,9 +234,10 @@ Use the first of these that can answer the question:
    the network itself, so they show that a solve converged, not that play is
    sound.
 2. **Fresh attackers** for whole-game play. Train one per target with equal
-   budgets and new seeds (`refine --mode attack`), then compare winnings with
-   `eval-offtree`. The older `response` mode lets the target choose the
-   attacker's later actions, so it misses weaknesses across streets.
+   budgets and new seeds, then compare winnings. `rnad-attack` does it for both
+   kinds of blueprint in every format, and `refine --mode attack` with
+   `eval-offtree` for Deep CFR ones. The older `response` mode lets the target
+   choose the attacker's later actions, so it misses weaknesses across streets.
 3. **Mirrored matches** to catch large regressions. 3,000 heads-up pairs at
    100 BB still leave about ±30 BB/100.
 4. **Slumbot** as an outside sanity check. The live engine scored +22.78 ± 36.67

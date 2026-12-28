@@ -200,7 +200,7 @@ type = "layers"
 containers = ["deepcfr.rnad"]
 exhaustive = true
 layers = [
-    "evaluator | export",
+    "attack | evaluator | export",
     "match",
     "distill",
     "nlhe_trainer",

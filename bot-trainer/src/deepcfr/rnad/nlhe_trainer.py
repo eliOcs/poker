@@ -266,7 +266,7 @@ def _regularized_targets(
     return vt[steps], adv_matrix, float(entropy.item())
 
 
-def _rnad_update(
+def fit_rollout(
     net: ActionSequenceTransformer,
     opt: torch.optim.Optimizer,
     batch: NativeRNaDBatch,
@@ -471,7 +471,7 @@ def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
     for rnd in range(run.completed_rounds + 1, last_round + 1):
         batch = collect_batch(run.net, run.reg_net, rng, cfg, dev)
         run.opt.param_groups[0]["lr"] = cosine_lr(cfg, rnd - run.completed_rounds - 1)
-        p_loss, v_loss, entropy = _rnad_update(run.net, run.opt, batch, cfg, dev)
+        p_loss, v_loss, entropy = fit_rollout(run.net, run.opt, batch, cfg, dev)
         if run.ema_net is not None:
             _update_ema(run.ema_net, run.net, cfg.anchor_ema)
         if rnd % cfg.anchor_every == 0:

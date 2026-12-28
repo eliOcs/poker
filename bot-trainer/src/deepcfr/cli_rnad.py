@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 from collections.abc import Callable
+from dataclasses import replace
 
 import numpy as np
 
@@ -18,7 +19,9 @@ from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS
 from deepcfr.games.tables import sample_tables
 from deepcfr.policy import load_policy
 from deepcfr.rnad import (
+    ActionSequenceTransformer,
     NLHERNaDConfig,
+    PolicyFn,
     RNaDConfig,
     RNaDDistillConfig,
     RNaDEvalResult,
@@ -28,7 +31,9 @@ from deepcfr.rnad import (
     export_rnad_binary,
     load_rnad_checkpoint,
     play_match,
+    read_rnad_checkpoint,
     rnad_policy,
+    train_attacker,
     train_rnad_leduc,
     train_rnad_nlhe,
 )
@@ -117,9 +122,17 @@ def _cmd_rnad_eval(args: argparse.Namespace) -> None:
     print(f"[RNaD Eval] seats={args.seats} | opponents={args.opponents} | {_format_score(res)}")
 
 
-def _cmd_rnad_match(args: argparse.Namespace) -> None:
-    if args.blueprint is not None and (args.max_players > NUM_SEATS or args.tournament_share > 0.0):
+def _load_opponent(args: argparse.Namespace) -> PolicyFn:
+    if args.blueprint is None:
+        return rnad_policy(load_rnad_checkpoint(args.opponent, args.device))
+    if args.max_players > NUM_SEATS or args.tournament_share > 0.0:
         raise ValueError(f"Deep CFR blueprints play cash games of 2 to {NUM_SEATS} players")
+    return blueprint_policy(load_policy(args.blueprint, device=args.device)[0])
+
+
+def _play_sampled_tables(
+    hero: ActionSequenceTransformer, field: PolicyFn, args: argparse.Namespace
+) -> str:
     tables = sample_tables(
         np.random.default_rng(args.seed),
         args.deals,
@@ -127,14 +140,29 @@ def _cmd_rnad_match(args: argparse.Namespace) -> None:
         stack_range_bb=(args.min_stack_bb, args.max_stack_bb),
         tournament_share=args.tournament_share,
     )
-    field = (
-        rnad_policy(load_rnad_checkpoint(args.opponent, args.device))
-        if args.blueprint is None
-        else blueprint_policy(load_policy(args.blueprint, device=args.device)[0])
+    return _format_score(
+        play_match(rnad_policy(hero), field, tables, seed=args.seed, device=args.device)
     )
-    hero = rnad_policy(load_rnad_checkpoint(args.checkpoint, args.device))
-    res = play_match(hero, field, tables, seed=args.seed, device=args.device)
-    print(f"[RNaD Match] {_format_score(res)}")
+
+
+def _cmd_rnad_match(args: argparse.Namespace) -> None:
+    field = _load_opponent(args)
+    hero = load_rnad_checkpoint(args.checkpoint, args.device)
+    print(f"[RNaD Match] {_play_sampled_tables(hero, field, args)}")
+
+
+def _cmd_rnad_attack(args: argparse.Namespace) -> None:
+    target = _load_opponent(args)
+    start, saved = (
+        load_rnad_checkpoint(args.start, args.device),
+        read_rnad_checkpoint(args.start)[1],
+    )
+    shared = vars(args).keys() & NLHERNaDConfig.__dataclass_fields__.keys()
+    options = {name: getattr(args, name) for name in shared}
+    # Training must not see the deals that score the attacker.
+    options |= {"seed": args.seed + 1, "eta": 0.0, "min_lr": args.lr / 10, "update_epochs": 2}
+    attacker = train_attacker(target, start, replace(saved, **options))
+    print(f"[RNaD Attack] {_play_sampled_tables(attacker, target, args)}")
 
 
 def _cmd_rnad_export(args: argparse.Namespace) -> None:
@@ -158,6 +186,14 @@ def _add_table_args(p: argparse.ArgumentParser) -> None:
         default=0.0,
         help="share in [0, 1] of tables that play for prize money instead of chips",
     )
+
+
+def _add_opponent_args(p: argparse.ArgumentParser) -> None:
+    opponent = p.add_mutually_exclusive_group(required=True)
+    opponent.add_argument("--opponent", help="an RNaD checkpoint")
+    opponent.add_argument("--blueprint", help="a Deep CFR checkpoint")
+    p.add_argument("--deals", type=positive_int, default=10_000)
+    _add_table_args(p)
 
 
 def register_rnad_subcommands(
@@ -246,14 +282,22 @@ def register_rnad_subcommands(
 
     m = add_parser("rnad-match", help="Play an RNaD checkpoint against copies of another policy")
     m.add_argument("--checkpoint", required=True)
-    opponent = m.add_mutually_exclusive_group(required=True)
-    opponent.add_argument("--opponent", help="another RNaD checkpoint")
-    opponent.add_argument("--blueprint", help="a Deep CFR checkpoint")
-    m.add_argument("--deals", type=positive_int, default=10_000)
-    _add_table_args(m)
+    _add_opponent_args(m)
     m.add_argument("--seed", type=non_negative_int, default=42)
     m.add_argument("--device", type=parse_torch_device, default=default_dev)
     m.set_defaults(func=_cmd_rnad_match)
+
+    a = add_parser("rnad-attack", help="Train an attacker against a policy and score what it wins")
+    a.add_argument("--start", required=True, help="RNaD checkpoint the attacker learns from")
+    _add_opponent_args(a)
+    a.add_argument("--rounds", type=positive_int, default=160)
+    a.add_argument("--hands-per-round", type=positive_int, default=4096)
+    a.add_argument("--lr", type=positive_float, default=2e-4)
+    a.add_argument("--exploration-eps", type=float, default=0.05)
+    a.add_argument("--micro-batch-size", type=positive_int, default=1024)
+    a.add_argument("--seed", type=non_negative_int, default=42)
+    a.add_argument("--device", type=parse_torch_device, default=default_dev)
+    a.set_defaults(func=_cmd_rnad_attack)
 
     x = add_parser("rnad-export", help="Export an RNaD checkpoint to compact .rnad binary format")
     x.add_argument("--checkpoint", required=True)

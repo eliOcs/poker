@@ -58,11 +58,29 @@ def blueprint_policy(blueprint: DeepCFRPolicy) -> PolicyFn:
 
 
 @torch.no_grad()
-def _sample(
-    policy: PolicyFn, columns: list[torch.Tensor], rows: torch.Tensor, rng: torch.Generator
-) -> torch.Tensor:
-    *infosets, legal = (column[rows] for column in columns)
-    return torch.multinomial(policy(infosets, legal), 1, generator=rng).squeeze(1)
+def act_by_seat(
+    hero: PolicyFn,
+    field: PolicyFn,
+    hero_seat: np.ndarray,
+    rng: torch.Generator,
+    *views: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Act for `hero` in its seat of each hand and for `field` in the others.
+
+    `views` are what the native rollout shows; the log-probs of the actions are returned too.
+    """
+    *columns, deciders = views
+    *infosets, legal = (torch.as_tensor(column, device=rng.device) for column in columns)
+    hand, seat = np.divmod(deciders, FULL_RING_SEATS)
+    is_hero = torch.as_tensor(hero_seat[hand] == seat, device=rng.device)
+    probs = torch.zeros(legal.shape, device=rng.device)
+    for policy, turns in ((hero, is_hero), (field, ~is_hero)):
+        rows = turns.nonzero().squeeze(1)
+        if len(rows):
+            probs[rows] = policy([column[rows] for column in infosets], legal[rows]).float()
+    actions = torch.multinomial(probs, 1, generator=rng)
+    log_p = probs.gather(1, actions).log()
+    return actions.squeeze(1).cpu().numpy(), log_p.squeeze(1).cpu().numpy()
 
 
 def play_match(
@@ -73,16 +91,7 @@ def play_match(
     rng = torch.Generator(device).manual_seed(seed)
 
     def choose_actions(*views: np.ndarray) -> np.ndarray:
-        *columns, decisions = views
-        seen = [torch.as_tensor(column, device=device) for column in columns]
-        game, seat = np.divmod(decisions, FULL_RING_SEATS)
-        is_hero = torch.as_tensor(hero_seat[game] == seat, device=device)
-        actions = torch.zeros(len(decisions), dtype=torch.int64, device=device)
-        for policy, turns in ((hero, is_hero), (field, ~is_hero)):
-            rows = turns.nonzero().squeeze(1)
-            if len(rows):
-                actions[rows] = _sample(policy, seen, rows, rng)
-        return actions.cpu().numpy()
+        return act_by_seat(hero, field, hero_seat, rng, *views)[0]
 
     gains = play_native_tables(choose_actions, tables.take(table))
     return score_duplicate_deals(gains[np.arange(len(table)), hero_seat], table)
