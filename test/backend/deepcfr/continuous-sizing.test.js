@@ -106,7 +106,7 @@ describe("Node live continuous bet-size injection", () => {
     // Re-running when the optimized target is already in legal deduplicates cleanly.
     assert.strictEqual(run(tIp, DEFAULT_TURN_NET, augTurn), augTurn);
 
-    // Monotone broadway flop IP injects a small continuous c-bet (< 0.33x) into free slot 3.
+    // Monotone broadway flop IP injects an optimized continuous c-bet into free slot 3.
     const fMono = prepFlop({
       id: 502,
       button: 0,
@@ -121,8 +121,13 @@ describe("Node live continuous bet-size injection", () => {
     assert.ok(
       injF &&
         injF.kind === "raise" &&
-        injF.raiseTo >= 100 &&
-        injF.raiseTo < 165,
+        injF.raiseTo >= fMono.state.bigBlind &&
+        injF.raiseTo < 0.85 * 19750,
+    );
+    assert.ok(
+      fMono.legal.every(
+        (a) => a.kind !== "raise" || a.raiseTo !== injF.raiseTo,
+      ),
     );
 
     // OOP flop (heroPlayer=0) and wet connected flop (7s 6s 5d) exercise both golden-section directions.
@@ -161,6 +166,7 @@ describe("Node live continuous bet-size injection", () => {
       headWW: net.headWW.map(() => 0),
       headWB: net.headWB.map(() => 0),
     };
+    const v1Net = { ...clusterOnly, embDim: 0 };
     for (const [seat, checks] of /** @type {const} */ ([
       [0, [C, C, C, C]],
       [1, [C, C, C]],
@@ -177,6 +183,7 @@ describe("Node live continuous bet-size injection", () => {
         },
         net,
       );
+      assert.strictEqual(run(spot, v1Net, []).length, 1);
       const oneHand = new Float32Array(spot.combos.count);
       oneHand[spot.combos.heroIdx] = 1;
       const [r0, r1] = spot.reaches;

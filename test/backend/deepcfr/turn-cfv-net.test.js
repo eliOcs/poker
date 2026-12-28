@@ -7,6 +7,7 @@ import { atCard, atF32 } from "../../../src/backend/deepcfr/at.js";
 import { parseCard } from "../../../src/backend/deepcfr/cards.js";
 import { TURN_COMBOS } from "../../../src/backend/deepcfr/river-ranges.js";
 import {
+  DEFAULT_TURN_NET,
   TURN_CLUSTERS,
   buildTurnBoardClusters,
   evalTurnCfvLeaf,
@@ -113,10 +114,11 @@ describe("Node Turn-End CFV neural leaf evaluator", () => {
 
   const dry = board("As Kh 9d 4c");
   const combos = buildTurnCombos(dry, [parseCard("Ad"), parseCard("Ac")]);
-  const { boardFeats: dryFeats, clusters } = buildTurnBoardClusters(
-    dry,
-    combos,
-  );
+  const {
+    boardFeats: dryFeats,
+    clusters,
+    comboEmb,
+  } = buildTurnBoardClusters(dry, combos);
   const ctx = precomputeLeafCtx(dryFeats, 2.0);
 
   it("preserves exact constant-sum payoffs and zero-reach safety", () => {
@@ -128,8 +130,28 @@ describe("Node Turn-End CFV neural leaf evaluator", () => {
     }
     const ev0 = new Float32Array(TURN_COMBOS);
     const ev1 = new Float32Array(TURN_COMBOS);
-    evalTurnCfvLeaf(ev0, [r0, r1], 0, 0.5, ctx, clusters, combos);
-    evalTurnCfvLeaf(ev1, [r0, r1], 1, 0.5, ctx, clusters, combos);
+    evalTurnCfvLeaf(
+      ev0,
+      [r0, r1],
+      0,
+      0.5,
+      ctx,
+      clusters,
+      combos,
+      DEFAULT_TURN_NET,
+      comboEmb,
+    );
+    evalTurnCfvLeaf(
+      ev1,
+      [r0, r1],
+      1,
+      0.5,
+      ctx,
+      clusters,
+      combos,
+      DEFAULT_TURN_NET,
+      comboEmb,
+    );
     let sum = 0;
     for (let i = 0; i < TURN_COMBOS; i += 1) {
       sum += atF32(r0, i) * atF32(ev0, i) + atF32(r1, i) * atF32(ev1, i);
@@ -146,10 +168,46 @@ describe("Node Turn-End CFV neural leaf evaluator", () => {
       [1, empty, r1, true],
       [1, r0, empty, false],
     ])) {
-      evalTurnCfvLeaf(ev0, [a, b2], p, 0, ctx, clusters, combos);
+      evalTurnCfvLeaf(
+        ev0,
+        [a, b2],
+        p,
+        0,
+        ctx,
+        clusters,
+        combos,
+        DEFAULT_TURN_NET,
+        comboEmb,
+      );
       assert.ok(ev0.every(zero ? (v) => v === 0 : Number.isFinite));
     }
-    evalTurnCfvLeaf(ev0, [single, single], 0, 0, ctx, clusters, combos);
+    evalTurnCfvLeaf(
+      ev0,
+      [single, single],
+      0,
+      0,
+      ctx,
+      clusters,
+      combos,
+      DEFAULT_TURN_NET,
+      comboEmb,
+    );
+    assert.strictEqual(ev0[0], 0);
+
+    // Exercise v1 cluster-only leaf evaluation (joint > 0, joint === 0, both players).
+    const v1Net = { ...DEFAULT_TURN_NET, embDim: 0 };
+    assert.strictEqual(
+      buildTurnBoardClusters(dry, combos, v1Net).comboEmb.length,
+      0,
+    );
+    evalTurnCfvLeaf(ev0, [r0, r1], 0, 0.5, ctx, clusters, combos, v1Net);
+    evalTurnCfvLeaf(ev1, [r0, r1], 1, 0.5, ctx, clusters, combos, v1Net);
+    let v1Sum = 0;
+    for (let i = 0; i < TURN_COMBOS; i += 1) {
+      v1Sum += atF32(r0, i) * atF32(ev0, i) + atF32(r1, i) * atF32(ev1, i);
+    }
+    assert.ok(Math.abs(v1Sum - joint) / joint < 1e-5);
+    evalTurnCfvLeaf(ev0, [single, single], 0, 0, ctx, clusters, combos, v1Net);
     assert.strictEqual(ev0[0], 0);
   });
 
@@ -162,7 +220,17 @@ describe("Node Turn-End CFV neural leaf evaluator", () => {
       if (bin >= 14 || bin <= 1) rPol[i] = 1;
       if (bin >= 6 && bin <= 11) rCap[i] = 1;
     }
-    evalTurnCfvLeaf(ev0, [rPol, rCap], 0, 0, ctx, clusters, combos);
+    evalTurnCfvLeaf(
+      ev0,
+      [rPol, rCap],
+      0,
+      0,
+      ctx,
+      clusters,
+      combos,
+      DEFAULT_TURN_NET,
+      comboEmb,
+    );
     const nuts = pairIndex(combos, "Ad", "Ac");
     const oneNuts = new Float32Array(TURN_COMBOS);
     oneNuts[nuts] = 1;
