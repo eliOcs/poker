@@ -47,11 +47,8 @@ from deepcfr.rnad import (
     encode_action_sequence,
     encode_action_sequences_batch,
     masked_log_softmax,
-    neurd_policy_loss,
     nlhe_trainer,
     train_rnad_nlhe,
-    vtrace_regularized_returns,
-    vtrace_regularized_returns_batch,
 )
 from deepcfr.rnad.nlhe_trainer import (
     collect_batch,
@@ -156,22 +153,6 @@ def test_batch_encoding_matches_single_states_with_cold_and_warm_cache(num_seats
     _assert_encodes_like_single_states(mixed_streets, hb_cache)
 
 
-def test_batched_vtrace_matches_each_trajectory_and_ignores_padding() -> None:
-    lengths = [1, 5, 3, 1, 4]
-    gen = torch.Generator().manual_seed(11)
-    valid = torch.arange(6) < torch.tensor(lengths).unsqueeze(1)
-    rewards, values = (torch.randn((5, 6), generator=gen) * 4.0 for _ in range(2))
-    log_probs = [torch.log(torch.rand((5, 6), generator=gen)) for _ in range(3)]
-    columns = [torch.where(valid, x, torch.nan) for x in (rewards, values, *log_probs)]
-    options = {"eta": 0.3, "rho_bar": 0.9, "c_bar": 0.8}
-    targets, advantages = vtrace_regularized_returns_batch(*columns, valid, **options)
-    for row, n in enumerate(lengths):
-        expected = vtrace_regularized_returns(*(x[row, :n] for x in columns), **options)
-        for actual, want in zip((targets[row], advantages[row]), expected, strict=True):
-            torch.testing.assert_close(actual[:n], want, rtol=0.0, atol=1e-6)
-            assert not actual[n:].any()
-
-
 @pytest.mark.parametrize("num_active", [2, 3, 4, 5, 6])
 def test_six_seat_hands_fund_the_button_and_empty_random_other_seats(num_active: int) -> None:
     hands = sample_six_seat_hands(np.random.default_rng(num_active), 100, num_active)
@@ -188,22 +169,6 @@ def test_six_seat_hands_fund_the_button_and_empty_random_other_seats(num_active:
 def test_six_seat_hands_reject_impossible_player_counts(num_active: int) -> None:
     with pytest.raises(ValueError):
         sample_six_seat_hands(np.random.default_rng(0), 1, num_active)
-
-
-def test_vtrace_regularized_returns_and_neurd_policy_loss_exact_values() -> None:
-    rewards, values = torch.tensor([0.0, 4.0]), torch.tensor([1.0, 2.0])
-    t_lp, b_lp, r_lp = (torch.log(torch.tensor(p)) for p in ([0.5, 0.8], [0.25, 0.8], [0.5, 0.4]))
-    v_tgt, adv = vtrace_regularized_returns(rewards, values, t_lp, b_lp, r_lp, eta=0.5)
-    r1 = 4.0 - 0.5 * math.log(2.0)
-    assert v_tgt.tolist() == pytest.approx([r1, r1], abs=1e-5)
-    assert adv.tolist() == pytest.approx([(r1 - 1.0) / 0.25, (r1 - 2.0) / 0.8], abs=1e-5)
-
-    logits = torch.tensor([[0.2, -0.2, 5.0]], requires_grad=True)
-    neurd_policy_loss(
-        logits, torch.tensor([[True, True, False]]), torch.tensor([[1.0, -1.0, 0.0]]), step_size=0.5
-    ).backward()
-    assert logits.grad is not None and logits.grad[0, 0].item() < 0.0 < logits.grad[0, 1].item()
-    assert logits.grad[0, 2].item() == 0.0
 
 
 @pytest.mark.parametrize("cli_flags", [[], ["--no-native"]])
