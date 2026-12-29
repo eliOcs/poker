@@ -20,6 +20,7 @@ import { at, atI32 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {import("./river-ranges.js").PreflopRanges} PreflopRanges
  * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
@@ -83,8 +84,8 @@ export function buildFlopBoardClusters(board3, combos, net = FLOP_NET) {
   return buildStreetBoardInputs(vis, bs, boardFeats, combos, net);
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
-export function refineFlopProbs(state, legal, huPreflopRanges) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopRanges} preflopRanges @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+export function refineFlopProbs(state, legal, preflopRanges) {
   const info = identifyFlopSubgame(state);
   if (!info) return undefined;
   /** @type {ThreeCardBoard} */
@@ -94,7 +95,7 @@ export function refineFlopProbs(state, legal, huPreflopRanges) {
     state,
     combos,
     info.seats,
-    huPreflopRanges,
+    preflopRanges,
   );
   const board = buildFlopBoardClusters(board3, combos);
   const sl = injectContinuousBet(
@@ -113,11 +114,11 @@ export function refineFlopProbs(state, legal, huPreflopRanges) {
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 
-/** @param {NLHEState} state @param {readonly [Float32Array, Float32Array]} [pfRanges] @returns {StreetLeafRanges | undefined} */
-export function estimateHuFlopLeafRanges(state, pfRanges) {
+/** @param {NLHEState} state @param {PreflopRanges} preflopRanges @returns {StreetLeafRanges | undefined} */
+export function estimateHuFlopLeafRanges(state, preflopRanges) {
   const info = computeHuCompletedStreetInfo(state, 1);
-  if (!pfRanges || !info) return undefined;
-  return solveCompletedStreetWith(state, info, pfRanges, () => {
+  if (!info) return undefined;
+  return solveCompletedStreetWith(state, info, preflopRanges, () => {
     /** @type {ThreeCardBoard} */
     const board3 = [state.board[0], state.board[1], state.board[2]];
     const combos = buildFlopCombos(board3, [0, 1]);
@@ -125,7 +126,7 @@ export function estimateHuFlopLeafRanges(state, pfRanges) {
       state,
       combos,
       info.seats,
-      pfRanges,
+      preflopRanges,
     );
     const board = buildFlopBoardClusters(board3, combos);
     return {

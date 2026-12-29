@@ -16,7 +16,7 @@ import {
   estimateFlopEntryRanges,
 } from "../../../src/backend/deepcfr/river-ranges.js";
 import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
-import { writeSyntheticDcp } from "./fixtures.js";
+import { assumedPreflopRanges, writeSyntheticDcp } from "./fixtures.js";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -97,13 +97,16 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
         tB !== undefined &&
         rB !== undefined,
     );
+    const ranges = assumedPreflopRanges(state, [2, 0]);
     const pA = refineFlopProbs(
       { ...state, board: [b0, b1, b2, tA, rA] },
       legal,
+      ranges,
     );
     const pB = refineFlopProbs(
       { ...state, board: [b0, b1, b2, tB, rB] },
       legal,
+      ranges,
     );
     assert.ok(pA && pB);
     assert.deepStrictEqual(pA, pB);
@@ -120,6 +123,7 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       state,
       buildFlopCombos([b0, b1, b2], state.hole[0]),
       [2, 0],
+      ranges,
     );
     assert.strictEqual(rOop.length, FLOP_COMBOS);
     assert.strictEqual(rIp.length, FLOP_COMBOS);

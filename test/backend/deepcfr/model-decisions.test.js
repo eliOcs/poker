@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { createBotEngine } from "../../../src/backend/bot-engine.js";
-import { writeSyntheticDcp } from "./fixtures.js";
+import { assumedPreflopRanges, writeSyntheticDcp } from "./fixtures.js";
 import {
   decideRequest,
   loadPolicyModel,
@@ -17,10 +17,7 @@ import {
   buildRiverCombos,
 } from "../../../src/backend/deepcfr/river-ranges.js";
 import { evalRiverTerminal } from "../../../src/backend/deepcfr/river-terminals.js";
-import {
-  NUM_ACTIONS,
-  computeLegalActions,
-} from "../../../src/backend/deepcfr/state.js";
+import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 import { refineTurnProbs } from "../../../src/backend/deepcfr/turn-search.js";
 
 const SERVE_PATH = new URL(
@@ -451,11 +448,11 @@ describe("Node Deep CFR inference engine", () => {
     assert.ok((air.strategy.find((a) => a.type === "fold")?.p ?? 0) > 0.7);
     const { state } = reconstructStateFromRequest(req);
     const legal = computeLegalActions(state);
-    const bp = new Float32Array(NUM_ACTIONS).fill(1 / legal.length);
+    const ranges = assumedPreflopRanges(state, [2, 0]);
     const [b0, b1, b2, b3] = state.board;
     assert.deepStrictEqual(
-      refineTurnProbs({ ...state, board: [b0, b1, b2, b3, 5] }, legal, bp),
-      refineTurnProbs({ ...state, board: [b0, b1, b2, b3, 33] }, legal, bp),
+      refineTurnProbs({ ...state, board: [b0, b1, b2, b3, 5] }, legal, ranges),
+      refineTurnProbs({ ...state, board: [b0, b1, b2, b3, 33] }, legal, ranges),
     );
     const mw = { ...req, seat: 1, actions: [f, f, f, r(250), c, c, c, c, c] };
     assert.strictEqual(decideRequest(model, mw).source, "blueprint");

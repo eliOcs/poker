@@ -1,5 +1,7 @@
 import fs from "node:fs";
 import { NLHE_FEATURE_DIM } from "../../../src/backend/deepcfr/features.js";
+import { estimatePreflopRanges } from "../../../src/backend/deepcfr/preflop-ranges.js";
+import { prizePressure } from "../../../src/backend/deepcfr/prize-money.js";
 
 /**
  * @typedef {[number, number, number, number, number, number, number, number]} EightBiases
@@ -152,4 +154,18 @@ export function encodeDcp(header, payload) {
 export function writeSyntheticDcp(outPath, opts) {
   const { header, payload } = syntheticDcp(opts);
   fs.writeFileSync(outPath, encodeDcp(header, payload));
+}
+
+/**
+ * What the player to act in a cash game assumes the others brought to the flop.
+ * @param {import("../../../src/backend/deepcfr/state.js").NLHEState} state
+ * @param {import("../../../src/backend/deepcfr/river-ranges.js").EntrySeats} seats
+ */
+export function assumedPreflopRanges(state, seats) {
+  const { actingSeat } =
+    /** @type {Extract<typeof state.phase, { kind: "active" }>} */ (
+      state.phase
+    );
+  const pressure = prizePressure(state.initialStacks, undefined);
+  return estimatePreflopRanges(state, seats, actingSeat, pressure);
 }

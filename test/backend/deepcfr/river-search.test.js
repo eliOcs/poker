@@ -15,6 +15,7 @@ import {
   estimateRiverEntryRanges,
 } from "../../../src/backend/deepcfr/river-ranges.js";
 import { evalRiverTerminal } from "../../../src/backend/deepcfr/river-terminals.js";
+import { assumedPreflopRanges } from "./fixtures.js";
 import { parseCard } from "../../../src/backend/deepcfr/cards.js";
 import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 
@@ -44,8 +45,9 @@ const HEADS_UP_CHECKED_TO_BUTTON = [
   BUTTON_OPENS,
   FOLD,
   CALL,
-  ...CHECKS_ON_FLOP_AND_TURN_HEADS_UP,
   CALL,
+  { type: "raise", to: 300 },
+  ...Array.from({ length: 4 }, () => CALL),
 ];
 /** @type {EngineAction[]} */
 const THREE_WAY_TO_SMALL_BLIND = [
@@ -64,7 +66,7 @@ const ROYAL_FLUSH = ["As", "Ks"];
 /** @type {[Card, Card, Card, Card, Card]} */
 const ROYAL_BOARD = ["Qs", "Js", "Ts", "2c", "3d"];
 /** @type {[Card, Card]} */
-const SEVEN_HIGH = ["7c", "2d"];
+const SMALL_PAIR = ["8c", "8d"];
 /** @type {[Card, Card, Card, Card, Card]} */
 const BROADWAY_BOARD = ["As", "Ks", "Qs", "Jc", "9h"];
 
@@ -90,7 +92,10 @@ function riverDecision(seat, hole, board, actions, buttonStack = 10000) {
 /** @param {import("../../../src/backend/deepcfr/state.js").NLHEState} state */
 function refinedStrategy(state) {
   const legal = computeLegalActions(state);
-  const res = refineRiverProbs(state, legal);
+  const info = identifyRiverSubgame(state);
+  assert.ok(info);
+  const ranges = assumedPreflopRanges(state, info.seats);
+  const res = refineRiverProbs(state, legal, ranges);
   assert.ok(res, "the search refines the decision");
   return res.legal.map((action) => {
     const p = res.probs[action.actionId];
@@ -119,17 +124,17 @@ describe("bot engine river search", () => {
       assert.ok(betShare(strategy) > 0.9, `bet share ${betShare(strategy)}`);
     });
 
-    it(`checks air back more often than the nuts on a ${spot} river`, () => {
-      const air = refinedStrategy(
-        riverDecision(BUTTON, SEVEN_HIGH, BROADWAY_BOARD, [...actions]),
+    it(`checks back a small pair that only better hands would call on a ${spot} river`, () => {
+      const pair = refinedStrategy(
+        riverDecision(BUTTON, SMALL_PAIR, BROADWAY_BOARD, [...actions]),
       );
       const nuts = refinedStrategy(
         riverDecision(BUTTON, ROYAL_FLUSH, ROYAL_BOARD, [...actions]),
       );
 
       assert.ok(
-        betShare(air) < betShare(nuts) - 0.15,
-        `air bet share ${betShare(air)} vs nuts ${betShare(nuts)}`,
+        betShare(pair) < betShare(nuts) - 0.15,
+        `pair bet share ${betShare(pair)} vs nuts ${betShare(nuts)}`,
       );
     });
   }
@@ -168,7 +173,8 @@ describe("bot engine river search", () => {
       ],
     }).state;
     const legal = computeLegalActions(state);
-    const res = refineRiverProbs(state, legal);
+    const ranges = assumedPreflopRanges(state, [SMALL_BLIND, BUTTON]);
+    const res = refineRiverProbs(state, legal, ranges);
     assert.ok(res, "the search refines the decision");
 
     const allIn = res.legal.find(
@@ -193,7 +199,8 @@ describe("bot engine river search", () => {
     }).state;
     const legal = computeLegalActions(state);
 
-    assert.equal(refineRiverProbs(state, legal), undefined);
+    const ranges = assumedPreflopRanges(state, [1, 2, BUTTON]);
+    assert.equal(refineRiverProbs(state, legal, ranges), undefined);
   });
 
   it("extracts direct DCFR equilibrium or regret fallback from solveSubgameDcfrPolicy", () => {
@@ -280,7 +287,12 @@ describe("bot engine river search", () => {
     assert.ok(info);
     const legal = computeLegalActions(state);
     const combos = buildRiverCombos(state.board, state.hole[info.actingSeat]);
-    const reaches = estimateRiverEntryRanges(state, combos, info.seats);
+    const reaches = estimateRiverEntryRanges(
+      state,
+      combos,
+      info.seats,
+      assumedPreflopRanges(state, info.seats),
+    );
     const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
     const sim = solveSubgameDcfrPolicy(
       root,

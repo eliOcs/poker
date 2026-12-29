@@ -263,7 +263,7 @@ function encodePressure(state, pressure) {
 }
 
 /** @param {Float32Array} scores */
-function softmax(scores) {
+export function softmax(scores) {
   const max = Math.max(...scores);
   const exps = scores.map((score) => Math.exp(score - max));
   const total = exps.reduce((sum, x) => sum + x, 0);

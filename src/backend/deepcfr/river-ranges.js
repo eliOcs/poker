@@ -8,7 +8,7 @@ import {
 } from "./river-range-features.js";
 import {
   createSeatRanges,
-  estimateDistilledEntryRanges,
+  estimateDistilledLikelihoods,
   estimateDistilledSeatRange,
 } from "./river-range-net.js";
 import { VISIBLE_BOARD_CARDS, sixMaxPosition } from "./state.js";
@@ -35,6 +35,10 @@ import { at, atCard, atF32, atU8 } from "./at.js";
  * @property {number} numGroups
  * @typedef {BoardCombos & { heroIdx: number }} RiverCombos
  * @typedef {{ combos: ComboPairs, ranges: readonly [Float32Array, Float32Array] }} StreetLeafRanges
+ * @typedef {import("./river-range-net.js").EntrySeats} EntrySeats
+ * @typedef {import("./river-range-net.js").EntryRanges} EntryRanges
+ * @typedef {import("./river-range-net.js").StreetSpan} StreetSpan
+ * @typedef {Readonly<EntryRanges>} PreflopRanges - One weight per hand class, for each entrant in postflop order
  */
 
 export const NUM_CARDS = 52;
@@ -513,6 +517,7 @@ function replayPostflopStreet(state, combos, rangeBySeat, street) {
   }
 }
 
+const POSTFLOP_STREETS = /** @type {const} */ ([1, 2]);
 const DISTILLED_RANGE_WEIGHT = 0.65;
 const HEURISTIC_RANGE_WEIGHT = 1 - DISTILLED_RANGE_WEIGHT;
 
@@ -529,88 +534,72 @@ function blendRangeInPlace(target, distilled) {
 }
 
 /**
+ * Guesses how often each hand plays its seat's part of some streets, from an
+ * old blueprint and hand-strength rules.
  * @param {NLHEState} state
- * @param {ComboPairs} combos
- * @param {Map<SeatIndex, Float32Array>} rangeBySeat
- * @param {readonly [Float32Array, Float32Array]} huPreflopRanges
+ * @param {ComboPairs} hands
+ * @param {EntrySeats} seats
+ * @param {StreetSpan} span
  */
-function applyHuPreflopRanges(state, combos, rangeBySeat, huPreflopRanges) {
-  const [rBb, rSb] = huPreflopRanges;
-  for (const [seat, dst] of rangeBySeat) {
-    const src = seat === state.sbSeat ? rSb : rBb;
-    for (let i = 0; i < combos.count; i += 1) {
-      const cls = atU8(
-        PF_CLASS,
-        atCard(combos.c0, i) * RANGE_NUM_CARDS + atCard(combos.c1, i),
-      );
-      dst[i] = atF32(src, cls);
+export function guessLineLikelihoods(state, hands, seats, span) {
+  const { ranges, rangeBySeat } = createSeatRanges(seats, hands.count);
+  if (span.from === 0) replayPreflopRanges(state, hands, rangeBySeat);
+  for (const street of POSTFLOP_STREETS) {
+    if (street >= span.from && street < span.until) {
+      replayPostflopStreet(state, hands, rangeBySeat, street);
     }
   }
+  const distilled = estimateDistilledLikelihoods(state, hands, seats, span);
+  for (const [i, range] of ranges.entries()) {
+    normalizeRangeInPlace(range);
+    blendRangeInPlace(range, at(distilled, i));
+  }
+  return ranges;
 }
 
 /**
  * @param {NLHEState} state
- * @param {ComboPairs} combos
- * @param {Map<SeatIndex, Float32Array>} rangeBySeat
- * @param {1 | 2 | 3} street
+ * @param {StreetEntryCombos} entry
+ * @param {EntrySeats} seats
+ * @param {PreflopRanges} preflopRanges
+ * @returns {EntryRanges}
  */
-function replayPriorPostflopStreets(state, combos, rangeBySeat, street) {
-  if (street >= 2) replayPostflopStreet(state, combos, rangeBySeat, 1);
-  if (street === 3) replayPostflopStreet(state, combos, rangeBySeat, 2);
-}
-
-/** @param {NLHEState} state @param {StreetEntryCombos} entry @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]} */
-function estimateEntryRanges(state, entry, seats, huPreflopRanges) {
-  const { combos } = entry;
-  const { ranges, rangeBySeat } = createSeatRanges(seats, combos.count);
-
-  if (huPreflopRanges) {
-    applyHuPreflopRanges(state, combos, rangeBySeat, huPreflopRanges);
-    replayPriorPostflopStreets(state, combos, rangeBySeat, entry.street);
-    for (const range of ranges) normalizeRangeInPlace(range);
-    return ranges;
+function estimateEntryRanges(state, { street, combos }, seats, preflopRanges) {
+  const span = /** @type {const} */ ({ from: 1, until: street });
+  const ranges = guessLineLikelihoods(state, combos, seats, span);
+  for (const [seat, range] of ranges.entries()) {
+    const byClass = at(preflopRanges, seat);
+    for (let i = 0; i < combos.count; i += 1) {
+      const pair =
+        atCard(combos.c0, i) * RANGE_NUM_CARDS + atCard(combos.c1, i);
+      range[i] = atF32(range, i) * atF32(byClass, atU8(PF_CLASS, pair));
+    }
+    normalizeRangeInPlace(range);
   }
-
-  replayPreflopRanges(state, combos, rangeBySeat);
-  replayPriorPostflopStreets(state, combos, rangeBySeat, entry.street);
-  for (const range of ranges) normalizeRangeInPlace(range);
-
-  const distilled = estimateDistilledEntryRanges(state, entry, seats);
-  blendRangeInPlace(ranges[0], distilled[0]);
-  blendRangeInPlace(ranges[1], distilled[1]);
-  if (ranges.length === 3 && distilled.length === 3) {
-    blendRangeInPlace(ranges[2], distilled[2]);
-  }
-  for (const range of ranges) normalizeRangeInPlace(range);
   return ranges;
 }
 
-/** @param {NLHEState} state @param {RiverCombos} combos @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] */
-export function estimateRiverEntryRanges(
-  state,
-  combos,
-  seats,
-  huPreflopRanges,
-) {
+/** @param {NLHEState} state @param {RiverCombos} combos @param {EntrySeats} seats @param {PreflopRanges} preflopRanges */
+export function estimateRiverEntryRanges(state, combos, seats, preflopRanges) {
   return estimateEntryRanges(
     state,
     { street: 3, combos },
     seats,
-    huPreflopRanges,
+    preflopRanges,
   );
 }
 
-/** @param {NLHEState} state @param {{ count: 1128, c0: readonly CardId[], c1: readonly CardId[] }} combos @param {readonly [SeatIndex, SeatIndex]} seats @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {[Float32Array, Float32Array]} */
-export function estimateTurnEntryRanges(state, combos, seats, huPreflopRanges) {
+/** @param {NLHEState} state @param {{ count: 1128, c0: readonly CardId[], c1: readonly CardId[] }} combos @param {readonly [SeatIndex, SeatIndex]} seats @param {PreflopRanges} preflopRanges @returns {[Float32Array, Float32Array]} */
+export function estimateTurnEntryRanges(state, combos, seats, preflopRanges) {
   return /** @type {[Float32Array, Float32Array]} */ (
-    estimateEntryRanges(state, { street: 2, combos }, seats, huPreflopRanges)
+    estimateEntryRanges(state, { street: 2, combos }, seats, preflopRanges)
   );
 }
 
-/** @param {NLHEState} state @param {{ count: 1176, c0: readonly CardId[], c1: readonly CardId[] }} combos @param {readonly [SeatIndex, SeatIndex]} seats @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @returns {[Float32Array, Float32Array]} */
-export function estimateFlopEntryRanges(state, combos, seats, huPreflopRanges) {
+/** @param {NLHEState} state @param {{ count: 1176, c0: readonly CardId[], c1: readonly CardId[] }} combos @param {readonly [SeatIndex, SeatIndex]} seats @param {PreflopRanges} preflopRanges @returns {[Float32Array, Float32Array]} */
+export function estimateFlopEntryRanges(state, combos, seats, preflopRanges) {
   return /** @type {[Float32Array, Float32Array]} */ (
-    estimateEntryRanges(state, { street: 1, combos }, seats, huPreflopRanges)
+    estimateEntryRanges(state, { street: 1, combos }, seats, preflopRanges)
   );
 }
 

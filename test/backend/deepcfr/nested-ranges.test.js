@@ -13,7 +13,7 @@ import * as river from "../../../src/backend/deepcfr/river-search.js";
 import { computeHuCompletedStreetInfo } from "../../../src/backend/deepcfr/river-tree.js";
 import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 import * as turn from "../../../src/backend/deepcfr/turn-search.js";
-import { writeSyntheticDcp } from "./fixtures.js";
+import { assumedPreflopRanges, writeSyntheticDcp } from "./fixtures.js";
 
 const C = { type: "call" };
 const to = (/** @type {number} */ cents) => ({ type: "raise", to: cents });
@@ -110,19 +110,26 @@ describe("bot engine nested heads-up ranges", () => {
     assert.notDeepEqual(swapped, TURN.flop);
   });
 
-  it("leaves other streets and three-way rivers to their own search", () => {
+  it("leaves other streets and rivers with more players to their own search", () => {
     const folds = Array(3).fill({ type: "fold" });
     const actions = [...folds, to(250), ...Array(8).fill(C)];
     const spot = deal("Kh 9s 4d 2c 7h", actions, Array(6).fill(10000));
     const { state: threeWay, legal } = spot;
+    const ranges = assumedPreflopRanges(threeWay, [1, 2, 0]);
     for (const state of [threeWay, deal("Kh 9s 4d", PREFLOP).state]) {
-      assert.equal(flops.estimateHuFlopLeafRanges(state, RIVER.pf), undefined);
+      assert.equal(flops.estimateHuFlopLeafRanges(state, ranges), undefined);
       assert.equal(turn.estimateHuTurnLeafRanges(state, RIVER.flop), undefined);
     }
-    assert.equal(flops.refineFlopProbs(TURN.state, TURN.legal), undefined);
-    assert.equal(turn.refineTurnProbs(RIVER.state, RIVER.legal), undefined);
-    const kept = river.refineRiverProbs(threeWay, legal, undefined, TURN_LEAF);
-    assert.deepEqual(kept, river.refineRiverProbs(threeWay, legal));
+    const fourCall = [...folds.slice(1), to(250), ...Array(11).fill(C)];
+    const four = deal("Kh 9s 4d 2c 7h", fourCall, Array(6).fill(10000));
+    const refused = [
+      flops.refineFlopProbs(TURN.state, TURN.legal, ranges),
+      turn.refineTurnProbs(RIVER.state, RIVER.legal, ranges),
+      river.refineRiverProbs(four.state, four.legal, ranges),
+    ];
+    assert.deepEqual(refused, Array(3).fill(undefined));
+    const kept = river.refineRiverProbs(threeWay, legal, ranges, TURN_LEAF);
+    assert.deepEqual(kept, river.refineRiverProbs(threeWay, legal, ranges));
   });
 
   it("falls back to regrets, then uniform play, and to a uniform range when no combo survives", () => {

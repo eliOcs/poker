@@ -23,6 +23,7 @@ import { at } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {import("./river-ranges.js").PreflopRanges} PreflopRanges
  * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
@@ -54,8 +55,8 @@ export function buildTurnCombos(board4, hole) {
   return { count: TURN_COMBOS, c0, c1, heroIdx };
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @param {StreetLeafRanges} [huFlopLeaf] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
-export function refineTurnProbs(state, legal, huPreflopRanges, huFlopLeaf) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopRanges} preflopRanges @param {StreetLeafRanges} [huFlopLeaf] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+export function refineTurnProbs(state, legal, preflopRanges, huFlopLeaf) {
   const info = identifyTurnSubgame(state);
   if (!info) return undefined;
   const [b0, b1, b2, b3] = state.board;
@@ -64,7 +65,7 @@ export function refineTurnProbs(state, legal, huPreflopRanges, huFlopLeaf) {
   const combos = buildTurnCombos(board4, state.hole[info.actingSeat]);
   const reaches = huFlopLeaf
     ? projectStreetLeafRanges(huFlopLeaf.combos, huFlopLeaf.ranges, combos)
-    : estimateTurnEntryRanges(state, combos, info.seats, huPreflopRanges);
+    : estimateTurnEntryRanges(state, combos, info.seats, preflopRanges);
   const board = buildTurnBoardClusters(board4, combos);
   const sl = injectContinuousBet(
     state,

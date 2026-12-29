@@ -48,13 +48,22 @@ production model storage and deployment live in
   noise. Turn and flop solves stop at the end of the street, so they only
   approximate equilibrium; see
   [what limits them](../../../bot-trainer/README.md#search-and-value-networks):
-  - **Entry range estimation** in two-player hands propagates solved DCFR+
-    ranges across Preflop -> Flop -> Turn -> River: each completed street is
-    re-solved with its observed bet sizes, and Bayes' rule on the solved
-    strategy gives the next street's entry ranges. The solves are ring-cached,
-    so later decisions in a hand reuse them. Hands dealt to more players blend
-    the distilled blueprint likelihood network (`river-range-net.bin`) with
-    hand-strength/draw heuristics.
+  - **Entry ranges** are the hands each player could hold when a street
+    starts. While two players contest a pot, each completed street is re-solved
+    with its observed bet sizes, and Bayes' rule on the solved strategy gives the
+    next street's entry ranges. The solves are ring-cached, so later decisions in
+    a hand reuse them. With two players dealt in, preflop is solved the same way.
+  - **Preflop ranges with more players dealt in** come from
+    `preflop-range-net.rnad`, a small copy of the blueprint's preflop play. The
+    blueprint itself would take seconds to answer for all 169 starting hands. A
+    bot trusts the copy for its own hand. For opponents it averages the copy with
+    a second guess, hand-strength rules blended with an old blueprint's play
+    (`river-range-net.bin`): on 1,184 hands of Pluribus and the professionals it
+    faced, the average predicted their cards better than either part. That second
+    guess also updates ranges for streets that three players contested.
+    When both guesses still described replaced blueprints, a perfect opponent won
+    9.9 ± 5.3% of the pot on twelve real flops, instead of 5.4 ± 1.4%, so
+    [every new blueprint needs a new copy](../../../bot-trainer/README.md#training-the-blueprint).
   - **Preflop search** runs on heads-up preflop decisions across the 169
     canonical hand classes, evaluating postflop continuation leaves with a
     zero-sum-exact counterfactual value network (`preflop-cfv-net.bin`),

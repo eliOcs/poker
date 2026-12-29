@@ -2,6 +2,7 @@ import fs from "node:fs";
 import { ABSENT_CARD } from "./cards.js";
 import { NLHE_FEATURE_DIM, encodeState } from "./features.js";
 import { estimateHuFlopLeafRanges, refineFlopProbs } from "./flop-search.js";
+import { estimatePreflopRanges } from "./preflop-ranges.js";
 import {
   estimateHuPreflopLeafRanges,
   refinePreflopProbs,
@@ -9,6 +10,11 @@ import {
 import { chipsKeepFaceValue } from "./prize-money.js";
 import { reconstructStateFromRequest } from "./request.js";
 import { refineRiverProbs } from "./river-search.js";
+import {
+  identifyFlopSubgame,
+  identifyRiverSubgame,
+  identifyTurnSubgame,
+} from "./river-tree.js";
 import {
   forwardRnadPolicyLogits,
   isRnadBuffer,
@@ -26,6 +32,7 @@ import { at } from "./at.js";
  * @typedef {import("./features.js").EncodedState} EncodedState
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
+ * @typedef {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} Pressure
  * @typedef {{ weight: Float32Array, bias: Float32Array, rows: number, cols: number }} LinearLayer
  * @typedef {{ weight: Float32Array, bias: Float32Array, dim: number }} LayerNormLayer
  * @typedef {{ norm: LayerNormLayer, fc1: LinearLayer, fc2: LinearLayer }} ResBlockWeights
@@ -601,16 +608,24 @@ function buildStrategyChoices(legal, probs, cutoff) {
   }));
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal */
-function refinePostflopProbs(state, legal) {
-  const huPfRanges = estimateHuPreflopLeafRanges(state);
-  if (state.street === 1) return refineFlopProbs(state, legal, huPfRanges);
-  const huFlopLeaf = estimateHuFlopLeafRanges(state, huPfRanges);
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {Pressure} pressure */
+function refinePostflopProbs(state, legal, pressure) {
+  const info =
+    identifyFlopSubgame(state) ??
+    identifyTurnSubgame(state) ??
+    identifyRiverSubgame(state);
+  if (!info) return undefined;
+  const { seats, actingSeat } = info;
+  const preflopRanges =
+    estimateHuPreflopLeafRanges(state) ??
+    estimatePreflopRanges(state, seats, actingSeat, pressure);
+  if (state.street === 1) return refineFlopProbs(state, legal, preflopRanges);
+  const huFlopLeaf = estimateHuFlopLeafRanges(state, preflopRanges);
   if (state.street === 2) {
-    return refineTurnProbs(state, legal, huPfRanges, huFlopLeaf);
+    return refineTurnProbs(state, legal, preflopRanges, huFlopLeaf);
   }
   const huTurnLeaf = estimateHuTurnLeafRanges(state, huFlopLeaf);
-  return refineRiverProbs(state, legal, huPfRanges, huTurnLeaf);
+  return refineRiverProbs(state, legal, preflopRanges, huTurnLeaf);
 }
 
 /**
@@ -626,9 +641,9 @@ function requireGamePlayedBy(model, state, isChipGame) {
   if (!isChipGame) throw new Error("the blueprint does not play for prizes");
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {boolean} isChipGame */
-function searchSubgame(state, legal, isChipGame) {
-  if (state.street > 0) return refinePostflopProbs(state, legal);
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {Pressure} pressure @param {boolean} isChipGame */
+function searchSubgame(state, legal, pressure, isChipGame) {
+  if (state.street > 0) return refinePostflopProbs(state, legal, pressure);
   const probs = isChipGame ? refinePreflopProbs(state, legal) : undefined;
   return probs ? { legal, probs } : undefined;
 }
@@ -643,7 +658,7 @@ export function decideRequest(model, rawReq) {
   const isChipGame = chipsKeepFaceValue(pressure);
   requireGamePlayedBy(model, state, isChipGame);
   const legal = computeLegalActions(state);
-  const search = searchSubgame(state, legal, isChipGame);
+  const search = searchSubgame(state, legal, pressure, isChipGame);
   if (search) {
     return {
       id,

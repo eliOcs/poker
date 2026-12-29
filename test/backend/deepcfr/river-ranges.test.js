@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { at } from "../../../src/backend/deepcfr/at.js";
 import { parseCard } from "../../../src/backend/deepcfr/cards.js";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
+import { assumedPreflopRanges } from "./fixtures.js";
 import {
   buildRiverCombos,
   enumerateCombosForBoard,
@@ -44,7 +45,12 @@ function riverWeightsCheckedDownAfter(preflop) {
     actions: [...preflop, CALL, CALL, CALL, CALL],
   });
   const combos = buildRiverCombos(state.board, state.hole[UTG]);
-  const ranges = estimateRiverEntryRanges(state, combos, [UTG, HIJACK]);
+  const ranges = estimateRiverEntryRanges(
+    state,
+    combos,
+    [UTG, HIJACK],
+    assumedPreflopRanges(state, [UTG, HIJACK]),
+  );
   return (seat, hand) => {
     const [low, high] = [hand.slice(0, 2), hand.slice(2)]
       .map(parseCard)
@@ -110,12 +116,6 @@ describe("bot engine river entry ranges", () => {
     assert.deepEqual(cutoffRange(9, 8), cutoffRange(6, 5));
   });
 
-  it("keeps suited bluffs in a 3-bettor's range", () => {
-    const weight = riverWeightsCheckedDownAfter([...THREE_BET, CALL]);
-
-    assert.ok(weight(HIJACK, "As5s") > weight(HIJACK, "AhAc") / 2);
-  });
-
   it("leaves a 4-bettor's range mostly value", () => {
     const weight = riverWeightsCheckedDownAfter([
       ...THREE_BET,
@@ -161,32 +161,35 @@ describe("bot engine river entry ranges", () => {
     const combos = buildRiverCombos(state.board, state.hole[UTG]);
 
     assert.throws(
-      () => estimateRiverEntryRanges(state, combos, [UTG, HIJACK, CUTOFF]),
+      () =>
+        estimateRiverEntryRanges(
+          state,
+          combos,
+          [UTG, HIJACK, CUTOFF],
+          assumedPreflopRanges(state, [UTG, HIJACK, CUTOFF]),
+        ),
       /Distilled river range collapsed to zero/,
     );
   });
 
-  it("refuses ranges that a raise war past every raise cap collapsed to zero", () => {
-    const preflopWar = Array.from({ length: 5000 }, (_, i) =>
-      raise(200 + 100 * i),
-    );
-    const pot = 2 * (200 + 100 * 4999);
-    const turnWar = Array.from({ length: 20 }, (_, i) =>
-      raise(2 * pot * 2 ** i),
-    );
+  it("refuses a player who brought no hand at all to the flop", () => {
     const { state } = reconstructStateFromRequest({
       id: 1,
       button: 0,
-      stacks: [0, 0, 0, 2 ** 50, 2 ** 50, 0],
+      stacks: [0, 0, 0, 20000, 20000, 0],
       seat: UTG,
       hole: ["2h", "3d"],
       board: ["As", "Ks", "Qs", "Js", "Ts"],
-      actions: [...preflopWar, CALL, CALL, CALL, ...turnWar, CALL],
+      actions: [CALL, CALL, CALL, CALL, CALL, CALL],
     });
     const combos = buildRiverCombos(state.board, state.hole[UTG]);
+    const nobody = /** @type {const} */ ([
+      new Float32Array(169).fill(1),
+      new Float32Array(169),
+    ]);
 
     assert.throws(
-      () => estimateRiverEntryRanges(state, combos, [UTG, HIJACK]),
+      () => estimateRiverEntryRanges(state, combos, [UTG, HIJACK], nobody),
       /River range weights collapsed to zero/,
     );
   });

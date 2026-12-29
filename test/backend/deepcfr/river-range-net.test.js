@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import {
-  estimateDistilledEntryRanges,
+  estimateDistilledLikelihoods,
   loadRiverRangeNet,
 } from "../../../src/backend/deepcfr/river-range-net.js";
 import { buildRiverCombos } from "../../../src/backend/deepcfr/river-ranges.js";
@@ -55,10 +55,11 @@ describe("bot engine distilled ranges", () => {
     });
     const combos = buildRiverCombos(state.board, state.hole[BIG_BLIND]);
 
-    const ranges = estimateDistilledEntryRanges(
+    const ranges = estimateDistilledLikelihoods(
       state,
-      { street: 3, combos },
+      combos,
       [BIG_BLIND, BUTTON],
+      { from: 0, until: 3 },
       rangeNetWithEveryWeight(LARGEST_ACCEPTED_WEIGHT),
     );
 

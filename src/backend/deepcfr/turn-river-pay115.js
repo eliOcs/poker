@@ -78,7 +78,7 @@ function assignSeatBuckets(seat, mass, we, ls) {
   const opp = seat === 0 ? 1 : 0;
   const srcP = mass[opp] > 1e-20 ? PRE[opp] : PRE[seat];
   const denom = mass[opp] > 1e-20 ? mass[opp] : mass[seat];
-  const scale = denom > 1e-20 ? (0.5 * K) / denom : 0;
+  const scale = (0.5 * K) / denom;
   const h = HIST[seat].fill(0);
   const b = BKT[seat];
   const v = VAL[seat];

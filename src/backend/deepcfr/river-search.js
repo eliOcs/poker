@@ -19,6 +19,7 @@ import { at, atCard, atF32 } from "./at.js";
 /**
  * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./river-ranges.js").ComboCount} ComboCount
+ * @typedef {import("./river-ranges.js").PreflopRanges} PreflopRanges
  * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./river-tree.js").DecisionNode} DecisionNode
  * @typedef {import("./river-tree.js").FoldNode} FoldNode
@@ -388,8 +389,8 @@ function findTargetVillainMass(node, target, combos, reaches, depth) {
   return -1;
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {readonly [Float32Array, Float32Array]} [huPreflopRanges] @param {StreetLeafRanges} [huTurnLeaf] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
-export function refineRiverProbs(state, legal, huPreflopRanges, huTurnLeaf) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopRanges} preflopRanges @param {StreetLeafRanges} [huTurnLeaf] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+export function refineRiverProbs(state, legal, preflopRanges, huTurnLeaf) {
   const info = identifyRiverSubgame(state);
   if (!info) return undefined;
 
@@ -398,7 +399,7 @@ export function refineRiverProbs(state, legal, huPreflopRanges, huTurnLeaf) {
   const reaches =
     huTurnLeaf && info.seats.length === 2
       ? projectStreetLeafRanges(huTurnLeaf.combos, huTurnLeaf.ranges, combos)
-      : estimateRiverEntryRanges(state, combos, info.seats, huPreflopRanges);
+      : estimateRiverEntryRanges(state, combos, info.seats, preflopRanges);
   const { root, targetNode } = buildRiverSubgameTree(state, info, legal);
   const mw = info.seats.length === 3;
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, legal, {

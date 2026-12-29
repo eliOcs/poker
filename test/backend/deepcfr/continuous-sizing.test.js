@@ -27,6 +27,10 @@ import { loadComboNet } from "./combo-cfv-net.js";
 
 const F = { type: "fold" };
 const C = { type: "call" };
+const ANY_HAND = /** @type {const} */ ([
+  new Float32Array(169).fill(1),
+  new Float32Array(169).fill(1),
+]);
 const HU = [20000, 20000, 0, 0, 0, 0];
 const FLOP_NET = loadTurnCfvNet(
   fileURLToPath(
@@ -48,7 +52,7 @@ function prepTurn(req, net = DEFAULT_TURN_NET) {
     state.board[3],
   ]);
   const combos = buildTurnCombos(b4, state.hole[info.actingSeat]);
-  const reaches = estimateTurnEntryRanges(state, combos, info.seats);
+  const reaches = estimateTurnEntryRanges(state, combos, info.seats, ANY_HAND);
   const board = buildTurnBoardClusters(b4, combos, net);
   return { state, info, legal, reaches, combos, ...board };
 }
@@ -65,7 +69,7 @@ function prepFlop(req) {
     state.board[2],
   ]);
   const combos = buildFlopCombos(b3, state.hole[info.actingSeat]);
-  const reaches = estimateFlopEntryRanges(state, combos, info.seats);
+  const reaches = estimateFlopEntryRanges(state, combos, info.seats, ANY_HAND);
   const board = buildFlopBoardClusters(b3, combos);
   return { state, info, legal, reaches, combos, ...board };
 }
@@ -92,7 +96,7 @@ describe("Node live continuous bet-size injection", () => {
       stacks: HU,
       seat: 0,
       hole: ["As", "Ad"],
-      board: ["Ah", "8h", "3c", "2d"],
+      board: ["Ah", "Kh", "7c", "2d"],
       actions: [{ type: "raise", to: 250 }, C, C, C, C],
     });
     const augTurn = run(tIp, DEFAULT_TURN_NET);
@@ -185,7 +189,7 @@ describe("Node live continuous bet-size injection", () => {
           stacks: HU,
           seat,
           hole: ["As", "Ad"],
-          board: ["Ah", "8h", "3c", "2d"],
+          board: ["Ah", "Kh", "7c", "2d"],
           actions: [{ type: "raise", to: 250 }, ...checks],
         },
         net,
@@ -236,7 +240,7 @@ describe("Node live continuous bet-size injection", () => {
       stacks: [350, 350, 0, 0, 0, 0],
       seat: 1,
       hole: ["As", "Ad"],
-      board: ["Ah", "8h", "3c", "2d"],
+      board: ["Ah", "Kh", "7c", "2d"],
       actions: [{ type: "raise", to: 250 }, C, C, C],
     });
     assert.strictEqual(run(shallow, DEFAULT_TURN_NET), shallow.legal);
@@ -247,7 +251,7 @@ describe("Node live continuous bet-size injection", () => {
       stacks: HU,
       seat: 1,
       hole: ["As", "Ad"],
-      board: ["Ah", "8h", "3c", "2d"],
+      board: ["Ah", "Kh", "7c", "2d"],
       actions: [{ type: "raise", to: 250 }, C, C, C],
     });
     const zero = new Float32Array(deep.combos.count);

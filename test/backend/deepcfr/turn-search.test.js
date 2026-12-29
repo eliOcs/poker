@@ -22,6 +22,7 @@ import {
 } from "../../../src/backend/deepcfr/turn-river-index.js";
 import { evalTwoWayFold } from "../../../src/backend/deepcfr/river-terminals.js";
 import { runSubgameDcfr } from "../../../src/backend/deepcfr/river-search.js";
+import { assumedPreflopRanges } from "./fixtures.js";
 import { createBucketTree } from "../../../src/backend/deepcfr/bucket-tree.js";
 import { SAMPLED_RIVERS } from "../../../src/backend/deepcfr/turn-river-cv.js";
 import { turnRiverPay115Options } from "../../../src/backend/deepcfr/turn-river-pay115.js";
@@ -60,13 +61,16 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
       (id) => !dealt.has(id) && (id & 3) !== heartSuit,
     );
     assert.ok(flushRiver !== undefined && brickRiver !== undefined);
+    const ranges = assumedPreflopRanges(state, [2, 0]);
     const pFlushRiver = refineTurnProbs(
       { ...state, board: [b0, b1, b2, b3, flushRiver] },
       legal,
+      ranges,
     );
     const pBrickRiver = refineTurnProbs(
       { ...state, board: [b0, b1, b2, b3, brickRiver] },
       legal,
+      ranges,
     );
     assert.ok(pFlushRiver && pBrickRiver);
     assert.deepStrictEqual(pFlushRiver, pBrickRiver);
@@ -117,8 +121,14 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
       shallow,
       combos,
       [2, 0],
+      assumedPreflopRanges(shallow, [2, 0]),
     );
-    const [deepOop, deepIp] = estimateTurnEntryRanges(deep, combos, [2, 0]);
+    const [deepOop, deepIp] = estimateTurnEntryRanges(
+      deep,
+      combos,
+      [2, 0],
+      assumedPreflopRanges(deep, [2, 0]),
+    );
     let maxDiff = 0;
     for (let i = 0; i < TURN_COMBOS; i += 1) {
       const a0 = shallowOop[i];
@@ -155,7 +165,11 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
         actions: [...preflopAndFlop, { type: "raise", to: 500 }],
       });
       const legal = computeLegalActions(state);
-      const refined = refineTurnProbs(state, legal);
+      const refined = refineTurnProbs(
+        state,
+        legal,
+        assumedPreflopRanges(state, [2, 0]),
+      );
       assert.ok(refined);
       const foldAct = refined.legal.find((a) => a.kind === "fold");
       assert.ok(foldAct);

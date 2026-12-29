@@ -35,6 +35,9 @@ import { at, atCard, atF32, atU8 } from "./at.js";
  * @typedef {1081 | 1128 | 1176} ComboCount
  * @typedef {{ count: number, c0: readonly CardId[], c1: readonly CardId[] }} ComboPairs
  * @typedef {{ street: 1, combos: { count: 1176, c0: readonly CardId[], c1: readonly CardId[] } } | { street: 2, combos: { count: 1128, c0: readonly CardId[], c1: readonly CardId[] } } | { street: 3, combos: { count: 1081, c0: readonly CardId[], c1: readonly CardId[] } }} StreetEntryCombos
+ * @typedef {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} EntrySeats
+ * @typedef {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]} EntryRanges
+ * @typedef {{ from: 0 | 1, until: 1 | 2 | 3 }} StreetSpan - `until` is not included
  * @typedef {object} RiverRangeNet
  * @property {Float32Array} ctxW1
  * @property {Float32Array} ctxB1
@@ -344,11 +347,11 @@ function applyActionLikelihood(
 
 /**
  * Only seats still in the hand, which never folded, update their ranges.
- * @param {ActionRecord} rec
+ * @param {Pick<ActionRecord, "action">} rec
  * @param {readonly LegalAction[]} legal
  * @returns {ActionId | undefined}
  */
-function mapRecordedActionId(rec, legal) {
+export function mapRecordedActionId(rec, legal) {
   if (rec.action.kind === "call") {
     return legal.find((act) => act.kind === "checkCall")?.actionId;
   }
@@ -446,12 +449,12 @@ function normalizeRange(range) {
   }
 }
 
-/** @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats @param {ComboCount} n */
+/** @param {EntrySeats} seats @param {number} n */
 export function createSeatRanges(seats, n) {
   const r0 = new Float32Array(n).fill(1);
   const r1 = new Float32Array(n).fill(1);
   const r2 = seats.length === 3 ? new Float32Array(n).fill(1) : undefined;
-  /** @type {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]} */
+  /** @type {EntryRanges} */
   const ranges = r2 ? [r0, r1, r2] : [r0, r1];
   const rangeBySeat = new Map([
     [seats[0], r0],
@@ -465,10 +468,10 @@ export function createSeatRanges(seats, n) {
  * @param {NLHEState} state
  * @param {ComboPairs} combos
  * @param {Map<SeatIndex, Float32Array>} rangeBySeat
- * @param {1 | 2 | 3} stopAtStreet
+ * @param {StreetSpan} span
  * @param {RiverRangeNet} rnet
  */
-function replayDistilledRanges(state, combos, rangeBySeat, stopAtStreet, rnet) {
+function replayDistilledRanges(state, combos, rangeBySeat, span, rnet) {
   const sim = dealInitialState(
     state.button,
     state.initialStacks,
@@ -480,14 +483,14 @@ function replayDistilledRanges(state, combos, rangeBySeat, stopAtStreet, rnet) {
   let pfRaises = 0;
 
   for (const rec of state.history) {
-    if (rec.street === 3 || rec.street >= stopAtStreet) break;
+    if (rec.street === 3 || rec.street >= span.until) break;
     const preRiverSim = { ...sim, street: rec.street };
     // The simulation replays the very history it reads, one action at a time.
     const actor = /** @type {{ kind: "active", actingSeat: SeatIndex }} */ (
       sim.phase
     ).actingSeat;
     const range = rangeBySeat.get(actor);
-    if (range) {
+    if (range && rec.street >= span.from) {
       updateActorRangeForRecord(
         rnet,
         preRiverSim,
@@ -507,20 +510,20 @@ function replayDistilledRanges(state, combos, rangeBySeat, stopAtStreet, rnet) {
 
 /**
  * @param {NLHEState} state
- * @param {StreetEntryCombos} entry
- * @param {readonly [SeatIndex, SeatIndex] | readonly [SeatIndex, SeatIndex, SeatIndex]} seats
+ * @param {ComboPairs} combos
+ * @param {EntrySeats} seats
+ * @param {StreetSpan} span
  * @param {RiverRangeNet} [rnet]
- * @returns {[Float32Array, Float32Array] | [Float32Array, Float32Array, Float32Array]}
  */
-export function estimateDistilledEntryRanges(
+export function estimateDistilledLikelihoods(
   state,
-  entry,
+  combos,
   seats,
+  span,
   rnet = DEFAULT_RANGE_NET,
 ) {
-  const { combos } = entry;
   const { ranges, rangeBySeat } = createSeatRanges(seats, combos.count);
-  replayDistilledRanges(state, combos, rangeBySeat, entry.street, rnet);
+  replayDistilledRanges(state, combos, rangeBySeat, span, rnet);
   for (const range of ranges) normalizeRange(range);
   return ranges;
 }
@@ -534,7 +537,7 @@ export function estimateDistilledSeatRange(state, combos, seat, floor) {
       state,
       combos,
       new Map([[seat, range]]),
-      3,
+      { from: 0, until: 3 },
       DEFAULT_RANGE_NET,
     );
   } finally {
