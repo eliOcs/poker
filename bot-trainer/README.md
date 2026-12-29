@@ -312,6 +312,11 @@ Use the first of these that can answer the question:
    four players at 5 to 50 BB.
 4. **Slumbot** as an outside sanity check. The engine scored +7.9 ± 23.4 bb/100
    over 16,000 hands, adjusted for luck: about even, not a proven win.
+5. **Pluribus** for six players at 100 BB, the only outside check with more than
+   two. `npm run benchmark:pluribus` replays its 10,000 published hands and
+   compares its decisions with what the live engine would do. It gives no win
+   rate, and a difference is not always a mistake: look for spots where the
+   frequencies are far apart, then measure what they cost.
 
 Hold out seeds and spots that no training step has seen. None of these prove
 that play is an equilibrium.
