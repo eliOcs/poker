@@ -82,8 +82,8 @@ function createTensorReader(raw, entries, dataOffset) {
     const length = shape.reduce((product, dim) => product * dim, 1);
     offset += length * 4;
     check(offset <= raw.byteLength, `truncated data for ${name}`);
-    const values = new Float32Array(length).map((_, i) =>
-      raw.readFloatLE(start + i * 4),
+    const values = new Float32Array(
+      Uint8Array.from(raw.subarray(start, offset)).buffer,
     );
     check(values.every(Number.isFinite), `a non-finite weight in ${name}`);
     return values;
