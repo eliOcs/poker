@@ -227,6 +227,11 @@ and the live turn scores come from prototypes that no command repeats yet.
   self-play. A copy trained with `--odd-seat-share`, where a seat or two plays a
   distorted style, loses as little as `a4e88a42` itself: neither attack on them
   won anything.
+- **Self-play learns to exploit whoever it plays.** Odd seats in self-play, and
+  frozen attackers in a quarter of the hands, were meant to toughen the network.
+  After 1,000 more rounds with them, an attacker won 41 ± 3 BB/100 from it at
+  full ring instead of 17 ± 3. Opponents in self-play therefore always play the
+  policy being trained, and `--odd-seat-share` only applies to copying.
 - **Copy or self-play a table size, never both.** They pull towards different
   policies, and the network ends up with neither. When four-handed tables had
   both, an attacker won 127 ± 9 BB/100 from the network, against 18 ± 3 when they

@@ -30,7 +30,6 @@ from deepcfr.train_state import atomic_torch_save
 
 from .engine import masked_log_softmax, neurd_policy_loss, vtrace_regularized_returns_batch
 from .input_layout import widen_saved_inputs
-from .odd_seats import OddSeats, sample_odd_seats
 from .transformer import (
     ActionSequenceTransformer,
     EncodedSequence,
@@ -138,21 +137,14 @@ def _sample_policy(
     rng: np.random.Generator,
     dev: torch.device,
     exploration_eps: float,
-    odd_seats: OddSeats | None,
     *views: np.ndarray,
 ) -> tuple[list[AbstractActionId], np.ndarray, np.ndarray, np.ndarray]:
     """Act; return the actions' log-probs under the behavior, target, and anchor policies."""
-    *columns, deciders = views
+    *columns, _deciders = views
     *infosets, mask = (torch.as_tensor(column, device=dev) for column in columns)
     log_p = masked_log_softmax(forward_float32(net, infosets, dev)[0], mask)
     reg_lp = masked_log_softmax(forward_float32(reg_net, infosets, dev)[0], mask)
     behav_lp = _explore(log_p, mask, exploration_eps)
-    if odd_seats is not None:
-        is_odd = torch.as_tensor(odd_seats.decide(deciders), device=dev).unsqueeze(1)
-        odd_lp = odd_seats.distort(log_p, mask, infosets[0], deciders)
-        behav_lp = torch.where(is_odd, odd_lp, behav_lp)
-        # Opponents are paid the KL of a policy in training, and an odd seat has none.
-        reg_lp = torch.where(is_odd, log_p, reg_lp)
     actions = sample_abstract_actions((behav_lp.exp() * mask).cpu().numpy(), rng)
     taken = np.arange(len(actions)), actions
     behav_np, target_np, reg_np = (lp.cpu().numpy()[taken] for lp in (behav_lp, log_p, reg_lp))
@@ -228,17 +220,10 @@ def collect_batch(
     cfg: NLHERNaDConfig,
     dev: torch.device,
 ) -> NativeRNaDBatch:
-    odd_seats = None
-    if cfg.odd_seat_share > 0.0:
-        odd_seats = sample_odd_seats(rng, tables.stacks, cfg.odd_seat_share)
-    act = partial(_sample_policy, net, reg_net, rng, dev, cfg.exploration_eps, odd_seats)
+    act = partial(_sample_policy, net, reg_net, rng, dev, cfg.exploration_eps)
     if cfg.use_native:
-        batch = run_native_rnad_rollout(act, tables, eta=cfg.eta)
-    else:
-        batch = _pack_trajectories(_collect_trajectories(act, tables, rng, cfg.eta))
-    if odd_seats is None:
-        return batch
-    return take_trajectories(batch, np.flatnonzero(~odd_seats.decide(batch.deciders)))
+        return run_native_rnad_rollout(act, tables, eta=cfg.eta)
+    return _pack_trajectories(_collect_trajectories(act, tables, rng, cfg.eta))
 
 
 def _sorted_by_history_length(batch: NativeRNaDBatch) -> NativeRNaDBatch:

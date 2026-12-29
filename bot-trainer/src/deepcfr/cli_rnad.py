@@ -201,7 +201,7 @@ def _add_odd_seat_arg(p: argparse.ArgumentParser) -> None:
         "--odd-seat-share",
         type=float,
         default=0.0,
-        help="share in [0, 1] of hands where one seat plays a distorted style to learn against",
+        help="share in [0, 1] of copied hands where one seat plays a distorted style",
     )
 
 

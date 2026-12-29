@@ -1,8 +1,8 @@
-"""Seats that play a distorted version of a policy, so that others learn to answer them.
+"""Seats that play a distorted version of a policy, so that a copy learns how it answers them.
 
-In self-play every seat plays sensibly, so the policy rarely sees wild bets or calls, and nothing
-corrects how it answers them. An odd seat leans towards some actions for a whole hand and looks
-less at its cards, which reaches those spots with every kind of opponent.
+A blueprint that plays itself rarely sees wild bets or calls, so a copy of its play would not know
+how it answers them. An odd seat leans towards some actions for a whole hand and looks less at its
+cards, which reaches those spots with every kind of opponent.
 """
 
 from __future__ import annotations
