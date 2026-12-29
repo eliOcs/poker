@@ -10,6 +10,7 @@ from deepcfr.gpu_cfr import CompiledGame, compile_leduc, compute_exploitability
 from deepcfr.networks import LeducNet
 
 _NEG_INF = -1e9
+_MAX_IMPORTANCE = 50.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -149,7 +150,7 @@ def vtrace_regularized_returns_batch(
         reg_r = rewards - eta * (target_log_probs - reg_log_probs)
         ratio = torch.exp(torch.clamp(target_log_probs - behavior_log_probs, -20.0, 20.0))
         rho, c = torch.clamp(ratio, max=rho_bar), torch.clamp(ratio, max=c_bar)
-        inv_behav = torch.clamp(torch.exp(-behavior_log_probs), max=10.0)
+        inv_behav = torch.clamp(torch.exp(-behavior_log_probs), max=_MAX_IMPORTANCE)
         val_next = _next_step(torch.where(valid_mask, values, 0.0))
         one_step = values + rho * (reg_r + val_next - values)
         v_targets, v_next = torch.zeros_like(values), values.new_zeros(values.shape[0])

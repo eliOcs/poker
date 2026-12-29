@@ -37,6 +37,7 @@ from .transformer import (
 )
 
 NLHE_REWARD_SCALE = 50.0
+_EXPLORED_HANDS = 0.6
 _ARCHITECTURE_FIELDS = ("d_model", "nhead", "num_layers")
 
 
@@ -121,13 +122,17 @@ def forward_float32(
     return logits.float(), values.float()
 
 
-def _explore(log_p: torch.Tensor, legal_mask: torch.Tensor, share: float) -> torch.Tensor:
-    """Mix a policy with uniform play over the legal actions; return its log-probs."""
-    if share == 0.0:
-        return log_p
+def _sample_explorers(rng: np.random.Generator, stacks: np.ndarray) -> np.ndarray:
+    """Pick the one seat that explores in each hand, or -1 for the hands where nobody does."""
+    player = np.where(stacks > 0, rng.random(stacks.shape), -1.0).argmax(axis=1)
+    return np.where(rng.random(len(stacks)) < _EXPLORED_HANDS, player, -1)
+
+
+def _explore(log_p: torch.Tensor, legal_mask: torch.Tensor, share: torch.Tensor) -> torch.Tensor:
+    """Mix each row's policy with a share of uniform play over the legal actions, in log-probs."""
     uniform = legal_mask / legal_mask.sum(dim=-1, keepdim=True).clamp(min=1)
     probs = (1.0 - share) * log_p.exp() + share * uniform
-    return torch.where(legal_mask, probs.clamp(min=1e-12).log(), log_p)
+    return torch.where((share > 0.0) & legal_mask, probs.clamp(min=1e-12).log(), log_p)
 
 
 @torch.no_grad()
@@ -137,14 +142,17 @@ def _sample_policy(
     rng: np.random.Generator,
     dev: torch.device,
     exploration_eps: float,
+    explorers: np.ndarray,
     *views: np.ndarray,
 ) -> tuple[list[AbstractActionId], np.ndarray, np.ndarray, np.ndarray]:
     """Act; return the actions' log-probs under the behavior, target, and anchor policies."""
-    *columns, _deciders = views
+    *columns, deciders = views
     *infosets, mask = (torch.as_tensor(column, device=dev) for column in columns)
     log_p = masked_log_softmax(forward_float32(net, infosets, dev)[0], mask)
     reg_lp = masked_log_softmax(forward_float32(reg_net, infosets, dev)[0], mask)
-    behav_lp = _explore(log_p, mask, exploration_eps)
+    hand, seat = np.divmod(deciders, FULL_RING_SEATS)
+    explores = torch.as_tensor(explorers[hand] == seat, device=dev).unsqueeze(1)
+    behav_lp = _explore(log_p, mask, exploration_eps * explores)
     actions = sample_abstract_actions((behav_lp.exp() * mask).cpu().numpy(), rng)
     taken = np.arange(len(actions)), actions
     behav_np, target_np, reg_np = (lp.cpu().numpy()[taken] for lp in (behav_lp, log_p, reg_lp))
@@ -220,10 +228,18 @@ def collect_batch(
     cfg: NLHERNaDConfig,
     dev: torch.device,
 ) -> NativeRNaDBatch:
-    act = partial(_sample_policy, net, reg_net, rng, dev, cfg.exploration_eps)
+    """Play the tables, and keep the decisions made while everybody else played the policy."""
+    explorers = np.full(len(tables), -1)
+    if cfg.exploration_eps > 0.0:
+        explorers = _sample_explorers(rng, tables.stacks)
+    act = partial(_sample_policy, net, reg_net, rng, dev, cfg.exploration_eps, explorers)
     if cfg.use_native:
-        return run_native_rnad_rollout(act, tables, eta=cfg.eta)
-    return _pack_trajectories(_collect_trajectories(act, tables, rng, cfg.eta))
+        batch = run_native_rnad_rollout(act, tables, eta=cfg.eta)
+    else:
+        batch = _pack_trajectories(_collect_trajectories(act, tables, rng, cfg.eta))
+    hand, seat = np.divmod(batch.deciders, FULL_RING_SEATS)
+    met_no_explorer = (explorers[hand] < 0) | (explorers[hand] == seat)
+    return take_trajectories(batch, np.flatnonzero(met_no_explorer))
 
 
 def _sorted_by_history_length(batch: NativeRNaDBatch) -> NativeRNaDBatch:

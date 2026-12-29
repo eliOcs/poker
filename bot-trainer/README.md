@@ -232,6 +232,15 @@ and the live turn scores come from prototypes that no command repeats yet.
   After 1,000 more rounds with them, an attacker won 41 ± 3 BB/100 from it at
   full ring instead of 17 ± 3. Opponents in self-play therefore always play the
   policy being trained, and `--odd-seat-share` only applies to copying.
+- **Explore with one seat at a time.** V-trace corrects for a seat's own random
+  moves, not for those of its opponents. When every seat explored in 4% of its
+  decisions, random re-raises from the players behind made opening look bad:
+  under the gun, raising the hands that the network folded gained 32 ± 4 BB/100
+  over folding them, but nothing against opponents who explored too. Attackers
+  won 13 ± 1 and 18 ± 1 BB/100 from two such networks at 6-max 20 BB tournament
+  tables, one of them by raising 96% of its hands. After 300 rounds in which only
+  one seat explored, more often, and nobody else learned from those hands, an
+  attacker won nothing.
 - **Copy or self-play a table size, never both.** They pull towards different
   policies, and the network ends up with neither. When four-handed tables had
   both, an attacker won 127 ± 9 BB/100 from the network, against 18 ± 3 when they
@@ -346,9 +355,9 @@ that play is an equilibrium.
   Both fit values by squared error on returns scaled down from big blinds:
   payoffs are skewed, and a robust loss or tightly clipped advantages would
   pull rare big losses toward the median and favor losing actions.
-  `rnad-train --exploration-eps` keeps rarely chosen actions sampled. V-trace
-  corrects by the mixed policy that acted, but opponents are paid the KL of the
-  unmixed policy: only that cancels its penalty and keeps the regularized game
+  `rnad-train --exploration-eps` keeps rarely chosen actions sampled, by one seat
+  at a time. V-trace corrects by the mixed policy that acted, but opponents are
+  paid the KL of the unmixed policy: only that cancels its penalty and keeps the regularized game
   zero-sum. Those payments are fixed at rollout time, so targets and advantages
   are computed once, from the rollout-time policy, and every `--update-epochs`
   step fits them; recomputing the penalty alone would break the cancellation.

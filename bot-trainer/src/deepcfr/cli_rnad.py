@@ -251,7 +251,7 @@ def register_rnad_subcommands(
         "--exploration-eps",
         type=float,
         default=0.0,
-        help="share in [0, 1) of uniform legal play mixed into rollouts",
+        help="share in [0, 1) of uniform legal play for the one seat that explores in some hands",
     )
     t.add_argument(
         "--update-epochs", type=positive_int, default=1, help="optimizer steps per rollout batch"

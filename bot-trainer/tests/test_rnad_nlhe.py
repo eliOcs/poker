@@ -30,6 +30,7 @@ from deepcfr.games.nlhe6max import (
     sample_random_hands,
 )
 from deepcfr.games.nlhe6max_state import (
+    FULL_RING_SEATS,
     NUM_SEATS,
     VISIBLE_BOARD_CARDS,
     CallAction,
@@ -220,17 +221,16 @@ def _taken_log_probs(net: ActionSequenceTransformer, batch: NativeRNaDBatch) -> 
 
 
 @pytest.mark.parametrize("use_native", [False, True])
-def test_exploring_rollouts_keep_regularized_rewards_zero_sum(use_native: bool) -> None:
+def test_rollouts_keep_regularized_rewards_zero_sum(use_native: bool) -> None:
     cfg = replace(TINY, hands_per_round=32, max_players=2, eta=0.5)
-    cfg = replace(cfg, use_native=use_native, exploration_eps=0.25)
+    cfg = replace(cfg, use_native=use_native)
     torch.manual_seed(3)
     net, reg_net = (ActionSequenceTransformer(d_model=32).eval() for _ in range(2))
     torch.nn.init.normal_(net.policy_head.weight, std=0.1)
     batch = self_play(net, reg_net, cfg, seed=4)
 
     target_log_p, reg_log_p = _taken_log_probs(net, batch), _taken_log_probs(reg_net, batch)
-    behav_p = 0.75 * np.exp(target_log_p) + 0.25 / batch.legal_mask.sum(axis=1)
-    np.testing.assert_allclose(batch.behav_log_p, np.log(behav_p), atol=1e-5)
+    np.testing.assert_allclose(batch.behav_log_p, target_log_p, atol=1e-5)
     np.testing.assert_allclose(batch.reg_log_p, reg_log_p, atol=1e-5)
     # The big blind has no step to credit when the button opens: no KL, and no 0.5 BB if it folds.
     opens = batch.action_pad_mask.all(axis=1)
@@ -242,18 +242,36 @@ def test_exploring_rollouts_keep_regularized_rewards_zero_sum(use_native: bool) 
 
 
 @pytest.mark.parametrize("use_native", [False, True])
-def test_only_exploration_samples_actions_the_policy_never_takes(use_native: bool) -> None:
+def test_training_learns_from_explorers_whose_opponents_all_play_the_policy(
+    use_native: bool,
+) -> None:
     net = ActionSequenceTransformer(d_model=32).eval()
     with torch.no_grad():
         net.policy_head.bias[[ACT_CHECK_CALL, ACT_FOLD]] = torch.tensor([200.0, 100.0])
-    cfg = replace(TINY, hands_per_round=64, use_native=use_native)
+    cfg = replace(TINY, hands_per_round=400, use_native=use_native)
     greedy, exploring = (
         self_play(net, net, replace(cfg, exploration_eps=eps), seed=5) for eps in (0.0, 0.2)
     )
     preferred = np.where(greedy.legal_mask[:, ACT_CHECK_CALL], ACT_CHECK_CALL, ACT_FOLD)
     np.testing.assert_array_equal(greedy.actions, preferred)
-    assert set(exploring.actions.tolist()) == set(range(NUM_ACTIONS))
-    assert exploring.legal_mask[np.arange(len(exploring.actions)), exploring.actions].all()
+    assert {ACT_FOLD, ACT_ALL_IN} <= set(exploring.actions.tolist())
+    probability = np.exp(exploring.behav_log_p)
+    explores = probability < 1.0
+    uniform = 0.2 / exploring.legal_mask.sum(axis=1)
+    preferred = np.where(exploring.legal_mask[:, ACT_CHECK_CALL], ACT_CHECK_CALL, ACT_FOLD)
+    np.testing.assert_allclose(
+        probability[explores],
+        (uniform + 0.8 * (exploring.actions == preferred))[explores],
+        rtol=1e-4,
+    )
+    hands = np.repeat(exploring.deciders // FULL_RING_SEATS, exploring.traj_lengths)
+    decisions_by_hand = np.bincount(exploring.deciders // FULL_RING_SEATS)
+    assert (decisions_by_hand[hands[explores]] == 1).all()
+    assert (decisions_by_hand[hands[~explores]] > 1).any()
+    # The policy never raises, so an explorer sees no raises but its own.
+    raises = exploring.action_tokens[:, :, 12:14].any(axis=2)
+    assert raises.any()
+    assert exploring.action_tokens[raises][:, 0].all()
 
 
 @pytest.mark.parametrize("use_native", [False, True])

@@ -115,6 +115,14 @@ def test_batched_vtrace_matches_each_trajectory_and_ignores_padding() -> None:
             assert not actual[n:].any()
 
 
+@pytest.mark.parametrize(("behavior", "weight"), [(0.03, 1 / 0.03), (0.001, 50.0)])
+def test_rare_actions_are_weighted_up_to_fifty_times(behavior: float, weight: float) -> None:
+    reward, value, log_p = torch.tensor([3.0]), torch.tensor([1.0]), torch.zeros(1)
+    behavior_log_p = torch.log(torch.tensor([behavior]))
+    advantages = vtrace_regularized_returns(reward, value, log_p, behavior_log_p, log_p)[1]
+    assert advantages.item() == pytest.approx(2.0 * weight)
+
+
 def test_vtrace_regularized_returns_and_neurd_policy_loss_exact_values() -> None:
     rewards, values = torch.tensor([0.0, 4.0]), torch.tensor([1.0, 2.0])
     t_lp, b_lp, r_lp = (torch.log(torch.tensor(p)) for p in ([0.5, 0.8], [0.25, 0.8], [0.5, 0.4]))
