@@ -51,6 +51,7 @@ import { at } from "./at.js";
  * @property {LayerNormLayer} outNorm
  * @property {LinearLayer} head
  * @typedef {DeepCfrModel | import("./rnad-model.js").RnadModel} BlueprintModel
+ * @typedef {(table: { players: number, isTournament: boolean }) => BlueprintModel} BlueprintFor
  * @typedef {{ type: "fold", p: number } | { type: "call", p: number } | { type: "raise", to: Cents, p: number }} StrategyChoice
  * @typedef {{ id: number, strategy: StrategyChoice[], source: "blueprint" | "search" }} DecisionResponse
  */
@@ -634,12 +635,13 @@ function searchSubgame(state, legal, isChipGame) {
 }
 
 /**
- * @param {BlueprintModel} model
+ * @param {BlueprintFor} blueprintFor
  * @param {unknown} rawReq
  * @returns {DecisionResponse}
  */
-export function decideRequest(model, rawReq) {
-  const { id, state, pressure } = reconstructStateFromRequest(rawReq);
+export function decideRequest(blueprintFor, rawReq) {
+  const { id, state, pressure, table } = reconstructStateFromRequest(rawReq);
+  const model = blueprintFor(table);
   const isChipGame = chipsKeepFaceValue(pressure);
   requireGamePlayedBy(model, state, isChipGame);
   const legal = computeLegalActions(state);

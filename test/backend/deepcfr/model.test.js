@@ -160,7 +160,7 @@ describe("bot engine policy models", () => {
 
     assert.throws(
       () =>
-        decideRequest(model, {
+        decideRequest(() => model, {
           id: 1,
           button: 0,
           stacks: [10000, 10000, 10000, 10000, 10000, 10000],
@@ -177,7 +177,7 @@ describe("bot engine policy models", () => {
     const legacy = load(
       encoded(syntheticDcp({ featureDim: NLHE_FEATURE_DIM - 1 })),
     );
-    const result = decideRequest(legacy, {
+    const result = decideRequest(() => legacy, {
       id: 1,
       button: 0,
       stacks: [10000, 0, 10000, 0, 0, 0],
@@ -194,19 +194,22 @@ describe("bot engine policy models", () => {
   it("keeps the rare raises a river search mixes in, but not its zero-probability fold", () => {
     const fold = { type: "fold" };
     const call = { type: "call" };
-    const { source, strategy } = decideRequest(load(encoded(syntheticDcp())), {
-      id: 1,
-      button: 0,
-      stacks: [10000, 10000, 10000, 10000, 10000, 10000],
-      seat: 0,
-      hole: ["Kd", "Ks"],
-      board: ["Kc", "8d", "5s", "2c", "3h"],
-      actions: [
-        ...[fold, fold, fold, { type: "raise", to: 250 }, fold, call],
-        ...[call, call, call, call],
-        { type: "raise", to: 200 },
-      ],
-    });
+    const { source, strategy } = decideRequest(
+      () => load(encoded(syntheticDcp())),
+      {
+        id: 1,
+        button: 0,
+        stacks: [10000, 10000, 10000, 10000, 10000, 10000],
+        seat: 0,
+        hole: ["Kd", "Ks"],
+        board: ["Kc", "8d", "5s", "2c", "3h"],
+        actions: [
+          ...[fold, fold, fold, { type: "raise", to: 250 }, fold, call],
+          ...[call, call, call, call],
+          { type: "raise", to: 200 },
+        ],
+      },
+    );
 
     assert.equal(source, "search");
     assert.ok(

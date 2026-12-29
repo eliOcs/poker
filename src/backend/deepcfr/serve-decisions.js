@@ -1,5 +1,6 @@
 import { createInterface } from "node:readline";
-import { decideRequest, loadPolicyModel } from "./model.js";
+import { loadBlueprints } from "./blueprints.js";
+import { decideRequest } from "./model.js";
 
 /**
  * @typedef {import("./model.js").DecisionResponse} DecisionResponse
@@ -36,18 +37,18 @@ function extractRequestId(raw) {
 }
 
 /**
- * @param {import("./model.js").BlueprintModel} model
+ * @param {import("./model.js").BlueprintFor} blueprintFor
  * @param {string} line
  * @returns {DecisionResponse | ErrorResponse}
  */
-function answerRequest(model, line) {
+function answerRequest(blueprintFor, line) {
   /** @type {number | undefined} */
   let id;
   try {
     /** @type {unknown} */
     const parsed = JSON.parse(line);
     id = extractRequestId(parsed);
-    return decideRequest(model, parsed);
+    return decideRequest(blueprintFor, parsed);
   } catch (err) {
     return { id, error: /** @type {Error} */ (err).message };
   }
@@ -59,16 +60,15 @@ function answerRequest(model, line) {
  */
 export function serveDecisions(argv, { input, output, log }) {
   const blueprintPath = parseBlueprintArg(argv);
-  const model = loadPolicyModel(blueprintPath);
+  const blueprintFor = loadBlueprints(blueprintPath);
+  const { iteration } = blueprintFor({ players: 6, isTournament: false });
   log.write(
-    `deepcfr node server loaded ${blueprintPath} (iter=${model.iteration})\n`,
+    `deepcfr node server loaded ${blueprintPath} (iter=${iteration})\n`,
   );
-  output.write(
-    `${JSON.stringify({ ready: true, infosets: model.iteration })}\n`,
-  );
+  output.write(`${JSON.stringify({ ready: true, infosets: iteration })}\n`);
   createInterface({ input }).on("line", (rawLine) => {
     const line = rawLine.trim();
     if (!line) return;
-    output.write(`${JSON.stringify(answerRequest(model, line))}\n`);
+    output.write(`${JSON.stringify(answerRequest(blueprintFor, line))}\n`);
   });
 }

@@ -130,7 +130,7 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       const dcp = path.join(dir, "m.dcp");
       writeSyntheticDcp(dcp);
       const model = loadPolicyModel(dcp);
-      const huResp = decideRequest(model, {
+      const huResp = decideRequest(() => model, {
         id: 302,
         button: 0,
         stacks: [10000, 10000, 10000, 10000, 10000, 10000],
@@ -151,7 +151,7 @@ describe("Node Deep CFR heads-up flop subgame search", () => {
       const foldChoice = huResp.strategy.find((ch) => ch.type === "fold");
       assert.ok((foldChoice?.p ?? 0) < 0.2);
 
-      const mwResp = decideRequest(model, {
+      const mwResp = decideRequest(() => model, {
         id: 303,
         button: 0,
         stacks: [10000, 10000, 10000, 10000, 10000, 10000],

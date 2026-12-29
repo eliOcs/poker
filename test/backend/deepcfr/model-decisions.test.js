@@ -61,7 +61,7 @@ describe("Node Deep CFR inference engine", () => {
     writeSyntheticDcp(modelPath);
 
     const model = loadPolicyModel(modelPath);
-    const resp = decideRequest(model, {
+    const resp = decideRequest(() => model, {
       id: 42,
       button: 0,
       stacks: [15000, 3500, 22000, 8000, 10000, 5000],
@@ -99,7 +99,7 @@ describe("Node Deep CFR inference engine", () => {
     const model = loadPolicyModel(goodPath);
     assert.throws(
       () =>
-        decideRequest(model, {
+        decideRequest(() => model, {
           id: 1,
           button: 0,
           stacks: [10000, 10000, 10000, 10000, 10000, 10000],
@@ -148,7 +148,7 @@ describe("Node Deep CFR inference engine", () => {
     });
 
     const model = loadPolicyModel(modelPath);
-    const resp = decideRequest(model, {
+    const resp = decideRequest(() => model, {
       id: 9,
       button: 0,
       stacks: [10000, 10000, 10000, 10000, 10000, 10000],
@@ -197,7 +197,7 @@ describe("Node Deep CFR inference engine", () => {
       ...riverOverbet,
     ];
 
-    const nutsResp = decideRequest(model, {
+    const nutsResp = decideRequest(() => model, {
       id: 101,
       button: 0,
       stacks: [10000, 10000, 10000, 10000, 10000, 10000],
@@ -220,7 +220,7 @@ describe("Node Deep CFR inference engine", () => {
       `expected nuts to raise often, got ${nutsRaiseP}`,
     );
 
-    const airResp = decideRequest(model, {
+    const airResp = decideRequest(() => model, {
       id: 102,
       button: 0,
       stacks: [10000, 10000, 10000, 10000, 10000, 10000],
@@ -236,7 +236,7 @@ describe("Node Deep CFR inference engine", () => {
       `expected 7-high air to fold vs 2x overbet, got ${airFoldP}`,
     );
 
-    const airRepeat = decideRequest(model, {
+    const airRepeat = decideRequest(() => model, {
       id: 102,
       button: 0,
       stacks: [10000, 10000, 10000, 10000, 10000, 10000],
@@ -264,7 +264,7 @@ describe("Node Deep CFR inference engine", () => {
     const toRiver = [...rep(3, fold), r(250), ...rep(8, call)];
     /** @param {Record<string, unknown>} req */
     const run = (req) =>
-      decideRequest(model, {
+      decideRequest(() => model, {
         id: 103,
         button: 0,
         stacks: full,
@@ -363,7 +363,7 @@ describe("Node Deep CFR inference engine", () => {
     ];
     const checkedTurn = [{ type: "call" }, { type: "call" }];
 
-    const resp = decideRequest(model, {
+    const resp = decideRequest(() => model, {
       id: 104,
       button: 0,
       stacks: [10000, 10000, 10000, 10000, 10000, 10000],
@@ -431,18 +431,21 @@ describe("Node Deep CFR inference engine", () => {
       board: ["Qs", "Js", "Ts", "2c"],
       actions: [f, f, f, r(250), f, c, c, c, r(1100)],
     };
-    const nuts = decideRequest(model, req);
+    const nuts = decideRequest(() => model, req);
     assert.strictEqual(nuts.source, "search");
     assert.strictEqual(
       nuts.strategy.some((a) => a.type === "fold"),
       false,
     );
-    const unblockingSf = decideRequest(model, { ...req, hole: ["9s", "8s"] });
+    const unblockingSf = decideRequest(() => model, {
+      ...req,
+      hole: ["9s", "8s"],
+    });
     const raiseP = unblockingSf.strategy
       .filter((a) => a.type === "raise")
       .reduce((s, a) => s + a.p, 0);
     assert.ok(raiseP > 0.5);
-    const air = decideRequest(model, {
+    const air = decideRequest(() => model, {
       ...req,
       hole: ["7c", "2d"],
       board: ["As", "Ks", "Qs", "Jc"],
@@ -458,6 +461,6 @@ describe("Node Deep CFR inference engine", () => {
       refineTurnProbs({ ...state, board: [b0, b1, b2, b3, 33] }, legal, bp),
     );
     const mw = { ...req, seat: 1, actions: [f, f, f, r(250), c, c, c, c, c] };
-    assert.strictEqual(decideRequest(model, mw).source, "blueprint");
+    assert.strictEqual(decideRequest(() => model, mw).source, "blueprint");
   });
 });

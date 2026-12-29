@@ -308,7 +308,7 @@ describe("Node Deep CFR heads-up preflop search", () => {
       const dcp = path.join(dir, "m.dcp");
       writeSyntheticDcp(dcp);
       const model = loadPolicyModel(dcp);
-      const resp = decideRequest(model, {
+      const resp = decideRequest(() => model, {
         id: 401,
         button: 0,
         stacks: HU,
