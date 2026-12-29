@@ -207,7 +207,9 @@ spots no training step saw, with one bet size plus all-in on the flop:
   lose 3.4 ± 1.0% of the pot on 24 held-out turns, 32 lose 5.4%, 128 lose 2.3%
   and 256 lose 2.1%. Sampling four rivers per iteration instead of six takes 30%
   less time and loses no more (-0.1 ± 0.5). Other regret discounts, averaging
-  weights and predictive updates change nothing we can measure.
+  weights and predictive updates change nothing we can measure. Updating both
+  players in one pass makes an iteration a third faster, but needs about half as
+  many iterations again, so it plays no better for the same time.
 
 The live flop search has not been scored. The flop figures, the copying networks
 and the live turn scores come from prototypes that no command repeats yet.
@@ -246,6 +248,16 @@ and the live turn scores come from prototypes that no command repeats yet.
 - **Attack every table size and depth.** That same network loses 49 ± 7 BB/100
   three-handed and 58 ± 8 four-handed. Training it further on tournaments of 5 to
   60 BB made it hold there, but cost it 95 ± 7 at the 6-max cash tables.
+- **Train a specialist per kind of table.** Every attempt at one network for all
+  games lost at one table what it gained at another. Four networks, for cash and
+  tournaments with up to four players and with more, beat `0b8d6816` in all ten
+  formats tried, by 1 to 9 BB/100. Live attackers win at most about 7 BB/100
+  from them up to 100 BB deep, except 12 ± 5 and 2 ± 3 in two attacks on
+  three-handed tournaments of 50 to 100 BB. At 200 BB, cash games lose 6 to 10
+  with 3, 4 or 9 players and nothing with 6.
+- **Stop when it holds.** 500 to 600 more rounds on their weakest tables made two
+  specialists worse: 71 ± 6 at 6-max cash, and 19 ± 5 instead of 2 to 7
+  four-handed. Attack every saved network and keep the best, not the last.
 - **Copy or self-play a table size, never both.** They pull towards different
   policies, and the network ends up with neither. When four-handed tables had
   both, an attacker won 127 ± 9 BB/100 from the network, against 18 ± 3 when they
