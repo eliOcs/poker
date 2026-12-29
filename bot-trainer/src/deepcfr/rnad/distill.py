@@ -1,8 +1,8 @@
-"""Warm-start distillation of a Deep CFR blueprint into an RNaD ActionSequenceTransformer."""
+"""Distillation of a Deep CFR blueprint, or of several specialists, into one RNaD Transformer."""
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
@@ -13,8 +13,8 @@ import torch.nn.functional as F
 
 from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HAND_BOARD_OFFSET, HIST_SLOTS, HISTORY_OFFSET
-from deepcfr.games.nlhe6max_state import NUM_SEATS
-from deepcfr.games.tables import TableBatch
+from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS
+from deepcfr.games.tables import TableBatch, interleave_tables, sample_tables
 from deepcfr.native.rnad_rollout import run_native_rnad_rollout
 from deepcfr.networks import masked_softmax
 from deepcfr.policy import DeepCFRPolicy
@@ -51,6 +51,7 @@ class RNaDDistillConfig:
     lr: float = 1e-3
     min_lr: float = 1e-4
     odd_seat_share: float = 0.0
+    steps_per_round: int = 1
     seed: int = 42
     device: str = "cpu"
     out_dir: str | None = None
@@ -68,6 +69,26 @@ class RNaDDistillResult:
     history: list[RNaDDistillRoundStats]
     net: ActionSequenceTransformer
     checkpoint_path: str | None
+
+
+@dataclass(frozen=True, slots=True)
+class Specialist:
+    """A network and the tables where it is the one to copy."""
+
+    net: ActionSequenceTransformer
+    players: tuple[int, int]
+    stack_range_bb: tuple[float, float]
+    tournament_share: float
+
+
+# Maps infosets, their legal actions and the hands they come from to action probabilities.
+_Teacher = Callable[[list[torch.Tensor], torch.Tensor, torch.Tensor], torch.Tensor]
+
+
+@dataclass(frozen=True, slots=True)
+class _School:
+    deal: Callable[[np.random.Generator], TableBatch]
+    teacher: _Teacher
 
 
 def reconstruct_nlhe_features(
@@ -94,15 +115,51 @@ def reconstruct_nlhe_features(
     return torch.cat([card_ids.float(), before, history.flatten(1), after], dim=1)
 
 
-@torch.no_grad()
-def _teacher_probs(
-    blueprint: DeepCFRPolicy, infosets: list[torch.Tensor], legal_mask: torch.Tensor
-) -> torch.Tensor:
-    return masked_softmax(blueprint.model(reconstruct_nlhe_features(*infosets)), legal_mask)
+def _blueprint_school(blueprint: DeepCFRPolicy, schedule: NLHERNaDConfig) -> _School:
+    @torch.no_grad()
+    def teacher(
+        infosets: list[torch.Tensor], legal_mask: torch.Tensor, _hands: torch.Tensor
+    ) -> torch.Tensor:
+        return masked_softmax(blueprint.model(reconstruct_nlhe_features(*infosets)), legal_mask)
+
+    return _School(lambda rng: sample_training_tables(rng, schedule), teacher)
+
+
+def _specialist_school(specialists: Sequence[Specialist], hands_per_round: int) -> _School:
+    """Deal every specialist as many hands, in turns, and let it teach those."""
+    hands_each = -(-hands_per_round // len(specialists))
+
+    def deal(rng: np.random.Generator) -> TableBatch:
+        return interleave_tables(
+            [
+                sample_tables(
+                    rng,
+                    hands_each,
+                    players=own.players,
+                    stack_range_bb=own.stack_range_bb,
+                    tournament_share=own.tournament_share,
+                )
+                for own in specialists
+            ]
+        )
+
+    @torch.no_grad()
+    def teacher(
+        infosets: list[torch.Tensor], legal_mask: torch.Tensor, hands: torch.Tensor
+    ) -> torch.Tensor:
+        probs = torch.zeros(legal_mask.shape, device=legal_mask.device)
+        for turn, own in enumerate(specialists):
+            rows = (hands % len(specialists) == turn).nonzero().squeeze(1)
+            if len(rows):
+                logits, _ = forward_float32(own.net, [col[rows] for col in infosets], rows.device)
+                probs[rows] = masked_softmax(logits, legal_mask[rows])
+        return probs
+
+    return _School(deal, teacher)
 
 
 def _sample_teacher(
-    blueprint: DeepCFRPolicy,
+    teacher: _Teacher,
     rng: np.random.Generator,
     dev: torch.device,
     odd_seats: OddSeats,
@@ -110,7 +167,7 @@ def _sample_teacher(
 ) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
     *columns, deciders = views
     *infosets, mask = (torch.as_tensor(col, device=dev) for col in columns)
-    probs = _teacher_probs(blueprint, infosets, mask)
+    probs = teacher(infosets, mask, torch.as_tensor(deciders // FULL_RING_SEATS, device=dev))
     odd_log_p = odd_seats.distort(probs.log(), mask, infosets[0], deciders)
     is_odd = torch.as_tensor(odd_seats.decide(deciders), device=dev).unsqueeze(1)
     probs = torch.where(is_odd, odd_log_p.exp() * mask, probs)
@@ -120,39 +177,37 @@ def _sample_teacher(
 
 
 def _collect_lessons(
-    blueprint: DeepCFRPolicy,
-    tables: TableBatch,
-    rng: np.random.Generator,
-    odd_seat_share: float,
-    dev: torch.device,
+    school: _School, rng: np.random.Generator, odd_seat_share: float, dev: torch.device
 ) -> list[torch.Tensor]:
-    """Play the blueprint; return what each decision saw, its legal actions and its hand's result."""
+    """Return what each decision saw, its legal actions, its hand and that hand's result."""
+    tables = school.deal(rng)
     odd_seats = sample_odd_seats(rng, tables.stacks, odd_seat_share)
     batch = run_native_rnad_rollout(
-        partial(_sample_teacher, blueprint, rng, dev, odd_seats), tables, eta=0.0
+        partial(_sample_teacher, school.teacher, rng, dev, odd_seats), tables, eta=0.0
     )
     final_steps = np.cumsum(batch.traj_lengths) - 1
     mc_returns = np.repeat(batch.rewards[final_steps], batch.traj_lengths)
+    hands = np.repeat(batch.deciders // FULL_RING_SEATS, batch.traj_lengths)
     infoset_columns = (batch.card_ids, batch.state_feats, batch.action_tokens)
-    columns = (*infoset_columns, batch.action_pad_mask, batch.legal_mask, mc_returns)
+    columns = (*infoset_columns, batch.action_pad_mask, batch.legal_mask, hands, mc_returns)
     return [torch.as_tensor(col, device=dev) for col in columns]
 
 
-def _distill_update(
+def _distill_step(
     net: ActionSequenceTransformer,
     opt: torch.optim.Optimizer,
-    blueprint: DeepCFRPolicy,
+    teacher: _Teacher,
     lessons: Sequence[torch.Tensor],
     micro_batch_size: int,
-) -> tuple[float, float]:
-    """Take one full-batch step towards the teacher's policy and its realized BB returns."""
+) -> torch.Tensor:
+    """Take one step towards the teacher's policy and its realized BB returns; return both losses."""
     num_decisions, dev = len(lessons[0]), lessons[0].device
     losses = torch.zeros(2, device=dev)
     opt.zero_grad(set_to_none=True)
-    for *infosets, mask, mc_return in zip(
+    for *infosets, mask, hands, mc_return in zip(
         *(col.split(micro_batch_size) for col in lessons), strict=True
     ):
-        t_probs = _teacher_probs(blueprint, infosets, mask)
+        t_probs = teacher(infosets, mask, hands)
         logits, values = forward_float32(net, infosets, dev)
         share = len(mask) / num_decisions
         t_log_p = torch.where(t_probs > 0, torch.log(t_probs.clamp(min=1e-12)), 0.0)
@@ -164,7 +219,7 @@ def _distill_update(
         losses += torch.stack((kl_loss, value_loss)).detach()
     torch.nn.utils.clip_grad_norm_(net.parameters(), 1.0)
     opt.step()
-    return float(losses[0].item()), float(losses[1].item())
+    return losses
 
 
 def _checkpoint_config(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
@@ -174,7 +229,7 @@ def _checkpoint_config(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
 
 
 def _validated_schedule(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
-    for name in ("rounds", "hands_per_round"):
+    for name in ("rounds", "hands_per_round", "steps_per_round"):
         value = getattr(cfg, name)
         if type(value) is not int or value <= 0:
             raise ValueError(f"RNaD distill {name} must be a positive integer, got {value!r}")
@@ -183,8 +238,6 @@ def _validated_schedule(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
     schedule = replace(_checkpoint_config(cfg), rounds=cfg.rounds, lr=cfg.lr, min_lr=cfg.min_lr)
     schedule = replace(schedule, hands_per_round=cfg.hands_per_round)
     validate_config(schedule)
-    if cfg.max_players > NUM_SEATS:
-        raise ValueError(f"Deep CFR plays at most {NUM_SEATS} players, got {cfg.max_players}")
     return schedule
 
 
@@ -199,6 +252,24 @@ def distill_blueprint_to_rnad(
     if blueprint.mode != "strategy":
         raise ValueError(f"RNaD distillation needs a strategy blueprint, got {blueprint.mode!r}")
     schedule = _validated_schedule(cfg)
+    if cfg.max_players > NUM_SEATS:
+        raise ValueError(f"Deep CFR plays at most {NUM_SEATS} players, got {cfg.max_players}")
+    return _distill(_blueprint_school(blueprint, schedule), cfg, schedule)
+
+
+def distill_specialists_to_rnad(
+    specialists: Sequence[Specialist], cfg: RNaDDistillConfig
+) -> RNaDDistillResult:
+    """Fit one Transformer to several, each at its own tables, which `cfg`'s players ignore."""
+    counts = [count for own in specialists for count in own.players]
+    cfg = replace(cfg, min_players=min(counts), max_players=max(counts))
+    school = _specialist_school(specialists, cfg.hands_per_round)
+    return _distill(school, cfg, _validated_schedule(cfg))
+
+
+def _distill(
+    school: _School, cfg: RNaDDistillConfig, schedule: NLHERNaDConfig
+) -> RNaDDistillResult:
     dev = torch.device(cfg.device)
     torch.manual_seed(cfg.seed)
     net = ActionSequenceTransformer(
@@ -208,11 +279,17 @@ def distill_blueprint_to_rnad(
     rng = np.random.default_rng(cfg.seed)
     history: list[RNaDDistillRoundStats] = []
     for rnd in range(1, cfg.rounds + 1):
-        tables = sample_training_tables(rng, schedule)
-        lessons = _collect_lessons(blueprint, tables, rng, cfg.odd_seat_share, dev)
+        lessons = _collect_lessons(school, rng, cfg.odd_seat_share, dev)
         opt.param_groups[0]["lr"] = cosine_lr(schedule, rnd - 1)
-        losses = _distill_update(net, opt, blueprint, lessons, cfg.micro_batch_size)
-        history.append(RNaDDistillRoundStats(rnd, *losses))
+        shuffled = torch.as_tensor(rng.permutation(len(lessons[0])), device=dev)
+        steps = [
+            _distill_step(
+                net, opt, school.teacher, [col[rows] for col in lessons], cfg.micro_batch_size
+            )
+            for rows in shuffled.tensor_split(cfg.steps_per_round)
+        ]
+        kl_loss, value_loss = torch.stack(steps).mean(dim=0).tolist()
+        history.append(RNaDDistillRoundStats(rnd, kl_loss, value_loss))
     if cfg.out_dir is None:
         return RNaDDistillResult(history, net, None)
     path, weights = Path(cfg.out_dir) / "rnad_nlhe.pt", net.state_dict()

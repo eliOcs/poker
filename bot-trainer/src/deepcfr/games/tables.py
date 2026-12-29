@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from dataclasses import dataclass, fields
 
 import numpy as np
@@ -123,6 +123,14 @@ def _stakes(prizes: np.ndarray, others: np.ndarray, stacks: list[int]) -> PrizeS
     if not prizes.any():
         return None
     return PrizeStakes(prizes, others[others > 0], np.array(stacks, dtype=np.float64))
+
+
+def interleave_tables(batches: Sequence[TableBatch]) -> TableBatch:
+    """Join batches of the same length so that they take turns: a table of each, then the next."""
+    joined = TableBatch(
+        *(np.concatenate([getattr(b, f.name) for b in batches]) for f in fields(TableBatch))
+    )
+    return joined.take(np.arange(len(joined)).reshape(len(batches), -1).T.ravel())
 
 
 def deal_tables(rng: np.random.Generator, tables: TableBatch) -> Iterator[NLHEState]:

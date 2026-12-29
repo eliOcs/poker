@@ -5,7 +5,9 @@ from .distill import (
     RNaDDistillConfig,
     RNaDDistillResult,
     RNaDDistillRoundStats,
+    Specialist,
     distill_blueprint_to_rnad,
+    distill_specialists_to_rnad,
     reconstruct_nlhe_features,
 )
 from .engine import (
@@ -59,9 +61,11 @@ __all__ = [
     "RNaDEvalResult",
     "RNaDLeducPoint",
     "RNaDLeducResult",
+    "Specialist",
     "blueprint_policy",
     "collate_sequences",
     "distill_blueprint_to_rnad",
+    "distill_specialists_to_rnad",
     "encode_action_sequence",
     "encode_action_sequences_batch",
     "eval_rnad_vs_pool",

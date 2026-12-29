@@ -1,4 +1,4 @@
-"""Tests for distilling a Deep CFR blueprint into an RNaD ActionSequenceTransformer."""
+"""Tests for distilling a blueprint, or several specialists, into an RNaD Transformer."""
 
 from dataclasses import astuple, replace
 from pathlib import Path
@@ -18,10 +18,13 @@ from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import DeepCFRPolicy, save_checkpoint
 from deepcfr.rnad import (
+    ActionSequenceTransformer,
     NLHERNaDConfig,
     RNaDDistillConfig,
+    Specialist,
     collate_sequences,
     distill_blueprint_to_rnad,
+    distill_specialists_to_rnad,
     encode_action_sequences_batch,
     load_rnad_checkpoint,
     masked_log_softmax,
@@ -140,6 +143,60 @@ def test_odd_seats_show_the_copy_how_the_teacher_answers_bets_it_never_makes() -
     assert without.mean() < 0.5 < 0.9 < with_odd_seats.mean()
 
 
+def _always(action: int) -> ActionSequenceTransformer:
+    net = ActionSequenceTransformer(d_model=16, nhead=2, num_layers=1)
+    with torch.no_grad():
+        net.policy_head.bias[action] = 60.0
+    return net.eval()
+
+
+def test_a_copy_of_specialists_plays_like_each_at_its_own_tables() -> None:
+    caller, raiser = _always(ACT_CHECK_CALL), _always(ACT_RAISE_POT)
+    cash = Specialist(caller, (2, 3), (20.0, 100.0), 0.0)
+    tournament = Specialist(raiser, (7, 8), (20.0, 100.0), 1.0)
+    cfg = replace(TINY, rounds=60, hands_per_round=24, lr=1e-2, steps_per_round=2)
+    copy = distill_specialists_to_rnad([cash, tournament], cfg).net
+    for specialist, players, favorite in ((caller, 3, ACT_CHECK_CALL), (raiser, 8, ACT_RAISE_POT)):
+        states = _random_playouts(players, 40, np.eye(NUM_ACTIONS)[favorite].tolist())
+        legals = [st.legal_actions() for st in states]
+        batch = collate_sequences(encode_action_sequences_batch(states, legals), CPU)
+        legal_mask = torch.tensor([lg.mask() for lg in legals])
+        can_play_it = legal_mask[:, favorite]
+        copied, wanted = (
+            masked_log_softmax(net(*batch)[0], legal_mask).exp()[can_play_it, favorite]
+            for net in (copy, specialist)
+        )
+        assert wanted.min() > 0.99
+        assert copied.mean() > 0.95
+
+
+def test_more_steps_per_round_learn_more_from_the_same_number_of_hands() -> None:
+    one, four = (
+        distill_blueprint_to_rnad(CALLER, replace(TINY, rounds=4, lr=1e-2, steps_per_round=steps))
+        for steps in (1, 4)
+    )
+    assert four.history[-1].kl_loss < 0.5 * one.history[-1].kl_loss
+
+
+def test_cli_copies_specialists_into_one_checkpoint(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    start = NLHERNaDConfig(rounds=1, hands_per_round=8, d_model=16, nhead=2, num_layers=1)
+    trained = train_rnad_nlhe(replace(start, out_dir=str(tmp_path / "cash")))
+    cash = str(trained.checkpoint_path)
+    raw = f"--specialist {cash} 2-4 3-200 0 --specialist {cash} 5-9 5-50.5 1"
+    raw += " --rounds 2 --hands-per-round 9 --d-model 32 --nhead 4 --num-layers 1 --device cpu"
+    cli_main(["rnad-distill", *raw.split(), "--out-dir", str(tmp_path / "one")])
+    net = load_rnad_checkpoint(cash, CPU)
+    wanted = distill_specialists_to_rnad(
+        [Specialist(net, (2, 4), (3.0, 200.0), 0.0), Specialist(net, (5, 9), (5.0, 50.5), 1.0)],
+        replace(TINY, hands_per_round=9),
+    ).net.state_dict()
+    copied = load_rnad_checkpoint(tmp_path / "one" / "rnad_nlhe.pt", CPU).state_dict()
+    assert "round=  2" in capsys.readouterr().out
+    assert all(torch.equal(copied[key], weight) for key, weight in wanted.items())
+
+
 def test_micro_batches_take_the_same_steps_as_the_full_batch() -> None:
     micro, full = (
         distill_blueprint_to_rnad(CALLER, replace(TINY, micro_batch_size=size)).history[-1]
@@ -187,6 +244,7 @@ def test_cli_checkpoint_plays_like_the_student_and_starts_an_rnad_run(
     [
         ({"rounds": 0}, "rounds must be a positive integer, got 0"),
         ({"hands_per_round": -1}, "hands_per_round must be a positive integer, got -1"),
+        ({"steps_per_round": 0}, "steps_per_round must be a positive integer, got 0"),
         ({"num_layers": 0}, "num_layers must be a positive integer, got 0"),
         ({"nhead": 5}, "d_model 32 must be divisible by nhead 5"),
         ({"min_players": 7, "max_players": 9}, "Deep CFR plays at most 6 players, got 9"),

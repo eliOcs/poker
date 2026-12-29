@@ -7,6 +7,7 @@ from collections.abc import Callable
 from dataclasses import replace
 
 import numpy as np
+import torch
 
 from deepcfr.cli_args import (
     non_negative_int,
@@ -24,8 +25,10 @@ from deepcfr.rnad import (
     RNaDConfig,
     RNaDDistillConfig,
     RNaDEvalResult,
+    Specialist,
     blueprint_policy,
     distill_blueprint_to_rnad,
+    distill_specialists_to_rnad,
     eval_rnad_vs_pool,
     export_rnad_binary,
     load_rnad_checkpoint,
@@ -90,11 +93,27 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         )
 
 
+def _load_specialist(spec: list[str], device: torch.device) -> Specialist:
+    checkpoint, players, stacks_bb, tournament_share = spec
+    fewest, most = players.split("-")
+    shallowest, deepest = stacks_bb.split("-")
+    return Specialist(
+        load_rnad_checkpoint(checkpoint, device),
+        players=(int(fewest), int(most)),
+        stack_range_bb=(float(shallowest), float(deepest)),
+        tournament_share=float(tournament_share),
+    )
+
+
 def _cmd_rnad_distill(args: argparse.Namespace) -> None:
     names = RNaDDistillConfig.__dataclass_fields__.keys() & vars(args).keys()
     cfg = RNaDDistillConfig(**{name: getattr(args, name) for name in names})
-    blueprint, _ = load_policy(args.blueprint, device=args.device)
-    for st in distill_blueprint_to_rnad(blueprint, cfg).history:
+    if args.blueprint is None:
+        specialists = [_load_specialist(spec, args.device) for spec in args.specialist]
+        result = distill_specialists_to_rnad(specialists, cfg)
+    else:
+        result = distill_blueprint_to_rnad(load_policy(args.blueprint, device=args.device)[0], cfg)
+    for st in result.history:
         print(
             f"[RNaD Distill] round={st.round_idx:3d} | kl={st.kl_loss:.4f} | "
             f"v_loss={st.value_loss:.4f}"
@@ -252,10 +271,20 @@ def register_rnad_subcommands(
     t.add_argument("--no-native", action="store_true", help="Collect rollouts in Python")
     t.set_defaults(func=_cmd_rnad_train)
 
-    d = add_parser("rnad-distill", help="Distill a Deep CFR blueprint for rnad-train --resume")
-    d.add_argument("--blueprint", required=True)
+    d = add_parser("rnad-distill", help="Copy a blueprint, or several specialists, into one net")
+    teacher = d.add_mutually_exclusive_group(required=True)
+    teacher.add_argument("--blueprint", help="a Deep CFR checkpoint")
+    teacher.add_argument(
+        "--specialist",
+        nargs=4,
+        action="append",
+        metavar=("CHECKPOINT", "PLAYERS", "STACKS_BB", "TOURNAMENT_SHARE"),
+        help="an RNaD checkpoint to copy at its own tables, such as `cash.pt 5-9 5-200 0`; "
+        "repeat it for each specialist",
+    )
     sizes = {"rounds": 100, "hands-per-round": 1024, "min-players": 2, "max-players": 6}
     sizes |= {"d-model": 256, "nhead": 8, "num-layers": 4, "micro-batch-size": 2048}
+    sizes |= {"steps-per-round": 1}
     for name, default in sizes.items():
         d.add_argument(f"--{name}", type=positive_int, default=default)
     d.add_argument(

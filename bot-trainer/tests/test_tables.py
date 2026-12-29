@@ -4,7 +4,7 @@ import numpy as np
 import pytest
 
 from deepcfr.games.nlhe6max_state import FoldedSeat
-from deepcfr.games.tables import deal_tables, sample_tables
+from deepcfr.games.tables import deal_tables, interleave_tables, sample_tables
 
 
 def _stacks_bb(low: float, high: float) -> np.ndarray:
@@ -92,3 +92,13 @@ def test_a_seat_risks_no_more_than_its_deepest_opponent_can_match() -> None:
     stacks[1, [0, 2, 5]] = [20_000, 1_000, 5_000]
     risks = replace(tables, stacks=stacks).most_to_lose_bb(np.array([1, 1, 1]), np.array([0, 2, 5]))
     assert risks.tolist() == [50.0, 10.0, 50.0]
+
+
+def test_interleaved_batches_take_turns() -> None:
+    small, large = (
+        sample_tables(np.random.default_rng(3), 5, players=(n, n), stack_range_bb=(20.0, 50.0))
+        for n in (2, 9)
+    )
+    joined = interleave_tables([small, large])
+    np.testing.assert_array_equal((joined.stacks > 0).sum(axis=1), [2, 9] * 5)
+    np.testing.assert_array_equal(joined.seeds[1::2], large.seeds)

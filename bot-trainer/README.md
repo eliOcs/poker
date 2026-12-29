@@ -47,8 +47,11 @@ Each stage starts from the one before:
 3. **`rnad-distill`** copies the result into a transformer that reads the action
    sequence, from hands that include odd opponents.
 4. **`rnad-train`** refines the transformer by regularized self-play
-   ([RNaD](https://arxiv.org/abs/2206.15378)).
-5. **`rnad-export`** writes the `.rnad` file that Node serves. `export` does the
+   ([RNaD](https://arxiv.org/abs/2206.15378)), into a specialist for each kind of
+   table.
+5. **`rnad-distill`** again, with a `--specialist` for each of those, copies them
+   into the one network that plays every table.
+6. **`rnad-export`** writes the `.rnad` file that Node serves. `export` does the
    same for a Deep CFR checkpoint, as `.dcp`.
 
 Checkpoints from an older feature layout are rejected at load time;
@@ -255,6 +258,14 @@ and the live turn scores come from prototypes that no command repeats yet.
   from them up to 100 BB deep, except 12 ± 5 and 2 ± 3 in two attacks on
   three-handed tournaments of 50 to 100 BB. At 200 BB, cash games lose 6 to 10
   with 3, 4 or 9 players and nothing with 6.
+- **Then copy the specialists into one network.** Each teaches at its own tables,
+  so they do not pull against each other. A network the size of one specialist
+  differs from them in 2 to 3% of its play, breaks even with them in all eleven
+  formats tried, and lost to attackers only where they do: 8 ± 4 three-handed at
+  200 BB. Four times the weights copied no better.
+- **Do not refine the copy on every table.** 700 rounds of self-play won 3 BB/100
+  from the specialists, but attackers then won 15 to 20 at 6-max cash, and 61 ± 5
+  at full ring from the network with four times the weights.
 - **Stop when it holds.** 500 to 600 more rounds on their weakest tables made two
   specialists worse: 71 ± 6 at 6-max cash, and 19 ± 5 instead of 2 to 7
   four-handed. Attack every saved network and keep the best, not the last.
@@ -294,7 +305,10 @@ Use the first of these that can answer the question:
    target choose the attacker's later actions, so it misses weaknesses across
    streets.
 3. **Mirrored matches** to catch large regressions. 3,000 heads-up pairs at
-   100 BB still leave about ±30 BB/100.
+   100 BB still leave about ±30 BB/100. In tournaments, compare with what a
+   network scores against itself, not with zero: chips risked at one table are
+   worth money to the others. A specialist loses 2.6 ± 0.6 to itself with three or
+   four players at 5 to 50 BB.
 4. **Slumbot** as an outside sanity check. The engine scored +7.9 ± 23.4 bb/100
    over 16,000 hands, adjusted for luck: about even, not a proven win.
 
