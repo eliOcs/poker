@@ -113,13 +113,11 @@ export function refineFlopProbs(state, legal, huPreflopRanges) {
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 
-const FLOP_LEAF_CACHE_KEY = {};
-
 /** @param {NLHEState} state @param {readonly [Float32Array, Float32Array]} [pfRanges] @returns {StreetLeafRanges | undefined} */
 export function estimateHuFlopLeafRanges(state, pfRanges) {
   const info = computeHuCompletedStreetInfo(state, 1);
   if (!pfRanges || !info) return undefined;
-  return solveCompletedStreetWith(state, info, FLOP_LEAF_CACHE_KEY, () => {
+  return solveCompletedStreetWith(state, info, pfRanges, () => {
     /** @type {ThreeCardBoard} */
     const board3 = [state.board[0], state.board[1], state.board[2]];
     const combos = buildFlopCombos(board3, [0, 1]);

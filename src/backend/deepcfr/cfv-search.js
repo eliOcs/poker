@@ -82,17 +82,17 @@ function completedStreetKey(state, info) {
   return [info.pot0, info.stacks0, board, actions].join("|");
 }
 
-/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {object} cacheKey @param {() => { combos: StreetComboPairs, reaches: [Float32Array, Float32Array], opts: DcfrOptions }} buildSolve @returns {StreetLeafRanges} */
-export function solveCompletedStreetWith(state, info, cacheKey, buildSolve) {
+/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {object} entryRanges @param {() => { combos: StreetComboPairs, reaches: [Float32Array, Float32Array], opts: DcfrOptions }} buildSolve @returns {StreetLeafRanges} */
+export function solveCompletedStreetWith(state, info, entryRanges, buildSolve) {
   const key = completedStreetKey(state, info);
-  let cached = lookupRingCache(STREET_LEAF_CACHE, cacheKey, key);
+  let cached = lookupRingCache(STREET_LEAF_CACHE, entryRanges, key);
   if (!cached) {
     const { combos, reaches, opts } = buildSolve();
     const { root, pathSteps } = buildCompletedStreetTree(state, info);
     runSubgameDcfr(root, reaches, combos.count, opts);
     const ranges = extractStreetLeafRanges(combos.count, reaches, pathSteps);
     cached = { key, leaf: { combos, ranges } };
-    storeRingCache(STREET_LEAF_CACHE, cacheKey, cached);
+    storeRingCache(STREET_LEAF_CACHE, entryRanges, cached);
   }
   return cached.leaf;
 }

@@ -82,13 +82,11 @@ export function refineTurnProbs(state, legal, huPreflopRanges, huFlopLeaf) {
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 
-const TURN_LEAF_CACHE_KEY = {};
-
 /** @param {NLHEState} state @param {StreetLeafRanges} [flop] @returns {StreetLeafRanges | undefined} */
 export function estimateHuTurnLeafRanges(state, flop) {
   const info = computeHuCompletedStreetInfo(state, 2);
   if (!flop || !info) return undefined;
-  return solveCompletedStreetWith(state, info, TURN_LEAF_CACHE_KEY, () => {
+  return solveCompletedStreetWith(state, info, flop, () => {
     const [b0, b1, b2, b3] = state.board;
     /** @type {FourCardBoard} */
     const board4 = [b0, b1, b2, b3];

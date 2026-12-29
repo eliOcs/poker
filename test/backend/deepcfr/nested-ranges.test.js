@@ -102,6 +102,14 @@ describe("bot engine nested heads-up ranges", () => {
     assert.deepEqual(again, first);
   });
 
+  it("solves a street again for other ranges at its start", () => {
+    const { state, pf } = TURN;
+    assert.ok(pf);
+    const [first, second] = pf;
+    const swapped = flops.estimateHuFlopLeafRanges(state, [second, first]);
+    assert.notDeepEqual(swapped, TURN.flop);
+  });
+
   it("leaves other streets and three-way rivers to their own search", () => {
     const folds = Array(3).fill({ type: "fold" });
     const actions = [...folds, to(250), ...Array(8).fill(C)];
