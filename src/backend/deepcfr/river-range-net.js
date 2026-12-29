@@ -21,7 +21,7 @@ import {
   computeLegalActions,
   dealInitialState,
 } from "./state.js";
-import { at } from "./at.js";
+import { at, atCard, atF32, atU8 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -159,7 +159,7 @@ function projectComboRow(cw, feat, dst, outOff, featLen) {
     const wOff = h * RANGE_COMBO_DIM;
     let sum = 0;
     for (let c = 0; c < featLen; c += 1) {
-      sum += at(cw, wOff + c) * at(feat, c);
+      sum += atF32(cw, wOff + c) * atF32(feat, c);
     }
     dst[outOff + h] = sum;
   }
@@ -174,10 +174,10 @@ function precomputePreflopProj(rnet, combos) {
   const cw = rnet.comboW1;
   for (let i = 0; i < combos.count; i += 1) {
     const pfOff =
-      (at(combos.c0, i) * RANGE_NUM_CARDS + at(combos.c1, i)) *
+      (atCard(combos.c0, i) * RANGE_NUM_CARDS + atCard(combos.c1, i)) *
       RANGE_PREFLOP_FEAT_DIM;
     for (let c = 0; c < RANGE_PREFLOP_FEAT_DIM; c += 1) {
-      COMBO_FEAT_BUF[c] = at(PF_FEATS, pfOff + c);
+      COMBO_FEAT_BUF[c] = atF32(PF_FEATS, pfOff + c);
     }
     projectComboRow(
       cw,
@@ -201,13 +201,13 @@ function precomputePostflopProj(rnet, combos, board, street) {
   const hsMap = buildStreetHandStrengthMap(visBoard);
   const bs = summarizeBoard(visBoard);
   /** @type {CardId[]} */
-  const cards = [at(board, 0), at(board, 0), ...visBoard];
+  const cards = [atCard(board, 0), atCard(board, 0), ...visBoard];
   const proj = new Float32Array(combos.count * HIDDEN_DIM);
   const cw = rnet.comboW1;
 
   for (let i = 0; i < combos.count; i += 1) {
-    const a = at(combos.c0, i);
-    const b = at(combos.c1, i);
+    const a = atCard(combos.c0, i);
+    const b = atCard(combos.c1, i);
     cards[0] = a;
     cards[1] = b;
     fillPostflopComboFeatures(
@@ -228,20 +228,20 @@ function projectContext(rnet) {
   const cw1 = rnet.ctxW1;
   const cb1 = rnet.ctxB1;
   for (let h = 0; h < HIDDEN_DIM; h += 1) {
-    let sum = at(cb1, h);
+    let sum = atF32(cb1, h);
     const off = h * RANGE_CTX_DIM;
     for (let c = 0; c < RANGE_CTX_DIM; c += 1) {
-      sum += at(cw1, off + c) * at(CTX_X, c);
+      sum += atF32(cw1, off + c) * atF32(CTX_X, c);
     }
     CTX_H1[h] = sum > 0 ? sum : 0;
   }
   const cw2 = rnet.ctxW2;
   const cb2 = rnet.ctxB2;
   for (let h = 0; h < HIDDEN_DIM; h += 1) {
-    let sum = at(cb2, h);
+    let sum = atF32(cb2, h);
     const off = h * HIDDEN_DIM;
     for (let c = 0; c < HIDDEN_DIM; c += 1) {
-      sum += at(cw2, off + c) * at(CTX_H1, c);
+      sum += atF32(cw2, off + c) * atF32(CTX_H1, c);
     }
     CTX_H2[h] = sum;
   }
@@ -256,34 +256,34 @@ function projectContext(rnet) {
  */
 function comboActionLikelihood(rnet, comboProj, pOff, legalIds, actId) {
   for (let h = 0; h < HIDDEN_DIM; h += 1) {
-    const v = at(CTX_H2, h) + at(comboProj, pOff + h);
+    const v = atF32(CTX_H2, h) + atF32(comboProj, pOff + h);
     TMP_H1[h] = v > 0 ? v : 0;
   }
   const fc2W = rnet.fc2W;
   const fc2B = rnet.fc2B;
   for (let h = 0; h < HIDDEN_DIM; h += 1) {
-    let sum = at(fc2B, h);
+    let sum = atF32(fc2B, h);
     const off = h * HIDDEN_DIM;
     for (let c = 0; c < HIDDEN_DIM; c += 1) {
-      sum += at(fc2W, off + c) * at(TMP_H1, c);
+      sum += atF32(fc2W, off + c) * atF32(TMP_H1, c);
     }
-    TMP_H2[h] = (sum > 0 ? sum : 0) + at(TMP_H1, h);
+    TMP_H2[h] = (sum > 0 ? sum : 0) + atF32(TMP_H1, h);
   }
   const headW = rnet.headW;
   const headB = rnet.headB;
   let maxLogit = -Infinity;
   for (const a of legalIds) {
-    let sum = at(headB, a);
+    let sum = atF32(headB, a);
     const off = a * HIDDEN_DIM;
     for (let h = 0; h < HIDDEN_DIM; h += 1) {
-      sum += at(headW, off + h) * at(TMP_H2, h);
+      sum += atF32(headW, off + h) * atF32(TMP_H2, h);
     }
     TMP_LOGITS[a] = sum;
-    maxLogit = Math.max(maxLogit, at(TMP_LOGITS, a));
+    maxLogit = Math.max(maxLogit, atF32(TMP_LOGITS, a));
   }
   let sumExp = 0;
-  for (const a of legalIds) sumExp += Math.exp(at(TMP_LOGITS, a) - maxLogit);
-  const pAct = Math.exp(at(TMP_LOGITS, actId) - maxLogit) / sumExp;
+  for (const a of legalIds) sumExp += Math.exp(atF32(TMP_LOGITS, a) - maxLogit);
+  const pAct = Math.exp(atF32(TMP_LOGITS, actId) - maxLogit) / sumExp;
   return likelihoodFloor + (1 - likelihoodFloor) * pAct;
 }
 
@@ -311,12 +311,12 @@ function applyActionLikelihood(
 
   for (let i = 0; i < combos.count; i += 1) {
     if (isPreflop) {
-      const cls = at(
+      const cls = atU8(
         PF_CLASS,
-        at(combos.c0, i) * RANGE_NUM_CARDS + at(combos.c1, i),
+        atCard(combos.c0, i) * RANGE_NUM_CARDS + atCard(combos.c1, i),
       );
-      if (at(PF_CLASS_SEEN, cls) === 1) {
-        range[i] = at(range, i) * at(PF_CLASS_MULT, cls);
+      if (atU8(PF_CLASS_SEEN, cls) === 1) {
+        range[i] = atF32(range, i) * atF32(PF_CLASS_MULT, cls);
         continue;
       }
       const mult = comboActionLikelihood(
@@ -328,7 +328,7 @@ function applyActionLikelihood(
       );
       PF_CLASS_SEEN[cls] = 1;
       PF_CLASS_MULT[cls] = mult;
-      range[i] = at(range, i) * mult;
+      range[i] = atF32(range, i) * mult;
       continue;
     }
     const mult = comboActionLikelihood(
@@ -338,7 +338,7 @@ function applyActionLikelihood(
       legalIds,
       actId,
     );
-    range[i] = at(range, i) * mult;
+    range[i] = atF32(range, i) * mult;
   }
 }
 
