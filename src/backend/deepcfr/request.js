@@ -239,7 +239,7 @@ export function buildHandState({ button, stacks, board, blocked, actions }) {
 
 /**
  * @param {unknown} rawReq
- * @returns {{ id: number, state: NLHEState, pressure: import("./state.js").PerSeat<PrizePressure>, table: { players: number, isTournament: boolean } }}
+ * @returns {{ id: number, state: NLHEState, pressure: import("./state.js").PerSeat<PrizePressure> }}
  */
 export function reconstructStateFromRequest(rawReq) {
   const { id, button, stacks, seat, hole, board, actions, tournament } =
@@ -267,13 +267,5 @@ export function reconstructStateFromRequest(rawReq) {
       `board length ${board.length} disagrees with replayed street ${state.street} (expected ${expectedBoard})`,
     );
   }
-  return {
-    id,
-    state,
-    pressure: prizePressure(stacks, tournament),
-    table: {
-      players: stacks.filter((chips) => chips > 0).length,
-      isTournament: tournament !== undefined,
-    },
-  };
+  return { id, state, pressure: prizePressure(stacks, tournament) };
 }

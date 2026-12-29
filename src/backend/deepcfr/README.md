@@ -39,12 +39,6 @@ production model storage and deployment live in
   BB/100 from it at 6-max 100 BB tables, and 2 once they were searched. Before the
   flop, where whole stacks go in, search only runs while chips are worth about
   their face value: in cash games, heads-up for the title, or far from the money.
-- **Specialist blueprints.** `--blueprint` takes one model for every table, or a
-  folder with `cash.rnad`, `cash-short.rnad`, `tournament.rnad` and
-  `tournament-short.rnad`; the short ones play tables of up to four players. One
-  network trained on every game kept unlearning one kind of table while it
-  improved at another. Each loads when its kind of table is first played: the
-  production server has little memory to spare, and rarely needs all four.
 - **Real-time subgame refinement.** Where solving is fast enough for live play,
   the server solves the current subgame directly via DCFR+ (`source: "search"`)
   and extracts the equilibrium strategy (falling back to regrets or the

@@ -72,7 +72,7 @@ describe("bot engine nested heads-up ranges", () => {
     const model = engine.loadPolicyModel(path.join(dir, "m.dcp"));
     /** @param {typeof RIVER} spot @param {typeof turn.refineTurnProbs} refine @param {typeof TURN_LEAF} leaf */
     const check = ({ request, state, legal, pf }, refine, leaf) => {
-      const { strategy } = engine.decideRequest(() => model, request);
+      const { strategy } = engine.decideRequest(model, request);
       const played = strategy.find(({ type }) => type === "call")?.p ?? 0;
       const nested = refine(state, legal, pf, leaf)?.probs[1] ?? 0;
       const heuristic = refine(state, legal, pf)?.probs[1] ?? 0;
