@@ -110,9 +110,8 @@ function buildTwoWayState(state, actingSeat, seats) {
 
 /** @param {NLHEState} state @returns {RiverSubgameInfo | undefined} */
 export function identifyRiverSubgame(state) {
-  if (state.street !== 3 || state.phase.kind !== "active") return undefined;
   const seats = findRiverEntrySeats(state, 3);
-  if (!seats) return undefined;
+  if (!seats || state.phase.kind !== "active") return undefined;
   return seats.length === 3
     ? buildThreeWayInfo(state, state.phase.actingSeat, seats)
     : { street: 3, ...buildTwoWayState(state, state.phase.actingSeat, seats) };

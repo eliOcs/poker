@@ -71,7 +71,8 @@ def _random_decisions(tables: TableBatch) -> list[NLHEState]:
 
 
 def _live_engine_searches(state: NLHEState) -> bool:
-    if state.stakes is not None and abs(prize_pressure(state.stakes)).max() >= 0.1:
+    for_prizes = state.stakes is not None and abs(prize_pressure(state.stakes)).max() >= 0.1
+    if for_prizes and state.street == 0:
         return False
     folded_before = sum(
         isinstance(record.action, FoldRecord) and record.street < state.street

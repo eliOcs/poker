@@ -163,27 +163,35 @@ describe("bot engine RNaD transformer models", () => {
     );
   });
 
-  it("searches for chips only while they are worth their face value", async (t) => {
-    const hand = {
+  it("searches for chips before the flop only at their face value", async (t) => {
+    const preflop = {
       button: 0,
+      stacks: [10000, 0, 0, 10000, 0, 0],
+      seat: 0,
+      hole: ["Qs", "Qd"],
+      board: [],
+      actions: [],
+    };
+    const river = {
+      ...preflop,
       stacks: [10000, 10000, 10000, 0, 0, 0],
       seat: 1,
-      hole: ["Qs", "Qd"],
       board: ["Qh", "7c", "2d", "9s", "3h"],
       actions: parseActions("fold call call call call call call"),
     };
-    const winnerTakesAll = { prizes: [1], others: [] };
-    const bubble = { prizes: [0.5, 0.49], others: [] };
+    const forTheTitle = { prizes: [0.6, 0.4], others: [] };
+    const bubble = { prizes: [0.5, 0.49], others: [5000] };
 
     const answers = await serveFrom(t, everyGameFile(), [
-      { ...hand, id: 1 },
-      { ...hand, id: 2, tournament: winnerTakesAll },
-      { ...hand, id: 3, tournament: bubble },
+      { ...preflop, id: 1 },
+      { ...preflop, id: 2, tournament: forTheTitle },
+      { ...preflop, id: 3, tournament: bubble },
+      { ...river, id: 4, tournament: bubble },
     ]);
 
     assert.deepEqual(
       answers.slice(1).map((answer) => JSON.parse(answer).source),
-      ["search", "search", "blueprint"],
+      ["search", "search", "blueprint", "search"],
     );
   });
 });

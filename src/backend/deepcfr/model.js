@@ -626,11 +626,11 @@ function requireGamePlayedBy(model, state, isChipGame) {
   if (!isChipGame) throw new Error("the blueprint does not play for prizes");
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal */
-function searchSubgame(state, legal) {
-  const preflopProbs = refinePreflopProbs(state, legal);
-  if (preflopProbs) return { legal, probs: preflopProbs };
-  return refinePostflopProbs(state, legal);
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {boolean} isChipGame */
+function searchSubgame(state, legal, isChipGame) {
+  if (state.street > 0) return refinePostflopProbs(state, legal);
+  const probs = isChipGame ? refinePreflopProbs(state, legal) : undefined;
+  return probs ? { legal, probs } : undefined;
 }
 
 /**
@@ -643,7 +643,7 @@ export function decideRequest(model, rawReq) {
   const isChipGame = chipsKeepFaceValue(pressure);
   requireGamePlayedBy(model, state, isChipGame);
   const legal = computeLegalActions(state);
-  const search = isChipGame ? searchSubgame(state, legal) : undefined;
+  const search = searchSubgame(state, legal, isChipGame);
   if (search) {
     return {
       id,

@@ -32,9 +32,13 @@ production model storage and deployment live in
   larger one.
 - **Tournaments are played for prize money.** A request may carry the prizes and
   the stacks at other tables. The blueprint reads what each player's chips are
-  worth in prizes (Independent Chip Model). The searches below solve for chips,
-  so they only run while chips are worth about their face value: in cash games,
-  heads-up for the title, or far from the money.
+  worth in prizes (Independent Chip Model). The searches below solve for chips.
+  After the flop that costs little: on 650 random tournament rivers, a perfect
+  opponent wins 1.1% of the pot in prize money from the chip solution, and 2 to
+  3% near the money. Leaving those streets to a blueprint let an attacker win 180
+  BB/100 from it at 6-max 100 BB tables, and 2 once they were searched. Before the
+  flop, where whole stacks go in, search only runs while chips are worth about
+  their face value: in cash games, heads-up for the title, or far from the money.
 - **Real-time subgame refinement.** Where solving is fast enough for live play,
   the server solves the current subgame directly via DCFR+ (`source: "search"`)
   and extracts the equilibrium strategy (falling back to regrets or the
