@@ -40,14 +40,14 @@ After a replacement, run **Deploy to Production** to start the app on it.
 **Bot engine.** Production runs the pure Node.js Deep CFR inference server
 (`src/backend/deepcfr/serve.js`), which ships inside the Alpine Node.js image
 with no extra runtime dependencies or native build steps. Exported strategy
-weights (`.dcp` or `.rnad`) live on the data volume under `engine/`.
-`npm run upload:blueprint -- <model.rnad>` copies a model there, and
-`BOT_BLUEPRINT_PATH` in `config/deploy.yml` picks one by file name, so a deploy
-switches models and a rollback switches back. Without a readable model file,
-the bots are unavailable and the rest of the site is unaffected. Both blueprint
-inference and real-time subgame search fit comfortably within `t4g.micro` CPU
-and memory; see [deepcfr](../src/backend/deepcfr/README.md) for how the engine
-works.
+weights (`.dcp` or `.rnad`) live on the data volume under `engine/`. `npm run
+upload:blueprint -- <model.rnad>` copies a model, or a folder of specialists,
+there, and `BOT_BLUEPRINT_PATH` in `config/deploy.yml` picks one by name, so a
+deploy switches models and a rollback switches back. Without a readable model
+file, the bots are unavailable and the rest of the site is unaffected. Both
+blueprint inference and real-time subgame search fit comfortably within
+`t4g.micro` CPU and memory; see [deepcfr](../src/backend/deepcfr/README.md) for
+how the engine works.
 
 **Monitoring.** A scheduled Lambda requests the site over HTTPS. When the site
 goes down or recovers, an email goes out through SNS. CloudWatch alarms
