@@ -7,13 +7,19 @@ import { loadBlueprints } from "../../../src/backend/deepcfr/blueprints.js";
 import { decideRequest } from "../../../src/backend/deepcfr/model.js";
 import { writeSyntheticDcp } from "./fixtures.js";
 
-it("answers each kind of table from its own blueprint in a folder", (t) => {
+/** @param {import("node:test").TestContext} t @param {string[]} names */
+function folderWith(t, names) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-blueprints-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const names = ["cash", "cash-short", "tournament", "tournament-short"];
   for (const [iteration, name] of names.entries()) {
     writeSyntheticDcp(path.join(dir, `${name}.rnad`), { iteration });
   }
+  return dir;
+}
+
+it("answers each kind of table from its own blueprint in a folder", (t) => {
+  const names = ["cash", "cash-short", "tournament", "tournament-short"];
+  const dir = folderWith(t, names);
   const blueprintFor = loadBlueprints(dir);
   /** @type {(string | undefined)[]} */
   const used = [];
@@ -44,4 +50,16 @@ it("answers each kind of table from its own blueprint in a folder", (t) => {
   decide(4, winnerTakesAll);
 
   assert.deepEqual(used, names);
+});
+
+it("reads a blueprint only once its kind of table is played", (t) => {
+  const blueprintFor = loadBlueprints(folderWith(t, ["cash"]));
+
+  const cash = blueprintFor({ players: 6, isTournament: false });
+
+  assert.equal(blueprintFor({ players: 9, isTournament: false }), cash);
+  assert.throws(
+    () => blueprintFor({ players: 6, isTournament: true }),
+    /tournament\.rnad/,
+  );
 });

@@ -15,17 +15,20 @@ export function loadBlueprints(location) {
     const model = loadPolicyModel(location);
     return () => model;
   }
-  /** @param {string} game */
-  const load = (game) => ({
-    shortHanded: loadPolicyModel(path.join(location, `${game}-short.rnad`)),
-    fullTable: loadPolicyModel(path.join(location, `${game}.rnad`)),
-  });
-  const cash = load("cash");
-  const tournament = load("tournament");
+  /** @param {string} name */
+  const loadWhenPlayed = (name) => {
+    /** @type {import("./model.js").BlueprintModel | undefined} */
+    let model;
+    return () =>
+      (model ??= loadPolicyModel(path.join(location, `${name}.rnad`)));
+  };
+  const cash = loadWhenPlayed("cash");
+  const cashShort = loadWhenPlayed("cash-short");
+  const tournament = loadWhenPlayed("tournament");
+  const tournamentShort = loadWhenPlayed("tournament-short");
   return ({ players, isTournament }) => {
-    const game = isTournament ? tournament : cash;
-    return players <= MOST_SHORT_HANDED_PLAYERS
-      ? game.shortHanded
-      : game.fullTable;
+    const isShort = players <= MOST_SHORT_HANDED_PLAYERS;
+    if (isTournament) return isShort ? tournamentShort() : tournament();
+    return isShort ? cashShort() : cash();
   };
 }
