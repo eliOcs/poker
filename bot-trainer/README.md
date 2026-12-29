@@ -6,12 +6,12 @@ particular opponents is out of scope.
 
 The bot has two trained parts:
 
-- **A blueprint policy** for 2–6 players and 5–200 BB. It answers every
-  decision that live search does not cover.
+- **A blueprint policy** for 2–9 players and 2–200 BB, in cash games and
+  tournaments. It answers every decision that live search does not cover.
 - **Value networks** for heads-up search. The Node engine solves the current
   street and asks a network what each hand is worth when the street ends.
 
-Production serves the `0b8d6816` RNaD transformer blueprint with the ReBeL v4
+Production serves the `34682067` RNaD transformer blueprint with the ReBeL v4
 value networks.
 
 ## Quick start
@@ -71,6 +71,7 @@ How the blueprint got here (ranges are 95% intervals):
 | `1fda7e71` | NeuRD updates for 3–6 players       | Fresh attackers win 27–44% less with 2–5 players, slightly more in 6-max |
 | `a4e88a42` | Bet-size jitter, NeuRD heads-up     | +2.98 ± 2.35 BB/100 over `1fda7e71` in 6-max                             |
 | `0b8d6816` | RNaD transformer                    | +12.65 ± 10.7 BB/100 over `a4e88a42` heads-up; 6-max −5.01 ± 8.5         |
+| `34682067` | One copy of four RNaD specialists   | +4.4 ± 2.9 BB/100 over `0b8d6816` at 6-max, +6.3 ± 2.7 at 3-max          |
 
 ## Training the value networks
 
