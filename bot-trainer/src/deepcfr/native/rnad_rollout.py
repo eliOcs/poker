@@ -37,7 +37,8 @@ class _RolloutParams(ctypes.Structure):
 class NativeRNaDBatch:
     """Decisions of every (hand, seat) trajectory, stored back to back in `traj_lengths` order.
 
-    `deciders` holds each trajectory's hand and seat, as `FULL_RING_SEATS * hand + seat`.
+    `deciders` holds each trajectory's hand and seat, as `FULL_RING_SEATS * hand + seat`, and
+    `depths_bb` how much that seat could lose or win against one opponent.
     """
 
     card_ids: np.ndarray
@@ -51,6 +52,7 @@ class NativeRNaDBatch:
     rewards: np.ndarray
     traj_lengths: np.ndarray
     deciders: np.ndarray
+    depths_bb: np.ndarray
 
 
 def take_trajectories(batch: NativeRNaDBatch, trajectories: np.ndarray) -> NativeRNaDBatch:
@@ -59,11 +61,12 @@ def take_trajectories(batch: NativeRNaDBatch, trajectories: np.ndarray) -> Nativ
     lengths = batch.traj_lengths[trajectories]
     new_ends = np.cumsum(lengths)
     steps = np.repeat(ends[trajectories] - new_ends, lengths) + np.arange(lengths.sum())
-    *per_step, _lengths, _deciders = fields(batch)
+    *per_step, _lengths, _deciders, _depths = fields(batch)
     return NativeRNaDBatch(
         **{f.name: getattr(batch, f.name)[steps] for f in per_step},
         traj_lengths=lengths,
         deciders=batch.deciders[trajectories],
+        depths_bb=batch.depths_bb[trajectories],
     )
 
 
@@ -120,6 +123,7 @@ def _play_hands(
             *(col[by_trajectory] for col in steps),
             traj_lengths=traj_lengths.astype(np.int32),
             deciders=deciders,
+            depths_bb=tables.most_to_lose_bb(*np.divmod(deciders, FULL_RING_SEATS)),
         )
         return batch, payoffs_bb
     finally:

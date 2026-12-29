@@ -37,6 +37,13 @@ class TableBatch:
     def __len__(self) -> int:
         return len(self.num_seats)
 
+    def most_to_lose_bb(self, tables: np.ndarray, seats: np.ndarray) -> np.ndarray:
+        """How many big blinds each seat could lose or win against its deepest opponent."""
+        own = self.stacks[tables, seats]
+        others = self.stacks[tables]
+        others[np.arange(len(others)), seats] = 0
+        return np.minimum(own, others.max(axis=1)) / BIG_BLIND
+
     def take(self, rows: np.ndarray) -> TableBatch:
         return TableBatch(*(getattr(self, field.name)[rows] for field in fields(self)))
 

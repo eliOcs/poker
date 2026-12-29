@@ -209,7 +209,7 @@ def _collect_trajectories(
     return trajs
 
 
-def _pack_trajectories(trajs: dict[int, list[_StepRecord]]) -> NativeRNaDBatch:
+def _pack_trajectories(trajs: dict[int, list[_StepRecord]], tables: TableBatch) -> NativeRNaDBatch:
     flat = [rec for traj in trajs.values() for rec in traj]
     scalars = np.array([(r.behav_log_p, r.reg_log_p, r.reward) for r in flat], dtype=np.float32)
     return NativeRNaDBatch(
@@ -221,6 +221,7 @@ def _pack_trajectories(trajs: dict[int, list[_StepRecord]]) -> NativeRNaDBatch:
         rewards=scalars[:, 2],
         traj_lengths=np.array([len(traj) for traj in trajs.values()], dtype=np.int32),
         deciders=np.array(list(trajs)),
+        depths_bb=tables.most_to_lose_bb(*np.divmod(np.array(list(trajs)), FULL_RING_SEATS)),
     )
 
 
@@ -240,7 +241,7 @@ def collect_batch(
     if cfg.use_native:
         batch = run_native_rnad_rollout(act, tables, eta=cfg.eta)
     else:
-        batch = _pack_trajectories(_collect_trajectories(act, tables, rng, cfg.eta))
+        batch = _pack_trajectories(_collect_trajectories(act, tables, rng, cfg.eta), tables)
     hand, seat = np.divmod(batch.deciders, FULL_RING_SEATS)
     met_no_explorer = (explorers[hand] < 0) | (explorers[hand] == seat)
     return take_trajectories(batch, np.flatnonzero(met_no_explorer))
@@ -286,6 +287,11 @@ def _regularized_targets(
     return vt[steps], adv_matrix, float(entropy.item())
 
 
+def _reward_scales(depths_bb: np.ndarray) -> np.ndarray:
+    """What to divide big blinds by: pots grow with the stacks, but slower than they do."""
+    return NLHE_REWARD_SCALE * np.sqrt(depths_bb / 100.0)
+
+
 def fit_rollout(
     net: ActionSequenceTransformer,
     opt: torch.optim.Optimizer,
@@ -299,19 +305,21 @@ def fit_rollout(
     inputs = [torch.as_tensor(col, device=dev) for col in columns]
     mask_t = torch.as_tensor(batch.legal_mask, device=dev)
     v_targets, adv_matrix, entropy = _regularized_targets(net, inputs, mask_t, batch, cfg, dev)
-    per_step = (*inputs, mask_t, v_targets, adv_matrix)
+    scales = np.repeat(_reward_scales(batch.depths_bb), batch.traj_lengths)
+    scale_t = torch.as_tensor(scales, dtype=torch.float32, device=dev)
+    per_step = (*inputs, mask_t, v_targets, adv_matrix, scale_t)
     losses = torch.zeros(2, device=dev)
     for _ in range(cfg.update_epochs):
         losses.zero_()
         opt.zero_grad(set_to_none=True)
-        for *chunk, mask, v_target, adv in zip(
+        for *chunk, mask, v_target, adv, scale in zip(
             *(col.split(cfg.micro_batch_size) for col in per_step), strict=True
         ):
             logits, values = forward_float32(net, chunk, dev)
             p_loss = neurd_policy_loss(
-                logits, mask, adv / NLHE_REWARD_SCALE, step_size=0.10, adv_clip=100.0
+                logits, mask, adv / scale.unsqueeze(1), step_size=0.10, adv_clip=100.0
             )
-            v_loss = 0.5 * F.mse_loss(values / NLHE_REWARD_SCALE, v_target / NLHE_REWARD_SCALE)
+            v_loss = 0.5 * F.mse_loss(values / scale, v_target / scale)
             weighted = torch.stack((p_loss, v_loss)) * (len(mask) / len(mask_t))
             weighted.sum().backward()
             losses += weighted.detach()

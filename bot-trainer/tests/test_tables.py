@@ -1,3 +1,5 @@
+from dataclasses import replace
+
 import numpy as np
 import pytest
 
@@ -82,3 +84,11 @@ def test_tournament_tables_play_for_falling_prizes_against_other_tables() -> Non
         if hand.stakes is not None:
             assert hand.stakes.stacks.tolist() == hand.initial_stacks
             assert len(hand.stakes.others) == np.count_nonzero(other)
+
+
+def test_a_seat_risks_no_more_than_its_deepest_opponent_can_match() -> None:
+    tables = sample_tables(np.random.default_rng(1), 2, players=(3, 3), stack_range_bb=(50, 50))
+    stacks = np.zeros_like(tables.stacks)
+    stacks[1, [0, 2, 5]] = [20_000, 1_000, 5_000]
+    risks = replace(tables, stacks=stacks).most_to_lose_bb(np.array([1, 1, 1]), np.array([0, 2, 5]))
+    assert risks.tolist() == [50.0, 10.0, 50.0]

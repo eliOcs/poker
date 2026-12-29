@@ -52,13 +52,16 @@ def _drop_searched_steps(batch: NativeRNaDBatch) -> NativeRNaDBatch:
     trajectory = np.repeat(np.arange(len(batch.traj_lengths)), batch.traj_lengths)
     lengths = np.bincount(trajectory[kept], minlength=len(batch.traj_lengths)).astype(np.int32)
     payoffs = np.bincount(trajectory, batch.rewards)
-    *per_step, _lengths, _deciders = fields(batch)
+    *per_step, _lengths, _deciders, _depths = fields(batch)
     steps = {f.name: getattr(batch, f.name)[kept] for f in per_step}
     has_steps = lengths > 0
     steps["rewards"] = np.zeros(kept.sum(), dtype=np.float32)
     steps["rewards"][lengths[has_steps].cumsum() - 1] = payoffs[has_steps]
     return NativeRNaDBatch(
-        **steps, traj_lengths=lengths[has_steps], deciders=batch.deciders[has_steps]
+        **steps,
+        traj_lengths=lengths[has_steps],
+        deciders=batch.deciders[has_steps],
+        depths_bb=batch.depths_bb[has_steps],
     )
 
 

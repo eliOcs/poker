@@ -331,8 +331,9 @@ def test_checkpoint_saved_before_exploration_existed_loads_with_defaults(
     assert loaded == replace(TINY, min_lr=1e-5)
 
 
+@pytest.mark.parametrize(("depth_bb", "scale"), [(100.0, 50.0), (25.0, 25.0)])
 def test_training_avoids_an_all_in_that_wins_often_but_loses_more(
-    monkeypatch: pytest.MonkeyPatch,
+    monkeypatch: pytest.MonkeyPatch, depth_bb: float, scale: float
 ) -> None:
     rewards = np.array([15.0] * 9 + [-150.0], dtype=np.float32)  # Mean: -1.5 BB.
     spot, n = _replay(250)[0], len(rewards)
@@ -346,13 +347,14 @@ def test_training_avoids_an_all_in_that_wins_often_but_loses_more(
         rewards=rewards,
         traj_lengths=np.ones(n, dtype=np.int32),
         deciders=np.arange(n),
+        depths_bb=np.full(n, depth_bb),
     )
     monkeypatch.setattr(nlhe_trainer, "run_native_rnad_rollout", lambda *_, **__: batch)
     result = train_rnad_nlhe(replace(TINY, rounds=1))
     logits, _ = result.net(*collate_sequences([spot], torch.device("cpu")))
     assert logits[0].argmin().item() == ACT_ALL_IN
-    # Values start at 0: 0.5 * mean((reward / 50 BB)**2) = 0.5 * (9 * 0.3**2 + 3.0**2) / 10.
-    assert result.history[0].value_loss == pytest.approx(0.4905)
+    # Values start at 0.
+    assert result.history[0].value_loss == pytest.approx(0.5 * np.mean((rewards / scale) ** 2))
 
 
 def _read(path: str | Path) -> dict[str, Any]:

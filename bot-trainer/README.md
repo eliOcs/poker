@@ -238,9 +238,17 @@ and the live turn scores come from prototypes that no command repeats yet.
   under the gun, raising the hands that the network folded gained 32 ± 4 BB/100
   over folding them, but nothing against opponents who explored too. Attackers
   won 13 ± 1 and 18 ± 1 BB/100 from two such networks at 6-max 20 BB tournament
-  tables, one of them by raising 96% of its hands. After 300 rounds in which only
-  one seat explored, more often, and nobody else learned from those hands, an
-  attacker won nothing.
+  tables, one of them by raising 96% of its hands. Now only one
+  seat explores, and nobody else learns from those hands.
+- **Weigh a hand by its stacks.** One explorer alone was not enough: over stacks
+  of 2 to 200 BB, rare big pots drowned out the small edges of short stacks, and
+  an attacker won 57 ± 3 BB/100 at 6-max 100 BB and 74 ± 3 at full ring. Dividing
+  each hand's rewards by the square root of its depth, at a third of the learning
+  rate, and starting again from the network before that run, gave one that three
+  attackers each could not beat at either table.
+- **Attack every table size and depth.** That same network loses 49 ± 7 BB/100
+  three-handed and 58 ± 8 four-handed. Training it further on tournaments of 5 to
+  60 BB made it hold there, but cost it 95 ± 7 at the 6-max cash tables.
 - **Copy or self-play a table size, never both.** They pull towards different
   policies, and the network ends up with neither. When four-handed tables had
   both, an attacker won 127 ± 9 BB/100 from the network, against 18 ± 3 when they
@@ -352,7 +360,8 @@ that play is an equilibrium.
   while keeping Python as the reference for evaluator and feature parity tests.
   `rnad-train` and `rnad-distill` collect their rollouts on the same
   engine; `rnad-distill` lets RNaD start from a blueprint, not uniform play.
-  Both fit values by squared error on returns scaled down from big blinds:
+  Both fit values by squared error on returns scaled down from big blinds, which
+  self-play scales by the stacks too:
   payoffs are skewed, and a robust loss or tightly clipped advantages would
   pull rare big losses toward the median and favor losing actions.
   `rnad-train --exploration-eps` keeps rarely chosen actions sampled, by one seat
