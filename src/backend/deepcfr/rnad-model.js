@@ -270,12 +270,12 @@ export function softmax(scores) {
   return exps.map((x) => x / total);
 }
 
-/** @param {Layer} inProj @param {Float32Array} x @param {RnadModel} model */
-function attend(inProj, x, { dModel, headDim }) {
+/** @param {Layer} inProj @param {Float32Array} x @param {number} asked - How many of the first tokens attend @param {RnadModel} model */
+function attend(inProj, x, asked, { dModel, headDim }) {
   // Each row holds one token's query, key and value, dModel wide each.
   const qkv = applyToRows(inProj, x);
-  const out = new Float32Array(x.length);
-  for (let i = 0; i < x.length; i += headDim) {
+  const out = new Float32Array(asked * dModel);
+  for (let i = 0; i < out.length; i += headDim) {
     const head = i % dModel;
     const query = qkv.subarray(3 * i - 2 * head).subarray(0, headDim);
     const scores = new Float32Array(x.length / dModel).map((_, j) => {
@@ -329,11 +329,14 @@ export function forwardRnadPolicyLogits(model, state, legal, pressure) {
   let x = Float32Array.of(...stateToken, ...actions).map(
     (value, i) => value + atF32(model.posEmb, i),
   );
-  for (const { norm1, inProj, outProj, norm2, ...ffn } of model.layers) {
-    const attended = attend(inProj, normalizeRows(norm1, x), model);
+  for (const [i, layer] of model.layers.entries()) {
+    const { norm1, inProj, outProj, norm2, linear1, linear2 } = layer;
+    // Only the state token leaves the last layer.
+    const asked = i === model.layers.length - 1 ? 1 : x.length / model.dModel;
+    const attended = attend(inProj, normalizeRows(norm1, x), asked, model);
     x = applyToRows(outProj, attended, x);
-    const hidden = applyToRows(ffn.linear1, normalizeRows(norm2, x)).map(gelu);
-    x = applyToRows(ffn.linear2, hidden, x);
+    const hidden = applyToRows(linear1, normalizeRows(norm2, x)).map(gelu);
+    x = applyToRows(linear2, hidden, x);
   }
   const summary = normalizeRows(model.outNorm, x.subarray(0, model.dModel));
   return applyToRows(model.policyHead, summary);
