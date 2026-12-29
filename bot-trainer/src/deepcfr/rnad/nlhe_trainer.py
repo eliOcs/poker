@@ -67,7 +67,6 @@ class NLHERNaDConfig:
     min_stack_bb: float = 20.0
     max_stack_bb: float = 200.0
     tournament_share: float = 0.0
-    odd_seat_share: float = 0.0
 
 
 @dataclass(frozen=True, slots=True)
@@ -366,9 +365,8 @@ def validate_config(cfg: NLHERNaDConfig) -> None:
         raise ValueError(
             f"RNaD needs 2 <= min_stack_bb <= max_stack_bb, got {cfg.min_stack_bb}..{cfg.max_stack_bb}"
         )
-    for name in ("tournament_share", "odd_seat_share"):
-        if not 0.0 <= getattr(cfg, name) <= 1.0:
-            raise ValueError(f"RNaD {name} must be in [0, 1], got {getattr(cfg, name)}")
+    if not 0.0 <= cfg.tournament_share <= 1.0:
+        raise ValueError(f"RNaD tournament_share must be in [0, 1], got {cfg.tournament_share}")
     if cfg.min_lr is not None and (
         type(cfg.min_lr) not in (int, float) or not 0.0 < cfg.min_lr <= cfg.lr < math.inf
     ):
@@ -487,29 +485,8 @@ def _save_checkpoint(path: Path, cfg: NLHERNaDConfig, run: _TrainingRun, round_i
     )
 
 
-@dataclass(frozen=True, slots=True)
-class Coach:
-    """Teaches a network at the tables it `knows`, in place of self-play."""
-
-    knows: Callable[[TableBatch], np.ndarray]
-    teach: Callable[[ActionSequenceTransformer, torch.optim.Optimizer, TableBatch], None]
-
-
-def _coach_known_tables(coach: Coach, run: _TrainingRun, tables: TableBatch) -> TableBatch:
-    """Let the coach teach at the tables it knows and return the others."""
-    known = coach.knows(tables)
-    if known.all():
-        raise ValueError("The coach knows every table, which leaves none for self-play")
-    if known.any():
-        coach.teach(run.net, run.opt, tables.take(np.flatnonzero(known)))
-    return tables.take(np.flatnonzero(~known))
-
-
-def train_rnad_nlhe(cfg: NLHERNaDConfig, coach: Coach | None = None) -> NLHERNaDResult:
-    """Train a 2-9 player variable-stack NLHE ActionSequenceTransformer with RNaD.
-
-    Self-play and a coach must not share tables: they pull towards different policies.
-    """
+def train_rnad_nlhe(cfg: NLHERNaDConfig) -> NLHERNaDResult:
+    """Train a 2-9 player variable-stack NLHE ActionSequenceTransformer with RNaD."""
     validate_config(cfg)
     dev = torch.device(cfg.device)
     run = _start_run(cfg, dev)
@@ -519,11 +496,9 @@ def train_rnad_nlhe(cfg: NLHERNaDConfig, coach: Coach | None = None) -> NLHERNaD
     history: list[NLHERNaDRoundStats] = []
     last_round = run.completed_rounds + cfg.rounds
     for rnd in range(run.completed_rounds + 1, last_round + 1):
-        run.opt.param_groups[0]["lr"] = cosine_lr(cfg, rnd - run.completed_rounds - 1)
         tables = sample_training_tables(rng, cfg)
-        if coach is not None:
-            tables = _coach_known_tables(coach, run, tables)
         batch = collect_batch(run.net, run.reg_net, tables, rng, cfg, dev)
+        run.opt.param_groups[0]["lr"] = cosine_lr(cfg, rnd - run.completed_rounds - 1)
         p_loss, v_loss, entropy = fit_rollout(run.net, run.opt, batch, cfg, dev)
         if run.ema_net is not None:
             _update_ema(run.ema_net, run.net, cfg.anchor_ema)

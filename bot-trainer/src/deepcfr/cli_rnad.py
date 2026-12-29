@@ -24,7 +24,6 @@ from deepcfr.rnad import (
     RNaDConfig,
     RNaDDistillConfig,
     RNaDEvalResult,
-    blueprint_coach,
     blueprint_policy,
     distill_blueprint_to_rnad,
     eval_rnad_vs_pool,
@@ -77,7 +76,6 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         min_stack_bb=args.min_stack_bb,
         max_stack_bb=args.max_stack_bb,
         tournament_share=args.tournament_share,
-        odd_seat_share=args.odd_seat_share,
         seed=args.seed,
         device=args.device,
         out_dir=args.out_dir,
@@ -85,10 +83,7 @@ def _cmd_rnad_train(args: argparse.Namespace) -> None:
         save_every=args.save_every,
         use_native=not args.no_native,
     )
-    coach = None
-    if args.blueprint is not None:
-        coach = blueprint_coach(load_policy(args.blueprint, device=args.device)[0], cfg)
-    for st in train_rnad_nlhe(cfg, coach).history:
+    for st in train_rnad_nlhe(cfg).history:
         print(
             f"[RNaD NLHE] round={st.round_idx:3d} | p_loss={st.policy_loss:.4f} | "
             f"v_loss={st.value_loss:.4f} | H={st.entropy:.3f}"
@@ -196,15 +191,6 @@ def _add_opponent_args(p: argparse.ArgumentParser) -> None:
     _add_table_args(p)
 
 
-def _add_odd_seat_arg(p: argparse.ArgumentParser) -> None:
-    p.add_argument(
-        "--odd-seat-share",
-        type=float,
-        default=0.0,
-        help="share in [0, 1] of copied hands where one seat plays a distorted style",
-    )
-
-
 def register_rnad_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -263,11 +249,6 @@ def register_rnad_subcommands(
     t.add_argument(
         "--save-every", type=non_negative_int, default=0, help="rounds between saves to --out-dir"
     )
-    _add_odd_seat_arg(t)
-    t.add_argument(
-        "--blueprint",
-        help="Deep CFR checkpoint to copy, instead of self-play, at the cash tables it knows",
-    )
     t.add_argument("--no-native", action="store_true", help="Collect rollouts in Python")
     t.set_defaults(func=_cmd_rnad_train)
 
@@ -277,7 +258,12 @@ def register_rnad_subcommands(
     sizes |= {"d-model": 256, "nhead": 8, "num-layers": 4, "micro-batch-size": 2048}
     for name, default in sizes.items():
         d.add_argument(f"--{name}", type=positive_int, default=default)
-    _add_odd_seat_arg(d)
+    d.add_argument(
+        "--odd-seat-share",
+        type=float,
+        default=0.0,
+        help="share in [0, 1] of hands where one seat plays a distorted style",
+    )
     d.add_argument("--lr", type=positive_float, default=1e-3)
     d.add_argument("--min-lr", type=positive_float, default=1e-4, help="cosine-decay --lr to this")
     d.add_argument("--seed", type=non_negative_int, default=42)

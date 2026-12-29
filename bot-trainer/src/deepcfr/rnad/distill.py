@@ -13,7 +13,7 @@ import torch.nn.functional as F
 
 from deepcfr.evaluator import sample_abstract_actions
 from deepcfr.features import HAND_BOARD_OFFSET, HIST_SLOTS, HISTORY_OFFSET
-from deepcfr.games.nlhe6max_state import BIG_BLIND, NUM_SEATS
+from deepcfr.games.nlhe6max_state import NUM_SEATS
 from deepcfr.games.tables import TableBatch
 from deepcfr.native.rnad_rollout import run_native_rnad_rollout
 from deepcfr.networks import masked_softmax
@@ -23,7 +23,6 @@ from deepcfr.train_state import atomic_torch_save
 from .engine import masked_log_softmax
 from .nlhe_trainer import (
     NLHE_REWARD_SCALE,
-    Coach,
     NLHERNaDConfig,
     cosine_lr,
     forward_float32,
@@ -120,11 +119,6 @@ def _sample_teacher(
     return actions, unused_log_p, unused_log_p, unused_log_p
 
 
-def _require_strategy(blueprint: DeepCFRPolicy) -> None:
-    if blueprint.mode != "strategy":
-        raise ValueError(f"RNaD distillation needs a strategy blueprint, got {blueprint.mode!r}")
-
-
 def _collect_lessons(
     blueprint: DeepCFRPolicy,
     tables: TableBatch,
@@ -173,39 +167,9 @@ def _distill_update(
     return float(losses[0].item()), float(losses[1].item())
 
 
-def _blueprint_knows(tables: TableBatch) -> np.ndarray:
-    """Pick cash tables of four to six players with at least 5 BB each.
-
-    Self-play does better with three players, and the live engine plays two by search.
-    """
-    seated = tables.stacks > 0
-    players = seated.sum(axis=1)
-    shortest = np.where(seated, tables.stacks, np.inf).min(axis=1)
-    for_chips = ~tables.prizes.any(axis=1)
-    return for_chips & (players >= 4) & (players <= NUM_SEATS) & (shortest >= 5 * BIG_BLIND)
-
-
-def blueprint_coach(blueprint: DeepCFRPolicy, cfg: NLHERNaDConfig) -> Coach:
-    """Teach what a Deep CFR blueprint would do at the tables it plays well."""
-    _require_strategy(blueprint)
-    rng = np.random.default_rng([cfg.seed, 1])
-    dev = torch.device(cfg.device)
-
-    def teach(
-        net: ActionSequenceTransformer, opt: torch.optim.Optimizer, tables: TableBatch
-    ) -> None:
-        lessons = _collect_lessons(blueprint, tables, rng, cfg.odd_seat_share, dev)
-        shuffled = torch.as_tensor(rng.permutation(len(lessons[0])), device=dev)
-        for rows in shuffled.split(cfg.micro_batch_size):
-            part = [column[rows] for column in lessons]
-            _distill_update(net, opt, blueprint, part, cfg.micro_batch_size)
-
-    return Coach(_blueprint_knows, teach)
-
-
 def _checkpoint_config(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
     shared = ("d_model", "nhead", "num_layers", "micro_batch_size")
-    shared += ("min_players", "max_players", "odd_seat_share", "seed", "device")
+    shared += ("min_players", "max_players", "seed", "device")
     return NLHERNaDConfig(rounds=0, **{name: getattr(cfg, name) for name in shared})
 
 
@@ -214,6 +178,8 @@ def _validated_schedule(cfg: RNaDDistillConfig) -> NLHERNaDConfig:
         value = getattr(cfg, name)
         if type(value) is not int or value <= 0:
             raise ValueError(f"RNaD distill {name} must be a positive integer, got {value!r}")
+    if not 0.0 <= cfg.odd_seat_share <= 1.0:
+        raise ValueError(f"RNaD odd_seat_share must be in [0, 1], got {cfg.odd_seat_share}")
     schedule = replace(_checkpoint_config(cfg), rounds=cfg.rounds, lr=cfg.lr, min_lr=cfg.min_lr)
     schedule = replace(schedule, hands_per_round=cfg.hands_per_round)
     validate_config(schedule)
@@ -230,7 +196,8 @@ def distill_blueprint_to_rnad(
     The blueprint plays every seat, except an odd one in `odd_seat_share` of the hands. Without
     odd seats the copy never sees how the blueprint answers wild opponents.
     """
-    _require_strategy(blueprint)
+    if blueprint.mode != "strategy":
+        raise ValueError(f"RNaD distillation needs a strategy blueprint, got {blueprint.mode!r}")
     schedule = _validated_schedule(cfg)
     dev = torch.device(cfg.device)
     torch.manual_seed(cfg.seed)

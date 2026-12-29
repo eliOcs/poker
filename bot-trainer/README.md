@@ -47,10 +47,7 @@ Each stage starts from the one before:
 3. **`rnad-distill`** copies the result into a transformer that reads the action
    sequence, from hands that include odd opponents.
 4. **`rnad-train`** refines the transformer by regularized self-play
-   ([RNaD](https://arxiv.org/abs/2206.15378)). With `--blueprint` it keeps
-   copying the Deep CFR blueprint at the cash tables that one plays well, and
-   self-play extends it to every other game: three players, full ring, very short
-   stacks and tournaments.
+   ([RNaD](https://arxiv.org/abs/2206.15378)).
 5. **`rnad-export`** writes the `.rnad` file that Node serves. `export` does the
    same for a Deep CFR checkpoint, as `.dcp`.
 
@@ -231,7 +228,7 @@ and the live turn scores come from prototypes that no command repeats yet.
   frozen attackers in a quarter of the hands, were meant to toughen the network.
   After 1,000 more rounds with them, an attacker won 41 ± 3 BB/100 from it at
   full ring instead of 17 ± 3. Opponents in self-play therefore always play the
-  policy being trained, and `--odd-seat-share` only applies to copying.
+  policy being trained, and only `rnad-distill` has `--odd-seat-share`.
 - **Explore with one seat at a time.** V-trace corrects for a seat's own random
   moves, not for those of its opponents. When every seat explored in 4% of its
   decisions, random re-raises from the players behind made opening look bad:

@@ -191,7 +191,7 @@ def test_rnad_train_updates_policy_and_saves_loadable_checkpoint(
 
     raw = "rnad-train --rounds 2 --hands-per-round 10 --d-model 32 --anchor-every 2 --device cpu"
     raw += " --nhead 8 --num-layers 3 --micro-batch-size 5 --anchor-ema 0.25 --min-lr 1e-5"
-    raw += " --odd-seat-share 0.5 --exploration-eps 0.25 --update-epochs 2 --min-stack-bb 5 --max-stack-bb 50"
+    raw += " --exploration-eps 0.25 --update-epochs 2 --min-stack-bb 5 --max-stack-bb 50"
     cli_main([str(x) for x in raw.split()] + ["--out-dir", str(tmp_path), *cli_flags])
     assert "[RNaD NLHE] round=  2" in capsys.readouterr().out
     ckpt = torch.load(tmp_path / "rnad_nlhe.pt", map_location="cpu", weights_only=False)

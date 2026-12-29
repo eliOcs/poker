@@ -192,9 +192,10 @@ def test_cli_checkpoint_plays_like_the_student_and_starts_an_rnad_run(
         ({"min_players": 7, "max_players": 9}, "Deep CFR plays at most 6 players, got 9"),
         ({"lr": -1.0}, "min_lr must be a number in .0, lr=-1.0., got 0.0001"),
         ({"min_players": 5, "max_players": 4}, "Tables seat 2 to 9 players, got 5 to 4"),
+        ({"odd_seat_share": 1.5}, r"odd_seat_share must be in \[0, 1\], got 1.5"),
     ],
 )
-def test_distillation_rejects_invalid_config(overrides: dict[str, int], message: str) -> None:
+def test_distillation_rejects_invalid_config(overrides: dict[str, float], message: str) -> None:
     with pytest.raises(ValueError, match=message):
         distill_blueprint_to_rnad(CALLER, replace(TINY, **overrides))
 
