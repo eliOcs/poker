@@ -123,9 +123,13 @@ def forward_float32(
 
 
 def _sample_explorers(rng: np.random.Generator, stacks: np.ndarray) -> np.ndarray:
-    """Pick the one seat that explores in each hand, or -1 for the hands where nobody does."""
+    """Pick the one seat that explores in each hand, or -1 for the hands where nobody does.
+
+    Nobody explores in the first hand, so that training always has decisions to learn from.
+    """
     player = np.where(stacks > 0, rng.random(stacks.shape), -1.0).argmax(axis=1)
-    return np.where(rng.random(len(stacks)) < _EXPLORED_HANDS, player, -1)
+    hand = np.arange(len(stacks))
+    return np.where(hand >= (1.0 - _EXPLORED_HANDS) * len(stacks), player, -1)
 
 
 def _explore(log_p: torch.Tensor, legal_mask: torch.Tensor, share: torch.Tensor) -> torch.Tensor:

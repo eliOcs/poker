@@ -274,6 +274,16 @@ def test_training_learns_from_explorers_whose_opponents_all_play_the_policy(
     assert exploring.action_tokens[raises][:, 0].all()
 
 
+def test_exploration_leaves_decisions_to_learn_from_even_in_a_single_hand() -> None:
+    folder = ActionSequenceTransformer(d_model=32).eval()
+    with torch.no_grad():
+        folder.policy_head.bias[ACT_FOLD] = 100.0
+    # Once the button folds, the big blind has nothing to decide.
+    one_hand = replace(TINY, hands_per_round=1, max_players=2, exploration_eps=0.01)
+    for seed in range(20):
+        assert len(self_play(folder, folder, one_hand, seed=seed).actions) > 0
+
+
 @pytest.mark.parametrize("use_native", [False, True])
 def test_training_deals_stacks_inside_the_configured_range(use_native: bool) -> None:
     always_jam = ActionSequenceTransformer(d_model=32).eval()
