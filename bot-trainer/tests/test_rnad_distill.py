@@ -143,6 +143,37 @@ def test_odd_seats_show_the_copy_how_the_teacher_answers_bets_it_never_makes() -
     assert without.mean() < 0.5 < 0.9 < with_odd_seats.mean()
 
 
+class _CallThenBetPotAfterTheFlop(NLHEDeepCFRNet):
+    @override
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        flop_dealt = x[:, 2] < 52
+        logits = torch.zeros(len(x), NUM_ACTIONS)
+        logits[:, ACT_CHECK_CALL] = 60.0
+        logits[:, ACT_RAISE_POT] = 120.0 * flop_dealt
+        return logits
+
+
+def test_a_preflop_only_copy_never_learns_how_the_teacher_plays_the_flop() -> None:
+    teacher = DeepCFRPolicy(_CallThenBetPotAfterTheFlop(NLHE_FEATURE_DIM, NUM_ACTIONS, 16))
+    states = _random_playouts(2, 40, np.eye(NUM_ACTIONS)[ACT_CHECK_CALL].tolist())
+    legals = [st.legal_actions() for st in states]
+    batch = collate_sequences(encode_action_sequences_batch(states, legals), CPU)
+    legal_mask = torch.tensor([lg.mask() for lg in legals])
+    dealt = torch.tensor([st.street > 0 for st in states])
+    can_bet_pot = dealt & legal_mask[:, ACT_RAISE_POT]
+    heads_up = replace(TINY, rounds=60, hands_per_round=64, lr=1e-2, max_players=2)
+    whole_hands, preflop_only = (
+        masked_log_softmax(
+            distill_blueprint_to_rnad(teacher, replace(heads_up, preflop_only=only)).net(*batch)[0],
+            legal_mask,
+        ).exp()
+        for only in (False, True)
+    )
+    assert preflop_only[~dealt, ACT_CHECK_CALL].mean() > 0.9
+    assert preflop_only[can_bet_pot, ACT_RAISE_POT].mean() < 0.5
+    assert whole_hands[can_bet_pot, ACT_RAISE_POT].mean() > 0.9
+
+
 def _always(action: int) -> ActionSequenceTransformer:
     net = ActionSequenceTransformer(d_model=16, nhead=2, num_layers=1)
     with torch.no_grad():

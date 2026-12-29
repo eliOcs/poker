@@ -12,7 +12,7 @@ import torch
 import torch.nn.functional as F
 
 from deepcfr.evaluator import sample_abstract_actions
-from deepcfr.features import HAND_BOARD_OFFSET, HIST_SLOTS, HISTORY_OFFSET
+from deepcfr.features import HAND_BOARD_OFFSET, HIST_SLOTS, HISTORY_OFFSET, STREET_OFFSET
 from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS
 from deepcfr.games.tables import TableBatch, interleave_tables, sample_tables
 from deepcfr.native.rnad_rollout import run_native_rnad_rollout
@@ -52,6 +52,7 @@ class RNaDDistillConfig:
     min_lr: float = 1e-4
     odd_seat_share: float = 0.0
     steps_per_round: int = 1
+    preflop_only: bool = False
     seed: int = 42
     device: str = "cpu"
     out_dir: str | None = None
@@ -177,11 +178,11 @@ def _sample_teacher(
 
 
 def _collect_lessons(
-    school: _School, rng: np.random.Generator, odd_seat_share: float, dev: torch.device
+    school: _School, rng: np.random.Generator, cfg: RNaDDistillConfig, dev: torch.device
 ) -> list[torch.Tensor]:
     """Return what each decision saw, its legal actions, its hand and that hand's result."""
     tables = school.deal(rng)
-    odd_seats = sample_odd_seats(rng, tables.stacks, odd_seat_share)
+    odd_seats = sample_odd_seats(rng, tables.stacks, cfg.odd_seat_share)
     batch = run_native_rnad_rollout(
         partial(_sample_teacher, school.teacher, rng, dev, odd_seats), tables, eta=0.0
     )
@@ -190,7 +191,9 @@ def _collect_lessons(
     hands = np.repeat(batch.deciders // FULL_RING_SEATS, batch.traj_lengths)
     infoset_columns = (batch.card_ids, batch.state_feats, batch.action_tokens)
     columns = (*infoset_columns, batch.action_pad_mask, batch.legal_mask, hands, mc_returns)
-    return [torch.as_tensor(col, device=dev) for col in columns]
+    is_preflop = batch.state_feats[:, STREET_OFFSET - HAND_BOARD_OFFSET] == 1.0
+    kept = is_preflop if cfg.preflop_only else np.full_like(is_preflop, True)
+    return [torch.as_tensor(col[kept], device=dev) for col in columns]
 
 
 def _distill_step(
@@ -279,7 +282,7 @@ def _distill(
     rng = np.random.default_rng(cfg.seed)
     history: list[RNaDDistillRoundStats] = []
     for rnd in range(1, cfg.rounds + 1):
-        lessons = _collect_lessons(school, rng, cfg.odd_seat_share, dev)
+        lessons = _collect_lessons(school, rng, cfg, dev)
         opt.param_groups[0]["lr"] = cosine_lr(schedule, rnd - 1)
         shuffled = torch.as_tensor(rng.permutation(len(lessons[0])), device=dev)
         steps = [

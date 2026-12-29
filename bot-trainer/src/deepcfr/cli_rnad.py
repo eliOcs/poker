@@ -293,6 +293,9 @@ def register_rnad_subcommands(
         default=0.0,
         help="share in [0, 1] of hands where one seat plays a distorted style",
     )
+    d.add_argument(
+        "--preflop-only", action="store_true", help="learn from no decision after the flop"
+    )
     d.add_argument("--lr", type=positive_float, default=1e-3)
     d.add_argument("--min-lr", type=positive_float, default=1e-4, help="cosine-decay --lr to this")
     d.add_argument("--seed", type=non_negative_int, default=42)
