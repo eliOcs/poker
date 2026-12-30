@@ -270,15 +270,13 @@ export function softmax(scores) {
   return exps.map((x) => x / total);
 }
 
-/** @param {Layer} inProj @param {Float32Array} x @param {number} asked - How many of the first tokens attend @param {RnadModel} model */
-function attend(inProj, x, asked, { dModel, headDim }) {
-  // Each row holds one token's query, key and value, dModel wide each.
-  const qkv = applyToRows(inProj, x);
+/** @param {Float32Array} qkv - Each row holds one token's query, key and value, dModel wide each @param {number} asked - How many of the first tokens attend @param {RnadModel} model */
+function attend(qkv, asked, { dModel, headDim }) {
   const out = new Float32Array(asked * dModel);
   for (let i = 0; i < out.length; i += headDim) {
     const head = i % dModel;
     const query = qkv.subarray(3 * i - 2 * head).subarray(0, headDim);
-    const scores = new Float32Array(x.length / dModel).map((_, j) => {
+    const scores = new Float32Array(qkv.length / (3 * dModel)).map((_, j) => {
       const key = qkv.subarray((3 * j + 1) * dModel + head);
       const dot = query.reduce((sum, q, d) => sum + q * atF32(key, d), 0);
       return dot / Math.sqrt(headDim);
@@ -293,6 +291,33 @@ function attend(inProj, x, asked, { dModel, headDim }) {
   return out;
 }
 
+/** @param {Float32Array} head @param {Float32Array} tail */
+function concat(head, tail) {
+  const joined = new Float32Array(head.length + tail.length);
+  joined.set(head);
+  joined.set(tail, head.length);
+  return joined;
+}
+
+/** @param {RnadModel["layers"][number]} layer @param {Float32Array} x */
+function projectTokens({ norm1, inProj }, x) {
+  return applyToRows(inProj, normalizeRows(norm1, x));
+}
+
+/**
+ * The part of a decision that no hole card changes.
+ * @param {RnadModel} model
+ * @param {NLHEState} state
+ */
+export function encodeHistory(model, state) {
+  const { actionProj, actionTokenDim, dModel, posEmb, layers } = model;
+  const tokens = applyToRows(
+    actionProj,
+    encodeActionTokens(state, actionTokenDim),
+  ).map((value, i) => value + atF32(posEmb, dModel + i));
+  return { tokens, qkv: projectTokens(at(layers, 0), tokens) };
+}
+
 /** @param {RnadModel} model */
 export function playsEveryGame(model) {
   return model.stateFeatDim > SIX_MAX_INPUTS.stateFeatDim;
@@ -303,8 +328,15 @@ export function playsEveryGame(model) {
  * @param {NLHEState} state
  * @param {import("./state.js").LegalAction[]} legal
  * @param {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} pressure
+ * @param {ReturnType<typeof encodeHistory>} [history] - Shared by all hands at the same decision
  */
-export function forwardRnadPolicyLogits(model, state, legal, pressure) {
+export function forwardRnadPolicyLogits(
+  model,
+  state,
+  legal,
+  pressure,
+  history = encodeHistory(model, state),
+) {
   const { cards, betFeatures } = encodeState(state, legal);
   const cardFeatures = forwardCardBranch(model, cards);
   const stateInput = new Float32Array(cardFeatures.length + model.stateFeatDim);
@@ -321,19 +353,19 @@ export function forwardRnadPolicyLogits(model, state, legal, pressure) {
     stateInput.set(encodeFullRingSeats(state), added);
     stateInput.set(encodePressure(state, pressure), added + FULL_RING_FEAT_DIM);
   }
-  const stateToken = applyToRows(model.stateProj, stateInput).map(gelu);
-  const actions = applyToRows(
-    model.actionProj,
-    encodeActionTokens(state, model.actionTokenDim),
+  const stateToken = applyToRows(model.stateProj, stateInput).map(
+    (value, i) => gelu(value) + atF32(model.posEmb, i),
   );
-  let x = Float32Array.of(...stateToken, ...actions).map(
-    (value, i) => value + atF32(model.posEmb, i),
-  );
+  let x = concat(stateToken, history.tokens);
   for (const [i, layer] of model.layers.entries()) {
-    const { norm1, inProj, outProj, norm2, linear1, linear2 } = layer;
+    const { outProj, norm2, linear1, linear2 } = layer;
     // Only the state token leaves the last layer.
     const asked = i === model.layers.length - 1 ? 1 : x.length / model.dModel;
-    const attended = attend(inProj, normalizeRows(norm1, x), asked, model);
+    const qkv =
+      i === 0
+        ? concat(projectTokens(layer, stateToken), history.qkv)
+        : projectTokens(layer, x);
+    const attended = attend(qkv, asked, model);
     x = applyToRows(outProj, attended, x);
     const hidden = applyToRows(linear1, normalizeRows(norm2, x)).map(gelu);
     x = applyToRows(linear2, hidden, x);

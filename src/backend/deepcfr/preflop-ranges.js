@@ -9,6 +9,7 @@ import {
 } from "./river-range-features.js";
 import { guessLineLikelihoods } from "./river-ranges.js";
 import {
+  encodeHistory,
   forwardRnadPolicyLogits,
   loadRnadModelFromBuffer,
   softmax,
@@ -64,6 +65,7 @@ function actionLikelihoods(sim, { seat, action }, pressure) {
   const taken = legal.findIndex(({ actionId }) => actionId === takenId);
   // The blueprint never takes this action, so it cannot tell who would.
   if (taken < 0) return new Float32Array(CLASS_HANDS.count).fill(1);
+  const history = encodeHistory(RANGE_NET, sim);
   return Float32Array.from(CLASS_HANDS.c0, (c0, cls) => {
     /** @type {import("./state.js").HoleCards} */
     const hand = [c0, atCard(CLASS_HANDS.c1, cls)];
@@ -71,7 +73,13 @@ function actionLikelihoods(sim, { seat, action }, pressure) {
       other === seat ? hand : sim.hole[other],
     );
     const seen = { ...sim, hole };
-    const logits = forwardRnadPolicyLogits(RANGE_NET, seen, legal, pressure);
+    const logits = forwardRnadPolicyLogits(
+      RANGE_NET,
+      seen,
+      legal,
+      pressure,
+      history,
+    );
     const probs = softmax(
       Float32Array.from(legal, ({ actionId }) => atF32(logits, actionId)),
     );
