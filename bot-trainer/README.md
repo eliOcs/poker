@@ -57,6 +57,7 @@ Each stage starts from the one before:
    small enough to tell the live search how it plays every starting hand. Export
    it over `src/backend/deepcfr/preflop-range-net.rnad` and commit it: the search
    plans with the wrong hands while it describes an older blueprint.
+   `npm run upload:blueprint` refuses a model that the copy does not match.
 
 The current preflop copy is 5% of the size of `34682067` and took 40 minutes
 on a desktop GPU. On random hands from 3 to 9 players, its flop ranges overlap

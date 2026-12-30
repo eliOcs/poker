@@ -1,16 +1,19 @@
 #!/usr/bin/env bash
-# Uploads an exported bot blueprint (.dcp or .rnad) to the production data
+# Uploads an exported bot blueprint (.rnad) to the production data
 # volume, next to any others. Point BOT_BLUEPRINT_PATH in config/deploy.yml at
 # the new file name and deploy to switch; switch back the same way to roll back.
 set -euo pipefail
 
 if [[ $# -ne 1 || ! -f "$1" ]]; then
-  echo "Usage: npm run upload:blueprint -- <path/to/model.{dcp,rnad}>" >&2
+  echo "Usage: npm run upload:blueprint -- <path/to/model.rnad>" >&2
   exit 1
 fi
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_CONFIG="$REPO_ROOT/config/deploy.yml"
+
+node "$REPO_ROOT/scripts/check-preflop-copy.js" "$1"
+
 HOST="$(awk '/^  web:/ { getline; sub(/^[[:space:]]*-[[:space:]]*/, ""); print; exit }' "$DEPLOY_CONFIG")"
 SSH_USER="$(awk '/^ssh:/ { in_ssh = 1; next } in_ssh && /user:/ { print $2; exit }' "$DEPLOY_CONFIG")"
 SSH_KEY="$(awk '/^ssh:/ { in_ssh = 1; next } in_ssh && /^ *- / { sub(/^ *- */, ""); print; exit }' "$DEPLOY_CONFIG")"
