@@ -339,11 +339,10 @@ describe("Node Deep CFR heads-up turn subgame search", () => {
     const f0 = new Float32Array(flopCombos.count).fill(1 / flopCombos.count);
     const f1 = new Float32Array(flopCombos.count).fill(1 / flopCombos.count);
     const flopLeaf = { combos: flopCombos, ranges: [f0, f1] };
-    const turnLeaf = estimateHuTurnLeafRanges(
-      riverState,
-      flopLeaf,
-      () => undefined,
-    );
+    const turnLeaf = estimateHuTurnLeafRanges(riverState, flopLeaf, {
+      own: () => undefined,
+      opponent: () => undefined,
+    });
     assert.ok(turnLeaf);
     assert.strictEqual(turnLeaf.combos.count, TURN_COMBOS);
     assert.ok(turnLeaf.ranges[0].some((v) => v > 0));

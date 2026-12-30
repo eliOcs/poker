@@ -480,16 +480,19 @@ export function temperedActionWeight(p, numActions) {
 }
 
 /**
- * How likely an opponent, who may not play like the search, is to take an
- * action with each hand.
+ * How likely an opponent, who may play like neither the search nor the
+ * blueprint, is to take an action with each hand.
  * @param {PathStep} step
  * @param {number} comboCount
+ * @param {Float32Array} [blueprintPlay]
  */
-export function guessActionWeights(step, comboCount) {
+export function guessActionWeights(step, comboCount, blueprintPlay) {
   const numActions = step.node.children.length;
-  return Float32Array.from({ length: comboCount }, (_, c) =>
-    temperedActionWeight(observedActionProb(step, comboCount, c), numActions),
-  );
+  return Float32Array.from({ length: comboCount }, (_, c) => {
+    const p = observedActionProb(step, comboCount, c);
+    const second = blueprintPlay ? atF32(blueprintPlay, c) : p;
+    return temperedActionWeight((p + second) / 2, numActions);
+  });
 }
 
 /** @param {number} comboCount @param {readonly [Float32Array, Float32Array]} entryReaches @param {PathStep[]} pathSteps @param {(step: PathStep, actionIdx: number) => Float32Array} weigh - How likely each hand is to take an action @returns {[Float32Array, Float32Array]} */

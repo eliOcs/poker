@@ -53,10 +53,13 @@ production model storage and deployment live in
     have played a completed street gives the next street's entry ranges. The bot
     knows its own play: it remembers its decisions for every hand it could have
     held, and solves one again if a restart lost it. An opponent is only guessed
-    at: the street is re-solved with its observed bet sizes, and a square root
-    flattens the result, because real opponents play differently. On twelve real
-    flops, a perfect opponent wins 1.6 ± 0.4% of the pot less than when the bot
-    guessed its own hands too. The solves are ring-cached, so later decisions in
+    at: the street is re-solved with its observed bet sizes, and the result
+    averaged with the blueprint's play, copied in `postflop-play-net.rnad`. A
+    square root then flattens the weights, because real opponents play like
+    neither. On 672 flops of Pluribus and professionals, that predicted their
+    cards better than either part alone. On twelve real flops, a perfect opponent
+    wins 1.8 ± 0.4% of the pot less than when both players' hands were guessed
+    from the flattened solve. The solves are ring-cached, so later decisions in
     a hand reuse them. With two players dealt in, preflop is solved the same way.
   - **Preflop ranges with more players dealt in** come from
     `preflop-range-net.rnad`, a small copy of the blueprint's preflop play. The
@@ -68,7 +71,7 @@ production model storage and deployment live in
     guess also updates ranges for streets that three players contested.
     When both guesses still described replaced blueprints, a perfect opponent won
     9.9 ± 5.3% of the pot on twelve real flops, instead of 5.4 ± 1.4%, so
-    [every new blueprint needs a new copy](../../../bot-trainer/README.md#training-the-blueprint).
+    [every new blueprint needs new copies](../../../bot-trainer/README.md#training-the-blueprint).
   - **Preflop search** runs on heads-up preflop decisions across the 169
     canonical hand classes, evaluating postflop continuation leaves with a
     zero-sum-exact counterfactual value network (`preflop-cfv-net.bin`),

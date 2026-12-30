@@ -89,12 +89,18 @@ function completedStreetKey(state, info) {
   return [info.viewer, info.pot0, info.stacks0, board, actions].join("|");
 }
 
-/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {object} entryRanges @param {OwnPlay} ownPlay @param {() => { combos: StreetComboPairs, reaches: [Float32Array, Float32Array], opts: DcfrOptions }} buildSolve @returns {StreetLeafRanges} */
+/**
+ * What a player knows about the actions of finished streets: how it plays each
+ * hand itself, and how the blueprint would play an opponent's hands.
+ * @typedef {{ own: OwnPlay, opponent: (state: NLHEState, street: 1 | 2, actionIdx: number, combos: StreetComboPairs) => Float32Array | undefined }} PlayKnowledge
+ */
+
+/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {object} entryRanges @param {PlayKnowledge} knowledge @param {() => { combos: StreetComboPairs, reaches: [Float32Array, Float32Array], opts: DcfrOptions }} buildSolve @returns {StreetLeafRanges} */
 export function solveCompletedStreetWith(
   state,
   info,
   entryRanges,
-  ownPlay,
+  knowledge,
   buildSolve,
 ) {
   const key = completedStreetKey(state, info);
@@ -107,8 +113,10 @@ export function solveCompletedStreetWith(
     /** @param {PathStep} step @param {number} idx */
     const weigh = (step, idx) => {
       const isOwn = at(info.seats, step.node.player) === info.viewer;
-      const own = isOwn ? ownPlay(state, info.street, idx) : undefined;
-      return own ?? guessActionWeights(step, count);
+      const own = isOwn ? knowledge.own(state, info.street, idx) : undefined;
+      if (own) return own;
+      const second = knowledge.opponent(state, info.street, idx, combos);
+      return guessActionWeights(step, count, second);
     };
     const ranges = extractStreetLeafRanges(count, reaches, pathSteps, weigh);
     cached = { key, leaf: { combos, ranges } };

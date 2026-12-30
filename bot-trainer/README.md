@@ -53,11 +53,13 @@ Each stage starts from the one before:
    into the one network that plays every table.
 6. **`rnad-export`** writes the `.rnad` file that Node serves. `export` does the
    same for a Deep CFR checkpoint, as `.dcp`.
-7. **`rnad-distill --only preflop`** copies the new network once more, into one
-   small enough to tell the live search how it plays every starting hand. Export
-   it over `src/backend/deepcfr/preflop-range-net.rnad` and commit it: the search
-   plans with the wrong hands while it describes an older blueprint.
-   `npm run upload:blueprint` refuses a model that the copy does not match.
+7. **`rnad-distill --only preflop`** and **`--only two-left`** copy the new
+   network once more, into two small enough to tell the live search how it plays
+   every hand: before the flop, and on the flop and turn between two players.
+   Export them over `preflop-range-net.rnad` and `postflop-play-net.rnad` in
+   `src/backend/deepcfr` and commit them: the search plans with the wrong hands
+   while they describe an older blueprint. `npm run upload:blueprint` refuses a
+   model that either copy does not match.
 
 The current preflop copy is 5% of the size of `34682067` and took 40 minutes
 on a desktop GPU. On random hands from 3 to 9 players, its flop ranges overlap
@@ -71,6 +73,18 @@ on a desktop GPU. On random hands from 3 to 9 players, its flop ranges overlap
   --d-model 64 --nhead 4 --num-layers 2 --lr 3e-3 --min-lr 3e-5 \
   --rounds 1200 --hands-per-round 6000 --steps-per-round 12 \
   --micro-batch-size 4096 --out-dir runs/preflop_copy
+```
+
+The flop and turn copy has only one layer, because the search asks it about more
+than a thousand hands at a time. It took 12 minutes:
+
+```bash
+.venv/bin/deepcfr rnad-distill --only two-left --device cuda \
+  --specialist $NET 5-9 50-200 0 --specialist $NET 3-6 50-150 0 \
+  --specialist $NET 2-4 5-200 0 --specialist $NET 2-9 5-120 1 \
+  --odd-seat-share 0.5 --d-model 128 --nhead 4 --num-layers 1 \
+  --lr 3e-3 --min-lr 3e-5 --rounds 1000 --hands-per-round 6000 \
+  --steps-per-round 8 --micro-batch-size 4096 --out-dir runs/two_left_copy
 ```
 
 Checkpoints from an older feature layout are rejected at load time;

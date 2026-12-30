@@ -12,7 +12,7 @@ fi
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DEPLOY_CONFIG="$REPO_ROOT/config/deploy.yml"
 
-node "$REPO_ROOT/scripts/check-preflop-copy.js" "$1"
+node "$REPO_ROOT/scripts/check-blueprint-copies.js" "$1"
 
 HOST="$(awk '/^  web:/ { getline; sub(/^[[:space:]]*-[[:space:]]*/, ""); print; exit }' "$DEPLOY_CONFIG")"
 SSH_USER="$(awk '/^ssh:/ { in_ssh = 1; next } in_ssh && /user:/ { print $2; exit }' "$DEPLOY_CONFIG")"
