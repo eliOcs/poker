@@ -1,20 +1,10 @@
 import fs from "node:fs";
 import { ABSENT_CARD } from "./cards.js";
 import { NLHE_FEATURE_DIM, encodeState } from "./features.js";
-import { estimateHuFlopLeafRanges, refineFlopProbs } from "./flop-search.js";
-import { estimatePreflopRanges } from "./preflop-ranges.js";
-import {
-  estimateHuPreflopLeafRanges,
-  refinePreflopProbs,
-} from "./preflop-search.js";
+import { refinePostflopProbs } from "./postflop-search.js";
+import { refinePreflopProbs } from "./preflop-search.js";
 import { chipsKeepFaceValue } from "./prize-money.js";
 import { reconstructStateFromRequest } from "./request.js";
-import { refineRiverProbs } from "./river-search.js";
-import {
-  identifyFlopSubgame,
-  identifyRiverSubgame,
-  identifyTurnSubgame,
-} from "./river-tree.js";
 import {
   forwardRnadPolicyLogits,
   isRnadBuffer,
@@ -22,7 +12,6 @@ import {
   playsEveryGame,
 } from "./rnad-model.js";
 import { NUM_ACTIONS, NUM_SEATS, computeLegalActions } from "./state.js";
-import { estimateHuTurnLeafRanges, refineTurnProbs } from "./turn-search.js";
 import { at } from "./at.js";
 
 /**
@@ -606,26 +595,6 @@ function buildStrategyChoices(legal, probs, cutoff) {
     ...c,
     p: Math.round((c.p / totalP) * 1e6) / 1e6,
   }));
-}
-
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {Pressure} pressure */
-function refinePostflopProbs(state, legal, pressure) {
-  const info =
-    identifyFlopSubgame(state) ??
-    identifyTurnSubgame(state) ??
-    identifyRiverSubgame(state);
-  if (!info) return undefined;
-  const { seats, actingSeat } = info;
-  const preflopRanges =
-    estimateHuPreflopLeafRanges(state) ??
-    estimatePreflopRanges(state, seats, actingSeat, pressure);
-  if (state.street === 1) return refineFlopProbs(state, legal, preflopRanges);
-  const huFlopLeaf = estimateHuFlopLeafRanges(state, preflopRanges);
-  if (state.street === 2) {
-    return refineTurnProbs(state, legal, preflopRanges, huFlopLeaf);
-  }
-  const huTurnLeaf = estimateHuTurnLeafRanges(state, huFlopLeaf);
-  return refineRiverProbs(state, legal, preflopRanges, huTurnLeaf);
 }
 
 /**
