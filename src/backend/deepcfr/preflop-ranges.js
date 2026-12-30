@@ -1,26 +1,17 @@
 import fs from "node:fs";
+import { actionLikelihoods } from "./blueprint-play.js";
 import { ALL_CARD_IDS } from "./cards.js";
 import { lookupRingCache, storeRingCache } from "./preflop-search.js";
-import { createSeatRanges, mapRecordedActionId } from "./river-range-net.js";
+import { createSeatRanges } from "./river-range-net.js";
 import {
   PF_CLASS,
   RANGE_NUM_CARDS,
   RANGE_PREFLOP_CLASSES,
 } from "./river-range-features.js";
 import { guessLineLikelihoods } from "./river-ranges.js";
-import {
-  encodeHistory,
-  forwardRnadPolicyLogits,
-  loadRnadModelFromBuffer,
-  softmax,
-} from "./rnad-model.js";
-import {
-  applyConcreteActionInPlace,
-  computeLegalActions,
-  dealInitialState,
-  perSeat,
-} from "./state.js";
-import { at, atCard, atF32, atU8 } from "./at.js";
+import { loadRnadModelFromBuffer } from "./rnad-model.js";
+import { applyConcreteActionInPlace, dealInitialState } from "./state.js";
+import { at, atF32, atU8 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
@@ -31,8 +22,6 @@ import { at, atCard, atF32, atU8 } from "./at.js";
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  */
 
-/** Keeps hands in the range that the copy wrongly thinks never take an action. */
-const LIKELIHOOD_FLOOR = 0.01;
 const RANGE_NET = loadRnadModelFromBuffer(
   fs.readFileSync(new URL("./preflop-range-net.rnad", import.meta.url)),
 );
@@ -54,40 +43,6 @@ for (const [i, a] of ALL_CARD_IDS.entries()) {
 }
 
 /**
- * How likely each hand is to take the recorded action.
- * @param {NLHEState} sim - Just before the action
- * @param {import("./state.js").ActionRecord} rec
- * @param {Pressure} pressure
- */
-function actionLikelihoods(sim, { seat, action }, pressure) {
-  const legal = computeLegalActions(sim);
-  const takenId = mapRecordedActionId({ action }, legal);
-  const taken = legal.findIndex(({ actionId }) => actionId === takenId);
-  // The blueprint never takes this action, so it cannot tell who would.
-  if (taken < 0) return new Float32Array(CLASS_HANDS.count).fill(1);
-  const history = encodeHistory(RANGE_NET, sim);
-  return Float32Array.from(CLASS_HANDS.c0, (c0, cls) => {
-    /** @type {import("./state.js").HoleCards} */
-    const hand = [c0, atCard(CLASS_HANDS.c1, cls)];
-    const hole = perSeat(sim, (other) =>
-      other === seat ? hand : sim.hole[other],
-    );
-    const seen = { ...sim, hole };
-    const logits = forwardRnadPolicyLogits(
-      RANGE_NET,
-      seen,
-      legal,
-      pressure,
-      history,
-    );
-    const probs = softmax(
-      Float32Array.from(legal, ({ actionId }) => atF32(logits, actionId)),
-    );
-    return LIKELIHOOD_FLOOR + (1 - LIKELIHOOD_FLOOR) * atF32(probs, taken);
-  });
-}
-
-/**
  * The hands our own blueprint would have reached the flop with.
  * @param {NLHEState} state
  * @param {EntrySeats} seats
@@ -100,8 +55,16 @@ function replayBlueprintRanges(state, seats, pressure) {
   for (const rec of state.history.filter(({ street }) => street === 0)) {
     const range = rangeBySeat.get(rec.seat);
     if (range) {
-      const likelihoods = actionLikelihoods(sim, rec, pressure);
-      range.set(range.map((weight, cls) => weight * atF32(likelihoods, cls)));
+      const likelihoods = actionLikelihoods(
+        RANGE_NET,
+        sim,
+        rec,
+        CLASS_HANDS,
+        pressure,
+      );
+      if (likelihoods) {
+        range.set(range.map((w, cls) => w * atF32(likelihoods, cls)));
+      }
     }
     applyConcreteActionInPlace(sim, rec.action);
   }
