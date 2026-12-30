@@ -45,4 +45,14 @@ describe("bot engine matrices", () => {
 
     assert.deepEqual([...multiply(first, Float32Array.of(10, 1))], [12, 34]);
   });
+
+  it("leaves the next matrix intact when a vector is longer than a row", () => {
+    const first = createMatrix(Float32Array.of(1, 2, 3, 4), 2, 2);
+    const next = createMatrix(Float32Array.of(5, 6, 7, 8), 2, 2);
+
+    const product = [...multiply(first, new Float32Array(64).fill(1))];
+
+    assert.deepEqual(product, [3, 7]);
+    assert.deepEqual([...multiply(next, Float32Array.of(1, 1))], [11, 15]);
+  });
 });

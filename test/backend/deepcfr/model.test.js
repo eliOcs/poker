@@ -199,7 +199,7 @@ describe("bot engine policy models", () => {
       button: 0,
       stacks: [10000, 10000, 10000, 10000, 10000, 10000],
       seat: 0,
-      hole: ["Kd", "Ks"],
+      hole: ["3d", "3s"],
       board: ["Kc", "8d", "5s", "2c", "3h"],
       actions: [
         ...[fold, fold, fold, { type: "raise", to: 250 }, fold, call],

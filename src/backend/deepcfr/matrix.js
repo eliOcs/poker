@@ -71,15 +71,15 @@ export function replaceFirstRows({ cols, paddedCols, start }, weights) {
 
 /**
  * @param {Matrix} matrix
- * @param {Float32Array} vector
+ * @param {Float32Array} vector - Holds a value for each column, then anything
  * @returns {Float32Array} The product, valid until the next matrix is created
  *   or this one multiplies again
  */
 export function multiply(matrix, vector) {
-  const { rows, paddedRows, paddedCols, start } = matrix;
+  const { rows, cols, paddedRows, paddedCols, start } = matrix;
   const input = start + paddedRows * paddedCols;
   const output = input + paddedCols;
-  floats.set(vector, input);
+  floats.set(vector.subarray(0, cols), input);
   multiplyRows(
     output * FLOAT_BYTES,
     start * FLOAT_BYTES,
