@@ -106,8 +106,6 @@ export function parseCard(text) {
 
 const SCRATCH_SUIT_MASKS = new Int32Array(4);
 const SCRATCH_RANK_COUNTS = new Int32Array(13);
-const SCRATCH_USED = new Uint8Array(52);
-const SCRATCH_REM = new Int32Array(52);
 const SCRATCH_GROUPS = new Int32Array(8);
 
 /**
@@ -246,71 +244,6 @@ export function evaluateHand5to7(cards) {
     SCRATCH_RANK_COUNTS[r] = at(SCRATCH_RANK_COUNTS, r) + 1;
   }
   return evalFromScratchMasks(SCRATCH_SUIT_MASKS, SCRATCH_RANK_COUNTS);
-}
-
-/**
- * @param {readonly [CardId, CardId]} hole
- * @param {readonly CardId[]} visBoard
- */
-function initHandStrengthScratch(hole, visBoard) {
-  SCRATCH_SUIT_MASKS.fill(0);
-  SCRATCH_RANK_COUNTS.fill(0);
-  SCRATCH_USED.fill(0);
-  SCRATCH_USED[hole[0]] = 1;
-  SCRATCH_USED[hole[1]] = 1;
-  for (const card of visBoard) {
-    SCRATCH_USED[card] = 1;
-    const su = card & 3;
-    const r = card >> 2;
-    SCRATCH_SUIT_MASKS[su] = at(SCRATCH_SUIT_MASKS, su) | (1 << r);
-    SCRATCH_RANK_COUNTS[r] = at(SCRATCH_RANK_COUNTS, r) + 1;
-  }
-  let nRem = 0;
-  for (let c = 0; c < 52; c += 1) {
-    if (SCRATCH_USED[c] === 0) {
-      SCRATCH_REM[nRem] = c;
-      nRem += 1;
-    }
-  }
-  return nRem;
-}
-
-/**
- * @param {readonly [CardId, CardId]} hole
- * @param {readonly CardId[]} visBoard
- * @param {number} heroScore
- * @returns {number}
- */
-export function computeHandStrengthPct(hole, visBoard, heroScore) {
-  const nRem = initHandStrengthScratch(hole, visBoard);
-  let wins = 0;
-  let ties = 0;
-  let total = 0;
-  for (let i = 0; i < nRem; i += 1) {
-    const a = at(SCRATCH_REM, i);
-    const ra = a >> 2;
-    const sa = a & 3;
-    const prevSa = at(SCRATCH_SUIT_MASKS, sa);
-    SCRATCH_SUIT_MASKS[sa] = prevSa | (1 << ra);
-    SCRATCH_RANK_COUNTS[ra] = at(SCRATCH_RANK_COUNTS, ra) + 1;
-    for (let j = i + 1; j < nRem; j += 1) {
-      const b = at(SCRATCH_REM, j);
-      const rb = b >> 2;
-      const sb = b & 3;
-      const prevSb = at(SCRATCH_SUIT_MASKS, sb);
-      SCRATCH_SUIT_MASKS[sb] = prevSb | (1 << rb);
-      SCRATCH_RANK_COUNTS[rb] = at(SCRATCH_RANK_COUNTS, rb) + 1;
-      const opp = evalFromScratchMasks(SCRATCH_SUIT_MASKS, SCRATCH_RANK_COUNTS);
-      if (heroScore > opp) wins += 1;
-      else if (heroScore === opp) ties += 1;
-      total += 1;
-      SCRATCH_SUIT_MASKS[sb] = prevSb;
-      SCRATCH_RANK_COUNTS[rb] = at(SCRATCH_RANK_COUNTS, rb) - 1;
-    }
-    SCRATCH_SUIT_MASKS[sa] = prevSa;
-    SCRATCH_RANK_COUNTS[ra] = at(SCRATCH_RANK_COUNTS, ra) - 1;
-  }
-  return (wins + 0.5 * ties) / total;
 }
 
 /**

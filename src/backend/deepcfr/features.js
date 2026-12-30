@@ -2,9 +2,9 @@ import {
   CAT_HIGH_CARD,
   CAT_ONE_PAIR,
   canonicalizeCards,
-  computeHandStrengthPct,
   evaluateHand5to7,
 } from "./cards.js";
+import { computeHandStrengthPct } from "./hand-strength.js";
 import { lookupPreflopEquities } from "./preflop-equity.js";
 import {
   NUM_SEATS,
@@ -274,11 +274,7 @@ function writePostflopExtraFeatures(out, hole, visBoard, score) {
   }
   const maxWin = maxStraightWindowRanks(boardRankMask);
 
-  out[POSTFLOP_EXTRA_OFFSET + 0] = computeHandStrengthPct(
-    hole,
-    visBoard,
-    score,
-  );
+  out[POSTFLOP_EXTRA_OFFSET + 0] = computeHandStrengthPct(hole, visBoard);
   out[POSTFLOP_EXTRA_OFFSET + 1] = ((score >> 16) & 0xf) / 12.0;
   out[POSTFLOP_EXTRA_OFFSET + 2] = ((score >> 12) & 0xf) / 12.0;
   out[POSTFLOP_EXTRA_OFFSET + 3] = Number(maxSuitMult >= 4);
