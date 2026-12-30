@@ -49,9 +49,14 @@ production model storage and deployment live in
   approximate equilibrium; see
   [what limits them](../../../bot-trainer/README.md#search-and-value-networks):
   - **Entry ranges** are the hands each player could hold when a street
-    starts. While two players contest a pot, each completed street is re-solved
-    with its observed bet sizes, and Bayes' rule on the solved strategy gives the
-    next street's entry ranges. The solves are ring-cached, so later decisions in
+    starts. While two players contest a pot, Bayes' rule on how each hand would
+    have played a completed street gives the next street's entry ranges. The bot
+    knows its own play: it remembers its decisions for every hand it could have
+    held, and solves one again if a restart lost it. An opponent is only guessed
+    at: the street is re-solved with its observed bet sizes, and a square root
+    flattens the result, because real opponents play differently. On twelve real
+    flops, a perfect opponent wins 1.6 ± 0.4% of the pot less than when the bot
+    guessed its own hands too. The solves are ring-cached, so later decisions in
     a hand reuse them. With two players dealt in, preflop is solved the same way.
   - **Preflop ranges with more players dealt in** come from
     `preflop-range-net.rnad`, a small copy of the blueprint's preflop play. The

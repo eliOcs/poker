@@ -32,6 +32,7 @@ import { at, atCard, atF32 } from "./at.js";
  * @typedef {{ count: ComboCount, c0: readonly CardId[], c1: readonly CardId[], heroIdx: number }} SubgameCombos
  * @typedef {(node: FoldNode | ShowdownNode, reaches: RiverReaches, player: RiverPlayer, outEv: Float32Array) => void} LeafEvaluator
  * @typedef {(node: FoldNode | ShowdownNode, reaches: [Float32Array, Float32Array], out0: Float32Array, out1: Float32Array) => void} DualLeafEvaluator
+ * @typedef {{ probs: Float32Array, legal: LegalAction[], handPlay: Float32Array }} SolvedDecision - `handPlay` holds how often each hand takes each legal action
  * @typedef {{ iters: number, warmup: number, players: readonly RiverPlayer[], onIter?: (iter: number) => void } & ({ evalLeaf: LeafEvaluator, evalBoth?: undefined } | { evalBoth: DualLeafEvaluator, evalLeaf?: undefined })} DcfrOptions
  */
 
@@ -43,6 +44,7 @@ const MAX_CFR_DEPTH = 24;
 const MAX_NODE_ACTIONS = 8;
 const MIN_VILLAIN_MASS = 1e-12;
 const RANGE_TREMBLING_EPS = 0.08;
+const MISPLAY_RATE = 0.01;
 
 const REACH_BUFS = Array.from(
   { length: MAX_CFR_DEPTH },
@@ -389,7 +391,7 @@ function findTargetVillainMass(node, target, combos, reaches, depth) {
   return -1;
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopRanges} preflopRanges @param {StreetLeafRanges} [huTurnLeaf] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopRanges} preflopRanges @param {StreetLeafRanges} [huTurnLeaf] @returns {SolvedDecision | undefined} */
 export function refineRiverProbs(state, legal, preflopRanges, huTurnLeaf) {
   const info = identifyRiverSubgame(state);
   if (!info) return undefined;
@@ -460,6 +462,16 @@ export function observedActionProb({ node, matchIdx }, stride, i) {
   );
 }
 
+/**
+ * How likely a player is to take an action that it knows it takes with
+ * probability `p`. Hands it hardly ever plays this way stay possible.
+ * @param {number} p
+ * @param {number} numActions
+ */
+export function knownActionWeight(p, numActions) {
+  return (1 - MISPLAY_RATE) * p + MISPLAY_RATE / numActions;
+}
+
 /** @param {number} p @param {number} numActions */
 export function temperedActionWeight(p, numActions) {
   return Math.sqrt(
@@ -467,16 +479,33 @@ export function temperedActionWeight(p, numActions) {
   );
 }
 
-/** @param {number} comboCount @param {readonly [Float32Array, Float32Array]} entryReaches @param {PathStep[]} pathSteps @returns {[Float32Array, Float32Array]} */
-export function extractStreetLeafRanges(comboCount, entryReaches, pathSteps) {
+/**
+ * How likely an opponent, who may not play like the search, is to take an
+ * action with each hand.
+ * @param {PathStep} step
+ * @param {number} comboCount
+ */
+export function guessActionWeights(step, comboCount) {
+  const numActions = step.node.children.length;
+  return Float32Array.from({ length: comboCount }, (_, c) =>
+    temperedActionWeight(observedActionProb(step, comboCount, c), numActions),
+  );
+}
+
+/** @param {number} comboCount @param {readonly [Float32Array, Float32Array]} entryReaches @param {PathStep[]} pathSteps @param {(step: PathStep, actionIdx: number) => Float32Array} weigh - How likely each hand is to take an action @returns {[Float32Array, Float32Array]} */
+export function extractStreetLeafRanges(
+  comboCount,
+  entryReaches,
+  pathSteps,
+  weigh,
+) {
   /** @type {[Float32Array, Float32Array]} */
   const ranges = [entryReaches[0].slice(), entryReaches[1].slice()];
-  for (const step of pathSteps) {
+  for (const [i, step] of pathSteps.entries()) {
     const dst = at(ranges, step.node.player);
-    const numActions = step.node.children.length;
+    const weights = weigh(step, i);
     for (let c = 0; c < comboCount; c += 1) {
-      const p = observedActionProb(step, comboCount, c);
-      dst[c] = atF32(dst, c) * temperedActionWeight(p, numActions);
+      dst[c] = atF32(dst, c) * atF32(weights, c);
     }
   }
   for (const range of ranges) normalizeRangeInPlace(range);
@@ -497,7 +526,7 @@ function normalizeActionWeights(weights, heroIdx, stride, legal) {
   return out;
 }
 
-/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {LegalAction[]} legal @param {DcfrOptions} opts @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+/** @param {DecisionNode} root @param {DecisionNode} target @param {RiverReaches} reaches @param {SubgameCombos} combos @param {LegalAction[]} legal @param {DcfrOptions} opts @returns {SolvedDecision | undefined} */
 export function solveSubgameDcfrPolicy(
   root,
   target,
@@ -517,5 +546,13 @@ export function solveSubgameDcfrPolicy(
       legal,
     ) ??
     normalizeActionWeights(target.regrets, combos.heroIdx, combos.count, legal);
-  return probs ? { probs, legal } : undefined;
+  if (!probs) return undefined;
+  const handPlay = Float32Array.from(target.stratSum, (_, i) =>
+    observedActionProb(
+      { node: target, matchIdx: Math.floor(i / combos.count) },
+      combos.count,
+      i % combos.count,
+    ),
+  );
+  return { probs, legal, handPlay };
 }

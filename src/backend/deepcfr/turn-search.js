@@ -23,6 +23,7 @@ import { at } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {import("./own-play.js").OwnPlay} OwnPlay
  * @typedef {import("./river-ranges.js").PreflopRanges} PreflopRanges
  * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./state.js").LegalAction} LegalAction
@@ -55,7 +56,7 @@ export function buildTurnCombos(board4, hole) {
   return { count: TURN_COMBOS, c0, c1, heroIdx };
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopRanges} preflopRanges @param {StreetLeafRanges} [huFlopLeaf] @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopRanges} preflopRanges @param {StreetLeafRanges} [huFlopLeaf] @returns {import("./river-search.js").SolvedDecision | undefined} */
 export function refineTurnProbs(state, legal, preflopRanges, huFlopLeaf) {
   const info = identifyTurnSubgame(state);
   if (!info) return undefined;
@@ -83,11 +84,11 @@ export function refineTurnProbs(state, legal, preflopRanges, huFlopLeaf) {
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 
-/** @param {NLHEState} state @param {StreetLeafRanges} [flop] @returns {StreetLeafRanges | undefined} */
-export function estimateHuTurnLeafRanges(state, flop) {
+/** @param {NLHEState} state @param {StreetLeafRanges | undefined} flop @param {OwnPlay} ownPlay @returns {StreetLeafRanges | undefined} */
+export function estimateHuTurnLeafRanges(state, flop, ownPlay) {
   const info = computeHuCompletedStreetInfo(state, 2);
   if (!flop || !info) return undefined;
-  return solveCompletedStreetWith(state, info, flop, () => {
+  return solveCompletedStreetWith(state, info, flop, ownPlay, () => {
     const [b0, b1, b2, b3] = state.board;
     /** @type {FourCardBoard} */
     const board4 = [b0, b1, b2, b3];

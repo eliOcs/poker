@@ -6,6 +6,7 @@ import path from "node:path";
 import { parseCard } from "../../../src/backend/deepcfr/cards.js";
 import * as flops from "../../../src/backend/deepcfr/flop-search.js";
 import * as engine from "../../../src/backend/deepcfr/model.js";
+import { ownPlayUnder } from "../../../src/backend/deepcfr/postflop-search.js";
 import { estimateHuPreflopLeafRanges } from "../../../src/backend/deepcfr/preflop-search.js";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import { projectStreetLeafRanges } from "../../../src/backend/deepcfr/river-ranges.js";
@@ -15,25 +16,41 @@ import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 import * as turn from "../../../src/backend/deepcfr/turn-search.js";
 import { assumedPreflopRanges, writeSyntheticDcp } from "./fixtures.js";
 
+/** @typedef {import("../../../src/backend/deepcfr/own-play.js").OwnPlay} OwnPlay */
+
 const C = { type: "call" };
 const to = (/** @type {number} */ cents) => ({ type: "raise", to: cents });
 const PREFLOP = [to(250), C];
 const FLOP_BET = [...PREFLOP, C, to(333), to(1111), C];
 
+/** Leaves our own play to be guessed like an opponent's. */
+const forgotten = () => undefined;
+
 /** @param {string} board @param {unknown[]} actions @param {number[]} [stacks] @param {string} [hole] */
-function deal(board, actions, stacks = [20000, 15000], hole = "As Ad") {
+function spotOf(board, actions, stacks = [20000, 15000], hole = "As Ad") {
   const cards = { hole: hole.split(" "), board: board.split(" ") };
   const seats = [...stacks, 0, 0, 0, 0].slice(0, 6);
   const request = { id: 1, button: 0, seat: 1, stacks: seats, actions };
-  const { state } = reconstructStateFromRequest({ ...request, ...cards });
+  const full = { ...request, ...cards };
+  const { state, pressure } = reconstructStateFromRequest(full);
   const pf = estimateHuPreflopLeafRanges(state);
-  const flop = flops.estimateHuFlopLeafRanges(state, pf);
   const legal = computeLegalActions(state);
-  return { request: { ...request, ...cards }, state, legal, pf, flop };
+  return { request: full, state, pressure, legal, pf };
+}
+
+/** @param {Parameters<typeof spotOf>} spot */
+function deal(...spot) {
+  const { state, legal, pf } = spotOf(...spot);
+  const flop = flops.estimateHuFlopLeafRanges(state, pf, forgotten);
+  return { state, legal, pf, flop };
 }
 const TURN = deal("Kh 9s 4d 2c", FLOP_BET);
 const RIVER = deal("Kh 9s 4d 2c 7h", [...FLOP_BET, to(777), C]);
-const TURN_LEAF = turn.estimateHuTurnLeafRanges(RIVER.state, RIVER.flop);
+const TURN_LEAF = turn.estimateHuTurnLeafRanges(
+  RIVER.state,
+  RIVER.flop,
+  forgotten,
+);
 
 const NINES = [parseCard("9c"), parseCard("9d")];
 /** @param {typeof TURN_LEAF} leaf */
@@ -49,7 +66,8 @@ describe("bot engine nested heads-up ranges", () => {
       [2, 2722, [13639, 18639]],
     ])) {
       const info = computeHuCompletedStreetInfo(RIVER.state, street);
-      assert.deepEqual(info, { street, seats: [1, 0], pot0, stacks0 });
+      const seats = [1, 0];
+      assert.deepEqual(info, { viewer: 1, street, seats, pot0, stacks0 });
     }
   });
 
@@ -65,28 +83,48 @@ describe("bot engine nested heads-up ranges", () => {
     }
   });
 
+  /** Both players' hands after the streets before this one, solved afresh. @param {ReturnType<typeof spotOf>} spot @param {OwnPlay} ownPlay */
+  function nest({ state, pf }, ownPlay) {
+    assert.ok(pf);
+    const flop = flops.estimateHuFlopLeafRanges(state, [...pf], ownPlay);
+    return turn.estimateHuTurnLeafRanges(state, flop, ownPlay) ?? flop;
+  }
+
+  it("knows its own hands from what it decided, and guesses only the opponent's", () => {
+    const spot = spotOf("Kh 9s 4d 2c", FLOP_BET);
+    const [recalled, guessed] = [ownPlayUnder(spot.pressure), forgotten].map(
+      (ownPlay) => nest(spot, ownPlay)?.ranges,
+    );
+    assert.ok(recalled && guessed);
+    assert.notDeepEqual(recalled[0], guessed[0]);
+    assert.deepEqual(recalled[1], guessed[1]);
+  });
+
   it("answers heads-up turns and rivers from the nested ranges", (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "deepcfr-nested-"));
     t.after(() => fs.rmSync(dir, { recursive: true }));
     writeSyntheticDcp(path.join(dir, "m.dcp"));
     const model = engine.loadPolicyModel(path.join(dir, "m.dcp"));
-    /** @param {typeof RIVER} spot @param {typeof turn.refineTurnProbs} refine @param {typeof TURN_LEAF} leaf */
-    const check = ({ request, state, legal, pf }, refine, leaf) => {
+    /** @param {ReturnType<typeof spotOf>} spot @param {typeof turn.refineTurnProbs} refine */
+    const check = (spot, refine) => {
+      const { request, state, pressure, legal, pf } = spot;
       const { strategy } = engine.decideRequest(model, request);
       const played = strategy.find(({ type }) => type === "call")?.p ?? 0;
-      const nested = refine(state, legal, pf, leaf)?.probs[1] ?? 0;
-      const heuristic = refine(state, legal, pf)?.probs[1] ?? 0;
+      const [nested = 0, guessed = 0, heuristic = 0] = [
+        nest(spot, ownPlayUnder(pressure)),
+        nest(spot, forgotten),
+        undefined,
+      ].map((leaf) => refine(state, legal, pf, leaf)?.probs[1]);
       assert.ok(Math.abs(played - nested) < 1e-3);
+      assert.ok(Math.abs(guessed - nested) > 0.01);
       assert.ok(Math.abs(heuristic - nested) > 0.01);
     };
-    check(TURN, turn.refineTurnProbs, TURN.flop);
-    const riverMix = deal(
-      "Kh 9s 4d 2c 7h",
-      [...FLOP_BET, to(777), C],
-      [20000, 15000],
-      "Jh Th",
-    );
-    check(riverMix, river.refineRiverProbs, TURN_LEAF);
+    // No other test deals these stacks, so the engine finds nothing cached.
+    const stacks = [20000, 14000];
+    check(spotOf("Kh 9s 4d 2c", FLOP_BET, stacks), turn.refineTurnProbs);
+    const riverLine = [...FLOP_BET, to(777), C];
+    const riverMix = spotOf("Kh 9s 4d 2c 7h", riverLine, stacks, "Jh Th");
+    check(riverMix, river.refineRiverProbs);
   });
 
   it("reuses solves for any hole cards until 32 newer streets evict them", () => {
@@ -106,7 +144,11 @@ describe("bot engine nested heads-up ranges", () => {
     const { state, pf } = TURN;
     assert.ok(pf);
     const [first, second] = pf;
-    const swapped = flops.estimateHuFlopLeafRanges(state, [second, first]);
+    const swapped = flops.estimateHuFlopLeafRanges(
+      state,
+      [second, first],
+      forgotten,
+    );
     assert.notDeepEqual(swapped, TURN.flop);
   });
 
@@ -117,8 +159,11 @@ describe("bot engine nested heads-up ranges", () => {
     const { state: threeWay, legal } = spot;
     const ranges = assumedPreflopRanges(threeWay, [1, 2, 0]);
     for (const state of [threeWay, deal("Kh 9s 4d", PREFLOP).state]) {
-      assert.equal(flops.estimateHuFlopLeafRanges(state, ranges), undefined);
-      assert.equal(turn.estimateHuTurnLeafRanges(state, RIVER.flop), undefined);
+      const nested = [
+        flops.estimateHuFlopLeafRanges(state, ranges, forgotten),
+        turn.estimateHuTurnLeafRanges(state, RIVER.flop, forgotten),
+      ];
+      assert.deepEqual(nested, [undefined, undefined]);
     }
     const fourCall = [...folds.slice(1), to(250), ...Array(11).fill(C)];
     const four = deal("Kh 9s 4d 2c 7h", fourCall, Array(6).fill(10000));
@@ -144,14 +189,16 @@ describe("bot engine nested heads-up ranges", () => {
       regrets: Float32Array.of(0, 3, 0, 0, 1, 0),
     };
     const steps = [{ node, matchIdx: 1 }];
-    const raw = Float32Array.from([0.75, 0.25, 0.5], (p) =>
-      river.temperedActionWeight(p, 2),
+    const guess = (/** @type {number[]} */ ...probs) =>
+      Float32Array.from(probs, (p) => river.temperedActionWeight(p, 2));
+    const [step] = steps;
+    assert.ok(step);
+    assert.deepEqual(river.guessActionWeights(step, 3), guess(0.75, 0.25, 0.5));
+    const weights = Float32Array.of(2, 1, 1);
+    assert.deepEqual(
+      river.extractStreetLeafRanges(3, [ones, ones], steps, () => weights),
+      [Float32Array.of(0.5, 0.25, 0.25), Float32Array.of(1 / 3, 1 / 3, 1 / 3)],
     );
-    const sum = raw.reduce((a, b) => a + b, 0);
-    assert.deepEqual(river.extractStreetLeafRanges(3, [ones, ones], steps), [
-      Float32Array.from(raw, (w) => w / sum),
-      Float32Array.of(1 / 3, 1 / 3, 1 / 3),
-    ]);
     assert.ok(
       river.temperedActionWeight(0, 4) > 0.1 * river.temperedActionWeight(1, 4),
     );

@@ -37,7 +37,7 @@ import { at } from "./at.js";
  * @typedef {{ street: 2, actingSeat: SeatIndex, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair }} TurnSubgameInfo
  * @typedef {{ street: 1, actingSeat: SeatIndex, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair }} FlopSubgameInfo
  * @typedef {RiverSubgameInfo | TurnSubgameInfo | FlopSubgameInfo} SubgameInfo
- * @typedef {{ street: 1 | 2, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair }} CompletedStreetInfo
+ * @typedef {{ viewer: SeatIndex, street: 1 | 2, seats: readonly [SeatIndex, SeatIndex], pot0: Cents, stacks0: RiverCentsPair }} CompletedStreetInfo
  * @typedef {{ node: DecisionNode, matchIdx: number }} PathStep
  */
 
@@ -154,7 +154,7 @@ export function computeHuCompletedStreetInfo(state, street) {
     pot0 -= paid;
     stacks0[seat === s0 ? 0 : 1] += paid;
   }
-  return { street, seats, pot0, stacks0 };
+  return { viewer: state.phase.actingSeat, street, seats, pot0, stacks0 };
 }
 
 /**

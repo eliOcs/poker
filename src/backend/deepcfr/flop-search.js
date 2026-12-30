@@ -20,6 +20,7 @@ import { at, atI32 } from "./at.js";
 
 /**
  * @typedef {import("./cards.js").CardId} CardId
+ * @typedef {import("./own-play.js").OwnPlay} OwnPlay
  * @typedef {import("./river-ranges.js").PreflopRanges} PreflopRanges
  * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./state.js").LegalAction} LegalAction
@@ -84,7 +85,7 @@ export function buildFlopBoardClusters(board3, combos, net = FLOP_NET) {
   return buildStreetBoardInputs(vis, bs, boardFeats, combos, net);
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopRanges} preflopRanges @returns {{ probs: Float32Array, legal: LegalAction[] } | undefined} */
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopRanges} preflopRanges @returns {import("./river-search.js").SolvedDecision | undefined} */
 export function refineFlopProbs(state, legal, preflopRanges) {
   const info = identifyFlopSubgame(state);
   if (!info) return undefined;
@@ -114,11 +115,11 @@ export function refineFlopProbs(state, legal, preflopRanges) {
   return solveSubgameDcfrPolicy(root, targetNode, reaches, combos, sl, opts);
 }
 
-/** @param {NLHEState} state @param {PreflopRanges} preflopRanges @returns {StreetLeafRanges | undefined} */
-export function estimateHuFlopLeafRanges(state, preflopRanges) {
+/** @param {NLHEState} state @param {PreflopRanges} preflopRanges @param {OwnPlay} ownPlay @returns {StreetLeafRanges | undefined} */
+export function estimateHuFlopLeafRanges(state, preflopRanges, ownPlay) {
   const info = computeHuCompletedStreetInfo(state, 1);
   if (!info) return undefined;
-  return solveCompletedStreetWith(state, info, preflopRanges, () => {
+  return solveCompletedStreetWith(state, info, preflopRanges, ownPlay, () => {
     /** @type {ThreeCardBoard} */
     const board3 = [state.board[0], state.board[1], state.board[2]];
     const combos = buildFlopCombos(board3, [0, 1]);

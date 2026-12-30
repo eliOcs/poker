@@ -81,12 +81,12 @@ const sbLosesNet = biasOnlyNet(
 );
 
 /** @param {unknown[]} actions */
-const flopStateAfter = (actions) =>
+const flopStateAfter = (actions, seat = 1) =>
   reconstructStateFromRequest({
     id: 420,
     button: 0,
     stacks: HU,
-    seat: 1,
+    seat,
     hole: ["As", "Ad"],
     board: ["Kh", "9s", "4d"],
     actions,
@@ -361,7 +361,15 @@ describe("Node Deep CFR heads-up preflop search", () => {
       atF32(rSb, aa) > atF32(rSb, sevenTwo) * 2,
       `SB open range should weight AA well above 72o (${atF32(rSb, aa)} vs ${atF32(rSb, sevenTwo)})`,
     );
-    assert.ok(atF32(rBb, aa) > 0 && atF32(rBb, sevenTwo) >= 0.0099);
+    // The big blind knows that it folds 72o; the small blind is less sure.
+    const seenByOpener = flopStateAfter(
+      [{ type: "raise", to: 250 }, { type: "call" }, { type: "call" }],
+      0,
+    );
+    const guessedBb = estimateHuPreflopLeafRanges(seenByOpener)?.[0];
+    assert.ok(guessedBb);
+    assert.ok(atF32(rBb, sevenTwo) > 0);
+    assert.ok(atF32(rBb, sevenTwo) < atF32(guessedBb, sevenTwo) / 4);
 
     /** @param {{ c0: readonly number[], c1: readonly number[] }} combos @param {string} x @param {string} y */
     const idxOf = (combos, x, y) => {

@@ -1,15 +1,22 @@
 import { lookupRingCache, storeRingCache } from "./preflop-search.js";
-import { extractStreetLeafRanges, runSubgameDcfr } from "./river-search.js";
+import {
+  extractStreetLeafRanges,
+  guessActionWeights,
+  runSubgameDcfr,
+} from "./river-search.js";
 import { dispatchTwoWayTerminal } from "./river-terminals.js";
 import { RIVER_PLAYERS_HU, buildCompletedStreetTree } from "./river-tree.js";
 import { VISIBLE_BOARD_CARDS } from "./state.js";
 import { evalTurnCfvLeaf, precomputeLeafCtx } from "./turn-cfv-net.js";
+import { at } from "./at.js";
 
 /**
+ * @typedef {import("./own-play.js").OwnPlay} OwnPlay
  * @typedef {import("./river-ranges.js").StreetLeafRanges} StreetLeafRanges
  * @typedef {import("./river-search.js").DcfrOptions} DcfrOptions
  * @typedef {import("./river-terminals.js").TwoWayShowdownEvaluator} TwoWayShowdownEvaluator
  * @typedef {import("./river-tree.js").CompletedStreetInfo} CompletedStreetInfo
+ * @typedef {import("./river-tree.js").PathStep} PathStep
  * @typedef {import("./river-tree.js").ShowdownNode} ShowdownNode
  * @typedef {import("./state.js").ActionRecord} ActionRecord
  * @typedef {import("./state.js").NLHEState} NLHEState
@@ -79,18 +86,31 @@ function completedStreetKey(state, info) {
   const actions = state.history
     .filter((rec) => rec.street <= info.street)
     .map(encodeAction);
-  return [info.pot0, info.stacks0, board, actions].join("|");
+  return [info.viewer, info.pot0, info.stacks0, board, actions].join("|");
 }
 
-/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {object} entryRanges @param {() => { combos: StreetComboPairs, reaches: [Float32Array, Float32Array], opts: DcfrOptions }} buildSolve @returns {StreetLeafRanges} */
-export function solveCompletedStreetWith(state, info, entryRanges, buildSolve) {
+/** @param {NLHEState} state @param {CompletedStreetInfo} info @param {object} entryRanges @param {OwnPlay} ownPlay @param {() => { combos: StreetComboPairs, reaches: [Float32Array, Float32Array], opts: DcfrOptions }} buildSolve @returns {StreetLeafRanges} */
+export function solveCompletedStreetWith(
+  state,
+  info,
+  entryRanges,
+  ownPlay,
+  buildSolve,
+) {
   const key = completedStreetKey(state, info);
   let cached = lookupRingCache(STREET_LEAF_CACHE, entryRanges, key);
   if (!cached) {
     const { combos, reaches, opts } = buildSolve();
+    const { count } = combos;
     const { root, pathSteps } = buildCompletedStreetTree(state, info);
-    runSubgameDcfr(root, reaches, combos.count, opts);
-    const ranges = extractStreetLeafRanges(combos.count, reaches, pathSteps);
+    runSubgameDcfr(root, reaches, count, opts);
+    /** @param {PathStep} step @param {number} idx */
+    const weigh = (step, idx) => {
+      const isOwn = at(info.seats, step.node.player) === info.viewer;
+      const own = isOwn ? ownPlay(state, info.street, idx) : undefined;
+      return own ?? guessActionWeights(step, count);
+    };
+    const ranges = extractStreetLeafRanges(count, reaches, pathSteps, weigh);
     cached = { key, leaf: { combos, ranges } };
     storeRingCache(STREET_LEAF_CACHE, entryRanges, cached);
   }

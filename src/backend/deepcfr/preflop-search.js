@@ -8,6 +8,7 @@ import {
 } from "./preflop-cfv-net.js";
 import { PF_CLASS, RANGE_NUM_CARDS } from "./river-range-features.js";
 import {
+  knownActionWeight,
   observedActionProb,
   runSubgameDcfr,
   temperedActionWeight,
@@ -317,15 +318,16 @@ export function lookupRingCache(cache, net, key) {
  * @param {WeakMap<K, { ring: Array<T | undefined>, cursor: number }>} cache
  * @param {K} net
  * @param {T} entry
+ * @param {number} [size]
  */
-export function storeRingCache(cache, net, entry) {
+export function storeRingCache(cache, net, entry, size = PF_CACHE_SIZE) {
   let bucket = cache.get(net);
   if (!bucket) {
-    bucket = { ring: new Array(PF_CACHE_SIZE).fill(undefined), cursor: 0 };
+    bucket = { ring: new Array(size).fill(undefined), cursor: 0 };
     cache.set(net, bucket);
   }
   bucket.ring[bucket.cursor] = entry;
-  bucket.cursor = (bucket.cursor + 1) % PF_CACHE_SIZE;
+  bucket.cursor = (bucket.cursor + 1) % bucket.ring.length;
 }
 
 /** @param {number} effStackBb @param {PreflopCfvNet} net @returns {PfTreeCacheEntry} */
@@ -392,16 +394,18 @@ function normalizeHeroWeights(weights, heroClass, legal) {
   return out;
 }
 
-/** @param {PathStep[]} pathSteps @returns {readonly [Float32Array, Float32Array]} */
-function extractLeafRanges(pathSteps) {
+/** @param {PathStep[]} pathSteps @param {0 | 1} viewer - Who knows how it played @returns {readonly [Float32Array, Float32Array]} */
+function extractLeafRanges(pathSteps, viewer) {
   const rBb = new Float32Array(PF_CLASSES).fill(1);
   const rSb = new Float32Array(PF_CLASSES).fill(1);
   for (const step of pathSteps) {
-    const dst = step.node.player === 0 ? rBb : rSb;
+    const { player } = step.node;
+    const dst = player === 0 ? rBb : rSb;
+    const weigh = player === viewer ? knownActionWeight : temperedActionWeight;
     const numActions = step.node.children.length;
     for (let c = 0; c < PF_CLASSES; c += 1) {
       const p = observedActionProb(step, PF_CLASSES, c);
-      dst[c] = atF32(dst, c) * temperedActionWeight(p, numActions);
+      dst[c] = atF32(dst, c) * weigh(p, numActions);
     }
   }
   return [rBb, rSb];
@@ -457,13 +461,14 @@ export function estimateHuPreflopLeafRanges(state, net = DEFAULT_PF_NET) {
   const effStackBb = extractHuEffStackBb(state);
   if (effStackBb === undefined) return undefined;
   const history = extractPreflopHistory(state, effStackBb);
-  const key = `${Math.round(effStackBb * 100)}|${history.map(encodePfAction).join(",")}`;
+  const viewer = state.phase.actingSeat === state.bbSeat ? 0 : 1;
+  const key = `${viewer}|${Math.round(effStackBb * 100)}|${history.map(encodePfAction).join(",")}`;
   let cached = lookupRingCache(PF_LEAF_CACHE, net, key);
   if (!cached) {
     const { pathSteps } =
       solveCanonicalLine(effStackBb, history, net) ??
       solveObservedLine(effStackBb, history, net);
-    cached = { key, ranges: extractLeafRanges(pathSteps) };
+    cached = { key, ranges: extractLeafRanges(pathSteps, viewer) };
     storeRingCache(PF_LEAF_CACHE, net, cached);
   }
   return cached.ranges;
