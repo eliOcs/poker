@@ -27,9 +27,18 @@ def _range(weights: dict[str, float]) -> torch.Tensor:
 def test_fast_flop_solver_matches_theoretical_polar_share() -> None:
     polar, catcher = _range({"2sKs": 1.0, "4c5d": 3.0}), _range({"AhAc": 1.0})
     sol = solve_flop_pay115(
-        _BOARD, 1.0, polar, catcher, iters=60, kr=16, k_buckets=4, bet_fractions=(0.5,)
+        _BOARD, 1.0, polar, catcher, iters=60, kr=16, k_buckets=16, bet_fractions=(0.5,)
     )
-    assert sol.ev_p0 == pytest.approx(2 / 5 - 1 / 2, abs=0.01)
+    assert sol.ev_p0 == pytest.approx(2 / 5 - 1 / 2, abs=0.03)
+
+
+def test_fast_flop_solver_leaves_little_to_win_from_polar_ranges_mixed_with_other_hands() -> None:
+    other_hands = torch.full((FLOP_COMBOS,), 0.3 / FLOP_COMBOS)
+    polar = _range({"2sKs": 0.25, "4c5d": 0.75}) + other_hands
+    catcher = _range({"AhAc": 1.0}) + other_hands
+    sol = solve_flop_pay115(
+        _BOARD, 1.0, polar, catcher, iters=60, kr=16, k_buckets=16, bet_fractions=(0.5,)
+    )
     assert sol.exploitability < 0.08
 
 

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from functools import partial
 
 import numpy as np
 import torch
@@ -11,9 +12,10 @@ import torch.nn.functional as F
 from deepcfr.games.cards import evaluate_7cards_batch
 
 from .river_terminals import RIVER_COMBOS, RIVER_LIVE_CARDS
-from .river_tree import RiverTree, build_river_tree
+from .river_tree import RiverNode, RiverTree, build_river_tree
 from .street_play import (
     EndValues,
+    Tables,
     average_strategies,
     end_stakes,
     eval_strategy,
@@ -98,25 +100,108 @@ def _valid_mass(lc0: torch.Tensor, lc1: torch.Tensor, opp_v: torch.Tensor) -> to
     return opp_v.sum(dim=2, keepdim=True) - csum.gather(2, c0) - csum.gather(2, c1) + opp_v
 
 
+# Opponent mass by bucket, which of the player's buckets hold hands, and where each one's equity
+# falls among the opponent's buckets: the bucket and the fraction of it that the hand beats.
+_BucketHands = tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]
+
+
+@dataclass(frozen=True, slots=True)
+class _RiverGames:
+    """The betting of some rivers, and what the players learned there, by position in the tree."""
+
+    nodes: tuple[RiverNode, ...]
+    legal: dict[int, torch.Tensor]  # decision node -> [games, A, 1]
+    stakes: dict[int, torch.Tensor]  # terminal node -> [games, 1]
+    regrets: Tables
+    sums: Tables
+
+
+def _play_forward(
+    games: _RiverGames, weights: Tables, player: int, hands: _BucketHands
+) -> tuple[Tables, Tables]:
+    """The player's values where the river ends, and the play that some weights stand for."""
+    opp, _, bucket, beaten = hands
+    reaches, values, play = [opp] * len(games.nodes), {}, {}
+    for nid, node in enumerate(games.nodes):
+        reach = reaches[nid]
+        if node.kind == "decision":
+            legal = games.legal[nid]
+            positive = weights[nid].clamp_min(0.0) * legal
+            total = positive.sum(dim=1, keepdim=True)
+            even = legal / legal.sum(dim=1, keepdim=True)
+            play[nid] = torch.where(total > _FLT_MIN, positive / total.clamp_min(_FLT_MIN), even)
+            for a, child in enumerate(node.children):
+                reaches[child] = reach if node.actor == player else reach * play[nid][:, a]
+            continue
+        stakes, mass = games.stakes[nid], reach.sum(dim=1, keepdim=True)
+        if node.kind == "fold":
+            sign = 1.0 if node.actor == player else -1.0
+            values[nid] = (sign * stakes * mass).expand_as(reach)
+            continue
+        below, same = F.pad(reach.cumsum(dim=1), (1, 0)).gather(1, bucket), reach.gather(1, bucket)
+        values[nid] = stakes * (2.0 * (below + beaten * same) - mass)
+    return values, play
+
+
+def _learn_once(
+    games: _RiverGames, player: int, hands: _BucketHands, iteration: torch.Tensor
+) -> torch.Tensor:
+    """Improve one player's play in every game; return the value of their buckets before that."""
+    values, play = _play_forward(games, games.regrets, player, hands)
+    keep_good, keep_bad = ((t := iteration**power) / (t + 1.0) for power in (1.5, _DCFR_BETA))
+    held = hands[1][:, None]
+    for nid in reversed(play):
+        node = games.nodes[nid]
+        gains = torch.stack([values[child] for child in node.children], dim=1)
+        if node.actor != player:
+            values[nid] = gains.sum(dim=1)
+            continue
+        values[nid] = (play[nid] * gains).sum(dim=1)
+        regrets = games.regrets[nid]
+        kept = regrets * torch.where(regrets > 0, keep_good, keep_bad)
+        gained = (gains - values[nid][:, None]) * held * games.legal[nid]
+        games.regrets[nid] = kept + gained
+        games.sums[nid] = games.sums[nid] + play[nid] * (iteration * held)
+    return values[0]
+
+
+def _value_average_play(
+    games: _RiverGames, player: int, hands: _BucketHands, *, best_response: bool
+) -> torch.Tensor:
+    """The value of a player's buckets against the average play, following it or exploiting it."""
+    values, play = _play_forward(games, games.sums, player, hands)
+    for nid in reversed(play):
+        node = games.nodes[nid]
+        gains = torch.stack([values[child] for child in node.children], dim=1)
+        if node.actor != player:
+            values[nid] = gains.sum(dim=1)
+        elif best_response:
+            illegal = games.legal[nid] == 0.0
+            values[nid] = gains.masked_fill(illegal, float("-inf")).amax(dim=1)
+        else:
+            values[nid] = (play[nid] * gains).sum(dim=1)
+    return values[0]
+
+
 class RiverPay115:
     """GPU-batched K-bucket river betting-premium solver with alternating DCFR+ steps."""
 
     def __init__(self, tree: RiverTree, n_batch: int, k_buckets: int, dev: torch.device) -> None:
-        self.tree, self.k_buckets, self.dev = tree, k_buckets, dev
-        self.dec_ids = list(tree.decision_ids)
-        self.legal = {n: legal_actions(tree.nodes[n]) for n in self.dec_ids}
-        self.legal_cnt = {
-            n: m.float().sum(1, keepdim=True).unsqueeze(-1) for n, m in self.legal.items()
-        }
-        self.regrets = {
-            n: torch.zeros((n_batch, m.shape[1], k_buckets), device=dev)
-            for n, m in self.legal.items()
-        }
-        self.strat_sum = {n: torch.zeros_like(r) for n, r in self.regrets.items()}
-        self.stakes = {
-            n: end_stakes(tree.nodes[n]).unsqueeze(-1) for n in (*tree.fold_ids, *tree.showdown_ids)
-        }
-        self.ticks = torch.zeros((n_batch, 2), dtype=torch.int64, device=dev)
+        self.k_buckets, self.dev = k_buckets, dev
+        ends = (*tree.fold_ids, *tree.showdown_ids)
+
+        def tables() -> Tables:
+            shapes = {n: legal_actions(tree.nodes[n]).shape for n in tree.decision_ids}
+            return {n: torch.zeros((*shape, k_buckets), device=dev) for n, shape in shapes.items()}
+
+        self.games = _RiverGames(
+            tree.nodes,
+            {n: legal_actions(tree.nodes[n]).float()[:, :, None] for n in tree.decision_ids},
+            {n: end_stakes(tree.nodes[n])[:, None] for n in ends},
+            tables(),
+            tables(),
+        )
+        self.visits = torch.zeros(n_batch, device=dev)
         self.centers = (torch.arange(k_buckets, device=dev, dtype=torch.float32) + 0.5) / k_buckets
 
     def _cutoffs(
@@ -141,81 +226,30 @@ class RiverPay115:
         )
         return cut, valid, idx, frac
 
-    def _forward(
-        self,
-        slot_idx: torch.Tensor,
-        p_seat: int,
-        opp_pdf: torch.Tensor,
-        idx_k: torch.Tensor,
-        frac_k: torch.Tensor,
-        *,
-        use_avg: bool,
-    ) -> tuple[list[torch.Tensor], dict[int, torch.Tensor]]:
-        nodes, table = self.tree.nodes, self.strat_sum if use_avg else self.regrets
-        x_opp, u_vals, strats = [opp_pdf] * len(nodes), [opp_pdf] * len(nodes), {}
-        for nid, nd in enumerate(nodes):
-            xi = x_opp[nid]
-            if nd.kind == "decision":
-                leg = self.legal[nid][slot_idx].unsqueeze(-1)
-                pos = table[nid][slot_idx].clamp_min(0.0) * leg
-                denom = pos.sum(dim=1, keepdim=True)
-                strat = torch.where(
-                    denom > _FLT_MIN,
-                    pos / denom.clamp_min(_FLT_MIN),
-                    leg.float() / self.legal_cnt[nid][slot_idx],
-                )
-                strats[nid] = strat
-                for a, cid in enumerate(nd.children):
-                    x_opp[cid] = xi if nd.actor == p_seat else xi * strat[:, a, :]
-            elif nd.kind == "showdown":
-                pre, st = F.pad(xi.cumsum(dim=1), (1, 0)), self.stakes[nid][slot_idx]
-                u_vals[nid] = (2.0 * st) * (
-                    pre.gather(1, idx_k) + frac_k * xi.gather(1, idx_k)
-                ) - st * pre[:, -1:]
-            else:
-                sign = 1.0 if nd.actor == p_seat else -1.0
-                u_vals[nid] = (
-                    sign * self.stakes[nid][slot_idx] * xi.sum(dim=1, keepdim=True)
-                ).expand_as(xi)
-        return u_vals, strats
+    def _load(self, slots: torch.Tensor) -> _RiverGames:
+        """Copy the games of some rivers, which is faster than indexing them on every step."""
+        games = self.games
+        columns = (games.legal, games.stakes, games.regrets, games.sums)
+        return _RiverGames(games.nodes, *({n: t[slots] for n, t in c.items()} for c in columns))
 
-    def _traverse(
+    def _learn(
         self,
         slots: torch.Tensor,
-        p_seat: int,
-        inputs: tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor],
-        *,
-        update: bool,
-        best_response: bool = False,
+        player: int,
+        hands: tuple[_BucketHands, _BucketHands],
+        inner_iters: int,
     ) -> torch.Tensor:
-        opp_pdf, valid, idx_k, frac_k = inputs
-        u_vals, strats = self._forward(slots, p_seat, opp_pdf, idx_k, frac_k, use_avg=not update)
-        dp = dn = tk = torch.zeros(1, device=self.dev)
-        if update:
-            self.ticks[slots, p_seat] += 1
-            tk = self.ticks[slots, p_seat].float()[:, None, None]
-            t15, tb = tk.pow(1.5), tk.pow(_DCFR_BETA)
-            dp, dn = t15 / (t15 + 1.0), tb / (tb + 1.0)
-        for nid in reversed(self.dec_ids):
-            nd = self.tree.nodes[nid]
-            gains = torch.stack([u_vals[cid] for cid in nd.children], dim=1)
-            if nd.actor != p_seat:
-                u_vals[nid] = gains.sum(dim=1)
-                continue
-            leg = self.legal[nid][slots].unsqueeze(-1)
-            if best_response:
-                u_vals[nid] = gains.masked_fill(~leg, float("-inf")).max(dim=1).values
-                continue
-            vn = (strats[nid] * gains).sum(dim=1)
-            u_vals[nid] = vn
-            if update:
-                reg = self.regrets[nid][slots]
-                self.regrets[nid][slots] = (
-                    reg * torch.where(reg > 0, dp, dn)
-                    + (gains - vn[:, None, :]) * valid[:, None, :] * leg
-                )
-                self.strat_sum[nid][slots] += strats[nid] * (tk * valid[:, None, :])
-        return u_vals[0]
+        """Improve both players' play; return the player's average value, later steps weighing more."""
+        games, total = self._load(slots), torch.zeros_like(hands[player][0])
+        for step in range(1, inner_iters + 1):
+            iteration = self.visits[slots][:, None, None] + step
+            _learn_once(games, 1 - player, hands[1 - player], iteration)
+            total += step * _learn_once(games, player, hands[player], iteration)
+        for nid in games.regrets:
+            self.games.regrets[nid][slots] = games.regrets[nid]
+            self.games.sums[nid][slots] = games.sums[nid]
+        self.visits[slots] += inner_iters
+        return total / (0.5 * inner_iters * (inner_iters + 1))
 
     def eval_premiums(
         self,
@@ -251,21 +285,12 @@ class RiverPay115:
         c0, val0, idx0, fr0 = self._cutoffs(v0, b0, h0, rc0, h1, m1)
         c1, val1, idx1, fr1 = self._cutoffs(v1, b1, h1, rc1, h0, m0)
         cuts, pair = (c0, c1), ((h1, val0, idx0, fr0), (h0, val1, idx1, fr1))
-        opp = 1 - player
 
         if update:
-            u_sum, w_sum = torch.zeros_like(cuts[player]), 0.0
-            for m in range(1, inner_iters + 1):
-                self._traverse(batch.slots, opp, pair[opp], update=True)
-                u_sum.add_(
-                    self._traverse(batch.slots, player, pair[player], update=True), alpha=float(m)
-                )
-                w_sum += m
-            u_me = u_sum / w_sum
+            u_me = self._learn(batch.slots, player, pair, inner_iters)
         else:
-            u_me = self._traverse(
-                batch.slots, player, pair[player], update=False, best_response=best_response
-            )
+            games = self._load(batch.slots)
+            u_me = _value_average_play(games, player, pair[player], best_response=best_response)
 
         opp_m = m1 if player == 0 else m0
         prem_k = torch.where(
@@ -284,9 +309,8 @@ def _turn_batches(
     sorted_turn_of_r: torch.Tensor,
     n_played: int,
     kr: int,
-    dev: torch.device,
 ) -> list[RiverBatch]:
-    n_batches = TURN_LIVE_CARDS // kr
+    n_batches, dev = TURN_LIVE_CARDS // kr, sorted_turn_of_r.device
     line_base = torch.arange(n_played, device=dev) * TURN_LIVE_CARDS
     scale = (float(TURN_LIVE_CARDS) / float(kr)) / float(RIVER_CHANCE_DENOM)
     batches: list[RiverBatch] = []
@@ -356,7 +380,8 @@ def solve_turn_pay115(
         max_raises=2,
     )
     pay115 = RiverPay115(r_tree, len(played_l) * TURN_LIVE_CARDS, k_buckets, dev)
-    batches = _turn_batches(r_idx, sorted_turn_of_r, len(played_l), kr, dev)
+    rivers_played = partial(_turn_batches, r_idx, sorted_turn_of_r, len(played_l))
+    batches = rivers_played(kr)
     learned = start_learning(t_tree, TURN_COMBOS)
 
     def make_ends(batch: RiverBatch, *, update: bool, best_response: bool = False) -> EndValues:
@@ -388,7 +413,7 @@ def solve_turn_pay115(
             learn_street(t_tree, ends, learned, (root0, root1), player, t)
 
     strategies = average_strategies(t_tree, learned)
-    full_batch = _turn_batches(r_idx, sorted_turn_of_r, len(played_l), TURN_LIVE_CARDS, dev)[0]
+    full_batch = rivers_played(TURN_LIVE_CARDS)[0]
 
     def win(p: int, *, br: bool = False) -> float:
         ends = make_ends(full_batch, update=False, best_response=br)
