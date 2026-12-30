@@ -2,6 +2,7 @@
 
 from .attack import train_attacker
 from .distill import (
+    CopiedPlay,
     RNaDDistillConfig,
     RNaDDistillResult,
     RNaDDistillRoundStats,
@@ -50,6 +51,7 @@ __all__ = [
     "RNAD_FORMAT_VERSION",
     "RNAD_MAGIC",
     "ActionSequenceTransformer",
+    "CopiedPlay",
     "NLHERNaDConfig",
     "NLHERNaDResult",
     "NLHERNaDRoundStats",

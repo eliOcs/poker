@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 from collections.abc import Callable
 from dataclasses import replace
+from typing import get_args
 
 import numpy as np
 import torch
@@ -20,6 +21,7 @@ from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS
 from deepcfr.games.tables import sample_tables
 from deepcfr.policy import load_policy
 from deepcfr.rnad import (
+    CopiedPlay,
     NLHERNaDConfig,
     PolicyFn,
     RNaDConfig,
@@ -294,7 +296,9 @@ def register_rnad_subcommands(
         help="share in [0, 1] of hands where one seat plays a distorted style",
     )
     d.add_argument(
-        "--preflop-only", action="store_true", help="learn from no decision after the flop"
+        "--only",
+        choices=get_args(CopiedPlay),
+        help="copy only play before the flop, or flop and turn play with two players left",
     )
     d.add_argument("--lr", type=positive_float, default=1e-3)
     d.add_argument("--min-lr", type=positive_float, default=1e-4, help="cosine-decay --lr to this")

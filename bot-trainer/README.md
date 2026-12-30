@@ -53,7 +53,7 @@ Each stage starts from the one before:
    into the one network that plays every table.
 6. **`rnad-export`** writes the `.rnad` file that Node serves. `export` does the
    same for a Deep CFR checkpoint, as `.dcp`.
-7. **`rnad-distill --preflop-only`** copies the new network once more, into one
+7. **`rnad-distill --only preflop`** copies the new network once more, into one
    small enough to tell the live search how it plays every starting hand. Export
    it over `src/backend/deepcfr/preflop-range-net.rnad` and commit it: the search
    plans with the wrong hands while it describes an older blueprint.
@@ -64,7 +64,7 @@ on a desktop GPU. On random hands from 3 to 9 players, its flop ranges overlap
 96% with those of the full network:
 
 ```bash
-.venv/bin/deepcfr rnad-distill --preflop-only --device cuda \
+.venv/bin/deepcfr rnad-distill --only preflop --device cuda \
   --specialist $NET 2-4 3-200 0 --specialist $NET 5-9 5-200 0 \
   --specialist $NET 3-4 5-50 1 --specialist $NET 2-4 2-120 1 \
   --specialist $NET 5-9 2-200 1 --odd-seat-share 0.5 \

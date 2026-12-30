@@ -31,6 +31,7 @@ from deepcfr.rnad import (
     reconstruct_nlhe_features,
     train_rnad_nlhe,
 )
+from deepcfr.rnad.distill import is_copied
 
 CPU = torch.device("cpu")
 TINY = RNaDDistillConfig(rounds=2, hands_per_round=32, d_model=32, nhead=4, num_layers=1)
@@ -162,16 +163,44 @@ def test_a_preflop_only_copy_never_learns_how_the_teacher_plays_the_flop() -> No
     dealt = torch.tensor([st.street > 0 for st in states])
     can_bet_pot = dealt & legal_mask[:, ACT_RAISE_POT]
     heads_up = replace(TINY, rounds=60, hands_per_round=64, lr=1e-2, max_players=2)
-    whole_hands, preflop_only = (
+    whole_hands, preflop = (
         masked_log_softmax(
-            distill_blueprint_to_rnad(teacher, replace(heads_up, preflop_only=only)).net(*batch)[0],
+            distill_blueprint_to_rnad(teacher, replace(heads_up, only=only)).net(*batch)[0],
             legal_mask,
         ).exp()
-        for only in (False, True)
+        for only in (None, "preflop")
     )
-    assert preflop_only[~dealt, ACT_CHECK_CALL].mean() > 0.9
-    assert preflop_only[can_bet_pot, ACT_RAISE_POT].mean() < 0.5
+    assert preflop[~dealt, ACT_CHECK_CALL].mean() > 0.9
+    assert preflop[can_bet_pot, ACT_RAISE_POT].mean() < 0.5
     assert whole_hands[can_bet_pot, ACT_RAISE_POT].mean() > 0.9
+
+
+def _players_left(state: NLHEState) -> int:
+    folds = [rec for rec in state.history if isinstance(rec.action, FoldRecord)]
+    return sum(stack > 0 for stack in state.initial_stacks) - len(folds)
+
+
+def test_a_two_left_copy_learns_flops_and_turns_with_two_players_left() -> None:
+    states = _random_playouts(3, 60, [0.15, 0.7] + [0.15 / (NUM_ACTIONS - 2)] * (NUM_ACTIONS - 2))
+    legals = [st.legal_actions() for st in states]
+    batch = collate_sequences(encode_action_sequences_batch(states, legals), CPU)
+    wanted = [st.street in (1, 2) and _players_left(st) == 2 for st in states]
+    assert 0 < sum(wanted) < len(wanted)
+    assert is_copied("two-left", batch[1].numpy()).tolist() == wanted
+
+
+def test_a_two_left_copy_learns_from_rounds_with_fewer_flops_than_steps() -> None:
+    scarce = replace(TINY, rounds=3, hands_per_round=1, steps_per_round=8, only="two-left")
+    losses = [rnd.kl_loss for rnd in distill_blueprint_to_rnad(CALLER, scarce).history]
+    assert len(losses) == 3
+    assert np.isfinite(losses).all()
+
+
+def test_a_two_left_copy_refuses_tables_that_never_bet_after_the_flop() -> None:
+    net = ActionSequenceTransformer(d_model=16, nhead=2, num_layers=1)
+    all_in_blinds = Specialist(net, (2, 2), (1.0, 1.0), 0.0)
+    with pytest.raises(ValueError, match="too few two-left decisions"):
+        distill_specialists_to_rnad([all_in_blinds], replace(TINY, only="two-left"))
 
 
 def _always(action: int) -> ActionSequenceTransformer:

@@ -6,13 +6,20 @@ from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
 from pathlib import Path
+from typing import Literal
 
 import numpy as np
 import torch
 import torch.nn.functional as F
 
 from deepcfr.evaluator import sample_abstract_actions
-from deepcfr.features import HAND_BOARD_OFFSET, HIST_SLOTS, HISTORY_OFFSET, STREET_OFFSET
+from deepcfr.features import (
+    HAND_BOARD_OFFSET,
+    HIST_SLOTS,
+    HISTORY_OFFSET,
+    SCALAR_OFFSET,
+    STREET_OFFSET,
+)
 from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS
 from deepcfr.games.tables import TableBatch, interleave_tables, sample_tables
 from deepcfr.native.rnad_rollout import run_native_rnad_rollout
@@ -37,6 +44,10 @@ from .transformer import (
     ActionSequenceTransformer,
 )
 
+# "two-left" is flop and turn play once two players are left in the hand.
+CopiedPlay = Literal["preflop", "two-left"]
+MAX_EXTRA_DEALS = 100
+
 
 @dataclass(frozen=True, slots=True)
 class RNaDDistillConfig:
@@ -52,7 +63,7 @@ class RNaDDistillConfig:
     min_lr: float = 1e-4
     odd_seat_share: float = 0.0
     steps_per_round: int = 1
-    preflop_only: bool = False
+    only: CopiedPlay | None = None
     seed: int = 42
     device: str = "cpu"
     out_dir: str | None = None
@@ -177,6 +188,19 @@ def _sample_teacher(
     return actions, unused_log_p, unused_log_p, unused_log_p
 
 
+def is_copied(only: CopiedPlay | None, state_feats: np.ndarray) -> np.ndarray:
+    """Which decisions a copy of only one part of the game learns from."""
+    preflop, flop, turn, _river = (
+        state_feats[:, STREET_OFFSET - HAND_BOARD_OFFSET + street] == 1.0 for street in range(4)
+    )
+    if only == "preflop":
+        return preflop
+    if only == "two-left":
+        players_left = state_feats[:, SCALAR_OFFSET - HAND_BOARD_OFFSET + 8] * NUM_SEATS
+        return (flop | turn) & (players_left.round() == 2)
+    return np.full(len(state_feats), True)
+
+
 def _collect_lessons(
     school: _School, rng: np.random.Generator, cfg: RNaDDistillConfig, dev: torch.device
 ) -> list[torch.Tensor]:
@@ -191,9 +215,21 @@ def _collect_lessons(
     hands = np.repeat(batch.deciders // FULL_RING_SEATS, batch.traj_lengths)
     infoset_columns = (batch.card_ids, batch.state_feats, batch.action_tokens)
     columns = (*infoset_columns, batch.action_pad_mask, batch.legal_mask, hands, mc_returns)
-    is_preflop = batch.state_feats[:, STREET_OFFSET - HAND_BOARD_OFFSET] == 1.0
-    kept = is_preflop if cfg.preflop_only else np.full_like(is_preflop, True)
+    kept = is_copied(cfg.only, batch.state_feats)
     return [torch.as_tensor(col[kept], device=dev) for col in columns]
+
+
+def _collect_round(
+    school: _School, rng: np.random.Generator, cfg: RNaDDistillConfig, dev: torch.device
+) -> list[torch.Tensor]:
+    """Deal a round, and more hands if it holds too few copied decisions for its steps."""
+    lessons = _collect_lessons(school, rng, cfg, dev)
+    for _ in range(MAX_EXTRA_DEALS):
+        if len(lessons[0]) >= cfg.steps_per_round:
+            return lessons
+        more = _collect_lessons(school, rng, cfg, dev)
+        lessons = [torch.cat(columns) for columns in zip(lessons, more, strict=True)]
+    raise ValueError(f"RNaD distill found too few {cfg.only} decisions at these tables")
 
 
 def _distill_step(
@@ -282,7 +318,7 @@ def _distill(
     rng = np.random.default_rng(cfg.seed)
     history: list[RNaDDistillRoundStats] = []
     for rnd in range(1, cfg.rounds + 1):
-        lessons = _collect_lessons(school, rng, cfg, dev)
+        lessons = _collect_round(school, rng, cfg, dev)
         opt.param_groups[0]["lr"] = cosine_lr(schedule, rnd - 1)
         shuffled = torch.as_tensor(rng.permutation(len(lessons[0])), device=dev)
         steps = [
