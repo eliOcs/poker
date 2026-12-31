@@ -23,12 +23,15 @@ import { at, atF32, atU8 } from "./at.js";
  * @typedef {import("./river-tree.js").DecisionNode} DecisionNode
  * @typedef {import("./river-tree.js").PathStep} PathStep
  * @typedef {import("./river-tree.js").RiverNode} RiverNode
+ * @typedef {import("./state.js").ActionRecord} ActionRecord
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  * @typedef {{ kind: "fold" } | { kind: "call" } | { kind: "raise", toBb: number }} PfAction
  * @typedef {{ kind: "call" } | { kind: "raise", toBb: number }} PfObsAction
- * @typedef {{ effStackBb: number, bigBlind: number, heroClass: number, history: PfObsAction[] }} PfInfo
+ * @typedef {{ key: string, root: PfCursor, ranges: readonly [Float32Array, Float32Array] }} PfStart - What two players begin to solve from. The second player acts last after the flop.
+ * @typedef {{ start: PfStart, effStackBb: number, history: PfObsAction[] }} PfLine
+ * @typedef {PfLine & { bigBlind: number, heroClass: number }} PfInfo
  * @typedef {{ actor: 0 | 1, c0: number, c1: number, raises: number, bbOpt: boolean, histIdx: number }} PfCursor
  * @typedef {{ key: string, stratSum: Float32Array, regrets: Float32Array }} PfCacheEntry
  * @typedef {{ key: string, ranges: readonly [Float32Array, Float32Array] }} PfLeafCacheEntry
@@ -40,6 +43,13 @@ const PF_MAX_RAISES = 4;
 const PF_MAX_UNRAISED_JAM_BB = 30;
 const PF_DCFR_ITERS = 256;
 const PF_DCFR_WARMUP = 64;
+
+/** @type {PfStart} */
+const HU_START = {
+  key: "",
+  root: { actor: 1, c0: 1, c1: 0.5, raises: 0, bbOpt: false, histIdx: 0 },
+  ranges: [PF_UNI_MASS, PF_UNI_MASS],
+};
 
 /** @type {WeakMap<PreflopCfvNet, { ring: Array<PfCacheEntry | undefined>, cursor: number }>} */
 const PF_CACHE = new WeakMap();
@@ -57,22 +67,23 @@ function extractHuEffStackBb(state) {
   return effStackBb > 1 ? effStackBb : undefined;
 }
 
-/** @param {NLHEState} state @param {number} effStackBb @returns {PfObsAction[]} */
-function extractPreflopHistory(state, effStackBb) {
-  /** @type {PfObsAction[]} */
-  const history = [];
-  for (const rec of state.history) {
-    if (rec.street !== 0) break;
-    history.push(
-      rec.action.kind === "raise"
-        ? {
-            kind: "raise",
-            toBb: Math.min(rec.action.to / state.bigBlind, effStackBb),
-          }
-        : { kind: "call" },
-    );
-  }
-  return history;
+/** @param {ActionRecord[]} records @param {number} bigBlind @param {number} effStackBb @returns {PfObsAction[]} */
+function toPfHistory(records, bigBlind, effStackBb) {
+  return records.map(({ action }) =>
+    action.kind === "raise"
+      ? { kind: "raise", toBb: Math.min(action.to / bigBlind, effStackBb) }
+      : { kind: "call" },
+  );
+}
+
+/** @param {NLHEState} state @param {number} effStackBb @returns {PfLine} */
+function headsUpLine({ history, bigBlind }, effStackBb) {
+  const preflop = history.filter(({ street }) => street === 0);
+  return {
+    start: HU_START,
+    effStackBb,
+    history: toPfHistory(preflop, bigBlind, effStackBb),
+  };
 }
 
 /** @param {NLHEState} state @returns {PfInfo | undefined} */
@@ -82,10 +93,9 @@ export function identifyPreflopSubgame(state) {
   if (effStackBb === undefined) return undefined;
   const [h0, h1] = state.hole[state.phase.actingSeat];
   return {
-    effStackBb,
+    ...headsUpLine(state, effStackBb),
     bigBlind: state.bigBlind,
     heroClass: atU8(PF_CLASS, h0 * RANGE_NUM_CARDS + h1),
-    history: extractPreflopHistory(state, effStackBb),
   };
 }
 
@@ -140,8 +150,8 @@ function matchesPfAction(a, obs) {
   return a.kind === obs.kind;
 }
 
-/** @param {LegalAction[]} legal @param {PfInfo} info @returns {PfAction[]} */
-function legalToPfActions(legal, info) {
+/** @param {LegalAction[]} legal @param {number} bigBlind @param {number} effStackBb @returns {PfAction[]} */
+function legalToPfActions(legal, bigBlind, effStackBb) {
   return legal.map(
     (a) =>
       /** @type {PfAction} */ (
@@ -151,14 +161,14 @@ function legalToPfActions(legal, info) {
             ? { kind: "call" }
             : {
                 kind: "raise",
-                toBb: Math.min(a.raiseTo / info.bigBlind, info.effStackBb),
+                toBb: Math.min(a.raiseTo / bigBlind, effStackBb),
               }
       ),
   );
 }
 
-/** @param {number} effStackBb @param {PfObsAction[]} history @param {PfAction[]} [targetActs] */
-function buildPreflopTree(effStackBb, history, targetActs) {
+/** @param {PfLine} line @param {PfAction[]} [targetActs] */
+function buildPreflopTree({ start, effStackBb, history }, targetActs) {
   /** @type {DecisionNode | undefined} */
   let targetNode;
   /** @type {PathStep[]} */
@@ -239,14 +249,7 @@ function buildPreflopTree(effStackBb, history, targetActs) {
     return node;
   }
 
-  const root = build({
-    actor: 1,
-    c0: 1,
-    c1: 0.5,
-    raises: 0,
-    bbOpt: false,
-    histIdx: 0,
-  });
+  const root = build(start.root);
   return {
     root,
     targetNode: /** @type {DecisionNode} */ (targetNode),
@@ -255,11 +258,11 @@ function buildPreflopTree(effStackBb, history, targetActs) {
   };
 }
 
-/** @param {DecisionNode} root @param {PreflopCfvNet} net */
-function solvePreflopTree(root, net) {
+/** @param {DecisionNode} root @param {PfStart} start @param {PreflopCfvNet} net */
+function solvePreflopTree(root, { ranges }, net) {
   /** @type {Map<number, Float32Array>} */
   const ctxCache = new Map();
-  runSubgameDcfr(root, [PF_UNI_MASS.slice(), PF_UNI_MASS.slice()], PF_CLASSES, {
+  runSubgameDcfr(root, [ranges[0].slice(), ranges[1].slice()], PF_CLASSES, {
     iters: PF_DCFR_ITERS,
     warmup: PF_DCFR_WARMUP,
     players: RIVER_PLAYERS_HU,
@@ -298,12 +301,16 @@ function encodePfAction(act) {
   return act.kind === "call" ? "c" : `r${Math.round(act.toBb * 100)}`;
 }
 
-/** @param {number} effStackBb @param {PreflopCfvNet} net @returns {PfTreeCacheEntry} */
-function canonicalPreflopTree(effStackBb, net) {
-  const key = `${Math.round(effStackBb * 100)}`;
+/** @param {PfStart} start @param {number} effStackBb @param {PreflopCfvNet} net @returns {PfTreeCacheEntry} */
+function canonicalPreflopTree(start, effStackBb, net) {
+  const key = `${start.key}|${Math.round(effStackBb * 100)}`;
   let tree = lookupRingCache(PF_TREE_CACHE, net, key);
   if (!tree) {
-    const { root, nodeActs } = buildPreflopTree(effStackBb, []);
+    const { root, nodeActs } = buildPreflopTree({
+      start,
+      effStackBb,
+      history: [],
+    });
     tree = { key, root, nodeActs, solved: false };
     storeRingCache(PF_TREE_CACHE, net, tree);
   }
@@ -328,9 +335,9 @@ function walkPreflopTree({ root, nodeActs }, history) {
   return { reached, pathSteps };
 }
 
-/** @param {number} effStackBb @param {PfObsAction[]} history @param {PreflopCfvNet} net @param {PfAction[]} [targetActs] */
-function solveCanonicalLine(effStackBb, history, net, targetActs) {
-  const tree = canonicalPreflopTree(effStackBb, net);
+/** @param {PfLine} line @param {PreflopCfvNet} net @param {PfAction[]} [targetActs] */
+function solveCanonicalLine({ start, effStackBb, history }, net, targetActs) {
+  const tree = canonicalPreflopTree(start, effStackBb, net);
   const line = walkPreflopTree(tree, history);
   if (!line) return undefined;
   if (targetActs) {
@@ -341,7 +348,7 @@ function solveCanonicalLine(effStackBb, history, net, targetActs) {
     if (!sameActs) return undefined;
   }
   if (!tree.solved) {
-    solvePreflopTree(tree.root, net);
+    solvePreflopTree(tree.root, start, net);
     tree.solved = true;
   }
   return line;
@@ -379,24 +386,24 @@ function extractLeafRanges(pathSteps, viewer) {
   return [rBb, rSb];
 }
 
-/** @param {number} effStackBb @param {PfObsAction[]} history @param {PreflopCfvNet} net @param {PfAction[]} [targetActs] */
-function solveObservedLine(effStackBb, history, net, targetActs) {
-  const tree = buildPreflopTree(effStackBb, history, targetActs);
-  solvePreflopTree(tree.root, net);
+/** @param {PfLine} line @param {PreflopCfvNet} net @param {PfAction[]} [targetActs] */
+function solveObservedLine(line, net, targetActs) {
+  const tree = buildPreflopTree(line, targetActs);
+  solvePreflopTree(tree.root, line.start, net);
   return tree;
 }
 
-/** @param {PfInfo} info @param {PfAction[]} targetActs @param {PreflopCfvNet} net @returns {PfCacheEntry} */
-function solveObservedDecision({ effStackBb, history }, targetActs, net) {
-  const key = `${Math.round(effStackBb * 100)}|${history.map(encodePfAction).join(",")}|${targetActs.map(encodePfAction).join(",")}`;
+/** @param {PfLine} line */
+function lineKey({ start, effStackBb, history }) {
+  return `${start.key}|${Math.round(effStackBb * 100)}|${history.map(encodePfAction).join(",")}`;
+}
+
+/** @param {PfLine} line @param {PfAction[]} targetActs @param {PreflopCfvNet} net @returns {PfCacheEntry} */
+function solveObservedDecision(line, targetActs, net) {
+  const key = `${lineKey(line)}|${targetActs.map(encodePfAction).join(",")}`;
   let solved = lookupRingCache(PF_CACHE, net, key);
   if (!solved) {
-    const { targetNode } = solveObservedLine(
-      effStackBb,
-      history,
-      net,
-      targetActs,
-    );
+    const { targetNode } = solveObservedLine(line, net, targetActs);
     solved = {
       key,
       stratSum: targetNode.stratSum,
@@ -407,20 +414,28 @@ function solveObservedDecision({ effStackBb, history }, targetActs, net) {
   return solved;
 }
 
+/**
+ * How the player to act at the end of a line plays any class of hand, or
+ * undefined for a class that it never gets there with.
+ * @param {PfLine} line @param {LegalAction[]} legal @param {number} bigBlind @param {PreflopCfvNet} [net]
+ * @returns {(handClass: number) => Float32Array | undefined}
+ */
+function solvePreflopPlay(line, legal, bigBlind, net = DEFAULT_PF_NET) {
+  const targetActs = legalToPfActions(legal, bigBlind, line.effStackBb);
+  const canonical = solveCanonicalLine(line, net, targetActs);
+  const { stratSum, regrets } = canonical
+    ? /** @type {DecisionNode} */ (canonical.reached)
+    : solveObservedDecision(line, targetActs, net);
+  return (handClass) =>
+    normalizeHeroWeights(stratSum, handClass, legal) ??
+    normalizeHeroWeights(regrets, handClass, legal);
+}
+
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {PreflopCfvNet} [net] @returns {Float32Array | undefined} */
 export function refinePreflopProbs(state, legal, net = DEFAULT_PF_NET) {
   const info = identifyPreflopSubgame(state);
   if (!info) return undefined;
-  const { effStackBb, history, heroClass } = info;
-  const targetActs = legalToPfActions(legal, info);
-  const line = solveCanonicalLine(effStackBb, history, net, targetActs);
-  const { stratSum, regrets } = line
-    ? /** @type {DecisionNode} */ (line.reached)
-    : solveObservedDecision(info, targetActs, net);
-  return (
-    normalizeHeroWeights(stratSum, heroClass, legal) ??
-    normalizeHeroWeights(regrets, heroClass, legal)
-  );
+  return solvePreflopPlay(info, legal, info.bigBlind, net)(info.heroClass);
 }
 
 /** @param {NLHEState} state @param {PreflopCfvNet} [net] @returns {readonly [Float32Array, Float32Array] | undefined} */
@@ -428,14 +443,13 @@ export function estimateHuPreflopLeafRanges(state, net = DEFAULT_PF_NET) {
   if (state.street === 0 || state.phase.kind !== "active") return undefined;
   const effStackBb = extractHuEffStackBb(state);
   if (effStackBb === undefined) return undefined;
-  const history = extractPreflopHistory(state, effStackBb);
+  const line = headsUpLine(state, effStackBb);
   const viewer = state.phase.actingSeat === state.bbSeat ? 0 : 1;
-  const key = `${viewer}|${Math.round(effStackBb * 100)}|${history.map(encodePfAction).join(",")}`;
+  const key = `${viewer}|${lineKey(line)}`;
   let cached = lookupRingCache(PF_LEAF_CACHE, net, key);
   if (!cached) {
     const { pathSteps } =
-      solveCanonicalLine(effStackBb, history, net) ??
-      solveObservedLine(effStackBb, history, net);
+      solveCanonicalLine(line, net) ?? solveObservedLine(line, net);
     cached = { key, ranges: extractLeafRanges(pathSteps, viewer) };
     storeRingCache(PF_LEAF_CACHE, net, cached);
   }
