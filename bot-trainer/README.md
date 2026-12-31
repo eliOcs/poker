@@ -399,21 +399,21 @@ six players at 100 BB. Test the other formats through the engine protocol.
 
 ### How to take one task
 
-Start with **4b**. Each bold ID below is a separate task. For the first GPU
+Start with **4c**. Each bold ID below is a separate task. For the first GPU
 experiment, take **2a → 2b → 2c → 2d** once the replay baseline exists.
-Do **4b** before **1c**. Use **3** to
+Use **3** to
 decide whether the learned strategy belongs in Node. Treat all budgets and
 thresholds below as proposed starting points. Record any changes before
 looking at test results.
 
-> Implement only task 4b in the bot-trainer research roadmap. Read its linked
+> Implement only task 4c in the bot-trainer research roadmap. Read its linked
 > code and tests first. Keep current serving behavior and model files unchanged.
 > Add the smallest repeatable experiment and a deterministic test. Run the
 > test and a small example. Report the exact commands, result, limitations and
 > next task. If the example needs an unavailable model or GPU, name it and
 > report what the CPU fixture established.
 
-Replace `4b` with the chosen ID. Split a task again if it needs several
+Replace `4c` with the chosen ID. Split a task again if it needs several
 changes of behavior. The commands below run from `bot-trainer/` unless stated
 otherwise. The [Node engine](../src/backend/deepcfr/README.md)
 has its own [tests](../test/backend/deepcfr/). New experiments below still
@@ -664,19 +664,58 @@ depends on the table. The network has learned this rarely reached decision
 poorly. A cheap repair to try in **4c**: ask it, or teach it, as if the players
 who folded had never sat down.
 
-**4b. Expand the scanner.** Cover 2–9 seats, every position, equal and mixed
-stacks at 2, 5, 10, 20, 50, 100 and 200 BB, limps, opens, re-raises and jams.
-Start with a coarse grid from minimum raise to all-in, then refine promising
-sizes. Validate concrete actions with [`nlhe6max.py`](src/deepcfr/games/nlhe6max.py).
-Use the bound only where its assumptions hold. Rank deviations by total
-expected cost and confirm the selected ones on unseen deals through **1b**.
+**4b. Expand the scanner.** Done: `scan-raises` follows every line that comes up
+often enough, for equal or mixed stacks, and tries raises from the smallest to
+all-in on every hand the engine folds. One half of the deals picks the size and
+the other scores it, so a size cannot win by luck.
 
-**4c. Repair the affected specialist.** Compare current training with
-varying the size of one seat's legal raises during data collection. Verify
-that the actual amount reaches the history encoder. Separately test copying
-on these lines. Keep evaluation sizes and seeds held out. Require a smaller
-confirmed loss and repeat fresh attacks on nearby formats before distilling.
-Avoid adding permanent actions to the live tree just to generate examples.
+```bash
+.venv/bin/deepcfr scan-raises --blueprint "$NET" --players 6 --min-chance 0.002 \
+  --out runs/raise_scan/six-max.jsonl
+```
+
+The bot folds too much when it raised first and gets re-raised. An opponent who
+only bluffs with hands it would fold, and gives up once called, wins at least
+(BB/100, equal stacks; the shorter stacks come from an earlier version of the
+scan that did not score on separate deals):
+
+| Stacks | Six players | Nine players |
+| ------ | ----------- | ------------ |
+| 20 BB  | 0.4         | 0.9          |
+| 50 BB  | 6.0         | 7.1          |
+| 100 BB | 7.1         | 12.5         |
+
+Three- and four-handed it wins about nothing. In full hands through
+`engine-match`, playing on after a call, it won 14.0 ± 11.6 nine-handed.
+
+The scan leaves empty seats just before the button. The network should not care
+where they are, but it does: five-handed, all fold to the same re-raise 77% to
+87% of the time depending on the empty seat. With seats at random, the opponent
+won 5.6 ± 4.3 five-handed, about half of what the scan promised. So trust the
+scan only at full tables of six or nine, until the engine ignores empty seats.
+
+**4c. Repair the affected specialist.** Tried once and rejected: 400 more rounds
+of self-play for the cash specialist, where one seat in half the hands raised to
+random sizes, against the same training with the usual sizes. Both folded less to
+big re-raises five- and six-handed, so the sizes did not cause that. Under the
+gun nine-handed, folds to 7.5 BB rose from 46% to 69% with the usual sizes and
+90% with random ones.
+
+Training does not correct these folds because our own bot re-raises almost only
+strong hands, so folding to it is about right, and nobody bluffs. Against the
+button nine-handed it is a plain mistake: the button folds 71% to 7.5 BB with
+hands that win 47% against our re-raises, when a call needs 32%, not counting
+later bets.
+
+Solving looks better than training here. When all but the raiser and the big
+blind have folded, two players are left, and
+[`preflop_solver.py`](src/deepcfr/pbs/preflop_solver.py) solves the rest of
+preflop in seconds from the raiser's hands. A trial on 1,500 hands where the
+button raised nine-handed let the live engine play after the flop. Bluffing 16.25
+BB won 1.7 ± 0.3 BB per hand from our raiser, and lost 0.7 ± 0.6 to the solved
+one, which did as well as ours against our own big blind (+0.2 ± 0.3). Next, let
+the live preflop search answer these spots. A player who re-raises with others
+still to act must bluff less, so leave those spots out at first.
 
 ### 5. Let preflop training account for later search
 

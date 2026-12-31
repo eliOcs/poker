@@ -27,6 +27,7 @@ from deepcfr.cli_args import (
 from deepcfr.engine_match import StartEngine, play_engine_match
 from deepcfr.games.nlhe6max_state import FULL_RING_SEATS
 from deepcfr.policy import load_policy
+from deepcfr.raise_scan import scan_raises
 from deepcfr.rnad import score_duplicate_deals
 from deepcfr.steal import measure_steal
 
@@ -145,6 +146,31 @@ def _cmd_steal(args: argparse.Namespace) -> None:
     )
 
 
+def _cmd_scan_raises(args: argparse.Namespace) -> None:
+    if len(args.stacks_bb) not in (1, args.players):
+        raise SystemExit(f"{len(args.stacks_bb)} stacks given for {args.players} players")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    stacks = args.stacks_bb * args.players if len(args.stacks_bb) == 1 else args.stacks_bb
+    with _node_engine(args.engine, args.blueprint)() as engine, args.out.open("w") as out:
+        spots = []
+        for spot in scan_raises(
+            engine, stacks, deals=args.deals_per_batch, min_chance=args.min_chance, seed=args.seed
+        ):
+            out.write(f"{json.dumps(asdict(spot))}\n")
+            spots.append(spot)
+    weak = [spot for spot in spots if spot.gain_bb > spot.ci95_bb]
+    weak.sort(key=lambda spot: -spot.gain_bb_per_100)
+    print(
+        f"Raising wins in {len(weak)} of {len(spots)} spots: at least "
+        f"{sum(spot.gain_bb_per_100 for spot in weak):+.2f} BB/100 in all"
+    )
+    for spot in weak[:10]:
+        print(
+            f"  {spot.gain_bb_per_100:+.2f} BB/100  {spot.line}: raise to {spot.raise_bb:g}, "
+            f"all fold {spot.folds:.1%} (needs {spot.folds_needed:.1%})"
+        )
+
+
 def register_match_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -204,3 +230,22 @@ def register_match_subcommands(
     steal.add_argument("--deals", type=positive_int, default=2_000_000)
     steal.add_argument("--seed", type=non_negative_int, default=0)
     steal.set_defaults(func=_cmd_steal)
+
+    scan = add_parser(
+        "scan-raises", help="Find preflop folds that an opponent should turn into raises"
+    )
+    scan.add_argument("--blueprint", type=Path, required=True, help="exported .rnad or .dcp model")
+    scan.add_argument("--engine", type=Path, default=_SERVE_SCRIPT, help="serve.js to run")
+    scan.add_argument("--players", type=positive_int, default=FULL_RING_SEATS)
+    scan.add_argument(
+        "--stacks-bb",
+        type=stack_bb_float,
+        nargs="+",
+        default=[100.0],
+        help="one stack for everyone, or one for each player from the button",
+    )
+    scan.add_argument("--min-chance", type=positive_float, default=0.001)
+    scan.add_argument("--deals-per-batch", type=positive_int, default=10_000)
+    scan.add_argument("--seed", type=non_negative_int, default=0)
+    scan.add_argument("--out", type=Path, required=True, help="JSON lines, one per spot")
+    scan.set_defaults(func=_cmd_scan_raises)
