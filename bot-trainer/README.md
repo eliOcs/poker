@@ -205,13 +205,12 @@ turn, and the joint solves play their own:
   from the joint solve 0.4% when scored the same way (4.4 ± 1.3 better, and
   better on every flop). With half-pot and pot bets and pot-sized raises, on 5 of
   those flops, v4 lost 7.1% and the joint solve 1.0%.
-- **Fast solves beat the live flop search too.** On 20 held-out flops, with hands
+- **Fast solves beat the live flop search too.** On 40 held-out flops, with hands
   that the blueprint brings there and random bet sizes, 240 steps of the `--fast`
-  solver (about 13 seconds) lost 3.3 ± 1.1% of the pot less than the live search,
-  and less on 18 of the flops. 80 steps lost 1.9 ± 1.7 less. These scores group
-  river hands and read too high, so only their differences count. With exact
-  rivers and one bet size, on two of the flops, the search lost 6.0% and 3.8%,
-  the solves 0.9% and 1.6%.
+  solver (about 13 seconds) lost 3.3 ± 0.6% of the pot less than the live search,
+  and less on 39 of the flops. These scores group river hands and read too high, so
+  only their differences count. With exact rivers, on four of the flops, the search
+  lost 2.3% to 6.2% and the solves 1.2% to 2.2%.
 - **Very deep pots gain nothing yet.** On ten flops with 40 to 76 pots behind, the
   live search and solves of 120 steps scored alike.
 - **The live turn search needs iterations more than rivers.** Its 64 iterations
@@ -258,14 +257,22 @@ spots no training step saw, with one bet size plus all-in on the flop:
   The loss estimated in training is too low, because its opponent does not adapt,
   and it promised gains from the first stage and from more flops that were not
   there.
-- **Wrong mixes cost more than wrong actions.** Against the solver's own opponent,
-  a copying network gave up only 0.15% of the pot, but a perfect opponent won 1.3%
-  more from it than from the solves. Close decisions hide this: any mix of two
-  equal actions looks free until the opponent adapts. Extra training weight on how
-  often each strength of hand bets did not help. The next idea is to train on
-  regret against an opponent who adapts to the network. This was measured with
-  every hand equally likely for both players, so it needs repeating with real
-  ranges.
+- **Copying flops needs many different flops.** A network copied from 800 solved
+  flops is close to the solves on flops it trained on (9.3% against 8.7%, live
+  search 11.9%), but not on 40 new ones: 8.1% against 4.3%, live search 7.6%. More
+  than one point of that average comes from a single flop, a paired board in a
+  re-raised pot, where it overbets and loses 52%. Few training flops were like it,
+  so rare pots need extra examples. Training on past the best validation score
+  costs almost two points.
+- **Regret against an adapting opponent helps a flop, not yet a network.** Moving
+  one flop's play in small steps by its regret against an opponent who learns to
+  exploit it cut the loss from 12.5% to 8.9% (the solve loses 8.2%). Large steps
+  make it far worse. Four rounds of this on 100 flops did not carry over to new
+  flops: +0.03 ± 0.25 against a network with the same extra training and no regret.
+- **Keep a small chance of every action when scoring play.** The later streets are
+  solved for the hands that reach them. After a bet that is almost never made those
+  are a few odd hands, and one good solve seemed to lose 21% of the pot instead of
+  9%. Mixing in 1% of every action corrects it.
 - **Look at the hands before solving.** One night of solves was lost because every
   hand was equally likely in both ranges. `NLHEState.clone` shares the hole cards
   with the original, so trying another hand on a clone changes them all. After a
