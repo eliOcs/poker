@@ -16,10 +16,19 @@ from deepcfr.arena import (
     benchmark_external_engine,
     play_duplicate_match,
 )
-from deepcfr.cli_args import add_table_args, non_negative_int, positive_int, sample_deal_tables
+from deepcfr.cli_args import (
+    add_table_args,
+    non_negative_int,
+    positive_float,
+    positive_int,
+    sample_deal_tables,
+    stack_bb_float,
+)
 from deepcfr.engine_match import StartEngine, play_engine_match
+from deepcfr.games.nlhe6max_state import FULL_RING_SEATS
 from deepcfr.policy import load_policy
 from deepcfr.rnad import score_duplicate_deals
+from deepcfr.steal import measure_steal
 
 _SERVE_SCRIPT = Path(__file__).resolve().parents[3] / "src" / "backend" / "deepcfr" / "serve.js"
 _STREETS = ("preflop", "flop", "turn", "river")
@@ -119,6 +128,23 @@ def _cmd_engine_match(args: argparse.Namespace) -> None:
         print(f"  {_STREETS[street]} {source}: {count} decisions")
 
 
+def _cmd_steal(args: argparse.Namespace) -> None:
+    with _node_engine(args.engine, args.blueprint)() as engine:
+        steal = measure_steal(
+            engine,
+            players=args.players,
+            raise_bb=args.raise_bb,
+            stack_bb=args.stack_bb,
+            deals=args.deals,
+            seed=args.seed,
+        )
+    print(
+        f"The big blind folds {steal.big_blind_folds:.1%} +/- {steal.ci95:.1%}. Raising to "
+        f"{args.raise_bb:g} BB instead of folding wins at least {steal.gain_bb:+.2f} BB, "
+        f"or {steal.gain_bb_per_100:+.2f} BB/100 over all hands"
+    )
+
+
 def register_match_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -166,3 +192,15 @@ def register_match_subcommands(
         "--out", type=Path, required=True, help=".jsonl file for the score of every hand"
     )
     parser.set_defaults(func=_cmd_engine_match)
+
+    steal = add_parser(
+        "steal-check", help="What the small blind gains by raising the hands it would fold"
+    )
+    steal.add_argument("--blueprint", type=Path, required=True, help="exported .rnad or .dcp model")
+    steal.add_argument("--engine", type=Path, default=_SERVE_SCRIPT, help="serve.js to run")
+    steal.add_argument("--players", type=positive_int, default=FULL_RING_SEATS)
+    steal.add_argument("--raise-bb", type=positive_float, default=6.5)
+    steal.add_argument("--stack-bb", type=stack_bb_float, default=100.0)
+    steal.add_argument("--deals", type=positive_int, default=2_000_000)
+    steal.add_argument("--seed", type=non_negative_int, default=0)
+    steal.set_defaults(func=_cmd_steal)

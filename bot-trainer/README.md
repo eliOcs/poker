@@ -399,21 +399,21 @@ six players at 100 BB. Test the other formats through the engine protocol.
 
 ### How to take one task
 
-Start with **4a**. Each bold ID below is a separate task. For the first GPU
+Start with **4b**. Each bold ID below is a separate task. For the first GPU
 experiment, take **2a → 2b → 2c → 2d** once the replay baseline exists.
-Do **4a** before **1c**. Use **3** to
+Do **4b** before **1c**. Use **3** to
 decide whether the learned strategy belongs in Node. Treat all budgets and
 thresholds below as proposed starting points. Record any changes before
 looking at test results.
 
-> Implement only task 4a in the bot-trainer research roadmap. Read its linked
+> Implement only task 4b in the bot-trainer research roadmap. Read its linked
 > code and tests first. Keep current serving behavior and model files unchanged.
 > Add the smallest repeatable experiment and a deterministic test. Run the
 > test and a small example. Report the exact commands, result, limitations and
 > next task. If the example needs an unavailable model or GPU, name it and
 > report what the CPU fixture established.
 
-Replace `4a` with the chosen ID. Split a task again if it needs several
+Replace `4b` with the chosen ID. Split a task again if it needs several
 changes of behavior. The commands below run from `bot-trainer/` unless stated
 otherwise. The [Node engine](../src/backend/deepcfr/README.md)
 has its own [tests](../test/backend/deepcfr/). New experiments below still
@@ -642,19 +642,27 @@ the policy actually played via [`own-play.js`](../src/backend/deepcfr/own-play.j
 
 ### 4. Find and repair weaknesses against unusual bets
 
-**4a. Reproduce one small-blind steal.** At nine-handed 100 BB cash tables,
-fold to the small blind and replace only hands it would fold with a raise
-to 6.5 BB. Query Node for all 169 starting hand classes. Sample complete
-deals without replacement and weight each by the probabilities of the
-earlier folds and the small blind folding. Average the big blind's fold
-probability with those weights. Include card removal and production pruning.
+**4a. Reproduce one small-blind steal.** Done: `steal-check` folds to the small
+blind and raises only the hands it would fold. It asks the live engine about
+all 169 classes of hands at every decision, then weighs random full deals by
+the chance that everyone folds so far, so it counts the cards that the folded
+hands remove.
 
-If the big blind folds with probability `f`, the gain over folding when
-giving up every contested pot is at least `1.5 × f − 6 × (1 − f)` BB per
-changed decision. Test that 80% breaks even. A local two-million-deal
-follow-up estimated 81.5% here and roughly 62% three- and six-handed. Repeat
-on independent seeds and report both conditional gain and BB/100 across all
-hands, accounting for seat frequency and how often the spot occurs.
+```bash
+.venv/bin/deepcfr steal-check --blueprint "$NET" --players 9 --raise-bb 6.5
+```
+
+A raise to 6.5 BB breaks even at 80% folds. Nine-handed at 100 BB the big blind
+folds 81.5 ± 0.2%, so raising wins at least 0.11 BB each time, or 0.07 BB/100
+over all hands. Six-handed it folds 62.3 ± 0.2%, and the raise loses.
+
+The cause is wider than this raise. Players who folded first change nothing but
+the cards left, so the big blind should defend alike at every table size. Yet
+against a raise to 2.5 BB it folds 19% of all hands six-handed, 38%
+three-handed and 43% nine-handed, while how often each position opens hardly
+depends on the table. The network has learned this rarely reached decision
+poorly. A cheap repair to try in **4c**: ask it, or teach it, as if the players
+who folded had never sat down.
 
 **4b. Expand the scanner.** Cover 2–9 seats, every position, equal and mixed
 stacks at 2, 5, 10, 20, 50, 100 and 200 BB, limps, opens, re-raises and jams.
