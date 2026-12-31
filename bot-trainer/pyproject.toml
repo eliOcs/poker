@@ -147,6 +147,7 @@ layers = [
     "cli_solve | cli_match",
     "cli_args | equilibrium",
     "steal",
+    "preflop_classes",
     "refine | engine_match",
     "arena | offtree_eval",
     "export | serve | luck",

@@ -3,26 +3,15 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from dataclasses import dataclass, replace
-from itertools import combinations
+from dataclasses import dataclass
 
 import numpy as np
 
 from deepcfr.engine_match import MixingPlayer
-from deepcfr.games.cards import CardId
-from deepcfr.games.nlhe6max import apply_concrete_action, deal_hand
-from deepcfr.games.nlhe6max_state import (
-    BIG_BLIND,
-    FOLD_ACTION,
-    FULL_RING_SEATS,
-    NUM_SEATS,
-    FoldAction,
-    NLHEState,
-    RaiseAction,
-)
-from deepcfr.games.preflop_equity import preflop_hand_index
+from deepcfr.games.nlhe6max import apply_concrete_action
+from deepcfr.games.nlhe6max_state import BIG_BLIND, FOLD_ACTION, NLHEState, RaiseAction
+from deepcfr.preflop_classes import HAND_CLASSES, deal_classes, first_decision, play_every_class
 
-_HAND_CLASSES = 169
 _DEALS_AT_ONCE = 100_000
 _BLINDS_BB = 1.5
 _SMALL_BLIND_BB = 0.5
@@ -48,51 +37,19 @@ class Steal:
         return 100.0 * self.chance * self.gain_bb / self.players
 
 
-def _first_hand(players: int, stack_bb: float) -> NLHEState:
-    seats = NUM_SEATS if players <= NUM_SEATS else FULL_RING_SEATS
-    deck = [CardId(card) for card in range(2 * seats + 5)]
-    stacks = [round(stack_bb * BIG_BLIND)] * players + [0] * (seats - players)
-    hole = list(zip(deck[5::2], deck[6::2], strict=True))
-    return deal_hand(
-        button=0, stacks=stacks, hole=hole, board=(deck[0], deck[1], deck[2], deck[3], deck[4])
-    )
-
-
-def _class_table() -> tuple[np.ndarray, list[tuple[CardId, CardId]]]:
-    """The class [52, 52] of every two cards, and two cards of every class."""
-    classes = np.zeros((52, 52), dtype=np.int64)
-    example = [(CardId(0), CardId(0))] * _HAND_CLASSES
-    for low, high in combinations(map(CardId, range(52)), 2):
-        kind = preflop_hand_index((low, high))
-        classes[low, high] = classes[high, low] = kind
-        example[kind] = (low, high)
-    return classes, example
-
-
-def _fold_chances(
-    engine: MixingPlayer, hand: NLHEState, example: list[tuple[CardId, CardId]]
-) -> np.ndarray:
+def _fold_chances(engine: MixingPlayer, hand: NLHEState) -> np.ndarray:
     """How often the player to act folds each class of hand."""
-
-    def fold_chance(cards: tuple[CardId, CardId]) -> float:
-        hole = [
-            cards if seat == hand.acting_seat else other for seat, other in enumerate(hand.hole)
-        ]
-        strategy = engine.query_strategy(replace(hand, hole=hole))
-        return sum(choice.p for choice in strategy if isinstance(choice.action, FoldAction))
-
-    return np.array([fold_chance(cards) for cards in example])
+    chances = play_every_class(engine, hand)
+    return chances.get(FOLD_ACTION, np.zeros(HAND_CLASSES))
 
 
 def _weigh_deals(
-    folds: np.ndarray, classes: np.ndarray, deals: int, rng: np.random.Generator
+    folds: np.ndarray, deals: int, rng: np.random.Generator
 ) -> Iterator[tuple[float, float]]:
     """Average chance that all but the big blind fold, and that the big blind then folds too."""
     players = len(folds)
     for _ in range(max(2, deals // _DEALS_AT_ONCE)):
-        cards = rng.random((_DEALS_AT_ONCE, 52)).argsort(axis=1)[:, : 2 * players]
-        held = classes[cards[:, ::2], cards[:, 1::2]]
-        chances = folds[np.arange(players), held]
+        chances = folds[np.arange(players), deal_classes(players, _DEALS_AT_ONCE, rng)]
         reached = chances[:, :-1].prod(axis=1)
         yield float(reached.mean()), float((reached * chances[:, -1]).mean())
 
@@ -107,16 +64,15 @@ def measure_steal(
     seed: int,
 ) -> Steal:
     """Ask the engine about every hand at every decision, then deal whole tables."""
-    classes, example = _class_table()
-    hand, folds = _first_hand(players, stack_bb), []
+    hand, folds = first_decision([stack_bb] * players), []
     while hand.acting_seat != hand.sb_seat:
-        folds.append(_fold_chances(engine, hand, example))
+        folds.append(_fold_chances(engine, hand))
         hand = apply_concrete_action(hand, FOLD_ACTION)
-    folds.append(_fold_chances(engine, hand, example))
+    folds.append(_fold_chances(engine, hand))
     raised = apply_concrete_action(hand, RaiseAction(to=round(raise_bb * BIG_BLIND)))
-    folds.append(_fold_chances(engine, raised, example))
+    folds.append(_fold_chances(engine, raised))
 
-    batches = _weigh_deals(np.array(folds), classes, deals, np.random.default_rng(seed))
+    batches = _weigh_deals(np.array(folds), deals, np.random.default_rng(seed))
     reached, stolen = np.array(list(batches)).T
     ratios = stolen / reached
     return Steal(
