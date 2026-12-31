@@ -14,6 +14,8 @@ The bot has two trained parts:
 Production serves the `34682067` RNaD transformer blueprint with the ReBeL v4
 value networks.
 
+For the next experiments, start with the [research roadmap](#research-roadmap).
+
 ## Quick start
 
 Requires Python 3.12 via `uv`, `g++` for the native C++17/OpenMP traversal
@@ -356,8 +358,10 @@ Use the first of these that can answer the question:
    sound.
 2. **Fresh attackers** for whole-game play. Train one per target with equal
    budgets and new seeds, then compare winnings. `rnad-attack` does it for both
-   kinds of blueprint in every format; with `--live` it only attacks decisions
-   that the live engine does not search. `refine --mode attack` with
+   kinds of blueprint. With `--live` the attacker can change only decisions
+   that the live engine leaves to the blueprint. Both sides still use the
+   target blueprint where Node would search, so this cannot test search or a
+   heads-up cash match. `refine --mode attack` with
    `eval-offtree` attacks Deep CFR blueprints. The older `response` mode lets the
    target choose the attacker's later actions, so it misses weaknesses across
    streets.
@@ -376,6 +380,341 @@ Use the first of these that can answer the question:
 
 Hold out seeds and spots that no training step has seen. None of these prove
 that play is an equilibrium.
+
+## Research roadmap
+
+The goal is to beat expert players across 2–9 seats, 2–200 BB, cash games,
+Sit & Go and multi-table tournaments. Keep one universal blueprint and a
+CPU-only Node engine that shares the [production machine](../doc/infrastructure.md)
+with the game server. Spend GPU time offline where one solve can teach many
+future decisions. The [bot table](../src/backend/bot-table.js) currently starts
+six players at 100 BB. Test the other formats through the engine protocol.
+
+### How to take one task
+
+Start with **1a**. Each bold ID below is a separate task. For the first GPU
+experiment, take **2a → 2b → 2c → 2d** once the replay baseline exists.
+Do **1b** and **4a** before **1c**. Use **3** to
+decide whether the learned strategy belongs in Node. Treat all budgets and
+thresholds below as proposed starting points. Record any changes before
+looking at test results.
+
+> Implement only task 1a in the bot-trainer research roadmap. Read its linked
+> code and tests first. Keep current serving behavior and model files unchanged.
+> Add the smallest repeatable experiment and a deterministic test. Run the
+> test and a small example. Report the exact commands, result, limitations and
+> next task. If the example needs an unavailable model or GPU, name it and
+> report what the CPU fixture established.
+
+Replace `1a` with the chosen ID. Split a task again if it needs several
+changes of behavior. The commands below run from `bot-trainer/` unless stated
+otherwise. The [Node engine](../src/backend/deepcfr/README.md)
+has its own [tests](../test/backend/deepcfr/). New experiments below still
+need implementing. Check existing commands with `.venv/bin/deepcfr --help`.
+
+### Evidence to keep for every experiment
+
+- Write a short run report under ignored `runs/<experiment>/<run>/`. Include
+  the question, baseline, git revision, exact commands, device, model and
+  data hashes, seeds, split IDs, elapsed time, peak memory and failed spots.
+  Keep per-deal or per-spot scores so comparisons can be recomputed. Add the
+  repeatable command and durable findings to this README when established.
+  Local prototypes in `runs/` may be missing on another checkout.
+- Separate training, validation and final test before generating labels. Keep
+  suit-equivalent boards and descendants of the same deal together. Select
+  checkpoints on validation. Use fresh test spots after changing a method in
+  response to test results. Never silently drop failures or out-of-memory cases.
+- Run both policies on the same deals or spots. Report counts, means and
+  paired 95% intervals, resampling whole deals, board groups or tournaments.
+  For spot loss, report baseline minus candidate in percentage points of the
+  pot. For matches, report candidate minus baseline in BB/100 or prize money.
+  For attacks, report how much less a challenger wins from the candidate.
+  Show results by format and depth. A wide interval crossing zero leaves the
+  direction uncertain. Set a maximum acceptable regression before testing
+  whether a faster version preserves strength.
+- Run the closest tests first, then `npm run validate:bot` from the repository
+  root for trainer changes and `npm run validate` for changes spanning Node
+  and Python. Keep generated datasets and candidate weights out of production
+  paths. A research result and a rollout are separate changes.
+
+### 1. Measure the engine that actually plays
+
+**1a. Replay and time one fixed set of hands.** Start in
+[`benchmark-pluribus.js`](../scripts/benchmark-pluribus.js). Reuse its hand
+reader and `decideRequest`. Add an opt-in single-worker timing mode that takes
+a deterministic subset of whole hands, preserves action order across streets
+and keeps one model loaded. Leave the existing agreement report unchanged by
+default. Record street, returned `source`, elapsed time and error for each
+decision. Report count, median, p95, p99, total time and process peak RSS.
+Separate model load and warm-up from measured hands. Extend the
+[benchmark tests](../test/backend/pluribus-benchmark.test.js) with fixed
+observations for grouping and percentiles. Keep timing assertions out of CI.
+
+Use the existing comparison as a control. From the repository root, set
+`HANDS` to the Pluribus directory of the [PHH dataset](https://github.com/uoftcprg/phh-dataset)
+and `NET` to the local export named in [deploy.yml](../config/deploy.yml).
+These example paths refer to optional local artifacts.
+
+```bash
+node --test test/backend/pluribus-benchmark.test.js
+HANDS=bot-trainer/runs/pluribus/hands
+NET=bot-trainer/runs/one_net/rnad-v2-one-net-34682067.rnad
+npm run benchmark:pluribus -- --hands "$HANDS" --blueprint "$NET"
+```
+
+Check that timing leaves the strategies unchanged on the same ordered
+requests, including a hand with decisions on several streets.
+A local Ryzen 7600 replay of every tenth hand in sorted order (1,000 hands)
+spent 111 seconds on 131 turn searches, about 58% of decision time.
+
+**1b. Play duplicate deals through Node.** Extend [`arena.py`](src/deepcfr/arena.py)
+and [its tests](tests/test_arena.py). First play heads-up cash with four
+empty seats in the six-seat request. Then support nine slots and tournament
+prizes and outside stacks as in [`request.js`](../src/backend/deepcfr/request.js).
+Reuse `SubprocessEnginePlayer` with `node` and arguments
+`../src/backend/deepcfr/serve.js serve --blueprint <export>`.
+Send only public information and the
+acting player's cards. Validate and apply concrete raises in integer chips.
+Replay each deal with the challenger in every occupied seat. Test that hidden
+cards never enter requests, a raise outside the menu survives replay, a
+searched turn is reached and a failed request invalidates the run.
+
+**1c. Attack the full policy.** Keep [`rnad-attack --live`](src/deepcfr/rnad/attack.py)
+as a cheap screen. Start with fixed deviations from **4a** against Node.
+Then train challengers against a fast copy of Node decisions, including
+searched streets. Freeze them and score against Node on unseen deals. Allow
+the challenger to change later actions and bet sizes. Test that it profits
+against an always-fold opponent. Give each target the same training budget,
+try at least three seeds and cross-play old challengers against new targets.
+Compare self-play controls too, especially in tournaments.
+
+**1d. Reduce match variance.** After raw duplicate scoring works, try
+[AIVAT](https://arxiv.org/abs/1612.06915) heads-up. Log the actual sampling
+probabilities after pruning. Use only known policies for action corrections.
+Verify the mean against an enumerable small game and measure interval width
+at equal compute. Keep raw scores alongside adjusted ones.
+
+**1e. Check server capacity.** Replay one, two and four concurrent tables
+through [the child process client](../src/backend/bot-engine.js) on an
+ARM64 test machine matching the t4g.micro. Include bot and learner requests.
+Measure end-to-end p95, queue time, timeouts, restarts, peak RSS and sustained
+CPU use after warm-up. Save the workload and compare candidates at the same
+arrival rate. Keep this load test off the running game server.
+
+### 2. Teach a network to play the turn
+
+**2a. Build an independent turn comparison.** Start with
+[`cli_study.py`](src/deepcfr/cli_study.py) and
+[`turn_play_exploitability`](src/deepcfr/pbs/turn_river_solver.py).
+`turn-play-verify` evaluates a value network. Live decisions use
+[`turn-river-pay115.js`](../src/backend/deepcfr/turn-river-pay115.js)
+with 64 iterations and four sampled rivers per iteration. Keep separate rows
+for those two baselines. This existing command checks the joint solver alone.
+
+```bash
+.venv/bin/pytest -q tests/test_turn_river_solver.py tests/test_turn_runouts.py
+.venv/bin/deepcfr turn-river-verify --batch 4 --iters 250 --seed 41 --device cuda
+```
+
+Add a study-only way to extract Node's average policy for every turn
+decision and hand on a fixed tree. Match nodes by action history, actor and
+amount, hands by card pair. Reject mismatches. Begin with identical ranges
+and a fixed menu for both solvers. Verify a known strategy survives the
+round trip. Freeze each candidate's turn play and independently solve the
+rivers it reaches with the same budget. Double that budget on a subset to
+check the ranking. The score covers only the allowed sizes and includes
+remaining river error. Also test actual sizing and range reconstruction in
+**1b** before drawing conclusions about complete hands.
+
+**2b. Generate realistic teaching examples.** Replay hands from the current
+engine that reach the turn with two players and chips behind. Save the board,
+pot, effective stack, both ranges in acting order, legal tree and source deal.
+Start with cash and the teacher's half-pot, pot and all-in menu with pot-sized
+raises. Keep a separate set of hands with actual Node sizes for later tests.
+Use [`solve_turn_river`](src/deepcfr/pbs/turn_river_solver.py) at 250 iterations
+to label every decision with its average strategy and record solve quality.
+Start with four spots. Time them before scheduling a pilot of 256 training,
+64 validation and 128 test spots. Include limped, raised and re-raised pots,
+both positions and stack-to-pot ratios (SPR) below 5, 5–15, 15–30 and above 30.
+
+Test legal probabilities summing to one, finite weights, board blockers,
+compatible opposing hands and reproducible splits. Check a known raise/call
+line where aces and seven-deuce have different reach. Copy the hole-card
+list before changing a clone. Keep the actual deal unchanged.
+
+**2c. Establish a copying baseline.** Feed board features, SPR, both ranges
+and the available sizes to a small network. Predict masked action probabilities
+for every decision and all 1,128 turn hands. Reuse
+[`street_play.py`](src/deepcfr/pbs/street_play.py) for reach propagation.
+First overfit four examples, then train with cross-entropy against the
+solver's mixed strategies. Record reach weighting and include rarely reached
+actions. Choose the checkpoint with the lowest validation loss to a best
+response. Check that the input features are affordable to compute in Node.
+
+**2d. Test whether adaptive opponents improve the copy.** First measure the
+gap between a fixed solver opponent and a fresh best response on real ranges.
+If the gap persists, compare these variants on identical data, architecture,
+seeds and total training budgets.
+
+| Variant | What changes                                                                  |
+| ------- | ----------------------------------------------------------------------------- |
+| A       | Continue ordinary copying for the full budget.                                |
+| B       | Add the expected loss of choosing inferior actions against the fixed teacher. |
+| C       | Combine copying with updates against a best response to the current copy.     |
+| D       | Start from A's intermediate checkpoint and switch to best-response updates.   |
+
+For C and D, freeze the current policy, compute an opponent response using
+only information available to that player, then update the student's
+expected payoff against the frozen response. Repeat for both positions and
+refresh the response after updates. See [exploitability descent](https://arxiv.org/abs/1903.05614).
+Test on a tiny game where a wrong mixture loses to an adapting opponent.
+Select on validation, compare the winner with A and Node on untouched turns.
+If copying wins, use A for **3**. If all copies generalize poorly, inspect
+errors by reach, SPR and bet size before buying more labels.
+
+### 3. Spend fewer CPU cycles per decision
+
+**3a. Export and time the copy.** Follow the existing
+[cross-runtime fixture](../test/backend/deepcfr/combo-cfv-parity.json)
+to compare masked probabilities in Python and Node. Include a short stack
+where two sizes collapse to the same amount. Benchmark one forward pass for
+all hands, including input features. If this alone takes half the current
+turn budget, shrink the network before trying the 2× speed target.
+
+**3b. Warm-start turn search.** Use the best copy from **2** to initialize
+the strategy in [`river-search.js`](../src/backend/deepcfr/river-search.js)
+for turn experiments only. Start with a simple heuristic. Seed positive
+regrets proportional to the legal prior, leave average-strategy sums empty
+and tune the scale on validation. Verify zero scale reproduces cold search.
+Keep warm-up shorter than the solve so even eight iterations contribute to
+the average. Compare with [strategy-based CFR warm starting](https://www.cs.cmu.edu/~sandholm/warmStart.aaai16.withAppendixAndTypoFix.pdf)
+if the initial advantage disappears quickly.
+
+Compare network alone, cold and warm starts at 8, 16, 32 and 64 iterations.
+Try a decaying penalty for leaving the prior only if short searches help
+and longer ones regress. Measure total time including feature construction
+and inference. Aim for **at least 2× faster turns** with the upper 95% bound
+on added loss below 0.25 percentage points of the pot versus current Node.
+If inconclusive, collect more independent spots or keep the current search.
+
+**3c. Repeat on flops.** Build a repeatable scorer using
+[`flop_joint_solver.py`](src/deepcfr/pbs/flop_joint_solver.py) and
+[`flop_pay115_solver.py`](src/deepcfr/pbs/flop_pay115_solver.py).
+Freeze flop play, relearn later streets for the resulting ranges and score
+both positions. Screen with grouped rivers and confirm on exact combinations
+where memory permits. On 17 exploratory flops below SPR 30, 80 and 240
+joint steps improved on the search approximation by 3.22 and 3.74 percentage
+points. The 80-step solve lost ground on all three deeper flops. Retest
+both budgets on fresh boards before choosing a cheaper teacher.
+
+Repeat **2b–3b** with 1,176 flop hands. Compare direct copying with cheap
+pretraining on search decisions followed by joint-solve labels. Aim for
+**30% lower relative flop loss** at equal or lower CPU time. Keep current
+search for unsupported sizes or depths. Check that later streets remember
+the policy actually played via [`own-play.js`](../src/backend/deepcfr/own-play.js).
+
+### 4. Find and repair weaknesses against unusual bets
+
+**4a. Reproduce one small-blind steal.** At nine-handed 100 BB cash tables,
+fold to the small blind and replace only hands it would fold with a raise
+to 6.5 BB. Query Node for all 169 starting hand classes. Sample complete
+deals without replacement and weight each by the probabilities of the
+earlier folds and the small blind folding. Average the big blind's fold
+probability with those weights. Include card removal and production pruning.
+
+If the big blind folds with probability `f`, the gain over folding when
+giving up every contested pot is at least `1.5 × f − 6 × (1 − f)` BB per
+changed decision. Test that 80% breaks even. A local two-million-deal
+follow-up estimated 81.5% here and roughly 62% three- and six-handed. Repeat
+on independent seeds and report both conditional gain and BB/100 across all
+hands, accounting for seat frequency and how often the spot occurs.
+
+**4b. Expand the scanner.** Cover 2–9 seats, every position, equal and mixed
+stacks at 2, 5, 10, 20, 50, 100 and 200 BB, limps, opens, re-raises and jams.
+Start with a coarse grid from minimum raise to all-in, then refine promising
+sizes. Validate concrete actions with [`nlhe6max.py`](src/deepcfr/games/nlhe6max.py).
+Use the bound only where its assumptions hold. Rank deviations by total
+expected cost and confirm the selected ones on unseen deals through **1b**.
+
+**4c. Repair the affected specialist.** Compare current training with
+varying the size of one seat's legal raises during data collection. Verify
+that the actual amount reaches the history encoder. Separately test copying
+on these lines. Keep evaluation sizes and seeds held out. Require a smaller
+confirmed loss and repeat fresh attacks on nearby formats before distilling.
+Avoid adding permanent actions to the live tree just to generate examples.
+
+### 5. Let preflop training account for later search
+
+**5a. Measure the effect first.** Pick marginal big-blind calls in six-max
+100 BB cash. Replay fold and call branches on paired deals. Compare continuing
+with the blueprint against switching both players to Node when search starts.
+Use **1b** to check whether the preferred action changes consistently for
+held-out hand classes. Preserve hidden information and average over unseen
+cards. A range's average payoff cannot label every individual hand.
+
+**5b. Train one specialist if the difference matters.** At the first
+eligible heads-up street, substitute a sampled continuation from the frozen
+search copy for the remaining blueprint rollout. Pay each seat once, including
+chips already committed. Check fold, all-in and side-pot accounting against
+complete hands. Compare with unchanged self-play from the same checkpoint.
+Require gains against fresh challengers and confirm with actual Node play
+before widening the training distribution or copying the specialists again.
+
+### 6. Measure tournament strength in prizes
+
+**6a. Simulate whole tournaments.** Start with one Sit & Go. Reuse the
+[blind and payout rules](../src/shared/tournament.js). Carry stacks, button,
+eliminations and blind levels forward. Then include multi-table balancing,
+outside stacks and final tables. Test chip and prize conservation, tied
+eliminations and winner-take-all payouts. Compare mean prizes per entry on
+paired tournament seeds with rotated seats. Keep full tournaments together
+when splitting data and computing intervals.
+
+**6b. Improve short-stack decisions.** Compare the existing
+[`sample_tables`](src/deepcfr/games/tables.py) distribution with snapshots
+from **6a**. Oversample bubbles, pay jumps and uneven stacks only in training.
+First solve two active players' shove/call decisions at 2–15 BB using
+[`icm.py`](src/deepcfr/games/icm.py) for fold, win, loss and split outcomes.
+Check against enumeration. Add reshoves next. Test the resulting specialist
+in unrestricted games, where smaller raises and calls remain available.
+
+**6c. Try prize-aware river search.** Precompute both players' prize changes
+for each distinct terminal stack outcome. Include outside players, who can
+gain when the two contestants clash. Do not assume the two payoffs sum to
+zero. Verify cash-equivalent play heads-up for the title. Measure unilateral
+gains in prize equity near the bubble and whole-tournament winnings in **6a**.
+Only extend to earlier streets if benefits survive the extra CPU cost.
+
+### 7. Explore three-player turns offline
+
+**7a. Build a small reference game.** Start with equal stacks, one bet size
+plus all-in and three players entering the turn. Check legal deals, card
+removal, folds, split pots and the transition to heads-up against enumeration
+on a small fixture. Add unequal stacks and side pots before generalizing.
+
+**7b. Compare continuation strategies.** Give each remaining player a choice
+at the search boundary between the blueprint and versions biased toward
+folding, calling or raising, following [Pluribus](https://ai.meta.com/blog/pluribus-first-ai-to-beat-pros-in-6-player-poker/).
+Compare against the blueprint and a single continuation at equal compute.
+Measure what each seat can gain by deviating alone and cross-play against
+independent lineups. Multiplayer self-play convergence gives no guarantee of
+safe improvement. Try distilling successful decisions before adding live work.
+
+### Before promoting a candidate
+
+1. Recheck all affected formats plus heads-up, short-handed, six-max and
+   full-ring controls. Include shallow, deep and mixed stacks, cash, bubbles
+   and final tables. Report the worst regressions as well as the average.
+2. Verify Python/Node strategy parity on identical inputs, off-menu bets,
+   short all-ins, zero reach and cold versus cached decisions. For a changed
+   blueprint, regenerate [both range copies](#training-the-blueprint).
+3. Repeat **1a–1c** and **1e** on the exact exported files. Compare throughput, queue
+   latency, memory and strength with the incumbent. Keep the previous export
+   and matching copies available for rollback.
+4. Reserve claims of superhuman play for independently evaluated matches
+   against expert humans in the formats actually tested. Report opponents,
+   rules, sample size and uncertainty. Agreement with published hands and
+   wins over earlier versions serve as diagnostics.
 
 ## Design decisions
 
