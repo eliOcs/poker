@@ -3,9 +3,11 @@ from __future__ import annotations
 import argparse
 import math
 
+import numpy as np
 import torch
 
 from deepcfr.games.nlhe6max_state import BIG_BLIND
+from deepcfr.games.tables import TableBatch, sample_tables
 from deepcfr.offtree_eval import OffTreePoolName, parse_offtree_pool_name
 from deepcfr.scripted_opponents import OpponentPoolName, parse_opponent_pool_name
 
@@ -105,3 +107,31 @@ def prob_cutoff_float(raw: str) -> float:
     if not math.isfinite(value) or value < 0.0 or value > 1.0:
         raise argparse.ArgumentTypeError(f"must be a finite number in [0, 1], got {raw}")
     return value
+
+
+def add_stack_range_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--min-stack-bb", type=stack_bb_float, default=20.0)
+    p.add_argument("--max-stack-bb", type=stack_bb_float, default=200.0)
+
+
+def add_table_args(p: argparse.ArgumentParser) -> None:
+    p.add_argument("--min-players", type=positive_int, default=2)
+    p.add_argument("--max-players", type=positive_int, default=6)
+    add_stack_range_args(p)
+    p.add_argument(
+        "--tournament-share",
+        type=float,
+        default=0.0,
+        help="share in [0, 1] of tables that play for prize money instead of chips",
+    )
+
+
+def sample_deal_tables(args: argparse.Namespace) -> TableBatch:
+    """As many random tables as `--deals` asks for, within the limits of `add_table_args`."""
+    return sample_tables(
+        np.random.default_rng(args.seed),
+        args.deals,
+        players=(args.min_players, args.max_players),
+        stack_range_bb=(args.min_stack_bb, args.max_stack_bb),
+        tournament_share=args.tournament_share,
+    )

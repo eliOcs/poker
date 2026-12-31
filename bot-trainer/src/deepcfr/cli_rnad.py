@@ -7,18 +7,18 @@ from collections.abc import Callable
 from dataclasses import replace
 from typing import get_args
 
-import numpy as np
 import torch
 
 from deepcfr.cli_args import (
+    add_stack_range_args,
+    add_table_args,
     non_negative_int,
     parse_torch_device,
     positive_float,
     positive_int,
-    stack_bb_float,
+    sample_deal_tables,
 )
 from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, NUM_SEATS
-from deepcfr.games.tables import sample_tables
 from deepcfr.policy import load_policy
 from deepcfr.rnad import (
     CopiedPlay,
@@ -151,14 +151,8 @@ def _load_opponent(args: argparse.Namespace) -> PolicyFn:
 
 
 def _play_sampled_tables(hero: PolicyFn, field: PolicyFn, args: argparse.Namespace) -> str:
-    tables = sample_tables(
-        np.random.default_rng(args.seed),
-        args.deals,
-        players=(args.min_players, args.max_players),
-        stack_range_bb=(args.min_stack_bb, args.max_stack_bb),
-        tournament_share=args.tournament_share,
-    )
-    return _format_score(play_match(hero, field, tables, seed=args.seed, device=args.device))
+    match = play_match(hero, field, sample_deal_tables(args), seed=args.seed, device=args.device)
+    return _format_score(match)
 
 
 def _cmd_rnad_match(args: argparse.Namespace) -> None:
@@ -187,29 +181,12 @@ def _cmd_rnad_export(args: argparse.Namespace) -> None:
     print(f"[RNaD Export] {args.checkpoint} -> {out} ({size_mb:.2f} MB)")
 
 
-def _add_stack_range_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--min-stack-bb", type=stack_bb_float, default=20.0)
-    p.add_argument("--max-stack-bb", type=stack_bb_float, default=200.0)
-
-
-def _add_table_args(p: argparse.ArgumentParser) -> None:
-    p.add_argument("--min-players", type=positive_int, default=2)
-    p.add_argument("--max-players", type=positive_int, default=6)
-    _add_stack_range_args(p)
-    p.add_argument(
-        "--tournament-share",
-        type=float,
-        default=0.0,
-        help="share in [0, 1] of tables that play for prize money instead of chips",
-    )
-
-
 def _add_opponent_args(p: argparse.ArgumentParser) -> None:
     opponent = p.add_mutually_exclusive_group(required=True)
     opponent.add_argument("--opponent", help="an RNaD checkpoint")
     opponent.add_argument("--blueprint", help="a Deep CFR checkpoint")
     p.add_argument("--deals", type=positive_int, default=10_000)
-    _add_table_args(p)
+    add_table_args(p)
 
 
 def register_rnad_subcommands(
@@ -232,7 +209,7 @@ def register_rnad_subcommands(
     t = add_parser("rnad-train", help="Train 2-9 player NLHE ActionSequenceTransformer with RNaD")
     t.add_argument("--rounds", type=positive_int, default=20)
     t.add_argument("--hands-per-round", type=positive_int, default=64)
-    _add_table_args(t)
+    add_table_args(t)
     t.add_argument("--d-model", type=positive_int, default=128)
     t.add_argument("--nhead", type=positive_int, default=4, help="heads; must divide --d-model")
     t.add_argument("--num-layers", type=positive_int, default=2)
@@ -311,7 +288,7 @@ def register_rnad_subcommands(
     e.add_argument("--checkpoint", required=True)
     e.add_argument("--seats", type=int, choices=range(2, FULL_RING_SEATS + 1), default=NUM_SEATS)
     e.add_argument("--deals", type=positive_int, default=100)
-    _add_stack_range_args(e)
+    add_stack_range_args(e)
     e.add_argument("--seed", type=non_negative_int, default=42)
     e.add_argument("--device", type=parse_torch_device, default=default_dev)
     e.add_argument("--opponents", type=parse_opponent_pool_name, default="mixed")
