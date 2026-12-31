@@ -3,8 +3,12 @@
 from __future__ import annotations
 
 import argparse
+import json
 from collections.abc import Callable
+from dataclasses import asdict
 from pathlib import Path
+
+import numpy as np
 
 from deepcfr.arena import (
     PolicyConcretePlayer,
@@ -12,8 +16,14 @@ from deepcfr.arena import (
     benchmark_external_engine,
     play_duplicate_match,
 )
-from deepcfr.cli_args import non_negative_int, positive_int
+from deepcfr.cli_args import non_negative_int, positive_int, stack_bb_float
+from deepcfr.engine_match import StartEngine, play_engine_match
+from deepcfr.games.tables import sample_tables
 from deepcfr.policy import load_policy
+from deepcfr.rnad import score_duplicate_deals
+
+_SERVE_SCRIPT = Path(__file__).resolve().parents[3] / "src" / "backend" / "deepcfr" / "serve.js"
+_STREETS = ("preflop", "flop", "turn", "river")
 
 
 def _cmd_vs_engine(args: argparse.Namespace) -> None:
@@ -83,6 +93,39 @@ def _cmd_vs_engine(args: argparse.Namespace) -> None:
                 )
 
 
+def _node_engine(script: Path, blueprint: Path) -> StartEngine:
+    args = [str(script), "serve", "--blueprint", str(blueprint)]
+    return lambda: SubprocessEnginePlayer("node", args)
+
+
+def _cmd_engine_match(args: argparse.Namespace) -> None:
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    tables = sample_tables(
+        np.random.default_rng([args.seed, 1]),
+        args.deals,
+        players=(2, 2),
+        stack_range_bb=(args.stack_bb, args.stack_bb),
+    )
+    match = play_engine_match(
+        _node_engine(args.challenger_engine, args.challenger),
+        _node_engine(args.baseline_engine, args.baseline),
+        tables,
+        seed=args.seed,
+        workers=args.workers,
+    )
+    args.out.write_text("".join(f"{json.dumps(asdict(hand))}\n" for hand in match.hands))
+    score = score_duplicate_deals(
+        np.array([hand.challenger_bb for hand in match.hands]),
+        np.array([hand.deal for hand in match.hands]),
+    )
+    print(
+        f"The challenger wins {score.bb_per_100:+.1f} +/- {score.ci95_bb_per_100:.1f} BB/100 "
+        f"over {score.deals} deals ({score.hands} hands)"
+    )
+    for (street, source), count in sorted(match.challenger_decisions.items()):
+        print(f"  {_STREETS[street]} {source}: {count} decisions")
+
+
 def register_match_subcommands(
     add_parser: Callable[..., argparse.ArgumentParser], default_dev: str
 ) -> None:
@@ -110,3 +153,25 @@ def register_match_subcommands(
     p_vs.add_argument("--seed", type=non_negative_int, default=123)
     p_vs.add_argument("--device", default=default_dev)
     p_vs.set_defaults(func=_cmd_vs_engine)
+
+    parser = add_parser(
+        "engine-match", help="Heads-up cash match between two Node engines on duplicate deals"
+    )
+    for side in ("challenger", "baseline"):
+        parser.add_argument(
+            f"--{side}", type=Path, required=True, help="exported .rnad or .dcp model"
+        )
+        parser.add_argument(
+            f"--{side}-engine",
+            type=Path,
+            default=_SERVE_SCRIPT,
+            help="serve.js to run, for example of another checkout",
+        )
+    parser.add_argument("--deals", type=positive_int, default=1000)
+    parser.add_argument("--stack-bb", type=stack_bb_float, default=100.0)
+    parser.add_argument("--seed", type=non_negative_int, default=0)
+    parser.add_argument("--workers", type=positive_int, default=1)
+    parser.add_argument(
+        "--out", type=Path, required=True, help=".jsonl file for the score of every hand"
+    )
+    parser.set_defaults(func=_cmd_engine_match)

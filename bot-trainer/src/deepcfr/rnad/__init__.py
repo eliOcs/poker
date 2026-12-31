@@ -32,7 +32,14 @@ from .export import (
     expected_rnad_tensor_specs,
     export_rnad_binary,
 )
-from .match import PolicyFn, RNaDEvalResult, blueprint_policy, play_match, rnad_policy
+from .match import (
+    PolicyFn,
+    RNaDEvalResult,
+    blueprint_policy,
+    play_match,
+    rnad_policy,
+    score_duplicate_deals,
+)
 from .nlhe_trainer import (
     NLHERNaDConfig,
     NLHERNaDResult,
@@ -81,6 +88,7 @@ __all__ = [
     "read_rnad_checkpoint",
     "reconstruct_nlhe_features",
     "rnad_policy",
+    "score_duplicate_deals",
     "train_attacker",
     "train_rnad_leduc",
     "train_rnad_nlhe",

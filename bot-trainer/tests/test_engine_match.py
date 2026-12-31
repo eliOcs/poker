@@ -1,0 +1,178 @@
+"""Tests for duplicate matches against the live Node engine."""
+
+from __future__ import annotations
+
+import json
+import sys
+from pathlib import Path
+
+import numpy as np
+import pytest
+import torch
+
+from deepcfr.arena import SubprocessEnginePlayer, state_to_engine_request
+from deepcfr.cli import main
+from deepcfr.engine_match import PlayedHand, play_deal, play_engine_match
+from deepcfr.export import export_policy_dcp
+from deepcfr.features import NLHE_FEATURE_DIM
+from deepcfr.games.abstraction import NUM_ACTIONS
+from deepcfr.games.cards import CardId, format_card
+from deepcfr.games.nlhe6max import apply_concrete_action
+from deepcfr.games.nlhe6max_state import (
+    CALL_ACTION,
+    FOLD_ACTION,
+    ConcreteAction,
+    NLHEState,
+    RaiseAction,
+)
+from deepcfr.games.tables import TableBatch, deal_tables, sample_tables
+from deepcfr.networks import NLHEDeepCFRNet
+from deepcfr.nlhe_train_config import NLHETrainConfig
+from deepcfr.policy import save_checkpoint
+
+NODE_SERVE_SCRIPT = Path(__file__).resolve().parents[2] / "src" / "backend" / "deepcfr" / "serve.js"
+
+
+@pytest.fixture(scope="module")
+def blueprint(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    torch.manual_seed(4)
+    folder = tmp_path_factory.mktemp("engine-match")
+    net = NLHEDeepCFRNet(
+        NLHE_FEATURE_DIM, NUM_ACTIONS, hidden_dim=32, card_embed_dim=8, num_blocks=1
+    )
+    save_checkpoint(
+        folder / "model.pt",
+        strategy_net=net,
+        advantage_net=net,
+        config=NLHETrainConfig(iterations=1),
+        iteration=1,
+    )
+    return export_policy_dcp(folder / "model.pt", folder / "model.dcp")
+
+
+def _heads_up_tables(count: int) -> TableBatch:
+    return sample_tables(
+        np.random.default_rng(3), count, players=(2, 2), stack_range_bb=(100.0, 100.0)
+    )
+
+
+class _Player:
+    """Raises to a fixed amount when it can open the betting, and calls everything else."""
+
+    def __init__(self, open_to: int | None = None) -> None:
+        self._open_to = open_to
+
+    def decide_concrete(self, state: NLHEState, rng: np.random.Generator) -> ConcreteAction:
+        del rng
+        if self._open_to is not None and not state.history:
+            return RaiseAction(to=self._open_to)
+        return CALL_ACTION
+
+
+class _CheckOrFold:
+    def decide_concrete(self, state: NLHEState, rng: np.random.Generator) -> ConcreteAction:
+        del rng
+        facing_bet = state.current_bet > state.street_bets[state.acting_seat]
+        return FOLD_ACTION if facing_bet else CALL_ACTION
+
+
+def test_plays_the_challenger_in_both_occupied_seats() -> None:
+    dealt = next(deal_tables(np.random.default_rng(1), _heads_up_tables(1)))
+    small_blind = dealt.button
+    big_blind = next(
+        s for s, chips in enumerate(dealt.initial_stacks) if chips and s != dealt.button
+    )
+
+    hands = play_deal(7, dealt, _CheckOrFold(), _Player(open_to=1000), seed=5)
+
+    assert {hand.seat: hand for hand in hands} == {
+        small_blind: PlayedHand(7, small_blind, dealt.button, challenger_bb=-0.5),
+        big_blind: PlayedHand(7, big_blind, dealt.button, challenger_bb=-1.0),
+    }
+
+
+def test_requests_hold_no_card_that_the_acting_player_cannot_see() -> None:
+    dealt = next(deal_tables(np.random.default_rng(1), _heads_up_tables(1)))
+    hand = dealt.clone()
+    apply_concrete_action(hand, CALL_ACTION, in_place=True)
+    apply_concrete_action(hand, CALL_ACTION, in_place=True)
+
+    request = state_to_engine_request(hand, 0)
+
+    assert request["stacks"].count(0) == 4
+    seen = [*dealt.hole[hand.acting_seat], *dealt.board[:3]]
+    text = json.dumps(request)
+    assert [c for c in map(format_card, map(CardId, range(52))) if f'"{c}"' in text] == [
+        format_card(c) for c in sorted(seen)
+    ]
+
+
+def test_the_node_engine_answers_a_raise_outside_its_menu_and_searches_the_turn(
+    blueprint: Path,
+) -> None:
+    dealt = next(deal_tables(np.random.default_rng(1), _heads_up_tables(1)))
+    hand = dealt.clone()
+    for action in (RaiseAction(to=337), *[CALL_ACTION] * 3):
+        apply_concrete_action(hand, action, in_place=True)
+
+    with SubprocessEnginePlayer(
+        "node", [str(NODE_SERVE_SCRIPT), "serve", "--blueprint", str(blueprint)]
+    ) as engine:
+        strategy = engine.query_strategy(hand)
+
+    assert sum(choice.p for choice in strategy) == pytest.approx(1.0)
+    assert engine.decisions == {(2, "search"): 1}
+
+
+def _scripted_engine(answer: str, *args: Path) -> SubprocessEnginePlayer:
+    script = f"""
+import json, pathlib, sys, time
+print('{{"ready": true}}', flush=True)
+for line in sys.stdin:
+    {answer}
+    print(json.dumps(reply), flush=True)
+"""
+    return SubprocessEnginePlayer(sys.executable, ["-c", script, *map(str, args)])
+
+
+def test_a_failed_request_stops_every_worker(tmp_path: Path) -> None:
+    failure, answered = tmp_path / "failure", tmp_path / "answered"
+
+    def failing() -> SubprocessEnginePlayer:
+        return _scripted_engine(
+            "pathlib.Path(sys.argv[1]).touch(); reply = {'id': 0, 'error': 'boom'}", failure
+        )
+
+    def calls_after_the_failure() -> SubprocessEnginePlayer:
+        return _scripted_engine(
+            """while not pathlib.Path(sys.argv[1]).exists(): time.sleep(0.001)
+    with open(sys.argv[2], 'a') as log: log.write('.')
+    choice = {'type': 'call', 'p': 1}
+    reply = {'id': json.loads(line)['id'], 'source': 'search', 'strategy': [choice]}""",
+            failure,
+            answered,
+        )
+
+    challengers = [failing, calls_after_the_failure]
+    tables = _heads_up_tables(1000)
+
+    with pytest.raises(RuntimeError, match="Bot engine error: boom"):
+        play_engine_match(
+            lambda: challengers.pop()(), calls_after_the_failure, tables, seed=1, workers=2
+        )
+
+    assert len(answered.read_text()) < len(tables)
+
+
+def test_an_engine_breaks_even_against_itself(
+    blueprint: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    out = tmp_path / "match" / "hands.jsonl"
+    engines = ["--challenger", str(blueprint), "--baseline", str(blueprint)]
+    main(["engine-match", *engines, "--deals", "2", "--workers", "2", "--out", str(out)])
+
+    report = capsys.readouterr().out
+    assert "The challenger wins +0.0 +/- 0.0 BB/100 over 2 deals (4 hands)" in report
+    assert "preflop search: " in report
+    hands = [json.loads(line) for line in out.read_text().splitlines()]
+    assert [hand["deal"] for hand in hands] == [0, 0, 1, 1]

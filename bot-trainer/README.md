@@ -474,17 +474,31 @@ at the peak). Turn searches take 59% of the time:
 | River search      | 104   | 385 ms | 533 ms   | 606 ms   | 38.1 s  |
 | All, with preflop | 1,482 | 1.4 ms | 851 ms   | 1,118 ms | 184.6 s |
 
-**1b. Play duplicate deals through Node.** Extend [`arena.py`](src/deepcfr/arena.py)
-and [its tests](tests/test_arena.py). First play heads-up cash with four
-empty seats in the six-seat request. Then support nine slots and tournament
-prizes and outside stacks as in [`request.js`](../src/backend/deepcfr/request.js).
-Reuse `SubprocessEnginePlayer` with `node` and arguments
-`../src/backend/deepcfr/serve.js serve --blueprint <export>`.
-Send only public information and the
-acting player's cards. Validate and apply concrete raises in integer chips.
-Replay each deal with the challenger in every occupied seat. Test that hidden
-cards never enter requests, a raise outside the menu survives replay, a
-searched turn is reached and a failed request invalidates the run.
+**1b. Play duplicate deals through Node.** Heads-up cash is done:
+`engine-match` plays two live engines against each other, replays each deal
+with the challenger in both seats and stops at the first failed request. Both
+replays draw the same random numbers, so an engine scores exactly zero against
+itself. Heads-up for chips, the live engine searches every decision and never
+asks the blueprint, so this match compares engine code, not blueprints. Point
+`--baseline-engine` at the `serve.js` of another checkout:
+
+```bash
+mkdir /tmp/old-engine
+git -C .. archive da0af6dc src package.json | tar -x -C /tmp/old-engine
+NET=runs/one_net/rnad-v2-one-net-34682067.rnad
+.venv/bin/deepcfr engine-match --challenger "$NET" --baseline "$NET" \
+  --baseline-engine /tmp/old-engine/src/backend/deepcfr/serve.js \
+  --deals 150 --workers 6 --out runs/engine_match/hands.jsonl
+```
+
+Six workers on a Ryzen 7600 play two deals a second. A deal's score varies by
+about 8 BB, so ± 10 BB/100 takes some 24,000 deals, or 3.5 hours: do **1d**
+before relying on small differences.
+
+Next, support nine slots and tournament prizes and outside stacks as in
+[`request.js`](../src/backend/deepcfr/request.js), where the blueprint does
+decide, by extending [`engine_match.py`](src/deepcfr/engine_match.py) and
+[its tests](tests/test_engine_match.py).
 
 **1c. Attack the full policy.** Keep [`rnad-attack --live`](src/deepcfr/rnad/attack.py)
 as a cheap screen. Start with fixed deviations from **4a** against Node.

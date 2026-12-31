@@ -6,6 +6,7 @@ import contextlib
 import json
 import math
 import subprocess
+from collections import Counter
 from collections.abc import Sequence
 from dataclasses import dataclass
 from pathlib import Path
@@ -151,6 +152,7 @@ class SubprocessEnginePlayer:
             bufsize=1,
         )
         self._next_id = 0
+        self.decisions: Counter[tuple[int, str]] = Counter()  # by street and source
         assert (
             self._proc.stdout is not None
             and self._proc.stdin is not None
@@ -202,7 +204,10 @@ class SubprocessEnginePlayer:
         if not line:
             err = self._proc.stderr.read() if self._proc.stderr else ""
             raise RuntimeError(f"Bot engine closed stdout unexpectedly: {err}")
-        return _validate_engine_response(json.loads(line), expected_id=req_id, state=state)
+        resp = json.loads(line)
+        strategy = _validate_engine_response(resp, expected_id=req_id, state=state)
+        self.decisions[state.street, resp["source"]] += 1
+        return strategy
 
     def decide_concrete(self, state: NLHEState, rng: np.random.Generator) -> ConcreteAction:
         strategy = self.query_strategy(state)

@@ -146,7 +146,7 @@ layers = [
     "cli_study",
     "cli_solve | cli_match",
     "cli_args | equilibrium",
-    "refine",
+    "refine | engine_match",
     "arena | offtree_eval",
     "export | serve",
     "trainer_nlhe | trainer_leduc | rnad",
