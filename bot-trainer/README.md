@@ -392,21 +392,21 @@ six players at 100 BB. Test the other formats through the engine protocol.
 
 ### How to take one task
 
-Start with **1a**. Each bold ID below is a separate task. For the first GPU
+Start with **1b**. Each bold ID below is a separate task. For the first GPU
 experiment, take **2a → 2b → 2c → 2d** once the replay baseline exists.
 Do **1b** and **4a** before **1c**. Use **3** to
 decide whether the learned strategy belongs in Node. Treat all budgets and
 thresholds below as proposed starting points. Record any changes before
 looking at test results.
 
-> Implement only task 1a in the bot-trainer research roadmap. Read its linked
+> Implement only task 1b in the bot-trainer research roadmap. Read its linked
 > code and tests first. Keep current serving behavior and model files unchanged.
 > Add the smallest repeatable experiment and a deterministic test. Run the
 > test and a small example. Report the exact commands, result, limitations and
 > next task. If the example needs an unavailable model or GPU, name it and
 > report what the CPU fixture established.
 
-Replace `1a` with the chosen ID. Split a task again if it needs several
+Replace `1b` with the chosen ID. Split a task again if it needs several
 changes of behavior. The commands below run from `bot-trainer/` unless stated
 otherwise. The [Node engine](../src/backend/deepcfr/README.md)
 has its own [tests](../test/backend/deepcfr/). New experiments below still
@@ -439,33 +439,33 @@ need implementing. Check existing commands with `.venv/bin/deepcfr --help`.
 
 ### 1. Measure the engine that actually plays
 
-**1a. Replay and time one fixed set of hands.** Start in
-[`benchmark-pluribus.js`](../scripts/benchmark-pluribus.js). Reuse its hand
-reader and `decideRequest`. Add an opt-in single-worker timing mode that takes
-a deterministic subset of whole hands, preserves action order across streets
-and keeps one model loaded. Leave the existing agreement report unchanged by
-default. Record street, returned `source`, elapsed time and error for each
-decision. Report count, median, p95, p99, total time and process peak RSS.
-Separate model load and warm-up from measured hands. Extend the
-[benchmark tests](../test/backend/pluribus-benchmark.test.js) with fixed
-observations for grouping and percentiles. Keep timing assertions out of CI.
-
-Use the existing comparison as a control. From the repository root, set
-`HANDS` to the Pluribus directory of the [PHH dataset](https://github.com/uoftcprg/phh-dataset)
-and `NET` to the local export named in [deploy.yml](../config/deploy.yml).
-These example paths refer to optional local artifacts.
+**1a. Replay and time one fixed set of hands.** Done: with `--time <file>`,
+[`benchmark-pluribus.js`](../scripts/benchmark-pluribus.js) replays every tenth
+hand on one thread, in order across streets, and writes each decision with its
+street, source, time and strategy or error to a `.jsonl` file. The engine has
+no randomness, so two of these files show both how much faster a candidate is
+and which decisions it changed. Run it on an otherwise idle machine, from the
+repository root. Set `HANDS` to the Pluribus directory of the
+[PHH dataset](https://github.com/uoftcprg/phh-dataset) and `NET` to the local
+export named in [deploy.yml](../config/deploy.yml). These example paths refer
+to optional local artifacts.
 
 ```bash
-node --test test/backend/pluribus-benchmark.test.js
 HANDS=bot-trainer/runs/pluribus/hands
 NET=bot-trainer/runs/one_net/rnad-v2-one-net-34682067.rnad
-npm run benchmark:pluribus -- --hands "$HANDS" --blueprint "$NET"
+RUN=bot-trainer/runs/engine_replay/baseline && mkdir -p "$RUN"
+npm run benchmark:pluribus -- --hands "$HANDS" --blueprint "$NET" --time "$RUN/decisions.jsonl"
 ```
 
-Check that timing leaves the strategies unchanged on the same ordered
-requests, including a hand with decisions on several streets.
-A local Ryzen 7600 replay of every tenth hand in sorted order (1,000 hands)
-spent 111 seconds on 131 turn searches, about 58% of decision time.
+Baseline on a Ryzen 7600 for 1,000 hands (1,482 decisions, none failed, 273 MB
+at the peak). Turn searches take 59% of the time:
+
+| Decisions         | Count | Median | p95      | p99      | Total   |
+| ----------------- | ----- | ------ | -------- | -------- | ------- |
+| Flop search       | 181   | 195 ms | 255 ms   | 269 ms   | 35.2 s  |
+| Turn search       | 131   | 878 ms | 1,144 ms | 1,174 ms | 108.7 s |
+| River search      | 104   | 385 ms | 533 ms   | 606 ms   | 38.1 s  |
+| All, with preflop | 1,482 | 1.4 ms | 851 ms   | 1,118 ms | 184.6 s |
 
 **1b. Play duplicate deals through Node.** Extend [`arena.py`](src/deepcfr/arena.py)
 and [its tests](tests/test_arena.py). First play heads-up cash with four
