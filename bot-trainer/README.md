@@ -399,21 +399,21 @@ six players at 100 BB. Test the other formats through the engine protocol.
 
 ### How to take one task
 
-Start with **1b**. Each bold ID below is a separate task. For the first GPU
+Start with **1d**. Each bold ID below is a separate task. For the first GPU
 experiment, take **2a → 2b → 2c → 2d** once the replay baseline exists.
 Do **1b** and **4a** before **1c**. Use **3** to
 decide whether the learned strategy belongs in Node. Treat all budgets and
 thresholds below as proposed starting points. Record any changes before
 looking at test results.
 
-> Implement only task 1b in the bot-trainer research roadmap. Read its linked
+> Implement only task 1d in the bot-trainer research roadmap. Read its linked
 > code and tests first. Keep current serving behavior and model files unchanged.
 > Add the smallest repeatable experiment and a deterministic test. Run the
 > test and a small example. Report the exact commands, result, limitations and
 > next task. If the example needs an unavailable model or GPU, name it and
 > report what the CPU fixture established.
 
-Replace `1b` with the chosen ID. Split a task again if it needs several
+Replace `1d` with the chosen ID. Split a task again if it needs several
 changes of behavior. The commands below run from `bot-trainer/` unless stated
 otherwise. The [Node engine](../src/backend/deepcfr/README.md)
 has its own [tests](../test/backend/deepcfr/). New experiments below still
@@ -474,12 +474,16 @@ at the peak). Turn searches take 59% of the time:
 | River search      | 104   | 385 ms | 533 ms   | 606 ms   | 38.1 s  |
 | All, with preflop | 1,482 | 1.4 ms | 851 ms   | 1,118 ms | 184.6 s |
 
-**1b. Play duplicate deals through Node.** Heads-up cash is done:
-`engine-match` plays two live engines against each other, replays each deal
-with the challenger in both seats and stops at the first failed request. Both
-replays draw the same random numbers, so an engine scores exactly zero against
-itself. Heads-up for chips, the live engine searches every decision and never
-asks the blueprint, so this match compares engine code, not blueprints. Point
+**1b. Play duplicate deals through Node.** Done: `engine-match` plays two live
+engines against each other at tables of two to nine players, for chips or for
+prizes. It replays each deal with the challenger in every occupied seat and
+stops at the first failed request. All replays of a deal draw the same random
+numbers, so an engine scores exactly zero against itself. In tournaments it
+scores prizes won over what the baseline wins in the same seat, because chips
+lost at one table also help players at the others.
+
+Heads-up for chips, the live engine searches every decision and never asks the
+blueprint, so such a match compares engine code, not blueprints. Point
 `--baseline-engine` at the `serve.js` of another checkout:
 
 ```bash
@@ -488,17 +492,14 @@ git -C .. archive da0af6dc src package.json | tar -x -C /tmp/old-engine
 NET=runs/one_net/rnad-v2-one-net-34682067.rnad
 .venv/bin/deepcfr engine-match --challenger "$NET" --baseline "$NET" \
   --baseline-engine /tmp/old-engine/src/backend/deepcfr/serve.js \
-  --deals 150 --workers 6 --out runs/engine_match/hands.jsonl
+  --max-players 2 --min-stack-bb 100 --max-stack-bb 100 \
+  --deals 1500 --workers 6 --out runs/engine_match/hands.jsonl
 ```
 
-Six workers on a Ryzen 7600 play two deals a second. A deal's score varies by
-about 8 BB, so ± 10 BB/100 takes some 24,000 deals, or 3.5 hours: do **1d**
-before relying on small differences.
-
-Next, support nine slots and tournament prizes and outside stacks as in
-[`request.js`](../src/backend/deepcfr/request.js), where the blueprint does
-decide, by extending [`engine_match.py`](src/deepcfr/engine_match.py) and
-[its tests](tests/test_engine_match.py).
+This takes 13 minutes on a Ryzen 7600 and cannot tell the two engines apart:
+-13.5 ± 29.6 BB/100. A first 150 deals had said -120 ± 126, so do **1d** before
+relying on small differences. Compare blueprints with `--min-players 3` or more,
+or with `--tournament-share 1`.
 
 **1c. Attack the full policy.** Keep [`rnad-attack --live`](src/deepcfr/rnad/attack.py)
 as a cheap screen. Start with fixed deviations from **4a** against Node.

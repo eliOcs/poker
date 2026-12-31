@@ -31,6 +31,7 @@ from deepcfr.games.nlhe6max import (
 )
 from deepcfr.games.nlhe6max_state import (
     BIG_BLIND,
+    FULL_RING_SEATS,
     NUM_SEATS,
     VISIBLE_BOARD_CARDS,
     CallAction,
@@ -69,11 +70,11 @@ class ConcretePlayer(Protocol):
 
 
 def state_to_engine_request(state: NLHEState, req_id: int) -> EngineRequestDict:
-    if len(state.initial_stacks) != NUM_SEATS:
+    if len(state.initial_stacks) not in (NUM_SEATS, FULL_RING_SEATS):
         raise ValueError(
-            f"Expected {NUM_SEATS} stacks for engine request, got {len(state.initial_stacks)}"
+            f"Expected {NUM_SEATS} or {FULL_RING_SEATS} stacks for engine request, "
+            f"got {len(state.initial_stacks)}"
         )
-    s0, s1, s2, s3, s4, s5 = state.initial_stacks
     hero = state.acting_seat
     vis = VISIBLE_BOARD_CARDS[state.street]
     actions: list[ProtocolActionDict] = []
@@ -84,15 +85,22 @@ def state_to_engine_request(state: NLHEState, req_id: int) -> EngineRequestDict:
             actions.append({"type": "call"})
         else:
             actions.append({"type": "raise", "to": rec.action.to})
-    return {
+    request: EngineRequestDict = {
         "id": req_id,
         "button": SEAT_INDEX_BY_INT[state.button],
-        "stacks": (s0, s1, s2, s3, s4, s5),
+        "stacks": tuple(state.initial_stacks),
         "seat": SEAT_INDEX_BY_INT[hero],
         "hole": (format_card(state.hole[hero][0]), format_card(state.hole[hero][1])),
         "board": [format_card(c) for c in state.board[:vis]],
         "actions": actions,
     }
+    if state.stakes is not None:
+        prizes, others = state.stakes.prizes, state.stakes.others
+        request["tournament"] = {
+            "prizes": prizes[prizes > 0].tolist(),
+            "others": others.astype(int).tolist(),
+        }
+    return request
 
 
 _VALID_ENGINE_SOURCES = frozenset({"blueprint", "unseen", "capped", "search"})

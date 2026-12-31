@@ -107,6 +107,37 @@ def test_requests_hold_no_card_that_the_acting_player_cannot_see() -> None:
     ]
 
 
+def test_tells_the_engine_what_a_full_ring_tournament_is_played_for() -> None:
+    tables = sample_tables(
+        np.random.default_rng(6),
+        1,
+        players=(9, 9),
+        stack_range_bb=(10.0, 30.0),
+        tournament_share=1.0,
+    )
+    tables.prizes[0] = [0.5, 0.3, 0.2, 0, 0, 0, 0, 0]
+    tables.others[0] = [2500, 4000] + [0] * 62
+
+    request = state_to_engine_request(next(deal_tables(np.random.default_rng(1), tables)), 0)
+
+    assert request["stacks"] == tuple(tables.stacks[0].tolist())
+    assert request.get("tournament") == {"prizes": [0.5, 0.3, 0.2], "others": [2500, 4000]}
+
+
+def test_scores_tournament_hands_in_prizes_won_over_the_baseline() -> None:
+    tables = _heads_up_tables(1)
+    tables.prizes[0, 0] = 1.0
+    tables.others[0, 0] = 10000
+    dealt = next(deal_tables(np.random.default_rng(1), tables))
+    shover, folder = _Player(open_to=10000), _CheckOrFold()
+
+    against_itself = list(play_deal(0, dealt, folder, folder, seed=5))
+    won = {hand.seat: hand.challenger_bb for hand in play_deal(0, dealt, shover, folder, seed=5)}
+
+    assert [hand.challenger_bb for hand in against_itself] == [0.0, 0.0]
+    assert won[dealt.button] == pytest.approx(1.5)
+
+
 def test_the_node_engine_answers_a_raise_outside_its_menu_and_searches_the_turn(
     blueprint: Path,
 ) -> None:
@@ -169,7 +200,8 @@ def test_an_engine_breaks_even_against_itself(
 ) -> None:
     out = tmp_path / "match" / "hands.jsonl"
     engines = ["--challenger", str(blueprint), "--baseline", str(blueprint)]
-    main(["engine-match", *engines, "--deals", "2", "--workers", "2", "--out", str(out)])
+    options = ["--max-players", "2", "--deals", "2", "--workers", "2", "--out", str(out)]
+    main(["engine-match", *engines, *options])
 
     report = capsys.readouterr().out
     assert "The challenger wins +0.0 +/- 0.0 BB/100 over 2 deals (4 hands)" in report

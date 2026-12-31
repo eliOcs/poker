@@ -129,7 +129,7 @@ def test_arena_protocol_validation_preflop_mapping_and_runaway_guard(
         hole=[(CardId(0), CardId(1)), (CardId(2), CardId(3))],
         board=[CardId(4), CardId(5), CardId(6), CardId(7), CardId(8)],
     )
-    with pytest.raises(ValueError, match="Expected 6 stacks"):
+    with pytest.raises(ValueError, match="Expected 6 or 9 stacks"):
         state_to_engine_request(two_player, 0)
 
     with pytest.raises(RuntimeError, match="exited before ready"):
