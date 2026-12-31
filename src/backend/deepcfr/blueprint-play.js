@@ -18,6 +18,11 @@ import { atCard, atF32 } from "./at.js";
 /** Keeps hands in the range that the network wrongly thinks never take an action. */
 const LIKELIHOOD_FLOOR = 0.01;
 
+/** @param {number} p */
+export function withLikelihoodFloor(p) {
+  return LIKELIHOOD_FLOOR + (1 - LIKELIHOOD_FLOOR) * p;
+}
+
 /**
  * How likely a network is to take the recorded action with each hand, or
  * undefined if it never takes this action, and so cannot tell who would.
@@ -48,7 +53,7 @@ export function actionLikelihoods(net, sim, rec, hands, pressure) {
     const probs = softmax(
       Float32Array.from(legal, ({ actionId }) => atF32(logits, actionId)),
     );
-    return LIKELIHOOD_FLOOR + (1 - LIKELIHOOD_FLOOR) * atF32(probs, taken);
+    return withLikelihoodFloor(atF32(probs, taken));
   };
   /** The network reads suits only by their pattern. @type {Map<string, number>} */
   const byPattern = new Map();

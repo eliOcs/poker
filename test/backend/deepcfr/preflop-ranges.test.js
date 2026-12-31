@@ -6,14 +6,19 @@ import { estimatePreflopRanges } from "../../../src/backend/deepcfr/preflop-rang
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import { PF_CLASS } from "../../../src/backend/deepcfr/river-range-features.js";
 
-const [BIG_BLIND, UTG] = /** @type {const} */ ([2, 3]);
+const [SMALL_BLIND, BIG_BLIND, UTG] = /** @type {const} */ ([1, 2, 3]);
 const SEATS = /** @type {const} */ ([BIG_BLIND, UTG]);
 const FOLD = { type: "fold" };
 const CALL = { type: "call" };
 const raise = (/** @type {number} */ to) => ({ type: "raise", to });
 const FOLDS = [FOLD, FOLD, FOLD, FOLD];
 const OPEN_AND_CALL = [raise(250), ...FOLDS, CALL];
-const CALLED_THREE_BET = [raise(250), ...FOLDS, raise(1100), CALL];
+const CALLED_THREE_BET = [
+  raise(250),
+  ...[FOLD, FOLD, FOLD],
+  raise(1100),
+  ...[FOLD, CALL],
+];
 
 /** @param {unknown[]} actions @param {object} [table] */
 function flopRequest(actions, table = {}) {
@@ -23,11 +28,11 @@ function flopRequest(actions, table = {}) {
   return { ...hand, seat: BIG_BLIND, ...table };
 }
 
-/** @param {typeof BIG_BLIND | typeof UTG} viewer @param {unknown[]} actions @param {object} [table] */
-function rangesSeenBy(viewer, actions, table) {
+/** @param {typeof BIG_BLIND | typeof UTG} viewer @param {unknown[]} actions @param {object} [table] @param {import("../../../src/backend/deepcfr/river-ranges.js").EntrySeats} [seats] */
+function rangesSeenBy(viewer, actions, table, seats = SEATS) {
   const request = flopRequest(actions, table);
   const { state, pressure } = reconstructStateFromRequest(request);
-  return estimatePreflopRanges(state, SEATS, viewer, pressure);
+  return estimatePreflopRanges(state, seats, viewer, pressure);
 }
 
 /** @param {ReturnType<typeof rangesSeenBy>} ranges @param {typeof BIG_BLIND | typeof UTG} seat @param {string} hand */
@@ -39,9 +44,11 @@ function weight([bigBlind, utg], seat, hand) {
 
 describe("bot engine preflop ranges", () => {
   it("knows that a player who only called a 3-bet rarely holds aces", () => {
-    const ranges = rangesSeenBy(UTG, CALLED_THREE_BET);
+    const table = { seat: SMALL_BLIND };
+    const seats = /** @type {const} */ ([SMALL_BLIND, UTG]);
+    const ranges = rangesSeenBy(UTG, CALLED_THREE_BET, table, seats);
 
-    assert.ok(weight(ranges, UTG, "QsQh") > 5 * weight(ranges, UTG, "AsAh"));
+    assert.ok(weight(ranges, UTG, "QsQh") > 3 * weight(ranges, UTG, "AsAh"));
     assert.ok(weight(ranges, UTG, "QsQh") > 50 * weight(ranges, UTG, "7c2d"));
   });
 

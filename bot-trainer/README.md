@@ -694,8 +694,8 @@ where they are, but it does: five-handed, all fold to the same re-raise 77% to
 won 5.6 ± 4.3 five-handed, about half of what the scan promised. So trust the
 scan only at full tables of six or nine, until the engine ignores empty seats.
 
-**4c. Repair the affected specialist.** Tried once and rejected: 400 more rounds
-of self-play for the cash specialist, where one seat in half the hands raised to
+**4c. Repair the affected specialist.** Done by solving. Training was tried once
+and rejected: 400 more rounds of self-play for the cash specialist, where one seat in half the hands raised to
 random sizes, against the same training with the usual sizes. Both folded less to
 big re-raises five- and six-handed, so the sizes did not cause that. Under the
 gun nine-handed, folds to 7.5 BB rose from 46% to 69% with the usual sizes and
@@ -707,15 +707,17 @@ button nine-handed it is a plain mistake: the button folds 71% to 7.5 BB with
 hands that win 47% against our re-raises, when a call needs 32%, not counting
 later bets.
 
-Solving looks better than training here. When all but the raiser and the big
-blind have folded, two players are left, and
-[`preflop_solver.py`](src/deepcfr/pbs/preflop_solver.py) solves the rest of
-preflop in seconds from the raiser's hands. A trial on 1,500 hands where the
-button raised nine-handed let the live engine play after the flop. Bluffing 16.25
-BB won 1.7 ± 0.3 BB per hand from our raiser, and lost 0.7 ± 0.6 to the solved
-one, which did as well as ours against our own big blind (+0.2 ± 0.3). Next, let
-the live preflop search answer these spots. A player who re-raises with others
-still to act must bluff less, so leave those spots out at first.
+Solving works better than training here. When all but the raiser and the big
+blind have folded, two players are left, so the live engine now
+[solves the rest of preflop](../src/backend/deepcfr/README.md) from the hands that
+the raiser opens. In 1,500 full hands where the button raised nine-handed,
+bluffing 16.25 BB won 1.7 ± 0.3 BB per hand from the network and lost 0.7 ± 0.6
+to the solve, which did as well against our own big blind (0.0 ± 0.3). Solving
+the big blind's re-raise too won nothing (-0.4 ± 0.5).
+
+Not covered yet: tournaments, small-blind openers, and re-raises while others
+can still act. Those need a solver for more than two players, because the
+re-raiser must bluff less.
 
 ### 5. Let preflop training account for later search
 

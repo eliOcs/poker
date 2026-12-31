@@ -1,9 +1,14 @@
-import { actionLikelihoods } from "./blueprint-play.js";
+import { actionLikelihoods, withLikelihoodFloor } from "./blueprint-play.js";
 import { CLASS_HANDS, RANGE_NET } from "./preflop-range-net.js";
 import { lookupRingCache, storeRingCache } from "./ring-cache.js";
-import { createSeatRanges } from "./river-range-net.js";
+import { solveReraisedOpener } from "./reraised-opener.js";
+import { createSeatRanges, mapRecordedActionId } from "./river-range-net.js";
 import { guessLineLikelihoods } from "./river-ranges.js";
-import { applyConcreteActionInPlace, dealInitialState } from "./state.js";
+import {
+  applyConcreteActionInPlace,
+  computeLegalActions,
+  dealInitialState,
+} from "./state.js";
 import { at, atF32 } from "./at.js";
 
 /**
@@ -13,6 +18,18 @@ import { at, atF32 } from "./at.js";
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  */
+
+/** How likely our search is to take the recorded action, where it plays instead of the blueprint. @param {NLHEState} sim @param {import("./state.js").ActionRecord} rec @param {Pressure} pressure */
+function solvedLikelihoods(sim, rec, pressure) {
+  const legal = computeLegalActions(sim);
+  const play = solveReraisedOpener(sim, legal, pressure);
+  const taken = mapRecordedActionId(rec, legal);
+  if (!play || taken === undefined) return undefined;
+  return Float32Array.from({ length: CLASS_HANDS.count }, (_, cls) => {
+    const probs = /** @type {Float32Array} */ (play(cls));
+    return withLikelihoodFloor(atF32(probs, taken));
+  });
+}
 
 /**
  * The hands our own blueprint would have reached the flop with.
@@ -27,13 +44,9 @@ function replayBlueprintRanges(state, seats, pressure) {
   for (const rec of state.history.filter(({ street }) => street === 0)) {
     const range = rangeBySeat.get(rec.seat);
     if (range) {
-      const likelihoods = actionLikelihoods(
-        RANGE_NET,
-        sim,
-        rec,
-        CLASS_HANDS,
-        pressure,
-      );
+      const likelihoods =
+        solvedLikelihoods(sim, rec, pressure) ??
+        actionLikelihoods(RANGE_NET, sim, rec, CLASS_HANDS, pressure);
       if (likelihoods) {
         range.set(range.map((w, cls) => w * atF32(likelihoods, cls)));
       }

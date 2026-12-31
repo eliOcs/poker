@@ -29,7 +29,7 @@ import { at, atF32, atU8 } from "./at.js";
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  * @typedef {{ kind: "fold" } | { kind: "call" } | { kind: "raise", toBb: number }} PfAction
  * @typedef {{ kind: "call" } | { kind: "raise", toBb: number }} PfObsAction
- * @typedef {{ key: string, root: PfCursor, ranges: readonly [Float32Array, Float32Array] }} PfStart - What two players begin to solve from. The second player acts last after the flop.
+ * @typedef {{ key: string, root: PfCursor, deadBb: number, ranges: readonly [Float32Array, Float32Array] }} PfStart - What two players begin to solve from. The second player acts last after the flop.
  * @typedef {{ start: PfStart, effStackBb: number, history: PfObsAction[] }} PfLine
  * @typedef {PfLine & { bigBlind: number, heroClass: number }} PfInfo
  * @typedef {{ actor: 0 | 1, c0: number, c1: number, raises: number, bbOpt: boolean, histIdx: number }} PfCursor
@@ -48,6 +48,7 @@ const PF_DCFR_WARMUP = 64;
 const HU_START = {
   key: "",
   root: { actor: 1, c0: 1, c1: 0.5, raises: 0, bbOpt: false, histIdx: 0 },
+  deadBb: 0,
   ranges: [PF_UNI_MASS, PF_UNI_MASS],
 };
 
@@ -68,7 +69,7 @@ function extractHuEffStackBb(state) {
 }
 
 /** @param {ActionRecord[]} records @param {number} bigBlind @param {number} effStackBb @returns {PfObsAction[]} */
-function toPfHistory(records, bigBlind, effStackBb) {
+export function toPfHistory(records, bigBlind, effStackBb) {
   return records.map(({ action }) =>
     action.kind === "raise"
       ? { kind: "raise", toBb: Math.min(action.to / bigBlind, effStackBb) }
@@ -212,7 +213,7 @@ function buildPreflopTree({ start, effStackBb, history }, targetActs) {
       kind: "showdown",
       arity: 2,
       contribs: [c, c],
-      effRemRatio: Math.max(effStackBb - c, 0) / (2 * c),
+      effRemRatio: Math.max(effStackBb - c, 0) / (2 * c + start.deadBb),
     };
   };
 
@@ -258,8 +259,8 @@ function buildPreflopTree({ start, effStackBb, history }, targetActs) {
   };
 }
 
-/** @param {DecisionNode} root @param {PfStart} start @param {PreflopCfvNet} net */
-function solvePreflopTree(root, { ranges }, net) {
+/** Values leave out half of the dead money, so that they sum to zero. @param {DecisionNode} root @param {PfStart} start @param {PreflopCfvNet} net */
+function solvePreflopTree(root, { ranges, deadBb }, net) {
   /** @type {Map<number, Float32Array>} */
   const ctxCache = new Map();
   runSubgameDcfr(root, [ranges[0].slice(), ranges[1].slice()], PF_CLASSES, {
@@ -271,7 +272,8 @@ function solvePreflopTree(root, { ranges }, net) {
       if (node.kind === "fold") {
         matvecDisjoint(out, r[huP === 0 ? 1 : 0]);
         const st = node.winner === 0 ? node.contribs[1] : node.contribs[0];
-        const sc = node.winner === huP ? st : -st;
+        const won = st + deadBb / 2;
+        const sc = node.winner === huP ? won : -won;
         for (let i = 0; i < PF_CLASSES; i += 1) out[i] = atF32(out, i) * sc;
         return;
       }
@@ -287,7 +289,7 @@ function solvePreflopTree(root, { ranges }, net) {
         r[0],
         r[1],
         huP,
-        2 * sd.contribs[0],
+        2 * sd.contribs[0] + deadBb,
         ctxProj,
         net,
       );
@@ -420,7 +422,7 @@ function solveObservedDecision(line, targetActs, net) {
  * @param {PfLine} line @param {LegalAction[]} legal @param {number} bigBlind @param {PreflopCfvNet} [net]
  * @returns {(handClass: number) => Float32Array | undefined}
  */
-function solvePreflopPlay(line, legal, bigBlind, net = DEFAULT_PF_NET) {
+export function solvePreflopPlay(line, legal, bigBlind, net = DEFAULT_PF_NET) {
   const targetActs = legalToPfActions(legal, bigBlind, line.effStackBb);
   const canonical = solveCanonicalLine(line, net, targetActs);
   const { stratSum, regrets } = canonical

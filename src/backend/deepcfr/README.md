@@ -61,6 +61,14 @@ production model storage and deployment live in
     wins 1.8 ± 0.4% of the pot less than when both players' hands were guessed
     from the flattened solve. The solves are ring-cached, so later decisions in
     a hand reuse them. With two players dealt in, preflop is solved the same way.
+  - **A re-raised opener** is solved the same way at bigger cash tables, once
+    only the player who raised first and the big blind are left. The solve starts
+    from the hands that the blueprint opens. Left to the blueprint, a nine-handed
+    button folds 92% to a re-raise to 16.25 BB, so bluffing with any hand wins
+    ([why training misses it](../../../bot-trainer/README.md)); solved, it folds
+    68%. Other re-raisers bluff less because players behind them can still act,
+    so the blueprint keeps answering those, and the big blind's own decisions,
+    where solving won nothing. Hand guesses after the flop use the same solve.
   - **Preflop ranges with more players dealt in** come from
     `preflop-range-net.rnad`, a small copy of the blueprint's preflop play. The
     blueprint itself would take seconds to answer for all 169 starting hands. A
