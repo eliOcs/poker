@@ -14,6 +14,7 @@ import {
   temperedActionWeight,
 } from "./river-search.js";
 import { RIVER_PLAYERS_HU } from "./river-tree.js";
+import { lookupRingCache, storeRingCache } from "./ring-cache.js";
 import { NUM_ACTIONS } from "./state.js";
 import { at, atF32, atU8 } from "./at.js";
 
@@ -39,7 +40,6 @@ const PF_MAX_RAISES = 4;
 const PF_MAX_UNRAISED_JAM_BB = 30;
 const PF_DCFR_ITERS = 256;
 const PF_DCFR_WARMUP = 64;
-const PF_CACHE_SIZE = 32;
 
 /** @type {WeakMap<PreflopCfvNet, { ring: Array<PfCacheEntry | undefined>, cursor: number }>} */
 const PF_CACHE = new WeakMap();
@@ -296,38 +296,6 @@ function solvePreflopTree(root, net) {
 function encodePfAction(act) {
   if (act.kind === "fold") return "f";
   return act.kind === "call" ? "c" : `r${Math.round(act.toBb * 100)}`;
-}
-
-/**
- * @template {object} K
- * @template {{ key: string }} T
- * @param {WeakMap<K, { ring: Array<T | undefined>, cursor: number }>} cache
- * @param {K} net
- * @param {string} key
- * @returns {T | undefined}
- */
-export function lookupRingCache(cache, net, key) {
-  const bucket = cache.get(net);
-  if (!bucket) return undefined;
-  return bucket.ring.find((entry) => entry?.key === key);
-}
-
-/**
- * @template {object} K
- * @template {{ key: string }} T
- * @param {WeakMap<K, { ring: Array<T | undefined>, cursor: number }>} cache
- * @param {K} net
- * @param {T} entry
- * @param {number} [size]
- */
-export function storeRingCache(cache, net, entry, size = PF_CACHE_SIZE) {
-  let bucket = cache.get(net);
-  if (!bucket) {
-    bucket = { ring: new Array(size).fill(undefined), cursor: 0 };
-    cache.set(net, bucket);
-  }
-  bucket.ring[bucket.cursor] = entry;
-  bucket.cursor = (bucket.cursor + 1) % bucket.ring.length;
 }
 
 /** @param {number} effStackBb @param {PreflopCfvNet} net @returns {PfTreeCacheEntry} */

@@ -1,46 +1,18 @@
-import fs from "node:fs";
 import { actionLikelihoods } from "./blueprint-play.js";
-import { ALL_CARD_IDS } from "./cards.js";
-import { lookupRingCache, storeRingCache } from "./preflop-search.js";
+import { CLASS_HANDS, RANGE_NET } from "./preflop-range-net.js";
+import { lookupRingCache, storeRingCache } from "./ring-cache.js";
 import { createSeatRanges } from "./river-range-net.js";
-import {
-  PF_CLASS,
-  RANGE_NUM_CARDS,
-  RANGE_PREFLOP_CLASSES,
-} from "./river-range-features.js";
 import { guessLineLikelihoods } from "./river-ranges.js";
-import { loadRnadModelFromBuffer } from "./rnad-model.js";
 import { applyConcreteActionInPlace, dealInitialState } from "./state.js";
-import { at, atF32, atU8 } from "./at.js";
+import { at, atF32 } from "./at.js";
 
 /**
- * @typedef {import("./cards.js").CardId} CardId
  * @typedef {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} Pressure
  * @typedef {import("./river-ranges.js").PreflopRanges} PreflopRanges
  * @typedef {import("./river-ranges.js").EntrySeats} EntrySeats
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  */
-
-const RANGE_NET = loadRnadModelFromBuffer(
-  fs.readFileSync(new URL("./preflop-range-net.rnad", import.meta.url)),
-);
-
-/** One hand of each class, and how many hands the class has. */
-const CLASS_HANDS = {
-  count: RANGE_PREFLOP_CLASSES,
-  c0: /** @type {CardId[]} */ ([]),
-  c1: /** @type {CardId[]} */ ([]),
-  combos: new Float32Array(RANGE_PREFLOP_CLASSES),
-};
-for (const [i, a] of ALL_CARD_IDS.entries()) {
-  for (const b of ALL_CARD_IDS.slice(i + 1)) {
-    const cls = atU8(PF_CLASS, a * RANGE_NUM_CARDS + b);
-    CLASS_HANDS.c0[cls] = a;
-    CLASS_HANDS.c1[cls] = b;
-    CLASS_HANDS.combos[cls] = atF32(CLASS_HANDS.combos, cls) + 1;
-  }
-}
 
 /**
  * The hands our own blueprint would have reached the flop with.

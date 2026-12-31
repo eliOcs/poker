@@ -1,4 +1,4 @@
-import { lookupRingCache, storeRingCache } from "./preflop-search.js";
+import { lookupRingCache, storeRingCache } from "./ring-cache.js";
 import {
   extractStreetLeafRanges,
   guessActionWeights,
