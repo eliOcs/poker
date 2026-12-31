@@ -148,7 +148,7 @@ layers = [
     "cli_args | equilibrium",
     "refine | engine_match",
     "arena | offtree_eval",
-    "export | serve",
+    "export | serve | luck",
     "trainer_nlhe | trainer_leduc | rnad",
     "policy | batched_traversal | training_reservoirs | sdcfr_distill",
     "nlhe_train_config",

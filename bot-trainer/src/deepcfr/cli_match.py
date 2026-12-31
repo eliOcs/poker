@@ -107,13 +107,13 @@ def _cmd_engine_match(args: argparse.Namespace) -> None:
         workers=args.workers,
     )
     args.out.write_text("".join(f"{json.dumps(asdict(hand))}\n" for hand in match.hands))
-    score = score_duplicate_deals(
-        np.array([hand.challenger_bb for hand in match.hands]),
-        np.array([hand.deal for hand in match.hands]),
-    )
+    deals = np.array([hand.deal for hand in match.hands])
+    won, luck = np.array([(hand.challenger_bb, hand.luck_bb) for hand in match.hands]).T
+    adjusted, raw = score_duplicate_deals(won - luck, deals), score_duplicate_deals(won, deals)
     print(
-        f"The challenger wins {score.bb_per_100:+.1f} +/- {score.ci95_bb_per_100:.1f} BB/100 "
-        f"over {score.deals} deals ({score.hands} hands)"
+        f"The challenger wins {adjusted.bb_per_100:+.1f} +/- {adjusted.ci95_bb_per_100:.1f} BB/100 "
+        f"over {raw.deals} deals ({raw.hands} hands)\n"
+        f"  with luck left in: {raw.bb_per_100:+.1f} +/- {raw.ci95_bb_per_100:.1f}"
     )
     for (street, source), count in sorted(match.challenger_decisions.items()):
         print(f"  {_STREETS[street]} {source}: {count} decisions")

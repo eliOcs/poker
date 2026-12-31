@@ -10,9 +10,9 @@ import numpy as np
 import pytest
 import torch
 
-from deepcfr.arena import SubprocessEnginePlayer, state_to_engine_request
+from deepcfr.arena import EngineChoice, SubprocessEnginePlayer, state_to_engine_request
 from deepcfr.cli import main
-from deepcfr.engine_match import PlayedHand, play_deal, play_engine_match
+from deepcfr.engine_match import play_deal, play_engine_match
 from deepcfr.export import export_policy_dcp
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
@@ -21,7 +21,6 @@ from deepcfr.games.nlhe6max import apply_concrete_action
 from deepcfr.games.nlhe6max_state import (
     CALL_ACTION,
     FOLD_ACTION,
-    ConcreteAction,
     NLHEState,
     RaiseAction,
 )
@@ -62,18 +61,16 @@ class _Player:
     def __init__(self, open_to: int | None = None) -> None:
         self._open_to = open_to
 
-    def decide_concrete(self, state: NLHEState, rng: np.random.Generator) -> ConcreteAction:
-        del rng
+    def query_strategy(self, state: NLHEState) -> list[EngineChoice]:
         if self._open_to is not None and not state.history:
-            return RaiseAction(to=self._open_to)
-        return CALL_ACTION
+            return [EngineChoice(RaiseAction(to=self._open_to), p=1.0)]
+        return [EngineChoice(CALL_ACTION, p=1.0)]
 
 
 class _CheckOrFold:
-    def decide_concrete(self, state: NLHEState, rng: np.random.Generator) -> ConcreteAction:
-        del rng
+    def query_strategy(self, state: NLHEState) -> list[EngineChoice]:
         facing_bet = state.current_bet > state.street_bets[state.acting_seat]
-        return FOLD_ACTION if facing_bet else CALL_ACTION
+        return [EngineChoice(FOLD_ACTION if facing_bet else CALL_ACTION, p=1.0)]
 
 
 def test_plays_the_challenger_in_both_occupied_seats() -> None:
@@ -85,10 +82,7 @@ def test_plays_the_challenger_in_both_occupied_seats() -> None:
 
     hands = play_deal(7, dealt, _CheckOrFold(), _Player(open_to=1000), seed=5)
 
-    assert {hand.seat: hand for hand in hands} == {
-        small_blind: PlayedHand(7, small_blind, dealt.button, challenger_bb=-0.5),
-        big_blind: PlayedHand(7, big_blind, dealt.button, challenger_bb=-1.0),
-    }
+    assert {hand.seat: hand.challenger_bb for hand in hands} == {small_blind: -0.5, big_blind: -1.0}
 
 
 def test_requests_hold_no_card_that_the_acting_player_cannot_see() -> None:

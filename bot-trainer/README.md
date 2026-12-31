@@ -399,21 +399,21 @@ six players at 100 BB. Test the other formats through the engine protocol.
 
 ### How to take one task
 
-Start with **1d**. Each bold ID below is a separate task. For the first GPU
+Start with **4a**. Each bold ID below is a separate task. For the first GPU
 experiment, take **2a → 2b → 2c → 2d** once the replay baseline exists.
-Do **1b** and **4a** before **1c**. Use **3** to
+Do **4a** before **1c**. Use **3** to
 decide whether the learned strategy belongs in Node. Treat all budgets and
 thresholds below as proposed starting points. Record any changes before
 looking at test results.
 
-> Implement only task 1d in the bot-trainer research roadmap. Read its linked
+> Implement only task 4a in the bot-trainer research roadmap. Read its linked
 > code and tests first. Keep current serving behavior and model files unchanged.
 > Add the smallest repeatable experiment and a deterministic test. Run the
 > test and a small example. Report the exact commands, result, limitations and
 > next task. If the example needs an unavailable model or GPU, name it and
 > report what the CPU fixture established.
 
-Replace `1d` with the chosen ID. Split a task again if it needs several
+Replace `4a` with the chosen ID. Split a task again if it needs several
 changes of behavior. The commands below run from `bot-trainer/` unless stated
 otherwise. The [Node engine](../src/backend/deepcfr/README.md)
 has its own [tests](../test/backend/deepcfr/). New experiments below still
@@ -496,10 +496,8 @@ NET=runs/one_net/rnad-v2-one-net-34682067.rnad
   --deals 1500 --workers 6 --out runs/engine_match/hands.jsonl
 ```
 
-This takes 13 minutes on a Ryzen 7600 and cannot tell the two engines apart:
--13.5 ± 29.6 BB/100. A first 150 deals had said -120 ± 126, so do **1d** before
-relying on small differences. Compare blueprints with `--min-players 3` or more,
-or with `--tournament-share 1`.
+This takes 13 minutes on a Ryzen 7600. Compare blueprints with
+`--min-players 3` or more, or with `--tournament-share 1`.
 
 **1c. Attack the full policy.** Keep [`rnad-attack --live`](src/deepcfr/rnad/attack.py)
 as a cheap screen. Start with fixed deviations from **4a** against Node.
@@ -510,11 +508,18 @@ against an always-fold opponent. Give each target the same training budget,
 try at least three seeds and cross-play old challengers against new targets.
 Compare self-play controls too, especially in tournaments.
 
-**1d. Reduce match variance.** After raw duplicate scoring works, try
-[AIVAT](https://arxiv.org/abs/1612.06915) heads-up. Log the actual sampling
-probabilities after pruning. Use only known policies for action corrections.
-Verify the mean against an enumerable small game and measure interval width
-at equal compute. Keep raw scores alongside adjusted ones.
+**1d. Reduce match variance.** Done, after [AIVAT](https://arxiv.org/abs/1612.06915):
+`engine-match` compares every card and action with the average of what could
+have come instead, using the probabilities that the engines played with, and
+takes the difference out of the score. It values a position by what each
+player gets if nobody bets again. [Tests](tests/test_luck.py) check over every
+river and action of a small game that the average result stays the same. The
+score with luck left in is printed too.
+
+Heads-up, 1,500 deals gave ± 22.4 BB/100 instead of ± 33.3, so a match needs
+2.2 times fewer deals (95% interval 1.7 to 3.0), and ± 10 takes about 7,600.
+200 deals with three to six players gave ± 19.8 instead of ± 25.9. Fitting the
+value of a position to 400 recorded deals was no better than this simple guess.
 
 **1e. Check server capacity.** Replay one, two and four concurrent tables
 through [the child process client](../src/backend/bot-engine.js) on an
