@@ -153,7 +153,10 @@ raises need 11 GB at a stack-to-pot ratio of 5 and 36 GB at 20. Passing `--fast`
 replaces full 1,081-combo river trees with exact 48-river checkdowns plus
 32-bucket river betting premiums (`solve-flop --fast` solves a 100 BB wide-range
 flop in ~10 seconds and 1.4 GB VRAM, about 1% of the pot from exact 3-street
-equilibrium).
+equilibrium). The exploitability that `--fast` reports counts only its own river
+buckets, so it cannot tell whether a change to the solver helps: new buckets once
+cut it from 6.2% to 0.9% on a flop, but gained nothing on turns scored with exact
+rivers.
 
 ## What we have learned
 
@@ -200,6 +203,22 @@ turn, and the joint solves play their own:
   from the joint solve 0.4% when scored the same way (4.4 ± 1.3 better, and
   better on every flop). With half-pot and pot bets and pot-sized raises, on 5 of
   those flops, v4 lost 7.1% and the joint solve 1.0%.
+- **Fast solves beat the live flop search too.** On 20 held-out flops, with hands
+  that the blueprint brings there and random bet sizes, 240 steps of the `--fast`
+  solver (about 13 seconds) lost 3.3 ± 1.1% of the pot less than the live search,
+  and less on 18 of the flops. 80 steps lost 1.9 ± 1.7 less. These scores group
+  river hands and read too high, so only their differences count. With exact
+  rivers and one bet size, on two of the flops, the search lost 6.0% and 3.8%,
+  the solves 0.9% and 1.6%.
+- **Very deep pots gain nothing yet.** On ten flops with 40 to 76 pots behind, the
+  live search and solves of 120 steps scored alike.
+- **The live turn search needs iterations more than rivers.** Its 64 iterations
+  lose 3.4 ± 1.0% of the pot on 24 held-out turns, 32 lose 5.4%, 128 lose 2.3%
+  and 256 lose 2.1%. Sampling four rivers per iteration instead of six takes 30%
+  less time and loses no more (-0.1 ± 0.5). Other regret discounts, averaging
+  weights and predictive updates change nothing we can measure. Updating both
+  players in one pass makes an iteration a third faster, but needs about half as
+  many iterations again, so it plays no better for the same time.
 
 ### Copying solved play
 
@@ -237,19 +256,23 @@ spots no training step saw, with one bet size plus all-in on the flop:
   The loss estimated in training is too low, because its opponent does not adapt,
   and it promised gains from the first stage and from more flops that were not
   there.
+- **Wrong mixes cost more than wrong actions.** Against the solver's own opponent,
+  a copying network gave up only 0.15% of the pot, but a perfect opponent won 1.3%
+  more from it than from the solves. Close decisions hide this: any mix of two
+  equal actions looks free until the opponent adapts. Extra training weight on how
+  often each strength of hand bets did not help. The next idea is to train on
+  regret against an opponent who adapts to the network. This was measured with
+  every hand equally likely for both players, so it needs repeating with real
+  ranges.
+- **Look at the hands before solving.** One night of solves was lost because every
+  hand was equally likely in both ranges. `NLHEState.clone` shares the hole cards
+  with the original, so trying another hand on a clone changes them all. After a
+  raise and a call, aces and seven-deuce must not be equally likely.
 - **Not ready for live play.** These networks know fewer bet sizes than the live
   bot uses, and do not run in Node.
 
-- **The live turn search needs iterations more than rivers.** Its 64 iterations
-  lose 3.4 ± 1.0% of the pot on 24 held-out turns, 32 lose 5.4%, 128 lose 2.3%
-  and 256 lose 2.1%. Sampling four rivers per iteration instead of six takes 30%
-  less time and loses no more (-0.1 ± 0.5). Other regret discounts, averaging
-  weights and predictive updates change nothing we can measure. Updating both
-  players in one pass makes an iteration a third faster, but needs about half as
-  many iterations again, so it plays no better for the same time.
-
-The live flop search has not been scored. The flop figures, the copying networks
-and the live turn scores come from prototypes that no command repeats yet.
+The flop figures, the copying networks and the live turn scores come from
+prototypes that no command repeats yet.
 
 ### Blueprint
 
