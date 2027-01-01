@@ -4,6 +4,7 @@ import { perSeat, seatsOf } from "./state.js";
 /**
  * @typedef {import("../poker/types.js").Cents} Cents
  * @typedef {import("./state.js").PerSeat<Cents>} Stacks
+ * @typedef {import("./state.js").SeatIndex} SeatIndex
  * @typedef {object} Tournament
  * @property {number[]} prizes - What each place wins, starting with first
  * @property {Cents[]} others - Stacks at the other tables
@@ -66,6 +67,32 @@ function expectedPrize(rivals, prizes, time) {
   return sum(ahead.map((chance, place) => chance * at(prizes, place)));
 }
 
+/** What is left to play for, beyond what the next player out wins. @param {number[]} prizes @param {number} players */
+function openPrizes(prizes, players) {
+  const guaranteed = prizes[players - 1] ?? 0;
+  return prizes.slice(0, players).map((prize) => prize - guaranteed);
+}
+
+/**
+ * What a player has after a hand, in chips that are each worth an average share
+ * of the open prizes.
+ * @param {Stacks} before
+ * @param {Cents[]} after - Stacks of the same seats
+ * @param {SeatIndex} seat
+ * @param {Tournament} tournament
+ */
+export function prizeChips(before, after, seat, { prizes, others }) {
+  const isIn = (/** @type {Cents} */ stack) => stack > 0;
+  const open = openPrizes(prizes, before.filter(isIn).length + others.length);
+  const chipsPerPrize = (sum(before) + sum(others)) / sum(open);
+  const stack = at(after, seat);
+  const rivals = [...after.filter((_, other) => other !== seat), ...others];
+  const left = rivals.filter(isIn);
+  return stack > 0
+    ? icmEquity(stack, left, open) * chipsPerPrize
+    : (open[left.length] ?? 0) * chipsPerPrize;
+}
+
 /**
  * @param {Stacks} stacks
  * @param {Tournament | undefined} tournament - Undefined in a cash game
@@ -76,10 +103,7 @@ export function prizePressure(stacks, tournament) {
   if (!tournament) return perSeat(table, () => ({ loss: 0, gain: 0 }));
   const { others } = tournament;
   const players = stacks.filter((stack) => stack > 0).length + others.length;
-  const guaranteed = tournament.prizes[players - 1] ?? 0;
-  const open = tournament.prizes
-    .slice(0, players)
-    .map((prize) => prize - guaranteed);
+  const open = openPrizes(tournament.prizes, players);
   const tableChips = sum(stacks);
   const chipsPerPrize = (tableChips + sum(others)) / sum(open);
 

@@ -37,13 +37,13 @@ production model storage and deployment live in
   with the seats elsewhere.
 - **Tournaments are played for prize money.** A request may carry the prizes and
   the stacks at other tables. The blueprint reads what each player's chips are
-  worth in prizes (Independent Chip Model). The searches below solve for chips.
-  After the flop that costs little: on 650 random tournament rivers, a perfect
+  worth in prizes (Independent Chip Model). After the flop the searches below
+  still solve for chips, which costs little: on 650 random tournament rivers, a perfect
   opponent wins 1.1% of the pot in prize money from the chip solution, and 2 to
   3% near the money. Leaving those streets to a blueprint let an attacker win 180
   BB/100 from it at 6-max 100 BB tables, and 2 once they were searched. Before the
-  flop, where whole stacks go in, search only runs while chips are worth about
-  their face value: in cash games, heads-up for the title, or far from the money.
+  flop, where whole stacks go in, the last two players are solved for prizes. Two
+  players dealt in are only searched while chips are worth about their face value.
 - **Real-time subgame refinement.** Where solving is fast enough for live play,
   the server solves the current subgame directly via DCFR+ (`source: "search"`)
   and extracts the equilibrium strategy (falling back to regrets or the
@@ -66,7 +66,7 @@ production model storage and deployment live in
     wins 1.8 ± 0.4% of the pot less than when both players' hands were guessed
     from the flattened solve. The solves are ring-cached, so later decisions in
     a hand reuse them. With two players dealt in, preflop is solved the same way.
-  - **A re-raised raiser** is solved the same way at bigger cash tables, once
+  - **A re-raised raiser** is solved the same way at bigger tables, once
     only it and the player who raised again are left. The solve starts from the
     hands that the blueprint would have brought there. Left to the blueprint, a
     nine-handed button folds 92% to the big blind's re-raise to 16.25 BB, so
@@ -77,6 +77,12 @@ production model storage and deployment live in
     [cost nothing measurable](../../../bot-trainer/README.md) against our own
     re-raises. The blueprint keeps making the re-raises themselves, where solving
     won nothing. Hand guesses after the flop use the same solve.
+  - **Near the money** the same solve counts prizes instead of chips. A flop is
+    priced over the bets that usually still follow, because a chip lost later
+    costs more than a chip won: counting only the pot before the flop made calls
+    look good that lost 1 to 2 BB each. Here a player left alone against the
+    opening raise is solved too, since the blueprint folds too much to big raises
+    from the small blind. [What it gains](../../../bot-trainer/README.md).
   - **Preflop ranges with more players dealt in** come from
     `preflop-range-net.rnad`, a small copy of the blueprint's preflop play. The
     blueprint itself would take seconds to answer for all 169 starting hands. A

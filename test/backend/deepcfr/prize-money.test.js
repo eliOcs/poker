@@ -1,6 +1,9 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { prizePressure } from "../../../src/backend/deepcfr/prize-money.js";
+import {
+  prizeChips,
+  prizePressure,
+} from "../../../src/backend/deepcfr/prize-money.js";
 
 /** @param {number} actual @param {number} expected @param {number} within */
 function assertNear(actual, expected, within) {
@@ -37,6 +40,18 @@ describe("bot engine prize pressure", () => {
 
     assertNear(first.loss, 0, 1e-4);
     assertNear(first.gain, Math.log((doubled - 0.25) * 4), 1e-4);
+  });
+
+  it("pays a player who busts for the place it takes", () => {
+    const stacks = /** @type {any} */ ([1000, 1000, 1000, 1000, 0, 0]);
+    const tournament = { prizes: [0.5, 0.3, 0.2, 0.1], others: [] };
+    const worth = (/** @type {number[]} */ after) =>
+      prizeChips(stacks, after, 0, tournament);
+
+    // 4000 chips play for the 0.7 that the prizes pay beyond the last one.
+    assertNear(worth([0, 2000, 1000, 1000, 0, 0]), 0, 1e-9);
+    assertNear(worth([0, 3000, 0, 1000, 0, 0]), (0.1 / 0.7) * 4000, 1e-6);
+    assertNear(worth([4000, 0, 0, 0, 0, 0]), (0.4 / 0.7) * 4000, 0.1);
   });
 
   it("discounts won chips more on the bubble than early in a tournament", () => {

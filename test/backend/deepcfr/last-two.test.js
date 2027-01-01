@@ -23,6 +23,7 @@ const CALL = { type: "call" };
 const raise = (/** @type {number} */ to) => ({ type: "raise", to });
 const FOLDS = [FOLD, FOLD, FOLD, FOLD];
 const OPEN = raise(250);
+const BUBBLE = { prizes: [0.5, 0.3, 0.2], others: [] };
 const [FOLD_ID, CALL_ID] = [0, 1];
 
 /** @param {unknown[]} actions @param {object} [table] */
@@ -42,14 +43,14 @@ function answer(actions, table) {
 
 /**
  * How often a raiser folds the hands that it raised to the last raise of a line.
- * @param {{ before: unknown[], own: object, then: unknown[], seat: number }} spot
+ * @param {{ before: unknown[], own: object, then: unknown[], seat: number, tournament?: object }} spot
  */
-function foldRate({ before, own, then, seat }) {
+function foldRate({ before, own, then, ...table }) {
   const { state, stakes } = reconstructStateFromRequest(
-    request([...before, own, ...then], { seat }),
+    request([...before, own, ...then], table),
   );
   const play = solveLastTwo(state, computeLegalActions(state), stakes);
-  const unraised = reconstructStateFromRequest(request(before, { seat })).state;
+  const unraised = reconstructStateFromRequest(request(before, table)).state;
   const raises = actionLikelihoods(
     RANGE_NET,
     unraised,
@@ -137,6 +138,36 @@ describe("raiser facing a re-raise alone", () => {
     assert.ok(atF32(deep ?? [], FOLD_ID) > 0.9);
   });
 
+  it("folds more when busting costs prizes, but not to everything", () => {
+    const spot = { before: [], own: OPEN, then: [...FOLDS, raise(1050)] };
+    const cash = foldRate({ ...spot, seat: UTG });
+    const prizes = foldRate({ ...spot, seat: UTG, tournament: BUBBLE });
+
+    assert.ok(prizes > cash + 0.02, `${prizes} vs ${cash}`);
+    assert.ok(prizes < 0.9, `${prizes}`);
+  });
+
+  it("expects bluffs for prizes from a re-raiser with players behind it", () => {
+    const line = [OPEN, FOLD, FOLD, raise(1050), FOLD, FOLD];
+    const trash = { hole: ["7c", "2d"], tournament: BUBBLE };
+
+    assert.ok(atF32(answer(line, trash) ?? [], FOLD_ID) > 0.99);
+    assert.ok(
+      atF32(answer(line, { tournament: BUBBLE }) ?? [], FOLD_ID) < 0.01,
+    );
+  });
+
+  it("answers an opening raise for prizes once everybody else folded", () => {
+    const bigBlind = { seat: BIG_BLIND, tournament: BUBBLE };
+    const line = [...FOLDS, raise(650)];
+
+    const aces = answer(line, bigBlind);
+    const trash = answer(line, { ...bigBlind, hole: ["7c", "2d"] });
+
+    assert.ok(atF32(aces ?? [], FOLD_ID) < 0.01);
+    assert.ok(atF32(trash ?? [], FOLD_ID) > 0.99);
+  });
+
   it("leaves other spots to the blueprint", () => {
     const [call, tail] = [
       [OPEN, CALL],
@@ -147,17 +178,16 @@ describe("raiser facing a re-raise alone", () => {
       ...[raise(2640), FOLD, raise(10000)],
     ];
     const limped = [CALL, ...FOLDS, raise(450)];
-    const prizes = { prizes: [50, 30, 20], others: [200, 200] };
+    const smallBlind = { seat: SMALL_BLIND, tournament: BUBBLE };
+    const caller = { seat: UTG + 1, tournament: BUBBLE };
 
     assert.equal(answer([...call, ...tail]), undefined);
     assert.equal(answer(callerGaveUp), undefined);
     assert.equal(answer(limped), undefined);
     assert.equal(answer([]), undefined);
     assert.equal(answer([OPEN, ...FOLDS], { seat: BIG_BLIND }), undefined);
-    assert.equal(
-      answer([OPEN, ...FOLDS, raise(1100)], { tournament: prizes }),
-      undefined,
-    );
+    assert.equal(answer([OPEN, FOLD, FOLD, FOLD], smallBlind), undefined);
+    assert.equal(answer([...call, ...tail, FOLD], caller), undefined);
   });
 
   it("is what the engine plays, and what it later believes that it held", () => {

@@ -760,7 +760,18 @@ small blind. Nine-handed with six players behind, the solve probably calls
 strong re-raises too often. We re-raise few hands there, while nearly any hand
 could bluff.
 
-Not covered yet: tournaments, and a raiser with a caller still in the hand.
+Tournaments had the same weakness: near the money, bluffs won 5 to 33 BB/100 in
+prizes. Solving there needs the prizes themselves, and it must start from the
+raiser's own raise. Started from the re-raise, it took the re-raiser's hands from
+the blueprint, which are nearly random at sizes that the blueprint never uses, and
+moved all-in with seven-deuce. In 1,000 full hands each, none of eight re-raises
+and two big small-blind raises that beat the blueprint wins any more.
+Against the version before, the engine won 0.6 ± 1.8 BB/100 over 8,000 deals of 3
+to 9 players, half of them played before the last repair, so defending costs
+nothing that we can measure.
+
+Not covered yet: a raiser with a caller still in the hand, and small opening
+raises with any hand near the money, which win 0.2 to 0.4 BB each time.
 
 ### 5. Let preflop training account for later search
 

@@ -6,6 +6,7 @@ import {
   matvecDisjoint,
   precomputePreflopCtx,
 } from "./preflop-cfv-net.js";
+import { priceFlop } from "./preflop-prizes.js";
 import { PF_CLASS, RANGE_NUM_CARDS } from "./river-range-features.js";
 import {
   knownActionWeight,
@@ -21,6 +22,7 @@ import { at, atF32, atU8 } from "./at.js";
 /**
  * @typedef {import("./preflop-cfv-net.js").PreflopCfvNet} PreflopCfvNet
  * @typedef {import("./river-tree.js").DecisionNode} DecisionNode
+ * @typedef {Extract<import("./river-tree.js").FoldNode, { arity: 2 }>} FoldOfTwo
  * @typedef {import("./river-tree.js").PathStep} PathStep
  * @typedef {import("./river-tree.js").RiverNode} RiverNode
  * @typedef {import("./state.js").ActionRecord} ActionRecord
@@ -29,7 +31,7 @@ import { at, atF32, atU8 } from "./at.js";
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  * @typedef {{ kind: "fold" } | { kind: "call" } | { kind: "raise", toBb: number }} PfAction
  * @typedef {{ kind: "call" } | { kind: "raise", toBb: number }} PfObsAction
- * @typedef {{ key: string, root: PfCursor, deadBb: number, ranges: readonly [Float32Array, Float32Array] }} PfStart - What two players begin to solve from. The second player acts last after the flop.
+ * @typedef {{ key: string, root: PfCursor, deadBb: number, ranges: readonly [Float32Array, Float32Array], prizes: import("./preflop-prizes.js").Prizes | undefined }} PfStart - What two players begin to solve from. The second player acts last after the flop. Without prizes they play for chips.
  * @typedef {{ start: PfStart, effStackBb: number, history: PfObsAction[] }} PfLine
  * @typedef {PfLine & { bigBlind: number, heroClass: number }} PfInfo
  * @typedef {{ actor: 0 | 1, c0: number, c1: number, raises: number, bbOpt: boolean, histIdx: number }} PfCursor
@@ -50,6 +52,7 @@ const HU_START = {
   root: { actor: 1, c0: 1, c1: 0.5, raises: 0, bbOpt: false, histIdx: 0 },
   deadBb: 0,
   ranges: [PF_UNI_MASS, PF_UNI_MASS],
+  prizes: undefined,
 };
 
 /** @type {WeakMap<PreflopCfvNet, { ring: Array<PfCacheEntry | undefined>, cursor: number }>} */
@@ -259,8 +262,27 @@ function buildPreflopTree({ start, effStackBb, history }, targetActs) {
   };
 }
 
-/** Values leave out half of the dead money, so that they sum to zero. @param {DecisionNode} root @param {PfStart} start @param {PreflopCfvNet} net */
-function solvePreflopTree(root, { ranges, deadBb }, net) {
+/** Chips leave out half of the dead money, so that they sum to zero. @param {PfStart} start @param {0 | 1} winner @param {readonly [number, number]} contribs @param {0 | 1} player */
+function wonByFold({ deadBb, prizes }, winner, contribs, player) {
+  if (prizes) return prizes(winner, ...contribs)[player];
+  const won = contribs[winner === 0 ? 1 : 0] + deadBb / 2;
+  return winner === player ? won : -won;
+}
+
+/** Turns the chips that every hand wins on the flop into prizes. @param {Float32Array} out @param {Float32Array} rivalReach @param {ReturnType<typeof priceFlop>} price */
+function chipsToPrizes(out, rivalReach, { win, lose, pot }) {
+  const met = new Float32Array(PF_CLASSES);
+  matvecDisjoint(met, rivalReach);
+  for (let i = 0; i < PF_CLASSES; i += 1) {
+    const mass = atF32(met, i);
+    const taken = atF32(out, i) / pot + 0.5 * mass;
+    out[i] = lose * mass + (win - lose) * taken;
+  }
+}
+
+/** @param {DecisionNode} root @param {PfStart} start @param {PreflopCfvNet} net */
+function solvePreflopTree(root, start, net) {
+  const { ranges, deadBb, prizes } = start;
   /** @type {Map<number, Float32Array>} */
   const ctxCache = new Map();
   runSubgameDcfr(root, [ranges[0].slice(), ranges[1].slice()], PF_CLASSES, {
@@ -271,9 +293,8 @@ function solvePreflopTree(root, { ranges, deadBb }, net) {
       const huP = /** @type {0 | 1} */ (p);
       if (node.kind === "fold") {
         matvecDisjoint(out, r[huP === 0 ? 1 : 0]);
-        const st = node.winner === 0 ? node.contribs[1] : node.contribs[0];
-        const won = st + deadBb / 2;
-        const sc = node.winner === huP ? won : -won;
+        const { winner, contribs } = /** @type {FoldOfTwo} */ (node);
+        const sc = wonByFold(start, winner, contribs, huP);
         for (let i = 0; i < PF_CLASSES; i += 1) out[i] = atF32(out, i) * sc;
         return;
       }
@@ -284,15 +305,12 @@ function solvePreflopTree(root, { ranges, deadBb }, net) {
         ctxProj = precomputePreflopCtx(sd.effRemRatio, net);
         ctxCache.set(ck, ctxProj);
       }
-      evalPreflopCfvLeaf(
-        out,
-        r[0],
-        r[1],
-        huP,
-        2 * sd.contribs[0] + deadBb,
-        ctxProj,
-        net,
-      );
+      const paid = sd.contribs[0];
+      const pot = 2 * paid + deadBb;
+      evalPreflopCfvLeaf(out, r[0], r[1], huP, pot, ctxProj, net);
+      if (!prizes) return;
+      const flop = { paid, pot, behind: sd.effRemRatio * pot };
+      chipsToPrizes(out, r[huP === 0 ? 1 : 0], priceFlop(prizes, huP, flop));
     },
   });
 }
