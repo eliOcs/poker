@@ -11,9 +11,9 @@ import { estimatePreflopRanges } from "../../../src/backend/deepcfr/preflop-rang
 import { decideRequest } from "../../../src/backend/deepcfr/model.js";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import {
-  refineReraisedRaiser,
-  solveReraisedRaiser,
-} from "../../../src/backend/deepcfr/reraised-raiser.js";
+  refineLastTwo,
+  solveLastTwo,
+} from "../../../src/backend/deepcfr/last-two.js";
 import { PF_CLASS } from "../../../src/backend/deepcfr/river-range-features.js";
 import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 
@@ -37,7 +37,7 @@ function answer(actions, table) {
   const { state, stakes } = reconstructStateFromRequest(
     request(actions, table),
   );
-  return refineReraisedRaiser(state, computeLegalActions(state), stakes);
+  return refineLastTwo(state, computeLegalActions(state), stakes);
 }
 
 /**
@@ -48,7 +48,7 @@ function foldRate({ before, own, then, seat }) {
   const { state, stakes } = reconstructStateFromRequest(
     request([...before, own, ...then], { seat }),
   );
-  const play = solveReraisedRaiser(state, computeLegalActions(state), stakes);
+  const play = solveLastTwo(state, computeLegalActions(state), stakes);
   const unraised = reconstructStateFromRequest(request(before, { seat })).state;
   const raises = actionLikelihoods(
     RANGE_NET,

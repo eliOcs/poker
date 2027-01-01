@@ -134,7 +134,7 @@ function startAfterRaise(state, { own, rival, before }, effStackBb, stakes) {
  * @param {LegalAction[]} legal
  * @param {Stakes} stakes
  */
-export function solveReraisedRaiser(state, legal, stakes) {
+export function solveLastTwo(state, legal, stakes) {
   const raise = chipsKeepFaceValue(stakes) && findReraisedRaise(state);
   if (!raise) return undefined;
   const { bigBlind, initialStacks, seats } = state;
@@ -151,8 +151,8 @@ export function solveReraisedRaiser(state, legal, stakes) {
 }
 
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {Stakes} stakes @returns {Float32Array | undefined} */
-export function refineReraisedRaiser(state, legal, stakes) {
+export function refineLastTwo(state, legal, stakes) {
   const [h0, h1] = state.hole[actingSeatOf(state)];
-  const play = solveReraisedRaiser(state, legal, stakes);
+  const play = solveLastTwo(state, legal, stakes);
   return play?.(atU8(PF_CLASS, h0 * RANGE_NUM_CARDS + h1));
 }

@@ -3,7 +3,7 @@ import { ABSENT_CARD } from "./cards.js";
 import { NLHE_FEATURE_DIM, encodeState } from "./features.js";
 import { refinePostflopProbs } from "./postflop-search.js";
 import { refinePreflopProbs } from "./preflop-search.js";
-import { refineReraisedRaiser } from "./reraised-raiser.js";
+import { refineLastTwo } from "./last-two.js";
 import { chipsKeepFaceValue } from "./prize-money.js";
 import { reconstructStateFromRequest } from "./request.js";
 import {
@@ -620,7 +620,7 @@ function requireGamePlayedBy(model, state, isChipGame) {
 function searchSubgame(state, legal, stakes, isChipGame) {
   if (state.street > 0) return refinePostflopProbs(state, legal, stakes);
   const headsUp = isChipGame ? refinePreflopProbs(state, legal) : undefined;
-  const probs = headsUp ?? refineReraisedRaiser(state, legal, stakes);
+  const probs = headsUp ?? refineLastTwo(state, legal, stakes);
   return probs ? { legal, probs } : undefined;
 }
 
