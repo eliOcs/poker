@@ -51,11 +51,11 @@ class EngineMatch:
     challenger_decisions: Counter[tuple[int, str]]  # by street and source
 
 
-def _play_hand(
-    dealt: NLHEState, players: Sequence[MixingPlayer], ranks: Ranks, rng: np.random.Generator
+def play_hand(
+    hand: NLHEState, players: Sequence[MixingPlayer], ranks: Ranks, rng: np.random.Generator
 ) -> tuple[np.ndarray, np.ndarray]:
-    """Chips that every seat wins, and how many of them by luck."""
-    hand, luck = dealt, np.zeros(len(players))
+    """Chips that every seat wins from here on, and how many of them by luck."""
+    luck = np.zeros(len(players))
     while not isinstance(hand.phase, TerminalPhase):
         strategy = players[hand.acting_seat].query_strategy(hand)
         probs = [choice.p for choice in strategy]
@@ -77,7 +77,7 @@ def play_deal(
     ranks = rank_possible_boards(dealt, np.random.default_rng([seed, deal, 1]))
 
     def play(players: Sequence[MixingPlayer]) -> np.ndarray:
-        won, luck = _play_hand(dealt, players, ranks, np.random.default_rng([seed, deal]))
+        won, luck = play_hand(dealt, players, ranks, np.random.default_rng([seed, deal]))
         return np.array(
             [won if stakes is None else prize_values(stakes, stakes.stacks + won), luck]
         )
@@ -90,6 +90,34 @@ def play_deal(
         yield PlayedHand(deal, seat, dealt.button, won_bb, luck_bb)
 
 
+def share_deals[Result](
+    play_share: Callable[[Iterator[tuple[int, NLHEState]]], Result],
+    tables: TableBatch,
+    *,
+    seed: int,
+    workers: int,
+) -> list[Result]:
+    """Deal every table and share the numbered deals between workers. All stop if one fails."""
+    deals = list(enumerate(deal_tables(np.random.default_rng([seed, 0, 1]), tables)))
+    failed = Event()
+
+    def until_failure(first: int) -> Iterator[tuple[int, NLHEState]]:
+        for deal in deals[first::workers]:
+            if failed.is_set():
+                return
+            yield deal
+
+    def work(first: int) -> Result:
+        try:
+            return play_share(until_failure(first))
+        except BaseException:
+            failed.set()
+            raise
+
+    with ThreadPoolExecutor(workers) as pool:
+        return list(pool.map(work, range(workers)))
+
+
 def play_engine_match(
     start_challenger: StartEngine,
     start_baseline: StartEngine,
@@ -98,26 +126,18 @@ def play_engine_match(
     seed: int,
     workers: int,
 ) -> EngineMatch:
-    """Play every table, sharing them between workers that each run their own two engines."""
-    deals = list(enumerate(deal_tables(np.random.default_rng([seed, 0, 1]), tables)))
+    """Play every table, with two engines for each worker."""
 
-    failed = Event()
+    def play_share(deals: Iterator[tuple[int, NLHEState]]) -> EngineMatch:
+        with start_challenger() as challenger, start_baseline() as baseline:
+            hands = [
+                hand
+                for deal, dealt in deals
+                for hand in play_deal(deal, dealt, challenger, baseline, seed)
+            ]
+            return EngineMatch(hands, challenger.decisions)
 
-    def play_share(share: list[tuple[int, NLHEState]]) -> EngineMatch:
-        hands: list[PlayedHand] = []
-        try:
-            with start_challenger() as challenger, start_baseline() as baseline:
-                for deal, dealt in share:
-                    if failed.is_set():
-                        break
-                    hands += play_deal(deal, dealt, challenger, baseline, seed)
-                return EngineMatch(hands, challenger.decisions)
-        except BaseException:
-            failed.set()
-            raise
-
-    with ThreadPoolExecutor(workers) as pool:
-        shares = list(pool.map(play_share, (deals[first::workers] for first in range(workers))))
+    shares = share_deals(play_share, tables, seed=seed, workers=workers)
     hands = sorted(chain(*(share.hands for share in shares)), key=lambda hand: hand.deal)
     decisions = sum((share.challenger_decisions for share in shares), Counter())
     return EngineMatch(hands, decisions)
