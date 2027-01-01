@@ -1,7 +1,7 @@
 import { actionLikelihoods, withLikelihoodFloor } from "./blueprint-play.js";
 import { CLASS_HANDS, RANGE_NET } from "./preflop-range-net.js";
 import { lookupRingCache, storeRingCache } from "./ring-cache.js";
-import { solveReraisedOpener } from "./reraised-opener.js";
+import { solveReraisedRaiser } from "./reraised-raiser.js";
 import { createSeatRanges, mapRecordedActionId } from "./river-range-net.js";
 import { guessLineLikelihoods } from "./river-ranges.js";
 import {
@@ -22,7 +22,7 @@ import { at, atF32 } from "./at.js";
 /** How likely our search is to take the recorded action, where it plays instead of the blueprint. @param {NLHEState} sim @param {import("./state.js").ActionRecord} rec @param {Pressure} pressure */
 function solvedLikelihoods(sim, rec, pressure) {
   const legal = computeLegalActions(sim);
-  const play = solveReraisedOpener(sim, legal, pressure);
+  const play = solveReraisedRaiser(sim, legal, pressure);
   const taken = mapRecordedActionId(rec, legal);
   if (!play || taken === undefined) return undefined;
   return Float32Array.from({ length: CLASS_HANDS.count }, (_, cls) => {

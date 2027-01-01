@@ -10,9 +10,9 @@ import { estimatePreflopRanges } from "../../../src/backend/deepcfr/preflop-rang
 import { decideRequest } from "../../../src/backend/deepcfr/model.js";
 import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
 import {
-  refineReraisedOpener,
-  solveReraisedOpener,
-} from "../../../src/backend/deepcfr/reraised-opener.js";
+  refineReraisedRaiser,
+  solveReraisedRaiser,
+} from "../../../src/backend/deepcfr/reraised-raiser.js";
 import { PF_CLASS } from "../../../src/backend/deepcfr/river-range-features.js";
 import { computeLegalActions } from "../../../src/backend/deepcfr/state.js";
 
@@ -36,7 +36,7 @@ function answer(actions, table) {
   const { state, pressure } = reconstructStateFromRequest(
     request(actions, table),
   );
-  return refineReraisedOpener(state, computeLegalActions(state), pressure);
+  return refineReraisedRaiser(state, computeLegalActions(state), pressure);
 }
 
 /** How often an UTG opener folds the hands that it opens. @param {number} to */
@@ -44,7 +44,7 @@ function foldsTo(to) {
   const { state, pressure } = reconstructStateFromRequest(
     request([OPEN, ...FOLDS, raise(to)]),
   );
-  const play = solveReraisedOpener(state, computeLegalActions(state), pressure);
+  const play = solveReraisedRaiser(state, computeLegalActions(state), pressure);
   const opened = reconstructStateFromRequest(
     request([OPEN, ...FOLDS, CALL], {
       board: ["2c", "8d", "Jh"],

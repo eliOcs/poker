@@ -106,7 +106,7 @@ function startAfterOpen(state, { open, before }, openBb, pressure) {
  * @param {LegalAction[]} legal
  * @param {Pressure} pressure
  */
-export function solveReraisedOpener(state, legal, pressure) {
+export function solveReraisedRaiser(state, legal, pressure) {
   const line = chipsKeepFaceValue(pressure) && findReraisedOpen(state);
   if (!line) return undefined;
   const { bbSeat, bigBlind, initialStacks, seats } = state;
@@ -123,8 +123,8 @@ export function solveReraisedOpener(state, legal, pressure) {
 }
 
 /** @param {NLHEState} state @param {LegalAction[]} legal @param {Pressure} pressure @returns {Float32Array | undefined} */
-export function refineReraisedOpener(state, legal, pressure) {
+export function refineReraisedRaiser(state, legal, pressure) {
   const [h0, h1] = state.hole[actingSeatOf(state)];
-  const play = solveReraisedOpener(state, legal, pressure);
+  const play = solveReraisedRaiser(state, legal, pressure);
   return play?.(atU8(PF_CLASS, h0 * RANGE_NUM_CARDS + h1));
 }
