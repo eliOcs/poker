@@ -62,7 +62,7 @@ const MAX_RAISES_PER_STREET = 4;
 const MAX_PREFLOP_OPEN_ALL_IN_BB = 30;
 
 const ACT_FOLD = 0;
-const ACT_CHECK_CALL = 1;
+export const ACT_CHECK_CALL = 1;
 const ACT_RAISE_SMALL = 2;
 const ACT_RAISE_MED = 3;
 const ACT_RAISE_LARGE = 4;

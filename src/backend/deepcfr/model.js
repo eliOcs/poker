@@ -12,8 +12,13 @@ import {
   loadRnadModelFromBuffer,
   playsEveryGame,
 } from "./rnad-model.js";
-import { NUM_ACTIONS, NUM_SEATS, computeLegalActions } from "./state.js";
-import { at } from "./at.js";
+import {
+  ACT_CHECK_CALL,
+  NUM_ACTIONS,
+  NUM_SEATS,
+  computeLegalActions,
+} from "./state.js";
+import { at, atF32 } from "./at.js";
 
 /**
  * @typedef {import("../poker/types.js").Cents} Cents
@@ -620,6 +625,22 @@ function searchSubgame(state, legal, pressure, isChipGame) {
 }
 
 /**
+ * Counts raises as calls once nobody is left who could answer one.
+ * @param {NLHEState} state @param {{ legal: LegalAction[], probs: Float32Array }} play
+ */
+function withoutIdleRaises({ seats }, { legal, probs }) {
+  if (seats.filter(({ kind }) => kind === "active").length > 1) {
+    return { legal, probs };
+  }
+  const merged = new Float32Array(NUM_ACTIONS);
+  for (const { kind, actionId } of legal) {
+    const id = kind === "raise" ? ACT_CHECK_CALL : actionId;
+    merged[id] = atF32(merged, id) + atF32(probs, actionId);
+  }
+  return { legal: legal.filter(({ kind }) => kind !== "raise"), probs: merged };
+}
+
+/**
  * @param {BlueprintModel} model
  * @param {unknown} rawReq
  * @returns {DecisionResponse}
@@ -631,13 +652,10 @@ export function decideRequest(model, rawReq) {
   const legal = computeLegalActions(state);
   const search = searchSubgame(state, legal, pressure, isChipGame);
   if (search) {
+    const { legal: choices, probs } = withoutIdleRaises(state, search);
     return {
       id,
-      strategy: buildStrategyChoices(
-        search.legal,
-        search.probs,
-        SEARCH_PROB_CUTOFF,
-      ),
+      strategy: buildStrategyChoices(choices, probs, SEARCH_PROB_CUTOFF),
       source: "search",
     };
   }
@@ -647,13 +665,13 @@ export function decideRequest(model, rawReq) {
     model.kind === "rnad"
       ? forwardRnadPolicyLogits(model, state, legal, pressure)
       : forwardLogits(model, encodeState(state, legal));
+  const { legal: choices, probs } = withoutIdleRaises(state, {
+    legal,
+    probs: maskedSoftmax(logits, mask),
+  });
   return {
     id,
-    strategy: buildStrategyChoices(
-      legal,
-      maskedSoftmax(logits, mask),
-      PROB_CUTOFF,
-    ),
+    strategy: buildStrategyChoices(choices, probs, PROB_CUTOFF),
     source: "blueprint",
   };
 }

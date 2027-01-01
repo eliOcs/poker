@@ -16,7 +16,7 @@ from deepcfr.cli import main as cli_main
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet
 from deepcfr.games.nlhe6max import apply_abstract_action
-from deepcfr.games.nlhe6max_state import FoldedSeat, NLHEState
+from deepcfr.games.nlhe6max_state import ActiveSeat, FoldedSeat, NLHEState
 from deepcfr.games.tables import TableBatch, deal_tables, sample_tables
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.policy import DeepCFRPolicy
@@ -158,7 +158,9 @@ def test_node_serves_the_same_multiway_strategies_as_pytorch(
     for state in deal_tables(rng, _seated_as_node_plays_them(tables)):
         while not state.is_terminal:
             live = sum(not isinstance(seat, FoldedSeat) for seat in state.seats)
-            if live > (3 if state.street == 3 else 2):  # Node solves smaller subgames by search.
+            can_act = sum(isinstance(seat, ActiveSeat) for seat in state.seats)
+            # Node solves smaller subgames by search, and only calls once all others are all-in.
+            if live > (3 if state.street == 3 else 2) and can_act > 1:
                 requests.append(state_to_protocol_request(state, len(requests)))
             legal = state.legal_actions()
             weights = np.array([{0: 0.02, 1: 1.0}.get(a.action_id, 0.05) for a in legal.actions])
