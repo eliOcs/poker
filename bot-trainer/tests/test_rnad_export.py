@@ -4,6 +4,7 @@ import json
 import math
 import re
 import struct
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
@@ -16,7 +17,7 @@ from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS, LegalActionSet
 from deepcfr.games.nlhe6max import apply_abstract_action
 from deepcfr.games.nlhe6max_state import FoldedSeat, NLHEState
-from deepcfr.games.tables import deal_tables, sample_tables
+from deepcfr.games.tables import TableBatch, deal_tables, sample_tables
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.policy import DeepCFRPolicy
 from deepcfr.rnad import (
@@ -130,6 +131,19 @@ class _TransformerPolicy(DeepCFRPolicy):
         return torch.softmax(logits, dim=0).numpy(), legal
 
 
+def _seated_as_node_plays_them(tables: TableBatch) -> TableBatch:
+    """Node gives the button seat 0 and moves empty seats to right after the big blind."""
+    stacks = np.zeros_like(tables.stacks)
+    for row, num_seats, button, old in zip(
+        stacks, tables.num_seats, tables.buttons, tables.stacks, strict=True
+    ):
+        from_button = np.roll(old[:num_seats], -button)
+        players = from_button[from_button > 0]
+        row[:3] = players[:3]
+        row[num_seats - len(players) + 3 : num_seats] = players[3:]
+    return replace(tables, buttons=np.zeros_like(tables.buttons), stacks=stacks)
+
+
 @pytest.mark.parametrize("players", [(3, 6), (7, 9)])
 def test_node_serves_the_same_multiway_strategies_as_pytorch(
     tmp_path: Path, players: tuple[int, int]
@@ -141,7 +155,7 @@ def test_node_serves_the_same_multiway_strategies_as_pytorch(
     tables = sample_tables(
         rng, 48, players=players, stack_range_bb=(20.0, 200.0), tournament_share=0.5
     )
-    for state in deal_tables(rng, tables):
+    for state in deal_tables(rng, _seated_as_node_plays_them(tables)):
         while not state.is_terminal:
             live = sum(not isinstance(seat, FoldedSeat) for seat in state.seats)
             if live > (3 if state.street == 3 else 2):  # Node solves smaller subgames by search.

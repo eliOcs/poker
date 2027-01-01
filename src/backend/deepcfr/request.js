@@ -7,6 +7,7 @@ import {
   applyConcreteActionInPlace,
   dealInitialState,
   perSeat,
+  seatAtOffset,
   seatsOf,
 } from "./state.js";
 import { prizePressure } from "./prize-money.js";
@@ -238,12 +239,44 @@ export function buildHandState({ button, stacks, board, blocked, actions }) {
 }
 
 /**
+ * Where everyone sits once the button has seat 0 and the big blind has the empty
+ * seats behind it, so that the positions missing are the first to act.
+ * The blueprint plays the same spot differently depending on which seats are
+ * empty, although that changes nothing about the hand.
+ * @param {Stacks} stacks
+ * @param {SeatIndex} button
+ * @returns {readonly SeatIndex[]} The old seat for each new one
+ */
+function gatherPlayers(stacks, button) {
+  const table = { numSeats: stacks.length };
+  const [first, ...others] = seatsOf(table).map((places) =>
+    seatAtOffset(table, button + places),
+  );
+  const players = others.filter((seat) => stacks[seat] > 0);
+  const empty = others.filter((seat) => stacks[seat] === 0);
+  // Seat numbers decide who posts the small blind when neither player has the button.
+  if (stacks[button] === 0 && players.length === 2) return seatsOf(table);
+  return [
+    /** @type {SeatIndex} */ (first),
+    ...players.slice(0, 2),
+    ...empty,
+    ...players.slice(2),
+  ];
+}
+
+/**
  * @param {unknown} rawReq
  * @returns {{ id: number, state: NLHEState, pressure: import("./state.js").PerSeat<PrizePressure> }}
  */
 export function reconstructStateFromRequest(rawReq) {
-  const { id, button, stacks, seat, hole, board, actions, tournament } =
+  const { id, hole, board, actions, tournament, ...table } =
     parseRequest(rawReq);
+  const seats = gatherPlayers(table.stacks, table.button);
+  const stacks = perSeat({ numSeats: seats.length }, (seat) =>
+    at(table.stacks, at(seats, seat)),
+  );
+  const button = /** @type {SeatIndex} */ (seats.indexOf(table.button));
+  const seat = /** @type {SeatIndex} */ (seats.indexOf(table.seat));
   const { holes, paddedBoard } = dealPlaceholderDeck(
     stacks.length,
     seat,
@@ -256,9 +289,10 @@ export function reconstructStateFromRequest(rawReq) {
   if (state.phase.kind !== "active") {
     throw new Error("replayed hand is terminal; no decision needed");
   }
-  if (state.phase.actingSeat !== seat) {
+  const { actingSeat } = state.phase;
+  if (actingSeat !== seat) {
     throw new Error(
-      `expected seat ${seat} to act, but engine has seat ${state.phase.actingSeat}`,
+      `expected seat ${table.seat} to act, but engine has seat ${at(seats, actingSeat)}`,
     );
   }
   const expectedBoard = VISIBLE_BOARD_CARDS[state.street];

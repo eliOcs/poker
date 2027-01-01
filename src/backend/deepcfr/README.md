@@ -30,6 +30,10 @@ production model storage and deployment live in
   nine for larger tables, with zeros for empty seats, because the blueprint
   trained on those two rings. Models that only learned six seats refuse the
   larger one.
+  The blueprint plays the same hand differently depending on which seats are
+  empty, so the engine first moves the empty ones to right after the big blind.
+  At five-handed tables with 100 BB stacks, the preflop re-raises that
+  `scan-raises` finds win 3 BB/100 there, and 9 to 18 with the seats elsewhere.
 - **Tournaments are played for prize money.** A request may carry the prizes and
   the stacks at other tables. The blueprint reads what each player's chips are
   worth in prizes (Independent Chip Model). The searches below solve for chips.

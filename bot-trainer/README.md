@@ -399,21 +399,21 @@ six players at 100 BB. Test the other formats through the engine protocol.
 
 ### How to take one task
 
-Start with **4c**. Each bold ID below is a separate task. For the first GPU
+Start with **1c**. Each bold ID below is a separate task. For the first GPU
 experiment, take **2a → 2b → 2c → 2d** once the replay baseline exists.
 Use **3** to
 decide whether the learned strategy belongs in Node. Treat all budgets and
 thresholds below as proposed starting points. Record any changes before
 looking at test results.
 
-> Implement only task 4c in the bot-trainer research roadmap. Read its linked
+> Implement only task 1c in the bot-trainer research roadmap. Read its linked
 > code and tests first. Keep current serving behavior and model files unchanged.
 > Add the smallest repeatable experiment and a deterministic test. Run the
 > test and a small example. Report the exact commands, result, limitations and
 > next task. If the example needs an unavailable model or GPU, name it and
 > report what the CPU fixture established.
 
-Replace `4c` with the chosen ID. Split a task again if it needs several
+Replace `1c` with the chosen ID. Split a task again if it needs several
 changes of behavior. The commands below run from `bot-trainer/` unless stated
 otherwise. The [Node engine](../src/backend/deepcfr/README.md)
 has its own [tests](../test/backend/deepcfr/). New experiments below still
@@ -675,24 +675,29 @@ the other scores it, so a size cannot win by luck.
 ```
 
 The bot folds too much when it raised first and gets re-raised. An opponent who
-only bluffs with hands it would fold, and gives up once called, wins at least
-(BB/100, equal stacks; the shorter stacks come from an earlier version of the
-scan that did not score on separate deals):
+only bluffs with hands it would fold, and gives up once called, won at least
+0.4 BB/100 with 20 BB stacks six-handed, 6.0 with 50 BB and more with 100 BB.
+At 100 BB with equal stacks, before and after the two repairs below:
 
-| Stacks | Six players | Nine players |
-| ------ | ----------- | ------------ |
-| 20 BB  | 0.4         | 0.9          |
-| 50 BB  | 6.0         | 7.1          |
-| 100 BB | 7.1         | 12.5         |
+| Players | Before | After |
+| ------- | ------ | ----- |
+| 3       | 0.0    | 0.0   |
+| 4       | 0.7    | 1.0   |
+| 5       | 12.2   | 3.6   |
+| 6       | 7.4    | 5.1   |
+| 7       | 10.3   | 7.3   |
+| 8       | 12.3   | 7.6   |
+| 9       | 12.6   | 9.2   |
 
-Three- and four-handed it wins about nothing. In full hands through
-`engine-match`, playing on after a call, it won 14.0 ± 11.6 nine-handed.
+Most of what is left are re-raises while others can still act, and third raises.
+In full hands through `engine-match`, playing on after a call, the opponent won
+14.0 ± 11.6 nine-handed before the repairs.
 
-The scan leaves empty seats just before the button. The network should not care
-where they are, but it does: five-handed, all fold to the same re-raise 77% to
-87% of the time depending on the empty seat. With seats at random, the opponent
-won 5.6 ± 4.3 five-handed, about half of what the scan promised. So trust the
-scan only at full tables of six or nine, until the engine ignores empty seats.
+The network also cares where the empty seats are, which should not matter. The
+scan leaves them just before the button. Depending on their place, the opponent
+won between 3 and 18 BB/100 five-handed. The engine now always moves them to
+right after the big blind, the best single place over four, five, seven and
+eight players.
 
 **4c. Repair the affected specialist.** Done by solving. Training was tried once
 and rejected: 400 more rounds of self-play for the cash specialist, where one seat in half the hands raised to

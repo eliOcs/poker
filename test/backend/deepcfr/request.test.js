@@ -221,6 +221,22 @@ describe("bot engine requests", () => {
     assert.deepEqual(state.phase, { kind: "active", actingSeat: 1 });
   });
 
+  it("describes a hand the same way wherever the empty seats and the button are", () => {
+    const seated = openingRequest();
+    seated.stacks = [9000, 8000, 7000, 0, 0, 6000];
+    seated.seat = 5;
+    const moved = openingRequest();
+    moved.button = 4;
+    moved.stacks = [8000, 0, 7000, 6000, 9000, 0];
+
+    const [{ state }, { state: again }] = [seated, moved].map(
+      reconstructStateFromRequest,
+    );
+
+    assert.deepEqual(again, state);
+    assert.deepEqual(state.initialStacks, seated.stacks);
+  });
+
   it("offers a preflop four-bet to 2.4 times the three-bet", () => {
     const request = openingRequest();
     request.seat = 5;

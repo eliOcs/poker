@@ -134,7 +134,7 @@ describe("bot engine RNaD transformer models", () => {
   }
 
   it("serves the strategies PyTorch computes for nine seats", async (t) => {
-    const stacks = [9000, 0, 10000, 4000, 10000, 700, 10000, 12000, 10000];
+    const stacks = [9000, 10000, 4000, 0, 10000, 700, 10000, 12000, 10000];
     const hand = { button: 0, stacks, hole: ["Qs", "Qd"], board: [] };
 
     const answers = await serveFrom(t, everyGameFile(), [
@@ -143,23 +143,23 @@ describe("bot engine RNaD transformer models", () => {
     ]);
 
     assert.deepEqual(answers.slice(1), [
-      '{"id":1,"strategy":[{"type":"fold","p":0.379446},{"type":"raise","to":250,"p":0.293122},{"type":"raise","to":350,"p":0.327433}],"source":"blueprint"}\n',
-      '{"id":2,"strategy":[{"type":"fold","p":0.470365},{"type":"call","p":0.313678},{"type":"raise","to":12000,"p":0.215957}],"source":"blueprint"}\n',
+      '{"id":1,"strategy":[{"type":"fold","p":0.444926},{"type":"raise","to":250,"p":0.215471},{"type":"raise","to":350,"p":0.339603}],"source":"blueprint"}\n',
+      '{"id":2,"strategy":[{"type":"fold","p":0.393927},{"type":"call","p":0.293758},{"type":"raise","to":1440,"p":0.122469},{"type":"raise","to":12000,"p":0.189847}],"source":"blueprint"}\n',
     ]);
   });
 
   it("serves the strategies PyTorch computes for prize money", async (t) => {
-    const stacks = [9000, 2000, 10000, 0, 6000, 0];
+    const stacks = [9000, 2000, 10000, 0, 0, 6000];
     const hand = { button: 0, stacks, hole: ["Qs", "Qd"], board: [] };
     const tournament = { prizes: [0.5, 0.3, 0.2], others: [3000, 8000] };
 
     const answers = await serveFrom(t, everyGameFile(), [
-      { ...hand, id: 1, seat: 4, actions: [], tournament },
+      { ...hand, id: 1, seat: 5, actions: [], tournament },
     ]);
 
     assert.equal(
       answers[1],
-      '{"id":1,"strategy":[{"type":"fold","p":0.560778},{"type":"raise","to":250,"p":0.167974},{"type":"raise","to":350,"p":0.271248}],"source":"blueprint"}\n',
+      '{"id":1,"strategy":[{"type":"fold","p":0.40811},{"type":"raise","to":250,"p":0.198961},{"type":"raise","to":350,"p":0.392928}],"source":"blueprint"}\n',
     );
   });
 

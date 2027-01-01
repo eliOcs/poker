@@ -2,7 +2,10 @@ import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { at } from "../../../src/backend/deepcfr/at.js";
 import { parseCard } from "../../../src/backend/deepcfr/cards.js";
-import { reconstructStateFromRequest } from "../../../src/backend/deepcfr/request.js";
+import {
+  buildHandState,
+  reconstructStateFromRequest,
+} from "../../../src/backend/deepcfr/request.js";
 import { assumedPreflopRanges } from "./fixtures.js";
 import {
   buildRiverCombos,
@@ -66,14 +69,12 @@ describe("bot engine river entry ranges", () => {
   it("keeps weak hands in the range of a big blind who sits past an empty seat", () => {
     /** @param {number[]} stacks @param {2 | 3} bigBlind */
     const lowCardShareOfRange = (stacks, bigBlind) => {
-      const { state } = reconstructStateFromRequest({
-        id: 1,
+      const state = buildHandState({
         button: 0,
         stacks,
-        seat: 1,
-        hole: ["Qc", "Qd"],
-        board: ["2c", "8d", "Jh"],
-        actions: [FOLD, CALL, CALL],
+        board: ["2c", "8d", "Jh"].map(parseCard),
+        blocked: ["Qc", "Qd"].map(parseCard),
+        actions: [{ kind: "fold" }, { kind: "call" }, { kind: "call" }],
       });
       const combos = enumerateCombosForBoard(state.board.slice(0, 3));
       const range = estimateSeatRange(state, combos, bigBlind, 1e-4);
