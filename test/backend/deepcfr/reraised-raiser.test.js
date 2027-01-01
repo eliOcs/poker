@@ -1,7 +1,8 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { atF32, atU8 } from "../../../src/backend/deepcfr/at.js";
+import { at, atF32, atU8 } from "../../../src/backend/deepcfr/at.js";
 import { parseCard } from "../../../src/backend/deepcfr/cards.js";
+import { actionLikelihoods } from "../../../src/backend/deepcfr/blueprint-play.js";
 import {
   CLASS_HANDS,
   RANGE_NET,
@@ -39,27 +40,26 @@ function answer(actions, table) {
   return refineReraisedRaiser(state, computeLegalActions(state), pressure);
 }
 
-/** How often an UTG opener folds the hands that it opens. @param {number} to */
-function foldsTo(to) {
+/**
+ * How often a raiser folds the hands that it raised to the last raise of a line.
+ * @param {{ before: unknown[], own: object, then: unknown[], seat: number }} spot
+ */
+function foldRate({ before, own, then, seat }) {
   const { state, pressure } = reconstructStateFromRequest(
-    request([OPEN, ...FOLDS, raise(to)]),
+    request([...before, own, ...then], { seat }),
   );
   const play = solveReraisedRaiser(state, computeLegalActions(state), pressure);
-  const opened = reconstructStateFromRequest(
-    request([OPEN, ...FOLDS, CALL], {
-      board: ["2c", "8d", "Jh"],
-      seat: BIG_BLIND,
-    }),
-  );
-  const [, opens] = estimatePreflopRanges(
-    opened.state,
-    [BIG_BLIND, UTG],
-    UTG,
+  const unraised = reconstructStateFromRequest(request(before, { seat })).state;
+  const raises = actionLikelihoods(
+    RANGE_NET,
+    unraised,
+    at(state.history, before.length),
+    CLASS_HANDS,
     pressure,
   );
   const totals = { folded: 0, all: 0 };
   for (let cls = 0; cls < CLASS_HANDS.count; cls += 1) {
-    const weight = atF32(opens, cls) * atF32(CLASS_HANDS.combos, cls);
+    const weight = atF32(raises ?? [], cls) * atF32(CLASS_HANDS.combos, cls);
     const probs = play?.(cls);
     assert.ok(probs);
     totals.all += weight;
@@ -68,21 +68,51 @@ function foldsTo(to) {
   return totals.folded / totals.all;
 }
 
-describe("opener facing the big blind's re-raise", () => {
-  it("folds more to bigger re-raises, but too seldom for a bluff to win", () => {
-    const sizes = [750, 1050, 1625];
-    const folds = sizes.map(foldsTo);
+describe("raiser facing a re-raise alone", () => {
+  it("folds more to bigger re-raises", () => {
+    const rates = [750, 1050, 1625].map((to) =>
+      foldRate({
+        before: [],
+        own: OPEN,
+        then: [...FOLDS, raise(to)],
+        seat: UTG,
+      }),
+    );
 
     assert.deepEqual(
-      folds,
-      folds.toSorted((a, b) => a - b),
+      rates,
+      rates.toSorted((a, b) => a - b),
     );
-    for (const [i, to] of sizes.entries()) {
-      const risked = to - 100;
-      assert.ok(
-        (folds[i] ?? 1) < risked / (risked + 400),
-        `${to}: ${folds[i]}`,
-      );
+  });
+
+  it("folds too seldom for a bluff to win, whoever re-raises", () => {
+    const spots = [
+      {
+        name: "big blind",
+        ...{ before: [], own: OPEN, then: [...FOLDS, raise(1050)], seat: UTG },
+        ...{ risked: 950, pot: 400 },
+      },
+      {
+        name: "next player",
+        ...{ before: [], own: OPEN, then: [raise(1050), ...FOLDS], seat: UTG },
+        ...{ risked: 1050, pot: 400 },
+      },
+      {
+        name: "big blind, against the small blind",
+        ...{ before: FOLDS, own: raise(300), then: [raise(900)] },
+        ...{ seat: SMALL_BLIND, risked: 800, pot: 400 },
+      },
+      {
+        name: "first raiser, against the second",
+        ...{ before: [OPEN], own: raise(800), then: [...FOLDS, raise(2100)] },
+        ...{ seat: UTG + 1, risked: 1850, pot: 1200 },
+      },
+    ];
+    for (const { name, risked, pot, ...spot } of spots) {
+      const folds = foldRate(spot);
+
+      assert.ok(folds < risked / (risked + pot), `${name}: ${folds}`);
+      assert.ok(folds > 0.2, `${name}: ${folds}`);
     }
   });
 
@@ -116,15 +146,11 @@ describe("opener facing the big blind's re-raise", () => {
       ...[OPEN, CALL, FOLD, FOLD, FOLD, raise(1100)],
       ...[raise(2640), FOLD, raise(10000)],
     ];
-    const bySmallBlind = [OPEN, FOLD, FOLD, FOLD, raise(1100), FOLD];
-    const smallBlindOpens = [...FOLDS, OPEN, raise(750)];
     const limped = [CALL, ...FOLDS, raise(450)];
     const prizes = { prizes: [50, 30, 20], others: [200, 200] };
 
     assert.equal(answer([...call, ...tail]), undefined);
     assert.equal(answer(callerGaveUp), undefined);
-    assert.equal(answer(bySmallBlind), undefined);
-    assert.equal(answer(smallBlindOpens, { seat: SMALL_BLIND }), undefined);
     assert.equal(answer(limped), undefined);
     assert.equal(answer([]), undefined);
     assert.equal(answer([OPEN, ...FOLDS], { seat: BIG_BLIND }), undefined);

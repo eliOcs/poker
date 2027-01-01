@@ -32,8 +32,9 @@ production model storage and deployment live in
   larger one.
   The blueprint plays the same hand differently depending on which seats are
   empty, so the engine first moves the empty ones to right after the big blind.
-  At five-handed tables with 100 BB stacks, the preflop re-raises that
-  `scan-raises` finds win 3 BB/100 there, and 9 to 18 with the seats elsewhere.
+  At five-handed tables with 100 BB stacks, before every lone re-raise was
+  solved, the re-raises that `scan-raises` finds won 3 BB/100 there, and 9 to 18
+  with the seats elsewhere.
 - **Tournaments are played for prize money.** A request may carry the prizes and
   the stacks at other tables. The blueprint reads what each player's chips are
   worth in prizes (Independent Chip Model). The searches below solve for chips.
@@ -65,14 +66,17 @@ production model storage and deployment live in
     wins 1.8 ± 0.4% of the pot less than when both players' hands were guessed
     from the flattened solve. The solves are ring-cached, so later decisions in
     a hand reuse them. With two players dealt in, preflop is solved the same way.
-  - **A re-raised opener** is solved the same way at bigger cash tables, once
-    only the player who raised first and the big blind are left. The solve starts
-    from the hands that the blueprint opens. Left to the blueprint, a nine-handed
-    button folds 92% to a re-raise to 16.25 BB, so bluffing with any hand wins
+  - **A re-raised raiser** is solved the same way at bigger cash tables, once
+    only it and the player who raised again are left. The solve starts from the
+    hands that the blueprint would have brought there. Left to the blueprint, a
+    nine-handed button folds 92% to the big blind's re-raise to 16.25 BB, so
+    bluffing with any hand wins
     ([why training misses it](../../../bot-trainer/README.md)); solved, it folds
-    68%. Other re-raisers bluff less because players behind them can still act,
-    so the blueprint keeps answering those, and the big blind's own decisions,
-    where solving won nothing. Hand guesses after the flop use the same solve.
+    68%. The solve ignores that a re-raiser should bluff less while players
+    behind it can still act, which
+    [cost nothing measurable](../../../bot-trainer/README.md) against our own
+    re-raises. The blueprint keeps making the re-raises themselves, where solving
+    won nothing. Hand guesses after the flop use the same solve.
   - **Preflop ranges with more players dealt in** come from
     `preflop-range-net.rnad`, a small copy of the blueprint's preflop play. The
     blueprint itself would take seconds to answer for all 169 starting hands. A

@@ -17,6 +17,7 @@ from deepcfr.games.nlhe6max import apply_abstract_action, sample_random_hands
 from deepcfr.games.nlhe6max_state import (
     VISIBLE_BOARD_CARDS,
     CallRecord,
+    FoldedSeat,
     FoldRecord,
     NLHEState,
     RaiseRecord,
@@ -100,7 +101,8 @@ def test_dcp_export_and_nodejs_parity_against_pytorch(tmp_path: Path) -> None:
     for st in hands:
         steps = 0
         while not st.is_terminal and steps < 12:
-            if len(requests) < 60:
+            live = sum(not isinstance(seat, FoldedSeat) for seat in st.seats)
+            if len(requests) < 60 and live > 2:  # Node solves smaller subgames by search.
                 requests.append(state_to_protocol_request(st, req_id))
                 req_id += 1
             legal = st.legal_actions()

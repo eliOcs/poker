@@ -677,19 +677,19 @@ the other scores it, so a size cannot win by luck.
 The bot folds too much when it raised first and gets re-raised. An opponent who
 only bluffs with hands it would fold, and gives up once called, won at least
 0.4 BB/100 with 20 BB stacks six-handed, 6.0 with 50 BB and more with 100 BB.
-At 100 BB with equal stacks, before and after the two repairs below:
+At 100 BB with equal stacks, before and after the repairs below:
 
-| Players | Before | After |
-| ------- | ------ | ----- |
-| 3       | 0.0    | 0.0   |
-| 4       | 0.7    | 1.0   |
-| 5       | 12.2   | 3.6   |
-| 6       | 7.4    | 5.1   |
-| 7       | 10.3   | 7.3   |
-| 8       | 12.3   | 7.6   |
-| 9       | 12.6   | 9.2   |
+| Players | Before | Big blind's re-raises solved, seats moved | Every lone re-raise solved |
+| ------- | ------ | ----------------------------------------- | -------------------------- |
+| 3       | 0.0    | 0.0                                       | 0.0                        |
+| 4       | 0.7    | 1.0                                       | 0.8                        |
+| 5       | 12.2   | 3.6                                       | 0.6                        |
+| 6       | 7.4    | 5.1                                       | 0.4                        |
+| 7       | 10.3   | 7.3                                       | 0.0                        |
+| 8       | 12.3   | 7.6                                       | 0.6                        |
+| 9       | 12.6   | 9.2                                       | 0.8                        |
 
-Most of what is left are re-raises while others can still act, and third raises.
+What is left are re-raises after a raise and a call, and small steals.
 In full hands through `engine-match`, playing on after a call, the opponent won
 14.0 ± 11.6 nine-handed before the repairs.
 
@@ -712,17 +712,34 @@ button nine-handed it is a plain mistake: the button folds 71% to 7.5 BB with
 hands that win 47% against our re-raises, when a call needs 32%, not counting
 later bets.
 
-Solving works better than training here. When all but the raiser and the big
-blind have folded, two players are left, so the live engine now
+Solving works better than training here. Once all but the raiser and the
+re-raiser have folded, two players are left, so the live engine now
 [solves the rest of preflop](../src/backend/deepcfr/README.md) from the hands that
-the raiser opens. In 1,500 full hands where the button raised nine-handed,
-bluffing 16.25 BB won 1.7 ± 0.3 BB per hand from the network and lost 0.7 ± 0.6
-to the solve, which did as well against our own big blind (0.0 ± 0.3). Solving
-the big blind's re-raise too won nothing (-0.4 ± 0.5).
+both would have brought there. In 1,500 full hands where the button raised
+nine-handed, a big blind bluffing to 16.25 BB won 1.7 ± 0.3 BB per hand from the
+network and lost 0.7 ± 0.6 to the solve, which did as well against our own big
+blind (0.0 ± 0.3). Solving the big blind's re-raise too won nothing
+(-0.4 ± 0.5).
 
-Not covered yet: tournaments, small-blind openers, and re-raises while others
-can still act. Those need a solver for more than two players, because the
-re-raiser must bluff less.
+The solve treats a re-raiser with players still behind it as if they had already
+folded, so it expects more bluffs than such a player should make. That turned out
+cheap. Under the gun raises six-handed, or the same seat nine-handed, and the
+re-raiser goes to 10.5 BB, over 1,500 full hands each:
+
+| Re-raiser               | Bluff against the network | Against the solve | Solve against our own re-raises |
+| ----------------------- | ------------------------- | ----------------- | ------------------------------- |
+| Next seat, six-handed   | +0.6 ± 0.5                | -2.0 ± 0.7        | +0.3 ± 0.9                      |
+| Button, six-handed      | -0.4 ± 0.4                | -2.2 ± 0.7        | +0.6 ± 0.9                      |
+| Small blind, six-handed | -2.6 ± 0.9                | -3.8 ± 0.9        | -0.2 ± 0.8                      |
+| Two seats on, nine      | +0.8 ± 0.4                | -1.7 ± 0.6        | -1.1 ± 1.0                      |
+| Button, nine-handed     | -0.1 ± 0.4                | -1.6 ± 0.6        | -0.1 ± 1.0                      |
+
+All in BB per re-raised hand; folding costs the re-raiser nothing, or 0.5 in the
+small blind. Nine-handed with six players behind, the solve probably calls
+strong re-raises too often. We re-raise few hands there, while nearly any hand
+could bluff.
+
+Not covered yet: tournaments, and a raiser with a caller still in the hand.
 
 ### 5. Let preflop training account for later search
 
