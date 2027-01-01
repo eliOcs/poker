@@ -17,7 +17,7 @@ import { estimateHuTurnLeafRanges, refineTurnProbs } from "./turn-search.js";
 /**
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
- * @typedef {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} Pressure
+ * @typedef {import("./prize-money.js").Stakes} Stakes
  */
 
 /** How our blueprint plays the flop and the turn once two players are left. */
@@ -25,24 +25,24 @@ const PLAY_NET = loadRnadModelFromBuffer(
   fs.readFileSync(new URL("./postflop-play-net.rnad", import.meta.url)),
 );
 
-/** @param {Pressure} pressure @param {NLHEState} state @param {1 | 2} street @param {number} actionIdx @param {import("./river-ranges.js").ComboPairs} combos */
-function copiedBlueprintPlay(pressure, state, street, actionIdx, combos) {
+/** @param {Stakes} stakes @param {NLHEState} state @param {1 | 2} street @param {number} actionIdx @param {import("./river-ranges.js").ComboPairs} combos */
+function copiedBlueprintPlay(stakes, state, street, actionIdx, combos) {
   const { sim, rec } = rewindToAction(state, street, actionIdx);
-  return actionLikelihoods(PLAY_NET, sim, rec, combos, pressure);
+  return actionLikelihoods(PLAY_NET, sim, rec, combos, stakes.pressure);
 }
 
-/** @param {Pressure} pressure @returns {import("./cfv-search.js").PlayKnowledge} */
-export function knowledgeFor(pressure) {
+/** @param {Stakes} stakes @returns {import("./cfv-search.js").PlayKnowledge} */
+export function knowledgeFor(stakes) {
   return {
     own: recallOwnPlay((earlier, choices) =>
-      refinePostflopProbs(earlier, choices, pressure),
+      refinePostflopProbs(earlier, choices, stakes),
     ),
-    opponent: (...action) => copiedBlueprintPlay(pressure, ...action),
+    opponent: (...action) => copiedBlueprintPlay(stakes, ...action),
   };
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {Pressure} pressure */
-function solvePostflopProbs(state, legal, pressure) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {Stakes} stakes */
+function solvePostflopProbs(state, legal, stakes) {
   const info =
     identifyFlopSubgame(state) ??
     identifyTurnSubgame(state) ??
@@ -51,9 +51,9 @@ function solvePostflopProbs(state, legal, pressure) {
   const { seats, actingSeat } = info;
   const preflopRanges =
     estimateHuPreflopLeafRanges(state) ??
-    estimatePreflopRanges(state, seats, actingSeat, pressure);
+    estimatePreflopRanges(state, seats, actingSeat, stakes);
   if (state.street === 1) return refineFlopProbs(state, legal, preflopRanges);
-  const knowledge = knowledgeFor(pressure);
+  const knowledge = knowledgeFor(stakes);
   const huFlopLeaf = estimateHuFlopLeafRanges(state, preflopRanges, knowledge);
   if (state.street === 2) {
     return refineTurnProbs(state, legal, preflopRanges, huFlopLeaf);
@@ -62,9 +62,9 @@ function solvePostflopProbs(state, legal, pressure) {
   return refineRiverProbs(state, legal, preflopRanges, huTurnLeaf);
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {Pressure} pressure @returns {import("./river-search.js").SolvedDecision | undefined} */
-export function refinePostflopProbs(state, legal, pressure) {
-  return rememberDecision(state, pressure, () =>
-    solvePostflopProbs(state, legal, pressure),
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {Stakes} stakes @returns {import("./river-search.js").SolvedDecision | undefined} */
+export function refinePostflopProbs(state, legal, stakes) {
+  return rememberDecision(state, stakes, () =>
+    solvePostflopProbs(state, legal, stakes),
   );
 }

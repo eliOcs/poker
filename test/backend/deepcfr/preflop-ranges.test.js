@@ -31,8 +31,8 @@ function flopRequest(actions, table = {}) {
 /** @param {typeof BIG_BLIND | typeof UTG} viewer @param {unknown[]} actions @param {object} [table] @param {import("../../../src/backend/deepcfr/river-ranges.js").EntrySeats} [seats] */
 function rangesSeenBy(viewer, actions, table, seats = SEATS) {
   const request = flopRequest(actions, table);
-  const { state, pressure } = reconstructStateFromRequest(request);
-  return estimatePreflopRanges(state, seats, viewer, pressure);
+  const { state, stakes } = reconstructStateFromRequest(request);
+  return estimatePreflopRanges(state, seats, viewer, stakes);
 }
 
 /** @param {ReturnType<typeof rangesSeenBy>} ranges @param {typeof BIG_BLIND | typeof UTG} seat @param {string} hand */

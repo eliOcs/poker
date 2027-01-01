@@ -22,7 +22,7 @@ import { at } from "./at.js";
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  * @typedef {import("./state.js").PerSeat<Cents>} Stacks
  * @typedef {import("./prize-money.js").Tournament} Tournament
- * @typedef {import("./prize-money.js").PrizePressure} PrizePressure
+ * @typedef {import("./prize-money.js").Stakes} Stakes
  * @typedef {import("./state.js").PerSeat<import("./state.js").HoleCards>} Holes
  */
 
@@ -266,7 +266,7 @@ function gatherPlayers(stacks, button) {
 
 /**
  * @param {unknown} rawReq
- * @returns {{ id: number, state: NLHEState, pressure: import("./state.js").PerSeat<PrizePressure> }}
+ * @returns {{ id: number, state: NLHEState, stakes: Stakes }}
  */
 export function reconstructStateFromRequest(rawReq) {
   const { id, hole, board, actions, tournament, ...table } =
@@ -301,5 +301,6 @@ export function reconstructStateFromRequest(rawReq) {
       `board length ${board.length} disagrees with replayed street ${state.street} (expected ${expectedBoard})`,
     );
   }
-  return { id, state, pressure: prizePressure(stacks, tournament) };
+  const pressure = prizePressure(stacks, tournament);
+  return { id, state, stakes: { pressure, tournament } };
 }

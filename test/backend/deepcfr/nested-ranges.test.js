@@ -32,10 +32,10 @@ function spotOf(board, actions, stacks = [20000, 15000], hole = "As Ad") {
   const seats = [...stacks, 0, 0, 0, 0].slice(0, 6);
   const request = { id: 1, button: 0, seat: 1, stacks: seats, actions };
   const full = { ...request, ...cards };
-  const { state, pressure } = reconstructStateFromRequest(full);
+  const { state, stakes } = reconstructStateFromRequest(full);
   const pf = estimateHuPreflopLeafRanges(state);
   const legal = computeLegalActions(state);
-  return { request: full, state, pressure, legal, pf };
+  return { request: full, state, stakes, legal, pf };
 }
 
 /** @param {Parameters<typeof spotOf>} spot */
@@ -92,7 +92,7 @@ describe("bot engine nested heads-up ranges", () => {
 
   it("knows its own hands from what it decided, and asks the network about the opponent's", () => {
     const spot = spotOf("Kh 9s 4d 2c", FLOP_BET);
-    const { own, opponent } = knowledgeFor(spot.pressure);
+    const { own, opponent } = knowledgeFor(spot.stakes);
     const [unknown, recalled, asked] = [
       nothing,
       { ...nothing, own },
@@ -111,11 +111,11 @@ describe("bot engine nested heads-up ranges", () => {
     const model = engine.loadPolicyModel(path.join(dir, "m.dcp"));
     /** @param {ReturnType<typeof spotOf>} spot @param {typeof turn.refineTurnProbs} refine */
     const check = (spot, refine) => {
-      const { request, state, pressure, legal, pf } = spot;
+      const { request, state, stakes, legal, pf } = spot;
       const { strategy } = engine.decideRequest(model, request);
       const played = strategy.find(({ type }) => type === "call")?.p ?? 0;
       const [nested = 0, guessed = 0, heuristic = 0] = [
-        nest(spot, knowledgeFor(pressure)),
+        nest(spot, knowledgeFor(stakes)),
         nest(spot, nothing),
         undefined,
       ].map((leaf) => refine(state, legal, pf, leaf)?.probs[1]);

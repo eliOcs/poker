@@ -12,17 +12,17 @@ import {
 import { at, atF32 } from "./at.js";
 
 /**
- * @typedef {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} Pressure
+ * @typedef {import("./prize-money.js").Stakes} Stakes
  * @typedef {import("./river-ranges.js").PreflopRanges} PreflopRanges
  * @typedef {import("./river-ranges.js").EntrySeats} EntrySeats
  * @typedef {import("./state.js").NLHEState} NLHEState
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  */
 
-/** How likely our search is to take the recorded action, where it plays instead of the blueprint. @param {NLHEState} sim @param {import("./state.js").ActionRecord} rec @param {Pressure} pressure */
-function solvedLikelihoods(sim, rec, pressure) {
+/** How likely our search is to take the recorded action, where it plays instead of the blueprint. @param {NLHEState} sim @param {import("./state.js").ActionRecord} rec @param {Stakes} stakes */
+function solvedLikelihoods(sim, rec, stakes) {
   const legal = computeLegalActions(sim);
-  const play = solveReraisedRaiser(sim, legal, pressure);
+  const play = solveReraisedRaiser(sim, legal, stakes);
   const taken = mapRecordedActionId(rec, legal);
   if (!play || taken === undefined) return undefined;
   return Float32Array.from({ length: CLASS_HANDS.count }, (_, cls) => {
@@ -35,9 +35,9 @@ function solvedLikelihoods(sim, rec, pressure) {
  * The hands our own blueprint would have reached the flop with.
  * @param {NLHEState} state
  * @param {EntrySeats} seats
- * @param {Pressure} pressure
+ * @param {Stakes} stakes
  */
-function replayBlueprintRanges(state, seats, pressure) {
+function replayBlueprintRanges(state, seats, stakes) {
   const { button, initialStacks, hole, board } = state;
   const sim = dealInitialState(button, initialStacks, hole, board);
   const { ranges, rangeBySeat } = createSeatRanges(seats, CLASS_HANDS.count);
@@ -45,8 +45,8 @@ function replayBlueprintRanges(state, seats, pressure) {
     const range = rangeBySeat.get(rec.seat);
     if (range) {
       const likelihoods =
-        solvedLikelihoods(sim, rec, pressure) ??
-        actionLikelihoods(RANGE_NET, sim, rec, CLASS_HANDS, pressure);
+        solvedLikelihoods(sim, rec, stakes) ??
+        actionLikelihoods(RANGE_NET, sim, rec, CLASS_HANDS, stakes.pressure);
       if (likelihoods) {
         range.set(range.map((w, cls) => w * atF32(likelihoods, cls)));
       }
@@ -70,10 +70,10 @@ function perDealtHand(range) {
  * a second guess hedges against that.
  * @param {NLHEState} state
  * @param {EntrySeats} seats
- * @param {Pressure} pressure
+ * @param {Stakes} stakes
  */
-function solvePreflopRanges(state, seats, pressure) {
-  const own = replayBlueprintRanges(state, seats, pressure).map(perDealtHand);
+function solvePreflopRanges(state, seats, stakes) {
+  const own = replayBlueprintRanges(state, seats, stakes).map(perDealtHand);
   const span = /** @type {const} */ ({ from: 0, until: 1 });
   const guessed = guessLineLikelihoods(state, CLASS_HANDS, seats, span);
   const hedged = guessed.map((guess, i) => {
@@ -99,16 +99,16 @@ const CACHE = new WeakMap();
  * @param {NLHEState} state
  * @param {EntrySeats} seats
  * @param {SeatIndex} viewer - One of `seats`
- * @param {Pressure} pressure
+ * @param {Stakes} stakes
  * @returns {PreflopRanges}
  */
-export function estimatePreflopRanges(state, seats, viewer, pressure) {
+export function estimatePreflopRanges(state, seats, viewer, stakes) {
   const preflop = state.history.filter(({ street }) => street === 0);
   const { button, initialStacks } = state;
-  const key = JSON.stringify([seats, button, initialStacks, pressure, preflop]);
+  const key = JSON.stringify([seats, button, initialStacks, stakes, preflop]);
   let cached = lookupRingCache(CACHE, RANGE_NET, key);
   if (!cached) {
-    cached = { key, seenBy: solvePreflopRanges(state, seats, pressure) };
+    cached = { key, seenBy: solvePreflopRanges(state, seats, stakes) };
     storeRingCache(CACHE, RANGE_NET, cached);
   }
   return /** @type {PreflopRanges} */ (cached.seenBy.get(viewer));

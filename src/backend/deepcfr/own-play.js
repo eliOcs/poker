@@ -9,7 +9,7 @@ import { atF32 } from "./at.js";
  * @typedef {import("./river-search.js").SolvedDecision} SolvedDecision
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
- * @typedef {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} Pressure
+ * @typedef {import("./prize-money.js").Stakes} Stakes
  * @typedef {(state: NLHEState, legal: LegalAction[]) => SolvedDecision | undefined} Decide
  * @typedef {(state: NLHEState, street: 1 | 2, actionIdx: number) => Float32Array | undefined} OwnPlay
  */
@@ -20,24 +20,24 @@ const CACHE_OWNER = {};
 /** @type {WeakMap<object, { ring: Array<{ key: string, solved: SolvedDecision | undefined } | undefined>, cursor: number }>} */
 const DECISIONS = new WeakMap();
 
-/** @param {NLHEState} state @param {Pressure} pressure */
-function decisionKey({ button, initialStacks, history, ...state }, pressure) {
+/** @param {NLHEState} state @param {Stakes} stakes */
+function decisionKey({ button, initialStacks, history, ...state }, stakes) {
   const { phase, hole, street } = state;
   const { actingSeat } =
     /** @type {Extract<NLHEState["phase"], { kind: "active" }>} */ (phase);
   const board = state.board.slice(0, VISIBLE_BOARD_CARDS[street]);
-  const table = [button, initialStacks, history, pressure];
+  const table = [button, initialStacks, history, stakes];
   return JSON.stringify([actingSeat, hole[actingSeat], board, table]);
 }
 
 /**
  * Solves each decision once, so that later streets can look up what it was.
  * @param {NLHEState} state
- * @param {Pressure} pressure
+ * @param {Stakes} stakes
  * @param {() => SolvedDecision | undefined} decide
  */
-export function rememberDecision(state, pressure, decide) {
-  const key = decisionKey(state, pressure);
+export function rememberDecision(state, stakes, decide) {
+  const key = decisionKey(state, stakes);
   let known = lookupRingCache(DECISIONS, CACHE_OWNER, key);
   if (!known) {
     known = { key, solved: decide() };

@@ -70,8 +70,8 @@ describe("bot engine memory of its own play", () => {
   it("solves a decision again only for other cards or prizes", () => {
     let solves = 0;
     /** @param {ReturnType<typeof deal>} spot */
-    const remember = ({ state, pressure }) =>
-      rememberDecision(state, pressure, () => {
+    const remember = ({ state, stakes }) =>
+      rememberDecision(state, stakes, () => {
         solves += 1;
         return undefined;
       });
@@ -83,7 +83,10 @@ describe("bot engine memory of its own play", () => {
     remember(deal("Qs Qd", "Kh 9s 4d", FLOP_ACTIONS));
     remember({
       ...aces,
-      pressure: aces.pressure.map(() => ({ loss: 1, gain: 0.5 })),
+      stakes: {
+        ...aces.stakes,
+        pressure: aces.stakes.pressure.map(() => ({ loss: 1, gain: 0.5 })),
+      },
     });
     assert.equal(solves, 3);
   });

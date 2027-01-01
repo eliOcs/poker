@@ -10,6 +10,9 @@ import { perSeat, seatsOf } from "./state.js";
  * @typedef {object} PrizePressure - Log prize value per chip, zero at face value
  * @property {number} loss - For the chips a player loses by busting
  * @property {number} gain - For the chips a player wins by doubling up
+ * @typedef {object} Stakes - What the players compete for
+ * @property {import("./state.js").PerSeat<PrizePressure>} pressure
+ * @property {Tournament | undefined} tournament - Undefined in a cash game
  */
 
 const NODES = 64;
@@ -100,8 +103,8 @@ export function prizePressure(stacks, tournament) {
   });
 }
 
-/** @param {import("./state.js").PerSeat<PrizePressure>} pressure */
-export function chipsKeepFaceValue(pressure) {
+/** @param {Stakes} stakes */
+export function chipsKeepFaceValue({ pressure }) {
   return pressure.every(
     ({ loss, gain }) =>
       Math.max(Math.abs(loss), Math.abs(gain)) < FACE_VALUE_TOLERANCE,

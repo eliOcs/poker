@@ -27,7 +27,7 @@ import { at, atF32 } from "./at.js";
  * @typedef {import("./features.js").EncodedState} EncodedState
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {import("./state.js").NLHEState} NLHEState
- * @typedef {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} Pressure
+ * @typedef {import("./prize-money.js").Stakes} Stakes
  * @typedef {{ weight: Float32Array, bias: Float32Array, rows: number, cols: number }} LinearLayer
  * @typedef {{ weight: Float32Array, bias: Float32Array, dim: number }} LayerNormLayer
  * @typedef {{ norm: LayerNormLayer, fc1: LinearLayer, fc2: LinearLayer }} ResBlockWeights
@@ -616,11 +616,11 @@ function requireGamePlayedBy(model, state, isChipGame) {
   if (!isChipGame) throw new Error("the blueprint does not play for prizes");
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {Pressure} pressure @param {boolean} isChipGame */
-function searchSubgame(state, legal, pressure, isChipGame) {
-  if (state.street > 0) return refinePostflopProbs(state, legal, pressure);
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {Stakes} stakes @param {boolean} isChipGame */
+function searchSubgame(state, legal, stakes, isChipGame) {
+  if (state.street > 0) return refinePostflopProbs(state, legal, stakes);
   const headsUp = isChipGame ? refinePreflopProbs(state, legal) : undefined;
-  const probs = headsUp ?? refineReraisedRaiser(state, legal, pressure);
+  const probs = headsUp ?? refineReraisedRaiser(state, legal, stakes);
   return probs ? { legal, probs } : undefined;
 }
 
@@ -646,11 +646,11 @@ function withoutIdleRaises({ seats }, { legal, probs }) {
  * @returns {DecisionResponse}
  */
 export function decideRequest(model, rawReq) {
-  const { id, state, pressure } = reconstructStateFromRequest(rawReq);
-  const isChipGame = chipsKeepFaceValue(pressure);
+  const { id, state, stakes } = reconstructStateFromRequest(rawReq);
+  const isChipGame = chipsKeepFaceValue(stakes);
   requireGamePlayedBy(model, state, isChipGame);
   const legal = computeLegalActions(state);
-  const search = searchSubgame(state, legal, pressure, isChipGame);
+  const search = searchSubgame(state, legal, stakes, isChipGame);
   if (search) {
     const { legal: choices, probs } = withoutIdleRaises(state, search);
     return {
@@ -663,7 +663,7 @@ export function decideRequest(model, rawReq) {
   for (const act of legal) mask[act.actionId] = true;
   const logits =
     model.kind === "rnad"
-      ? forwardRnadPolicyLogits(model, state, legal, pressure)
+      ? forwardRnadPolicyLogits(model, state, legal, stakes.pressure)
       : forwardLogits(model, encodeState(state, legal));
   const { legal: choices, probs } = withoutIdleRaises(state, {
     legal,

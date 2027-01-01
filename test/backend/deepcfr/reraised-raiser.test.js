@@ -34,10 +34,10 @@ function request(actions, table) {
 
 /** @param {unknown[]} actions @param {object} [table] */
 function answer(actions, table) {
-  const { state, pressure } = reconstructStateFromRequest(
+  const { state, stakes } = reconstructStateFromRequest(
     request(actions, table),
   );
-  return refineReraisedRaiser(state, computeLegalActions(state), pressure);
+  return refineReraisedRaiser(state, computeLegalActions(state), stakes);
 }
 
 /**
@@ -45,17 +45,17 @@ function answer(actions, table) {
  * @param {{ before: unknown[], own: object, then: unknown[], seat: number }} spot
  */
 function foldRate({ before, own, then, seat }) {
-  const { state, pressure } = reconstructStateFromRequest(
+  const { state, stakes } = reconstructStateFromRequest(
     request([...before, own, ...then], { seat }),
   );
-  const play = solveReraisedRaiser(state, computeLegalActions(state), pressure);
+  const play = solveReraisedRaiser(state, computeLegalActions(state), stakes);
   const unraised = reconstructStateFromRequest(request(before, { seat })).state;
   const raises = actionLikelihoods(
     RANGE_NET,
     unraised,
     at(state.history, before.length),
     CLASS_HANDS,
-    pressure,
+    stakes.pressure,
   );
   const totals = { folded: 0, all: 0 };
   for (let cls = 0; cls < CLASS_HANDS.count; cls += 1) {
@@ -164,14 +164,14 @@ describe("raiser facing a re-raise alone", () => {
     const line = [OPEN, ...FOLDS, raise(1050)];
     const decision = decideRequest(RANGE_NET, request(line));
     const probs = answer(line, { hole: ["7c", "2d"] });
-    const { state, pressure } = reconstructStateFromRequest(
+    const { state, stakes } = reconstructStateFromRequest(
       request([...line, CALL], {
         board: ["2c", "8d", "Jh"],
         seat: BIG_BLIND,
       }),
     );
     const seats = /** @type {const} */ ([BIG_BLIND, UTG]);
-    const [, own] = estimatePreflopRanges(state, seats, UTG, pressure);
+    const [, own] = estimatePreflopRanges(state, seats, UTG, stakes);
     const weight = (/** @type {string} */ a, /** @type {string} */ b) =>
       atF32(own, atU8(PF_CLASS, parseCard(a) * 52 + parseCard(b)));
 

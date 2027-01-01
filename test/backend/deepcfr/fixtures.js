@@ -167,5 +167,6 @@ export function assumedPreflopRanges(state, seats) {
       state.phase
     );
   const pressure = prizePressure(state.initialStacks, undefined);
-  return estimatePreflopRanges(state, seats, actingSeat, pressure);
+  const stakes = { pressure, tournament: undefined };
+  return estimatePreflopRanges(state, seats, actingSeat, stakes);
 }

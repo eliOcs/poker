@@ -18,7 +18,7 @@ import { atF32, atU8 } from "./at.js";
  * @typedef {import("./state.js").LegalAction} LegalAction
  * @typedef {{ own: ActionRecord, rival: SeatIndex, before: ActionRecord[], answers: ActionRecord[] }} ReraisedRaise
  * @typedef {import("./state.js").NLHEState} NLHEState
- * @typedef {import("./state.js").PerSeat<import("./prize-money.js").PrizePressure>} Pressure
+ * @typedef {import("./prize-money.js").Stakes} Stakes
  * @typedef {import("./state.js").SeatIndex} SeatIndex
  */
 
@@ -72,16 +72,16 @@ function inPostflopOrder({ button, numSeats }, a, b) {
  * @param {NLHEState} state
  * @param {SeatIndex} seat
  * @param {ActionRecord[]} line
- * @param {Pressure} pressure
+ * @param {Stakes} stakes
  */
-function replayPlayer(state, seat, line, pressure) {
+function replayPlayer(state, seat, line, stakes) {
   const { button, initialStacks, hole, board } = state;
   const sim = dealInitialState(button, initialStacks, hole, board);
   let hands = PF_UNI_MASS;
   for (const rec of line) {
     const likelihoods =
       rec.seat === seat
-        ? actionLikelihoods(RANGE_NET, sim, rec, CLASS_HANDS, pressure)
+        ? actionLikelihoods(RANGE_NET, sim, rec, CLASS_HANDS, stakes.pressure)
         : undefined;
     if (likelihoods) {
       hands = hands.map((mass, cls) => mass * atF32(likelihoods, cls));
@@ -94,16 +94,16 @@ function replayPlayer(state, seat, line, pressure) {
 /** @type {WeakMap<object, { ring: Array<{ key: string, start: PfStart } | undefined>, cursor: number }>} */
 const STARTS = new WeakMap();
 
-/** @param {NLHEState} state @param {ReraisedRaise} raise @param {number} effStackBb @param {Pressure} pressure @returns {PfStart} */
-function startAfterRaise(state, { own, rival, before }, effStackBb, pressure) {
+/** @param {NLHEState} state @param {ReraisedRaise} raise @param {number} effStackBb @param {Stakes} stakes @returns {PfStart} */
+function startAfterRaise(state, { own, rival, before }, effStackBb, stakes) {
   const { button, initialStacks, totalBets, bigBlind } = state;
   const line = [...before, own];
-  const key = JSON.stringify([button, initialStacks, line, rival, pressure]);
+  const key = JSON.stringify([button, initialStacks, line, rival, stakes]);
   const known = lookupRingCache(STARTS, RANGE_NET, key);
   if (known) return known.start;
   const players = inPostflopOrder(state, own.seat, rival);
-  const first = replayPlayer(state, players[0], line, pressure);
-  const last = replayPlayer(state, players[1], line, pressure);
+  const first = replayPlayer(state, players[0], line, stakes);
+  const last = replayPlayer(state, players[1], line, stakes);
   const dead = seatsOf(state)
     .filter((seat) => !players.includes(seat))
     .map((seat) => totalBets[seat])
@@ -132,16 +132,16 @@ function startAfterRaise(state, { own, rival, before }, effStackBb, pressure) {
  * seldom meets a bluff in training.
  * @param {NLHEState} state - Before the flop
  * @param {LegalAction[]} legal
- * @param {Pressure} pressure
+ * @param {Stakes} stakes
  */
-export function solveReraisedRaiser(state, legal, pressure) {
-  const raise = chipsKeepFaceValue(pressure) && findReraisedRaise(state);
+export function solveReraisedRaiser(state, legal, stakes) {
+  const raise = chipsKeepFaceValue(stakes) && findReraisedRaise(state);
   if (!raise) return undefined;
   const { bigBlind, initialStacks, seats } = state;
   const { own, rival, answers } = raise;
   const effStackBb =
     Math.min(initialStacks[own.seat], initialStacks[rival]) / bigBlind;
-  const start = startAfterRaise(state, raise, effStackBb, pressure);
+  const start = startAfterRaise(state, raise, effStackBb, stakes);
   const history = toPfHistory(answers, bigBlind, effStackBb);
   const choices =
     seats[rival].kind === "allIn"
@@ -150,9 +150,9 @@ export function solveReraisedRaiser(state, legal, pressure) {
   return solvePreflopPlay({ start, effStackBb, history }, choices, bigBlind);
 }
 
-/** @param {NLHEState} state @param {LegalAction[]} legal @param {Pressure} pressure @returns {Float32Array | undefined} */
-export function refineReraisedRaiser(state, legal, pressure) {
+/** @param {NLHEState} state @param {LegalAction[]} legal @param {Stakes} stakes @returns {Float32Array | undefined} */
+export function refineReraisedRaiser(state, legal, stakes) {
   const [h0, h1] = state.hole[actingSeatOf(state)];
-  const play = solveReraisedRaiser(state, legal, pressure);
+  const play = solveReraisedRaiser(state, legal, stakes);
   return play?.(atU8(PF_CLASS, h0 * RANGE_NUM_CARDS + h1));
 }
