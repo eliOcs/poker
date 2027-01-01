@@ -24,15 +24,16 @@ from deepcfr.cli_args import (
     sample_deal_tables,
     stack_bb_float,
 )
+from deepcfr.deviation_scan import scan_deviations, summarize_deviations
 from deepcfr.engine_match import StartEngine, play_engine_match
-from deepcfr.games.nlhe6max_state import FULL_RING_SEATS
+from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, Street
 from deepcfr.policy import load_policy
 from deepcfr.raise_scan import scan_raises
 from deepcfr.rnad import score_duplicate_deals
 from deepcfr.steal import measure_steal
 
 _SERVE_SCRIPT = Path(__file__).resolve().parents[3] / "src" / "backend" / "deepcfr" / "serve.js"
-_STREETS = ("preflop", "flop", "turn", "river")
+_STREETS: dict[str, Street] = {"preflop": 0, "flop": 1, "turn": 2, "river": 3}
 
 
 def _cmd_vs_engine(args: argparse.Namespace) -> None:
@@ -126,7 +127,7 @@ def _cmd_engine_match(args: argparse.Namespace) -> None:
         f"  with luck left in: {raw.bb_per_100:+.1f} +/- {raw.ci95_bb_per_100:.1f}"
     )
     for (street, source), count in sorted(match.challenger_decisions.items()):
-        print(f"  {_STREETS[street]} {source}: {count} decisions")
+        print(f"  {list(_STREETS)[street]} {source}: {count} decisions")
 
 
 def _cmd_steal(args: argparse.Namespace) -> None:
@@ -168,6 +169,26 @@ def _cmd_scan_raises(args: argparse.Namespace) -> None:
         print(
             f"  {spot.gain_bb_per_100:+.2f} BB/100  {spot.line}: raise to {spot.raise_bb:g}, "
             f"all fold {spot.folds:.1%} (needs {spot.folds_needed:.1%})"
+        )
+
+
+def _cmd_scan_deviations(args: argparse.Namespace) -> None:
+    if args.deals < 2:
+        raise SystemExit("one deal cannot show how much results vary")
+    args.out.parent.mkdir(parents=True, exist_ok=True)
+    found = scan_deviations(
+        _node_engine(args.engine, args.blueprint),
+        sample_deal_tables(args),
+        _STREETS[args.street],
+        seed=args.seed,
+        workers=args.workers,
+    )
+    args.out.write_text("".join(f"{json.dumps(asdict(deviation))}\n" for deviation in found))
+    print(f"{len(found)} changes tried on the {args.street} over {args.deals} deals")
+    for kind in summarize_deviations(found, args.deals):
+        print(
+            f"  {kind.played} -> {kind.instead}: {kind.gain_bb_per_100:+.2f} +/- "
+            f"{kind.ci95_bb_per_100:.2f} BB/100 ({kind.tries} tries)"
         )
 
 
@@ -249,3 +270,18 @@ def register_match_subcommands(
     scan.add_argument("--seed", type=non_negative_int, default=0)
     scan.add_argument("--out", type=Path, required=True, help="JSON lines, one per spot")
     scan.set_defaults(func=_cmd_scan_raises)
+
+    deviations = add_parser(
+        "scan-deviations", help="Find other actions that win against an engine on one street"
+    )
+    deviations.add_argument(
+        "--blueprint", type=Path, required=True, help="exported .rnad or .dcp model"
+    )
+    deviations.add_argument("--engine", type=Path, default=_SERVE_SCRIPT, help="serve.js to run")
+    deviations.add_argument("--street", choices=_STREETS, required=True)
+    deviations.add_argument("--deals", type=positive_int, default=1000)
+    add_table_args(deviations)
+    deviations.add_argument("--seed", type=non_negative_int, default=0)
+    deviations.add_argument("--workers", type=positive_int, default=1)
+    deviations.add_argument("--out", type=Path, required=True, help="JSON lines, one per change")
+    deviations.set_defaults(func=_cmd_scan_deviations)

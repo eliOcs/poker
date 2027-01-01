@@ -500,8 +500,29 @@ This takes 13 minutes on a Ryzen 7600. Compare blueprints with
 `--min-players 3` or more, or with `--tournament-share 1`.
 
 **1c. Attack the full policy.** Keep [`rnad-attack --live`](src/deepcfr/rnad/attack.py)
-as a cheap screen. Start with fixed deviations from **4a** against Node.
-Then train challengers against a fast copy of Node decisions, including
+as a cheap screen. Fixed changes to the play of Node are done: `scan-deviations`
+lets the live engine play itself, searched streets included. At every decision on
+one street it tries one other action, and plays both hands on with the same cards
+and luck taken out. A kind of change that wins over many deals is a weakness.
+[Tests](tests/test_deviation_scan.py) check that any bet profits against players
+who always fold.
+
+```bash
+.venv/bin/deepcfr scan-deviations --blueprint "$NET" --street river --deals 9000 \
+  --min-players 6 --min-stack-bb 100 --max-stack-bb 100 --out runs/deviations/river.jsonl
+```
+
+With six players at 100 BB, no kind of change beat the engine on the flop, turn
+or river in two runs of 9,000 deals each. The limits are about 1 to 13 BB/100 per
+kind, widest for all-ins. Two kinds stood out, as chance alone would make one or
+two of 63 do. Tried on new deals at every decision they fit, neither won: a
+half-pot turn bet instead of the engine's own size made +0.4 ± 2.4 BB/100, and
+calling instead of raising on the flop lost 3.4 ± 2.7. So confirm a find on new
+deals before acting on it. Preflop is too noisy to judge this way; use
+`scan-raises` there. The scan changes one action at a time, so it cannot show what
+an opponent wins by changing a whole plan.
+
+Still to do: train challengers against a fast copy of Node decisions, including
 searched streets. Freeze them and score against Node on unseen deals. Allow
 the challenger to change later actions and bet sizes. Test that it profits
 against an always-fold opponent. Give each target the same training budget,
