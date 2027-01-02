@@ -574,7 +574,22 @@ attack, won +1.1 ± 9.8. Two repeats of 2,200 deals with the three in turns gave
 
 The copy takes about 20% of its play elsewhere on the flop and turn and 27% on the
 river, so winnings against it only rank challengers. Trust the score against Node.
-Tournaments and self-play controls are still to do.
+
+Tournaments (`--tournament-share 1`) with three to nine players at 5 to 50 BB, and
+cash games with nine players at 100 BB, got the same treatment. The control is the
+network before any attack, which learned from self-play alone. In BB/100:
+
+| Format             | Against the copy |                        Against Node | Control against Node |
+| ------------------ | ---------------: | ----------------------------------: | -------------------: |
+| Tournaments        | +2.0, +2.0, −0.0 |  +0.5 ± 2.0, −1.1 ± 2.5, +0.4 ± 1.9 |           −0.6 ± 1.5 |
+| Nine players, cash | +8.0, +9.5, +9.2 | +7.8 ± 10.2, +4.6 ± 8.6, +5.5 ± 9.4 |           +6.1 ± 8.6 |
+
+Winnings against the copy are good to about ± 1 in tournaments and ± 2.5 in cash.
+All matches of a format share their deals, so compare each row's three challengers
+together with the control: they won 0.5 ± 2.0 more in tournaments and 0.1 ± 9.0 less
+with nine players. So tournaments show no sign of a leak like the one with six
+players. The nine-player matches show none either, but are too short to exclude one.
+Fix six-player cash first.
 
 **1d. Reduce match variance.** Done, after [AIVAT](https://arxiv.org/abs/1612.06915):
 `engine-match` compares every card and action with the average of what could
