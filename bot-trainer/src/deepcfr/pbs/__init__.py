@@ -33,6 +33,7 @@ from .flop_joint_solver import solve_flop_turn_river
 from .flop_oracle import FlopEndSolution, generate_flop_pbs_dataset, solve_flop_end_pbs
 from .flop_pay115_solver import solve_flop_pay115
 from .flop_solver import FlopSolveResult, flop_exploitability, solve_flop_pbs
+from .live_turn import play_live_turns
 from .preflop_cfv_net import (
     PreflopCFVNet,
     PreflopCFVTrainResult,
@@ -165,6 +166,7 @@ __all__ = [
     "load_turn_cfv_bin",
     "merge_npz_datasets",
     "optimize_continuous_bet_size",
+    "play_live_turns",
     "preflop_exploitability",
     "preflop_valid_opp_mass",
     "propagate_reaches",

@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+from collections import defaultdict
 from collections.abc import Callable
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -15,6 +17,7 @@ from deepcfr.pbs import (
     ALL_IN_SPR,
     FLOP_TO_TURN_IDX,
     load_turn_cfv_bin,
+    play_live_turns,
     solve_turn_pbs,
     solve_turn_river,
     turn_play_exploitability,
@@ -54,23 +57,34 @@ def _mean_with_margin(pot_fractions: np.ndarray) -> str:
 
 def _cmd_turn_play_verify(args: argparse.Namespace) -> None:
     nets = [load_turn_cfv_bin(p).to(args.device).eval() for p in args.turn_net]
-    names = [*map(str, args.turn_net), *(f"joint solve, {n} iterations" for n in args.joint_iters)]
-    scores = np.empty((args.batch, len(names)))
-    for n, (board, spr, r0, r1) in enumerate(_deal_turns(args.flop_spots, args.batch, args.seed)):
-        r0, r1 = r0.to(args.device), r1.to(args.device)
+    turns = [
+        (board, spr, r0.to(args.device), r1.to(args.device))
+        for board, spr, r0, r1 in _deal_turns(args.flop_spots, args.batch, args.seed)
+    ]
+    score = partial(turn_play_exploitability, river_iters=args.river_iters)
+    scores: dict[str, list[float]] = defaultdict(list)
+
+    for spot in turns:
+        board, spr, r0, r1 = spot
         spr_t = torch.tensor([spr], device=args.device)
-        for k, net in enumerate(nets):
+        for name, net in zip(args.turn_net, nets, strict=True):
             play = solve_turn_pbs(board[None], spr_t, r0[None], r1[None], net, iters=args.iters)
-            turn = (play.tree, play.avg_strategies)
-            scores[n, k] = turn_play_exploitability(
-                board, spr, r0, r1, *turn, river_iters=args.river_iters
-            )
-        for k, iters in enumerate(args.joint_iters, start=len(nets)):
-            scores[n, k] = solve_turn_river(board, spr, r0, r1, iters=iters).exploitability
-    for k, (name, score) in enumerate(zip(names, scores.T, strict=True)):
-        print(f"{name}: a perfect opponent wins {_mean_with_margin(score)}")
-        if k > 0:
-            print(f"  less than the first network by {_mean_with_margin(scores[:, 0] - score)}")
+            scores[str(name)].append(score(*spot, play.tree, play.avg_strategies))
+        for iters in args.joint_iters:
+            joint = solve_turn_river(*spot, iters=iters)
+            lost = score(*spot, joint.tree, joint.strategies)
+            scores[f"joint solve, {iters} iterations"].append(lost)
+    for iters in args.live_iters:
+        plays = play_live_turns(turns, iters=iters, device=args.device)
+        scores[f"live search, {iters} iterations"] = [
+            score(*spot, *play) for spot, play in zip(turns, plays, strict=True)
+        ]
+    lost_by = {name: np.array(lost) for name, lost in scores.items()}
+    first = lost_by[str(args.turn_net[0])]
+    for name, lost in lost_by.items():
+        print(f"{name}: a perfect opponent wins {_mean_with_margin(lost)}")
+        if lost is not first:
+            print(f"  less than the first network by {_mean_with_margin(first - lost)}")
 
 
 def register_study_subcommands(
@@ -79,7 +93,8 @@ def register_study_subcommands(
     """Register the commands that solve turns exactly and check play against them."""
     register_solve_commands(add_parser, default_dev)
     p = add_parser(
-        "turn-play-verify", help="Exact exploitability of turn search with value networks"
+        "turn-play-verify",
+        help="Exact exploitability of turn play by networks, joint solves and Node",
     )
     p.add_argument("--turn-net", type=Path, nargs="+", required=True)
     p.add_argument("--flop-spots", type=Path, required=True, help="Flop PBS dataset (.npz)")
@@ -88,6 +103,13 @@ def register_study_subcommands(
     p.add_argument("--river-iters", type=positive_int, default=192)
     p.add_argument(
         "--joint-iters", type=positive_int, nargs="+", default=[], help="Compare with joint solves"
+    )
+    p.add_argument(
+        "--live-iters",
+        type=positive_int,
+        nargs="+",
+        default=[],
+        help="Compare with the turn search of the Node engine, which takes 64 in production",
     )
     p.add_argument("--seed", type=non_negative_int, default=42)
     p.add_argument("--device", type=parse_torch_device, default=default_dev)

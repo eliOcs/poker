@@ -97,11 +97,12 @@ def test_turn_play_verify_cli_compares_networks_on_the_same_turns(
     np.savez(spots, **data)
     cmd = f"turn-play-verify --turn-net {net} {tmp_path}/copy.bin --flop-spots {spots}"
     (tmp_path / "copy.bin").write_bytes(net.read_bytes())
-    fast = "--iters 1 --river-iters 1 --joint-iters 1 --device cpu --batch"
+    fast = "--iters 1 --river-iters 1 --joint-iters 1 --live-iters 1 --device cpu --batch"
     cli_main(f"{cmd} {fast} 2".split())
     out = capsys.readouterr().out
-    assert out.count("a perfect opponent wins") == 3
+    assert out.count("a perfect opponent wins") == 4
     assert "joint solve, 1 iterations: a perfect" in out
+    assert "live search, 1 iterations: a perfect" in out
     assert "less than the first network by 0.00 ± 0.00% pot" in out
 
     with pytest.raises(ValueError, match="usable spots"):

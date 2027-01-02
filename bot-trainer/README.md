@@ -367,9 +367,10 @@ Use the first of these that can answer the question:
 
 1. **Exact exploitability** of a spot or street. Score the opponent's best
    response with exact values, never with the network under test.
-   `turn-play-verify` compares value networks this way on the same turns, dealt
-   from a flop dataset they were not trained on. `turn-river-verify` does it for
-   the joint solver. Nothing does it for flop or preflop play yet: `turn-verify`,
+   `turn-play-verify` compares value networks and the live turn search this way on
+   the same turns, dealt from a flop dataset they were not trained on.
+   `turn-river-verify` does it for the joint solver. Nothing does it for flop or
+   preflop play yet: `turn-verify`,
    `flop-verify`, `preflop-verify` and the preflop figure from `rebel-train` use
    the network itself, so they show that a solve converged, not that play is
    sound.
@@ -409,9 +410,8 @@ six players at 100 BB. Test the other formats through the engine protocol.
 
 ### How to take one task
 
-Start with **1e**. Each bold ID below is a separate task. For the first GPU
-experiment, take **2a → 2b → 2c → 2d** once the replay baseline exists.
-Use **3** to
+Start with **2b**. **1e** waits for an ARM64 test machine. Each bold ID below is a
+separate task. For the first GPU experiment, take **2b → 2c → 2d**. Use **3** to
 decide whether the learned strategy belongs in Node. Treat all budgets and
 thresholds below as proposed starting points. Record any changes before
 looking at test results.
@@ -613,28 +613,41 @@ arrival rate. Keep this load test off the running game server.
 
 ### 2. Teach a network to play the turn
 
-**2a. Build an independent turn comparison.** Start with
-[`cli_study.py`](src/deepcfr/cli_study.py) and
-[`turn_play_exploitability`](src/deepcfr/pbs/turn_river_solver.py).
-`turn-play-verify` evaluates a value network. Live decisions use
-[`turn-river-pay115.js`](../src/backend/deepcfr/turn-river-pay115.js)
-with 64 iterations and four sampled rivers per iteration. Keep separate rows
-for those two baselines. This existing command checks the joint solver alone.
+**2a. Compare turn play independently.** Done: `turn-play-verify` scores the
+trainer's search with a value network, the live Node search (`--live-iters`) and
+joint solves (`--joint-iters`) on the same turns, hands and bets. It freezes each
+turn strategy, solves every river it reaches afresh with the same budget, and
+reports what a perfect opponent wins over both streets. [`play-turns.js`](../scripts/play-turns.js) runs the live
+[turn search](../src/backend/deepcfr/turn-river-pay115.js) on the trainer's tree.
+The [trainer](src/deepcfr/pbs/live_turn.py) matches its answers by history of
+actions and by the two cards of a hand, and rejects any that do not fit.
+[Tests](tests/test_live_turn.py) send a known strategy through another program and
+back.
 
 ```bash
-.venv/bin/pytest -q tests/test_turn_river_solver.py tests/test_turn_runouts.py
-.venv/bin/deepcfr turn-river-verify --batch 4 --iters 250 --seed 41 --device cuda
+TURN=../src/backend/deepcfr/turn-cfv-net.bin
+.venv/bin/deepcfr generate-flop-pbs --out runs/turn_play/flops.npz --turn-net "$TURN" \
+  --samples 400 --iters 40 --spots-per-board 1 --seed 20270102
+.venv/bin/deepcfr turn-play-verify --turn-net "$TURN" --flop-spots runs/turn_play/flops.npz \
+  --batch 40 --live-iters 64 128 --joint-iters 250
 ```
 
-Add a study-only way to extract Node's average policy for every turn
-decision and hand on a fixed tree. Match nodes by action history, actor and
-amount, hands by card pair. Reject mismatches. Begin with identical ranges
-and a fixed menu for both solvers. Verify a known strategy survives the
-round trip. Freeze each candidate's turn play and independently solve the
-rivers it reaches with the same budget. Double that budget on a subset to
-check the ranking. The score covers only the allowed sizes and includes
-remaining river error. Also test actual sizing and range reconstruction in
-**1b** before drawing conclusions about complete hands.
+On 40 turns this took about ten minutes on an RTX 3060 Ti. What a perfect opponent wins:
+
+| Turn play                                      | Loss (% of pot) |
+| ---------------------------------------------- | --------------: |
+| Trainer's search with the value network        |     2.58 ± 0.74 |
+| Live search, 64 iterations (in production)     |     1.63 ± 0.41 |
+| Live search, 128 iterations                    |     1.25 ± 0.30 |
+| Turn and river solved together, 250 iterations | **0.24 ± 0.07** |
+
+Solving the rivers twice as long lowered every score on ten of them by 0.04 to 0.06
+and kept the order. So the joint solve is worth copying: a network that matched its
+turn play would lose about a seventh of what the live search loses.
+
+The score covers only half-pot, pot and all-in bets with pot-sized raises, and
+ranges that the dataset makes up. It includes what the river solves leave unsolved.
+Test the live bet sizes and hand guesses in full hands with **1b**.
 
 **2b. Generate realistic teaching examples.** Replay hands from the current
 engine that reach the turn with two players and chips behind. Save the board,
