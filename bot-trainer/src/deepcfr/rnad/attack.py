@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import copy
 from dataclasses import fields
+from pathlib import Path
 
 import numpy as np
 import torch
@@ -14,6 +15,7 @@ from deepcfr.native.rnad_rollout import (
     run_native_rnad_rollout,
     take_trajectories,
 )
+from deepcfr.train_state import atomic_torch_save
 
 from .live_search import answered_by_search
 from .match import PolicyFn, act_by_seat, rnad_policy
@@ -93,7 +95,7 @@ def train_attacker(
 
     What it wins is a lower bound on how much the target can lose, since a longer or luckier
     attack might find more. A `live` attacker only leaves the target's play where the live engine
-    takes its decisions from the blueprint.
+    takes its decisions from the blueprint. With an `out_dir` the attacker is saved as a checkpoint.
     """
     validate_config(cfg)
     if cfg.eta != 0.0:
@@ -102,6 +104,8 @@ def train_attacker(
         raise ValueError(
             "The live engine searches every heads-up decision, so none can be attacked"
         )
+    if live and cfg.out_dir is not None:
+        raise ValueError("A live attacker plays partly like its target, so it cannot be saved")
     dev = torch.device(cfg.device)
     net = copy.deepcopy(start).to(dev)
     opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr)
@@ -116,5 +120,8 @@ def train_attacker(
             batch = _drop_searched_steps(batch)
         opt.param_groups[0]["lr"] = cosine_lr(cfg, finished)
         fit_rollout(net, opt, batch, cfg, dev)
+    if cfg.out_dir is not None:
+        checkpoint = {"config": cfg, "state_dict": net.state_dict(), "round_idx": cfg.rounds}
+        atomic_torch_save(checkpoint, Path(cfg.out_dir) / "rnad_nlhe.pt")
     trained = rnad_policy(net.eval())
     return _where_live_plays_the_blueprint(trained, target) if live else trained

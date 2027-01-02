@@ -316,6 +316,7 @@ def register_rnad_subcommands(
     a.add_argument("--micro-batch-size", type=positive_int, default=1024)
     a.add_argument("--seed", type=non_negative_int, default=42)
     a.add_argument("--device", type=parse_torch_device, default=default_dev)
+    a.add_argument("--out-dir", help="folder to save the attacker in, as rnad_nlhe.pt")
     a.set_defaults(func=_cmd_rnad_attack)
 
     x = add_parser("rnad-export", help="Export an RNaD checkpoint to compact .rnad binary format")

@@ -20,6 +20,7 @@ from deepcfr.rnad import (
     PolicyFn,
     collate_sequences,
     encode_action_sequences_batch,
+    load_rnad_checkpoint,
     play_match,
     rnad_policy,
     train_attacker,
@@ -112,6 +113,12 @@ def test_an_attacker_cannot_be_regularized() -> None:
         train_attacker(rnad_policy(net), net, replace(ATTACK, eta=0.2))
 
 
+def test_a_live_attacker_cannot_be_saved_because_its_network_is_only_part_of_it() -> None:
+    net = ActionSequenceTransformer(d_model=32)
+    with pytest.raises(ValueError, match="cannot be saved"):
+        train_attacker(rnad_policy(net), net, replace(ATTACK, out_dir="unused"), live=True)
+
+
 def test_rnad_attack_cli_scores_the_attacker_on_new_deals(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -121,7 +128,8 @@ def test_rnad_attack_cli_scores_the_attacker_on_new_deals(
     raw = "--rounds 2 --hands-per-round 16 --deals 5 --max-players 3 --min-players 3 --device cpu"
     checkpoint = str(trained.checkpoint_path)
     command = ["rnad-attack", "--start", checkpoint, "--opponent", checkpoint, *raw.split()]
-    cli_main(command)
+    cli_main([*command, "--out-dir", str(tmp_path / "attacker")])
+    assert load_rnad_checkpoint(tmp_path / "attacker" / "rnad_nlhe.pt", CPU)
     assert capsys.readouterr().out.startswith("[RNaD Attack] deals=5 | hands=15 | ")
     with pytest.raises(ValueError, match="searches every heads-up decision"):
         cli_main([*command, "--live", "--min-players", "2", "--max-players", "2"])
