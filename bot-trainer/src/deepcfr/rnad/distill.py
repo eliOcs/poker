@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, replace
 from functools import partial
@@ -335,3 +336,28 @@ def _distill(
     payload = {"state_dict": weights, "reg_state_dict": weights, "round_idx": 0}
     atomic_torch_save({"config": _checkpoint_config(cfg), **payload}, path)
     return RNaDDistillResult(history, net, str(path))
+
+
+def distill_recorded_play(
+    start: ActionSequenceTransformer, lessons: Sequence[np.ndarray], cfg: NLHERNaDConfig
+) -> ActionSequenceTransformer:
+    """Teach a copy of `start` decisions that another player took, going over them `rounds` times.
+
+    The lessons are infosets, legal actions, the player's probabilities and what it won in BB.
+    """
+    validate_config(cfg)
+    dev = torch.device(cfg.device)
+    net = copy.deepcopy(start).to(dev).train()
+    opt = torch.optim.AdamW(net.parameters(), lr=cfg.lr)
+    rng = np.random.default_rng(cfg.seed)
+    num_decisions = len(lessons[0])
+    for finished in range(cfg.rounds):
+        opt.param_groups[0]["lr"] = cosine_lr(cfg, finished)
+        steps = -(-num_decisions // cfg.micro_batch_size)
+        for rows in np.array_split(rng.permutation(num_decisions), steps):
+            batch = [torch.as_tensor(column[rows], device=dev) for column in lessons]
+            _distill_step(net, opt, lambda _seen, _legal, probs: probs, batch, len(rows))
+    if cfg.out_dir is not None:
+        checkpoint = {"config": cfg, "state_dict": net.state_dict(), "round_idx": 0}
+        atomic_torch_save(checkpoint, Path(cfg.out_dir) / "rnad_nlhe.pt")
+    return net.eval()

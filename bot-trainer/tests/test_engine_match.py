@@ -29,7 +29,7 @@ from deepcfr.games.tables import TableBatch, deal_tables, sample_tables
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import save_checkpoint
-from deepcfr.rnad import NLHERNaDConfig, train_rnad_nlhe
+from deepcfr.rnad import NLHERNaDConfig, load_rnad_checkpoint, train_rnad_nlhe
 
 NODE_SERVE_SCRIPT = Path(__file__).resolve().parents[2] / "src" / "backend" / "deepcfr" / "serve.js"
 
@@ -230,3 +230,29 @@ def test_a_network_player_mixes_its_legal_actions_as_the_network_does() -> None:
     assert likely.action == FOLD_ACTION
     assert likely.p == pytest.approx(1.0, abs=0.01)
     assert sum(choice.p for choice in strategy) == pytest.approx(1.0)
+
+
+def test_copies_the_node_engine_and_reports_how_far_the_copy_plays_from_it(
+    blueprint: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = NLHERNaDConfig(rounds=1, hands_per_round=8, d_model=32, out_dir=str(tmp_path))
+    start = str(train_rnad_nlhe(config).checkpoint_path)
+    options = [
+        "--deals",
+        "12",
+        "--epochs",
+        "1",
+        "--min-players",
+        "4",
+        "--max-players",
+        "4",
+        "--device",
+        "cpu",
+    ]
+    folder = ["--out-dir", str(tmp_path / "copy")]
+    main(["engine-copy", "--blueprint", str(blueprint), "--start", start, *options, *folder])
+
+    report = capsys.readouterr().out
+    assert report.startswith("Learned from ")
+    assert "  preflop blueprint: " in report
+    assert load_rnad_checkpoint(tmp_path / "copy" / "rnad_nlhe.pt", torch.device("cpu"))

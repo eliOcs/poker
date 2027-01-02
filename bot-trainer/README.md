@@ -220,6 +220,16 @@ turn, and the joint solves play their own:
   weights and predictive updates change nothing we can measure. Updating both
   players in one pass makes an iteration a third faster, but needs about half as
   many iterations again, so it plays no better for the same time.
+- **Charging for bets does not fix betting too often.** Trained challengers beat
+  the live engine mostly by checking and calling. So every bet and raise in the
+  flop and turn searches had to win 2%, 4% or 8% of the pot more than the other
+  actions. At 4% the search bet an unbet flop 49% of the time instead of 66%, and
+  fresh challengers won 15 BB/100 from a copy of it instead of 20. But a perfect
+  opponent won as much or more (+0.18 ± 0.14% of the pot on 72 turns,
+  +0.45 ± 0.57 on 24 flops), and a first match won by 5.2 ± 4.4 BB/100 did not
+  repeat on 6,000 new deals (-1.2 ± 3.4). 8% made the turn clearly worse, and 2%
+  won no match. One known weakness closes and others open, so look for better
+  values or more iterations, not for a push towards checking.
 
 ### Copying solved play
 
@@ -399,7 +409,7 @@ six players at 100 BB. Test the other formats through the engine protocol.
 
 ### How to take one task
 
-Start with **1c**. Each bold ID below is a separate task. For the first GPU
+Start with **1e**. Each bold ID below is a separate task. For the first GPU
 experiment, take **2a → 2b → 2c → 2d** once the replay baseline exists.
 Use **3** to
 decide whether the learned strategy belongs in Node. Treat all budgets and
@@ -525,12 +535,46 @@ deals before acting on it. Preflop is too noisy to judge this way; use
 `scan-raises` there. The scan changes one action at a time, so it cannot show what
 an opponent wins by changing a whole plan.
 
-Still to do: train challengers against a fast copy of Node decisions, including
-searched streets. Freeze them and score against Node on unseen deals. Allow
-the challenger to change later actions and bet sizes. Test that it profits
-against an always-fold opponent. Give each target the same training budget,
-try at least three seeds and cross-play old challengers against new targets.
-Compare self-play controls too, especially in tournaments.
+Whole plans are done too, in three steps. Node is too slow to train against, so
+[`engine-copy`](src/deepcfr/engine_copy.py) records it playing itself and teaches a
+network to play like it, searches included. `rnad-attack` trains a challenger that
+may change any decision, with the copy frozen. `engine-match` then scores the
+challenger, a network without search, against Node itself:
+
+```bash
+TRAINED=runs/one_net/small_copy/clean.rnad_nlhe.pt  # the trained form of $NET
+SIX=(--min-players 6 --max-players 6 --min-stack-bb 100 --max-stack-bb 100)
+.venv/bin/deepcfr engine-copy --blueprint "$NET" --start "$TRAINED" "${SIX[@]}" \
+  --workers 11 --out-dir runs/challengers/copy
+.venv/bin/deepcfr rnad-attack --start runs/challengers/copy/rnad_nlhe.pt \
+  --opponent runs/challengers/copy/rnad_nlhe.pt "${SIX[@]}" --rounds 400 --seed 1 \
+  --out-dir runs/challengers/seed1
+.venv/bin/deepcfr engine-match --challenger runs/challengers/seed1/rnad_nlhe.pt \
+  --baseline "$NET" "${SIX[@]}" --deals 1500 --seed 7 --workers 11 \
+  --out runs/challengers/seed1.jsonl
+```
+
+Odd actions are mixed into the recorded hands, or the copy would never see how Node
+answers unusual play. Train at least three challengers with different seeds and
+score them on new deals: give `engine-match` another seed than `engine-copy`.
+Against players who always fold, a challenger wins the most possible within ten
+rounds.
+
+With six players at 100 BB, three challengers won +12.8 ± 12.3, +17.0 ± 10.7 and
++14.2 ± 12.5 BB/100 from Node over 1,500 deals each. The network alone, before any
+attack, won +1.1 ± 9.8. Two repeats of 2,200 deals with the three in turns gave
++14.5 ± 11.9 and +5.6 ± 11.5. So whole plans find what single changes did not:
+
+- Most of it comes after the flop with two players left. The challengers check and
+  call, because Node bets too often there: first to act on an unbet flop it bets
+  58% of the time, the challengers 14%.
+- No single street explains it. Changing only the flop, turn or river won little.
+- A second round, with the copy also taught from hands against the first
+  challengers, found nothing stronger: +9.8 ± 12.3. One round is enough.
+
+The copy takes about 20% of its play elsewhere on the flop and turn and 27% on the
+river, so winnings against it only rank challengers. Trust the score against Node.
+Tournaments and self-play controls are still to do.
 
 **1d. Reduce match variance.** Done, after [AIVAT](https://arxiv.org/abs/1612.06915):
 `engine-match` compares every card and action with the average of what could

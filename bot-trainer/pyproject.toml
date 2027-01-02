@@ -146,7 +146,7 @@ layers = [
     "cli_study",
     "cli_solve | cli_match",
     "cli_args | equilibrium",
-    "deviation_scan | raise_scan | steal",
+    "deviation_scan | engine_copy | raise_scan | steal",
     "preflop_classes",
     "refine | engine_match",
     "arena | offtree_eval",

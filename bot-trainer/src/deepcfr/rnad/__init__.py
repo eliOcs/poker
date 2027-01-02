@@ -8,6 +8,7 @@ from .distill import (
     RNaDDistillRoundStats,
     Specialist,
     distill_blueprint_to_rnad,
+    distill_recorded_play,
     distill_specialists_to_rnad,
     reconstruct_nlhe_features,
 )
@@ -74,6 +75,7 @@ __all__ = [
     "blueprint_policy",
     "collate_sequences",
     "distill_blueprint_to_rnad",
+    "distill_recorded_play",
     "distill_specialists_to_rnad",
     "encode_action_sequence",
     "encode_action_sequences_batch",
