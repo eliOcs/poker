@@ -9,10 +9,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 import torch
+from scripted_policies import AlwaysFold
 
 from deepcfr.arena import EngineChoice, SubprocessEnginePlayer, state_to_engine_request
 from deepcfr.cli import main
-from deepcfr.engine_match import play_deal, play_engine_match
+from deepcfr.engine_match import NetworkPlayer, play_deal, play_engine_match
 from deepcfr.export import export_policy_dcp
 from deepcfr.features import NLHE_FEATURE_DIM
 from deepcfr.games.abstraction import NUM_ACTIONS
@@ -28,6 +29,7 @@ from deepcfr.games.tables import TableBatch, deal_tables, sample_tables
 from deepcfr.networks import NLHEDeepCFRNet
 from deepcfr.nlhe_train_config import NLHETrainConfig
 from deepcfr.policy import save_checkpoint
+from deepcfr.rnad import NLHERNaDConfig, train_rnad_nlhe
 
 NODE_SERVE_SCRIPT = Path(__file__).resolve().parents[2] / "src" / "backend" / "deepcfr" / "serve.js"
 
@@ -202,3 +204,29 @@ def test_an_engine_breaks_even_against_itself(
     assert "preflop search: " in report
     hands = [json.loads(line) for line in out.read_text().splitlines()]
     assert [hand["deal"] for hand in hands] == [0, 0, 1, 1]
+
+
+def test_a_network_challenges_the_engine_without_searching(
+    blueprint: Path, tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    config = NLHERNaDConfig(rounds=1, hands_per_round=8, d_model=32, out_dir=str(tmp_path))
+    trained = train_rnad_nlhe(config)
+    players = ["--challenger", str(trained.checkpoint_path), "--baseline", str(blueprint)]
+    options = ["--max-players", "2", "--deals", "2", "--out", str(tmp_path / "hands.jsonl")]
+    main(["engine-match", *players, *options])
+
+    report = capsys.readouterr().out
+    assert "over 2 deals (4 hands)" in report
+    assert "preflop network: " in report
+    assert "search" not in report
+
+
+def test_a_network_player_mixes_its_legal_actions_as_the_network_does() -> None:
+    dealt = next(deal_tables(np.random.default_rng(1), _heads_up_tables(1)))
+
+    strategy = NetworkPlayer(AlwaysFold(d_model=32)).query_strategy(dealt)
+
+    likely = max(strategy, key=lambda choice: choice.p)
+    assert likely.action == FOLD_ACTION
+    assert likely.p == pytest.approx(1.0, abs=0.01)
+    assert sum(choice.p for choice in strategy) == pytest.approx(1.0)

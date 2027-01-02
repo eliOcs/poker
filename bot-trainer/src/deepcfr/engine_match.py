@@ -8,17 +8,24 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from itertools import chain
 from threading import Event
-from typing import Protocol
+from typing import Protocol, Self
 
 import numpy as np
+import torch
 
 from deepcfr.arena import EngineChoice, SubprocessEnginePlayer
 from deepcfr.evaluator import sample_from_probs
 from deepcfr.games.icm import prize_values
-from deepcfr.games.nlhe6max import apply_concrete_action
+from deepcfr.games.nlhe6max import abstract_action_to_concrete, apply_concrete_action
 from deepcfr.games.nlhe6max_state import BIG_BLIND, NLHEState, TerminalPhase
 from deepcfr.games.tables import TableBatch, deal_tables
 from deepcfr.luck import Ranks, action_luck, rank_possible_boards
+from deepcfr.rnad import (
+    ActionSequenceTransformer,
+    collate_sequences,
+    encode_action_sequences_batch,
+    rnad_policy,
+)
 
 StartEngine = Callable[[], SubprocessEnginePlayer]
 
@@ -27,6 +34,43 @@ class MixingPlayer(Protocol):
     """A player that tells how likely it is to take each action."""
 
     def query_strategy(self, state: NLHEState) -> list[EngineChoice]: ...
+
+
+class Challenger(MixingPlayer, Protocol):
+    """A player with something to close after a match, which counts its own decisions."""
+
+    decisions: Counter[tuple[int, str]]  # by street and source
+
+    def __enter__(self) -> Self: ...
+
+    def __exit__(self, *_exc: object) -> None: ...
+
+
+class NetworkPlayer:
+    """Plays an RNaD network alone, without the searches of the live engine."""
+
+    def __init__(self, net: ActionSequenceTransformer) -> None:
+        self._net = net
+        self.decisions: Counter[tuple[int, str]] = Counter()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *_exc: object) -> None:
+        pass
+
+    @torch.no_grad()
+    def query_strategy(self, state: NLHEState) -> list[EngineChoice]:
+        self.decisions[state.street, "network"] += 1
+        legal = state.legal_actions()
+        sequence = encode_action_sequences_batch([state], [legal])
+        infosets = list(collate_sequences(sequence, torch.device("cpu")))
+        probs = rnad_policy(self._net)(infosets, torch.tensor([legal.mask()]))[0].tolist()
+        return [
+            EngineChoice(abstract_action_to_concrete(state, action.action_id, legal), p)
+            for action in legal.actions
+            if (p := probs[action.action_id]) > 0.0
+        ]
 
 
 @dataclass(frozen=True, slots=True)
@@ -119,14 +163,14 @@ def share_deals[Result](
 
 
 def play_engine_match(
-    start_challenger: StartEngine,
+    start_challenger: Callable[[], Challenger],
     start_baseline: StartEngine,
     tables: TableBatch,
     *,
     seed: int,
     workers: int,
 ) -> EngineMatch:
-    """Play every table, with two engines for each worker."""
+    """Play every table, with a challenger and a baseline for each worker."""
 
     def play_share(deals: Iterator[tuple[int, NLHEState]]) -> EngineMatch:
         with start_challenger() as challenger, start_baseline() as baseline:

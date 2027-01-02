@@ -499,6 +499,9 @@ NET=runs/one_net/rnad-v2-one-net-34682067.rnad
 This takes 13 minutes on a Ryzen 7600. Compare blueprints with
 `--min-players 3` or more, or with `--tournament-share 1`.
 
+The challenger can also be an RNaD `.pt` checkpoint. It then plays alone, without
+any search.
+
 **1c. Attack the full policy.** Keep [`rnad-attack --live`](src/deepcfr/rnad/attack.py)
 as a cheap screen. Fixed changes to the play of Node are done: `scan-deviations`
 lets the live engine play itself, searched streets included. At every decision on

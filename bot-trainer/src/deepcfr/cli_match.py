@@ -6,9 +6,11 @@ import argparse
 import json
 from collections.abc import Callable
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 
 import numpy as np
+import torch
 
 from deepcfr.arena import (
     PolicyConcretePlayer,
@@ -25,11 +27,11 @@ from deepcfr.cli_args import (
     stack_bb_float,
 )
 from deepcfr.deviation_scan import scan_deviations, summarize_deviations
-from deepcfr.engine_match import StartEngine, play_engine_match
+from deepcfr.engine_match import Challenger, NetworkPlayer, StartEngine, play_engine_match
 from deepcfr.games.nlhe6max_state import FULL_RING_SEATS, Street
 from deepcfr.policy import load_policy
 from deepcfr.raise_scan import scan_raises
-from deepcfr.rnad import score_duplicate_deals
+from deepcfr.rnad import load_rnad_checkpoint, score_duplicate_deals
 from deepcfr.steal import measure_steal
 
 _SERVE_SCRIPT = Path(__file__).resolve().parents[3] / "src" / "backend" / "deepcfr" / "serve.js"
@@ -108,10 +110,17 @@ def _node_engine(script: Path, blueprint: Path) -> StartEngine:
     return lambda: SubprocessEnginePlayer("node", args)
 
 
+def _start_challenger(args: argparse.Namespace) -> Callable[[], Challenger]:
+    if args.challenger.suffix != ".pt":
+        return _node_engine(args.challenger_engine, args.challenger)
+    torch.set_num_threads(1)  # every worker asks for one decision at a time
+    return partial(NetworkPlayer, load_rnad_checkpoint(args.challenger, torch.device("cpu")))
+
+
 def _cmd_engine_match(args: argparse.Namespace) -> None:
     args.out.parent.mkdir(parents=True, exist_ok=True)
     match = play_engine_match(
-        _node_engine(args.challenger_engine, args.challenger),
+        _start_challenger(args),
         _node_engine(args.baseline_engine, args.baseline),
         sample_deal_tables(args),
         seed=args.seed,
@@ -221,10 +230,12 @@ def register_match_subcommands(
     p_vs.set_defaults(func=_cmd_vs_engine)
 
     parser = add_parser("engine-match", help="Match between two Node engines on duplicate deals")
-    for side in ("challenger", "baseline"):
-        parser.add_argument(
-            f"--{side}", type=Path, required=True, help="exported .rnad or .dcp model"
-        )
+    models = {
+        "challenger": "exported .rnad or .dcp model, or an RNaD .pt checkpoint to play without search",
+        "baseline": "exported .rnad or .dcp model",
+    }
+    for side, model in models.items():
+        parser.add_argument(f"--{side}", type=Path, required=True, help=model)
         parser.add_argument(
             f"--{side}-engine",
             type=Path,
